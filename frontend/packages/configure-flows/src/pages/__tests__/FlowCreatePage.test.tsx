@@ -32,6 +32,10 @@ const mockUseProjectScope = vi.fn<() => {projectId?: string}>(() => ({}));
 vi.mock('@thunderid/contexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/contexts')>()),
   useConfig: () => ({config: {brand: {product_name: 'ThunderID'}}}),
+}));
+
+vi.mock('@thunderid/configure-projects', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/configure-projects')>()),
   useProjectScope: () => mockUseProjectScope(),
 }));
 
@@ -68,9 +72,19 @@ vi.mock('../../api/useUpdateFlow', () => ({
 }));
 
 // Mock the organization unit hook and the OU step so each test controls how many OUs there are
-const ouState: {hasMultipleOUs: boolean; isLoading: boolean; ouList: {id: string}[]} = {
+const ouState: {
+  hasMultipleOUs: boolean;
+  isLoading: boolean;
+  isError: boolean;
+  error: Error | null;
+  refetch: () => void;
+  ouList: {id: string}[];
+} = {
   hasMultipleOUs: false,
   isLoading: false,
+  isError: false,
+  error: null,
+  refetch: vi.fn(),
   ouList: [{id: 'ou-root'}],
 };
 
@@ -82,6 +96,8 @@ vi.mock('@thunderid/configure-organization-units', () => ({
 vi.mock('../../components/create-flow/FlowOrganizationUnitStep', () => ({
   default: ({
     isLoading,
+    error = null,
+    onRetry = undefined,
     value,
     projectId = undefined,
     onChange,
@@ -89,13 +105,24 @@ vi.mock('../../components/create-flow/FlowOrganizationUnitStep', () => ({
     onContinue,
   }: {
     isLoading: boolean;
+    error?: Error | null;
+    onRetry?: () => void;
     value: string;
     projectId?: string;
     onChange: (ouId: string) => void;
     onBack: () => void;
     onContinue: () => void;
   }) => (
-    <div data-testid="ou-step" data-loading={String(isLoading)} data-value={value} data-project-id={projectId}>
+    <div
+      data-testid="ou-step"
+      data-loading={String(isLoading)}
+      data-error={error?.message}
+      data-value={value}
+      data-project-id={projectId}
+    >
+      <button type="button" data-testid="ou-retry" onClick={onRetry}>
+        retry
+      </button>
       <button type="button" data-testid="ou-pick-system" onClick={() => onChange('system-ou')}>
         pick system
       </button>
@@ -170,6 +197,8 @@ describe('FlowCreatePage', () => {
     capturedConfigureProps = {};
     ouState.hasMultipleOUs = false;
     ouState.isLoading = false;
+    ouState.isError = false;
+    ouState.error = null;
     ouState.ouList = [{id: 'ou-root'}];
     connectionQueries.identity = {data: [], isPending: false};
     connectionQueries.sms = {data: [], isPending: false};
@@ -736,6 +765,22 @@ describe('FlowCreatePage', () => {
       expect(screen.queryByTestId('select-flow-type')).not.toBeInTheDocument();
     });
 
+    // A failed lookup says nothing about how many organization units exist, so the wizard neither skips the
+    // step nor creates the flow without one.
+    it('stays on the organization unit step with the failure and its retry when the lookup fails', () => {
+      ouState.isError = true;
+      ouState.error = new Error('Boom');
+      render(<FlowCreatePage />);
+
+      expect(screen.getByTestId('ou-step')).toHaveAttribute('data-error', 'Boom');
+      expect(screen.queryByTestId('select-flow-type')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('ou-retry'));
+
+      expect(ouState.refetch).toHaveBeenCalledTimes(1);
+      expect(mockMutate).not.toHaveBeenCalled();
+    });
+
     it('asks which organization unit owns the flow when there are several, and sends the choice', () => {
       ouState.hasMultipleOUs = true;
       ouState.ouList = [{id: 'ou-root'}, {id: 'ou-b'}];
@@ -907,7 +952,7 @@ describe('FlowCreatePage', () => {
         expect(mockUpdateMutateAsync).not.toHaveBeenCalled();
       });
 
-      describe('when the project has organization units', () => {
+      describe('when there is more than one organization unit', () => {
         beforeEach(() => {
           ouState.hasMultipleOUs = true;
           ouState.ouList = [{id: 'ou-p1'}];

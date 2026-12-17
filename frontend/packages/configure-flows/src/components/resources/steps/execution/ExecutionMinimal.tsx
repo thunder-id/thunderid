@@ -78,10 +78,10 @@ function ExecutionMinimal({resource}: ExecutionMinimalPropsInterface): ReactElem
       sx={[{borderRadius: 1, position: 'relative'}, nodeShadowMixin]}
     >
       <Box
-        display="flex"
-        justifyContent="space-between"
-        alignItems="center"
         sx={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
           backgroundColor: '#151515',
           borderRadius: '8px 8px 0 0',
           px: 2,
@@ -93,14 +93,12 @@ function ExecutionMinimal({resource}: ExecutionMinimalPropsInterface): ReactElem
         <Box sx={{fontWeight: 500}}>
           <StepTitle label={displayLabel} />
         </Box>
-        <Box display="flex" alignItems="center" gap={0.5}>
+        <Box sx={{display: 'flex', alignItems: 'center', gap: 0.5}}>
           {displayDescription && (
             <Tooltip title={displayDescription}>
               <Box
-                display="inline-flex"
-                alignItems="center"
                 data-testid="execution-description-hint"
-                sx={{color: 'common.white', cursor: 'help', px: 0.5}}
+                sx={{display: 'inline-flex', alignItems: 'center', color: 'common.white', cursor: 'help', px: 0.5}}
               >
                 <InfoIcon size={18} />
               </Box>

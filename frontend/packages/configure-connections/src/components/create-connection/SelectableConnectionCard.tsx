@@ -55,7 +55,7 @@ export default function SelectableConnectionCard({
     >
       <CardContent sx={{p: 2.5, '&:last-child': {pb: 2.5}}}>
         <Stack direction="column" spacing={2}>
-          <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+          <Stack direction="row" sx={{justifyContent: 'space-between', alignItems: 'flex-start'}}>
             <Box
               sx={{
                 display: 'flex',
@@ -78,18 +78,17 @@ export default function SelectableConnectionCard({
             <Typography variant="subtitle1" sx={{fontWeight: 600, lineHeight: 1.3}}>
               {label}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{lineHeight: 1.5}}>
+            <Typography variant="body2" sx={{color: 'text.secondary', lineHeight: 1.5}}>
               {description}
             </Typography>
           </Stack>
           {tags.length > 0 && (
-            <Stack direction="row" spacing={0.75} flexWrap="wrap">
+            <Stack direction="row" spacing={0.75} sx={{flexWrap: 'wrap'}}>
               {tags.map((tag) => (
                 <Typography
                   key={tag}
                   variant="caption"
-                  color="text.disabled"
-                  sx={{fontWeight: 500, letterSpacing: 0.2}}
+                  sx={{color: 'text.disabled', fontWeight: 500, letterSpacing: 0.2}}
                 >
                   #{tag.toLocaleLowerCase()}
                 </Typography>

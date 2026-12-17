@@ -45,7 +45,7 @@ export default function TimerAdapter({
             </Typography>
           </Alert>
         ) : (
-          <Typography className={cn('Flow--timer', 'Text--body2')} variant="body2" color="warning.main" sx={{mt: 1}}>
+          <Typography className={cn('Flow--timer', 'Text--body2')} variant="body2" sx={{color: 'warning.main', mt: 1}}>
             {textTemplate.replace('{time}', formattedTime)}
           </Typography>
         )

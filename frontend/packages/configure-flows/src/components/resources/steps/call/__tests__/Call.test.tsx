@@ -18,7 +18,8 @@ vi.mock('react-i18next', async (importOriginal) => ({
 }));
 
 const mockNavigate = vi.fn();
-vi.mock('react-router', () => ({
+vi.mock('react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-router')>()),
   useNavigate: () => mockNavigate,
 }));
 
@@ -196,6 +197,16 @@ describe('Call', () => {
     it('is disabled when the referenced flow id does not resolve to a known flow', () => {
       mockUseGetFlows.mockReturnValue({data: {flows: []}, isLoading: false, error: null});
       renderCall({flow: {ref: 'unknown-flow'}});
+      expect(screen.getByTestId('call-open-referenced-flow')).toBeDisabled();
+    });
+
+    it('is disabled when the referenced flow has no page here', () => {
+      mockUseGetFlows.mockReturnValue({
+        data: {flows: [{id: 'flow-b', name: 'Flow B', flowType: 'AUTHENTICATION', projectId: 'project-b'}]},
+        isLoading: false,
+        error: null,
+      });
+      renderCall({flow: {ref: 'flow-b'}});
       expect(screen.getByTestId('call-open-referenced-flow')).toBeDisabled();
     });
 

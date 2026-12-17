@@ -72,10 +72,15 @@ func excludeRevokedScopes(ctx context.Context, enforcementService revocation.Enf
 	return slices.Concat(oidcScopes, kept), nil
 }
 
-// scopeCriteria returns the criteria revoking scopes for the subject, everywhere and within ouID.
+// scopeCriteria returns the criteria revoking scopes for the subject, everywhere and within ouID, and every scope
+// for an audience revoked within ouID.
 func scopeCriteria(subject, ouID string, audiences, scopes []string) []revocation.Criterion {
-	return append(revocation.ScopeCriteria(subject, audiences, scopes),
+	criteria := append(revocation.ScopeCriteria(subject, audiences, scopes),
 		revocation.OUScopeCriteria(subject, ouID, audiences, scopes)...)
+	if len(scopes) == 0 {
+		return criteria
+	}
+	return append(criteria, revocation.OUAudienceCriteria(ouID, audiences)...)
 }
 
 // issuedOUID returns the organization unit a sign-in recorded as the grant's ouId attribute, empty when none.

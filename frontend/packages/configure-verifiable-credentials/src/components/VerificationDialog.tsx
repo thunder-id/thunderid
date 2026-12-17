@@ -138,8 +138,8 @@ export default function VerificationDialog({open, handle, onClose}: Verification
           </Alert>
         )}
         {!isPending && walletUrl && (
-          <Stack spacing={3} alignItems="center">
-            <Typography variant="body2" color="text.secondary" textAlign="center">
+          <Stack spacing={3} sx={{alignItems: 'center'}}>
+            <Typography variant="body2" sx={{color: 'text.secondary', textAlign: 'center'}}>
               {t('verify.scanHint')}
             </Typography>
             <Box sx={{p: 2, bgcolor: 'common.white', borderRadius: 2}}>
@@ -151,25 +151,27 @@ export default function VerificationDialog({open, handle, onClose}: Verification
             <TextField
               fullWidth
               value={walletUrl}
-              InputProps={{
-                readOnly: true,
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <Tooltip title={copied ? t('common:actions.copied') : t('verify.copy')}>
-                      <IconButton
-                        aria-label={t('verify.copy')}
-                        edge="end"
-                        onClick={(): void => {
-                          handleCopy(walletUrl).catch(() => null);
-                        }}
-                      >
-                        {copied ? <Check size={16} /> : <Copy size={16} />}
-                      </IconButton>
-                    </Tooltip>
-                  </InputAdornment>
-                ),
-              }}
               sx={{'& input': {fontFamily: 'monospace', fontSize: '0.75rem'}}}
+              slotProps={{
+                input: {
+                  readOnly: true,
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <Tooltip title={copied ? t('common:actions.copied') : t('verify.copy')}>
+                        <IconButton
+                          aria-label={t('verify.copy')}
+                          edge="end"
+                          onClick={(): void => {
+                            handleCopy(walletUrl).catch(() => null);
+                          }}
+                        >
+                          {copied ? <Check size={16} /> : <Copy size={16} />}
+                        </IconButton>
+                      </Tooltip>
+                    </InputAdornment>
+                  ),
+                },
+              }}
             />
 
             {pollError && (
@@ -178,9 +180,9 @@ export default function VerificationDialog({open, handle, onClose}: Verification
               </Alert>
             )}
             {!pollError && (!statusValue || statusValue === 'PENDING') && (
-              <Stack direction="row" spacing={1} alignItems="center">
+              <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                 <CircularProgress size={16} />
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {t('verify.waiting')}
                 </Typography>
               </Stack>
@@ -210,8 +212,8 @@ export default function VerificationDialog({open, handle, onClose}: Verification
                     </Typography>
                     <Stack spacing={1}>
                       {decoded.claims.map((claim) => (
-                        <Stack key={claim.name} direction="row" spacing={2} justifyContent="space-between">
-                          <Typography variant="body2" color="text.secondary">
+                        <Stack key={claim.name} direction="row" spacing={2} sx={{justifyContent: 'space-between'}}>
+                          <Typography variant="body2" sx={{color: 'text.secondary'}}>
                             {claim.name}
                           </Typography>
                           <Typography variant="body2" sx={{fontFamily: 'monospace'}}>

@@ -186,7 +186,7 @@ var (
 		},
 	}
 
-	// ErrInvalidOAuthCode is returned when the OAuth authorization code is invalid.
+	// ErrInvalidOAuthCode is returned when the identity provider rejects the authorization code exchange.
 	ErrInvalidOAuthCode = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "FET-1013",
@@ -200,17 +200,17 @@ var (
 		},
 	}
 
-	// ErrInvalidFederatedUser is returned when the federated user information is invalid during authentication.
+	// ErrInvalidFederatedUser is returned when the federated account does not match the user the flow already holds.
 	ErrInvalidFederatedUser = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "FET-1014",
 		Error: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.invalid_federated_user",
-			DefaultValue: "Invalid federated user",
+			DefaultValue: "Signed in with a different account",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.invalid_federated_user_desc",
-			DefaultValue: "The federated user information is invalid or inconsistent",
+			DefaultValue: "The account you signed in with is not the one expected here.",
 		},
 	}
 
@@ -1850,8 +1850,8 @@ var (
 	// errCredentialReadOnly reports that the user's credentials can't be set on this server.
 	errCredentialReadOnly = errors.New("credentials are read-only")
 
-	// ErrOpenID4VPDefinitionNotForSignIn is returned when the presentation definition names no subject claim,
-	// so it cannot sign users in.
+	// ErrOpenID4VPDefinitionNotForSignIn is returned when the presentation definition cannot sign users in:
+	// its issuers share no single subject claim that it requires.
 	ErrOpenID4VPDefinitionNotForSignIn = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "FET-1143",
@@ -1861,7 +1861,7 @@ var (
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.openid4vp_definition_not_for_sign_in_desc",
-			DefaultValue: "Set a subject claim on the presentation definition to sign users in with it",
+			DefaultValue: "Every issuer connection must share one subject claim, and it must be a mandatory claim",
 		},
 	}
 
@@ -1875,8 +1875,122 @@ var (
 			DefaultValue: "The presentation definition trusts no issuer",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "flows.executor.errors.openid4vp_definition_without_trusted_issuers_desc",
-			DefaultValue: "Add a trusted issuer certificate to the presentation definition to sign users in with it",
+			Key: "flows.executor.errors.openid4vp_definition_without_trusted_issuers_desc",
+			DefaultValue: "Point the presentation definition at credential issuer connections its " +
+				"organization unit can use",
+		},
+	}
+	// errResourceServerUnshareNotAllowed is returned when a resource server unshare cannot be planned.
+	errResourceServerUnshareNotAllowed = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1145",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.resource_server_unshare_not_allowed",
+			DefaultValue: "Resource server unshare not allowed",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.resource_server_unshare_not_allowed_description",
+			DefaultValue: "The tokens the organization units lose with the resource server could not be found",
+		},
+	}
+
+	// ErrEmailDeliveryFailed is returned when the email provider could not deliver the email.
+	ErrEmailDeliveryFailed = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1146",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.email_delivery_failed",
+			DefaultValue: "Email could not be delivered",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.email_delivery_failed_description",
+			DefaultValue: "The email provider did not accept the email. Try again later",
+		},
+	}
+
+	// errSMSSendFailed is returned when the SMS provider fails to deliver the message.
+	errSMSSendFailed = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1147",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.sms_send_failed",
+			DefaultValue: "SMS could not be sent",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.sms_send_failed_description",
+			DefaultValue: "The SMS provider could not deliver the message",
+		},
+	}
+
+	// ErrInvalidTOTPCode is returned when an authenticator app code is wrong or was already used.
+	ErrInvalidTOTPCode = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1148",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.invalid_totp_code",
+			DefaultValue: "Invalid code",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.invalid_totp_code_desc",
+			DefaultValue: "The code is incorrect. Enter the current code from your authenticator app",
+		},
+	}
+	// ErrTOTPFirstFactorRequired is returned when the authenticator app step runs before another step has
+	// authenticated the user, or when the authenticated user has no local account, as after a federated sign-in
+	// that allows one.
+	ErrTOTPFirstFactorRequired = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1149",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_first_factor_required",
+			DefaultValue: "First factor required",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_first_factor_required_desc",
+			DefaultValue: "An authenticator app code can only be used by a local user signed in with another method",
+		},
+	}
+	// ErrTOTPEnrollmentRestarted is returned with a new QR code when the previous enrollment expired or ran
+	// out of attempts, so the user replaces the entry they added for the old one.
+	ErrTOTPEnrollmentRestarted = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1150",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_enrollment_restarted",
+			DefaultValue: "Set up your authenticator app again",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "flows.executor.errors.totp_enrollment_restarted_desc",
+			DefaultValue: "The previous setup can no longer be used. Delete the entry you added for it " +
+				"from your authenticator app, then add this one",
+		},
+	}
+	// ErrTOTPAlreadyEnrolled is returned when an enrollment cannot start because the user has an authenticator
+	// app by then, as when another enrollment finished meanwhile.
+	ErrTOTPAlreadyEnrolled = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1151",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_already_enrolled",
+			DefaultValue: "Authenticator app already set up",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_already_enrolled_desc",
+			DefaultValue: "An authenticator app was set up for this account meanwhile. Sign in again to use it",
+		},
+	}
+	// ErrTOTPDeclarativeUser is returned when the user has no authenticator app and is declared in a resource
+	// file, so no app can be set up for them.
+	ErrTOTPDeclarativeUser = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1152",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_declarative_user",
+			DefaultValue: "Authenticator app not available",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_declarative_user_desc",
+			DefaultValue: "An authenticator app cannot be set up for this account. Contact your administrator",
 		},
 	}
 )

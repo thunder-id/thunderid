@@ -386,8 +386,13 @@ print_direct_auth_secret_notice() {
 }
 
 # Generate a self-signed cert/key pair if it does not already exist.
+# A fourth argument adds a URI SAN, so the server URL a credential names as its issuer is bound to the
+# certificate that signs it.
 generate_x509_cert() {
-    local cert_file="$1" key_file="$2" algo="$3"
+    local cert_file="$1" key_file="$2" algo="$3" san="DNS:localhost,IP:127.0.0.1"
+    if [ -n "${4:-}" ]; then
+        san="${san},URI:$4"
+    fi
     if [ -f "$cert_file" ] && [ -f "$key_file" ]; then
         return 0
     fi
@@ -395,11 +400,11 @@ generate_x509_cert() {
         openssl ecparam -name prime256v1 -genkey -noout -param_enc named_curve -out "$key_file" >/dev/null 2>&1 || true
         openssl req -new -x509 -nodes -days 3650 -key "$key_file" -out "$cert_file" \
             -subj "/O=ThunderID/OU=${PRODUCT_NAME}/CN=localhost" \
-            -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" >/dev/null 2>&1 || true
+            -addext "subjectAltName=${san}" >/dev/null 2>&1 || true
     else
         openssl req -x509 -nodes -days 365 -newkey rsa:2048 -keyout "$key_file" -out "$cert_file" \
             -subj "/O=ThunderID/OU=${PRODUCT_NAME}/CN=localhost" \
-            -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" >/dev/null 2>&1 || true
+            -addext "subjectAltName=${san}" >/dev/null 2>&1 || true
     fi
     if [ ! -f "$cert_file" ] || [ ! -f "$key_file" ]; then
         log_error "Failed to generate certificate: $cert_file (is openssl installed?)"
@@ -421,7 +426,7 @@ configure_certificates() {
 
     generate_x509_cert "$cert_dir/server.cert" "$cert_dir/server.key" rsa
     generate_x509_cert "$cert_dir/signing.cert" "$cert_dir/signing.key" rsa
-    generate_x509_cert "$cert_dir/ecdsa-signing.cert" "$cert_dir/ecdsa-signing.key" ecdsa
+    generate_x509_cert "$cert_dir/ecdsa-signing.cert" "$cert_dir/ecdsa-signing.key" ecdsa "$PUBLIC_URL"
 
     local crypto_key="$cert_dir/crypto.key"
     if [ ! -f "$crypto_key" ]; then
@@ -451,7 +456,6 @@ read_config
 # Configure the admin password and Direct Auth Secret before bootstrap so both are ready to use.
 configure_admin_password
 configure_direct_auth_secret
-configure_certificates
 
 # Construct base URL (internal API endpoint)
 BASE_URL="${PROTOCOL}://${HOSTNAME}:${PORT}"
@@ -459,6 +463,9 @@ BASE_URL="${PROTOCOL}://${HOSTNAME}:${PORT}"
 # Construct public URL (external/redirect URLs), strip trailing slash to avoid double slashes in paths
 PUBLIC_URL="${PUBLIC_URL:-$BASE_URL}"
 PUBLIC_URL="${PUBLIC_URL%/}"
+
+# The credential signing certificate names the public URL, so it is generated once that is known.
+configure_certificates
 
 echo ""
 echo "========================================="

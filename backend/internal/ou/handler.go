@@ -71,7 +71,12 @@ func (ouh *organizationUnitHandler) HandleOUListRequest(w http.ResponseWriter, r
 		ouListResponse, svcErr = ouh.service.GetOrganizationUnitListByProject(
 			ctx, sysutils.SanitizeString(query.Get(projectIDQueryParam)), limit, offset, f)
 	default:
-		ouListResponse, svcErr = ouh.service.GetOrganizationUnitList(ctx, limit, offset, f)
+		includeAll, parseErr := sysutils.ParseIncludeAllQueryParam(query)
+		if parseErr != nil {
+			ouh.handleError(ctx, w, &ErrorInvalidIncludeAll)
+			return
+		}
+		ouListResponse, svcErr = ouh.service.GetOrganizationOUList(ctx, limit, offset, f, includeAll)
 	}
 	if svcErr != nil {
 		ouh.handleError(ctx, w, svcErr)
@@ -252,7 +257,8 @@ func (
 			statusCode = http.StatusNotFound
 		case ErrorOrganizationUnitNameConflict.Code, ErrorOrganizationUnitHandleConflict.Code:
 			statusCode = http.StatusConflict
-		case ErrorInvalidLimit.Code, ErrorInvalidOffset.Code, ErrorInvalidHandlePath.Code, ErrorInvalidFilter.Code:
+		case ErrorInvalidLimit.Code, ErrorInvalidOffset.Code, ErrorInvalidHandlePath.Code, ErrorInvalidFilter.Code,
+			ErrorInvalidIncludeAll.Code:
 			statusCode = http.StatusBadRequest
 		case tidcommon.ErrorUnauthorized.Code:
 			statusCode = http.StatusForbidden

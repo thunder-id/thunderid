@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {DocumentTitle, ExternalLink} from '@thunderid/components';
-import {useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {Button, PageContent, PageTitle} from '@wso2/oxygen-ui';
 import {Plus} from '@wso2/oxygen-ui-icons-react';
-import type {JSX} from 'react';
+import {useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import FlowsList from '../components/FlowsList';
@@ -27,10 +28,31 @@ export default function FlowsListPage({createInProjectsOnly = false}: FlowsListP
   const navigate = useNavigate();
   const flowRoutes = useFlowRoutes();
   const {t} = useTranslation();
+  const [isListEmpty, setIsListEmpty] = useState(false);
   const logger = useLogger('FlowsListPage');
   const {can} = useCapabilitiesContext();
   const {projectId} = useProjectScope();
   const canCreate = !createInProjectsOnly || Boolean(projectId);
+
+  // The create action. While the list is empty it moves from the page title into the empty notice.
+  const addAction =
+    canCreate && can('flow', 'create') ? (
+      <Button
+        variant="contained"
+        startIcon={<Plus size={18} />}
+        onClick={() => {
+          const handler = async () => {
+            await navigate(flowRoutes.flows.create());
+          };
+
+          handler().catch((error: unknown) => {
+            logger.error('Failed to navigate to flow builder page', {error});
+          });
+        }}
+      >
+        {t('flows:listing.addFlow')}
+      </Button>
+    ) : undefined;
 
   return (
     <PageContent>
@@ -41,28 +63,10 @@ export default function FlowsListPage({createInProjectsOnly = false}: FlowsListP
         <PageTitle.SubHeader>
           {t('flows:listing.subtitle')} <ExternalLink docKey="flows" confirmBeforeNavigate={false} />
         </PageTitle.SubHeader>
-        <PageTitle.Actions>
-          {canCreate && can('flow', 'create') && (
-            <Button
-              variant="contained"
-              startIcon={<Plus size={18} />}
-              onClick={() => {
-                const handler = async () => {
-                  await navigate(flowRoutes.flows.create());
-                };
-
-                handler().catch((error: unknown) => {
-                  logger.error('Failed to navigate to flow builder page', {error});
-                });
-              }}
-            >
-              {t('flows:listing.addFlow')}
-            </Button>
-          )}
-        </PageTitle.Actions>
+        <PageTitle.Actions>{!isListEmpty && addAction}</PageTitle.Actions>
       </PageTitle>
 
-      <FlowsList />
+      <FlowsList emptyAction={addAction} onEmptyChange={setIsListEmpty} />
     </PageContent>
   );
 }

@@ -1,0 +1,172 @@
+---
+title: Adopt Post-Quantum Cryptography
+docType: guide
+sidebar_position: 7
+persona: iam
+description: Create an ML-DSA signing key, sign tokens for all or selected applications, verify the JWKS and discovery output, and roll back if needed.
+---
+
+# Adopt Post-Quantum Cryptography
+
+Sign the tokens <ProductName /> issues with ML-DSA, the post-quantum signature algorithm from FIPS 204. You add an ML-DSA key next to your existing signing key, then sign tokens with it for every application or for selected applications only. For background on the algorithms and their trade-offs, see [Post-Quantum Cryptography](../key-concepts/post-quantum-cryptography.mdx).
+
+TLS connections to <ProductName /> already use a hybrid post-quantum key exchange by default. See [Harden TLS Termination](./production-guidelines.mdx#harden-tls-termination) for what a proxy in front of <ProductName /> needs to keep that protection.
+
+## Prerequisites
+
+- <ProductName /> running with access to its `deployment.yaml` and `config/certs` directory. See [Configuration](./configuration.mdx).
+- OpenSSL 3.5 or later, the first release that supports ML-DSA. Run `openssl version` to check.
+- A list of the client applications and resource servers that verify tokens from <ProductName />, and the JOSE library each one uses.
+
+## Create an ML-DSA Key and Certificate
+
+<ProductName /> accepts ML-DSA private keys in the seed-only PKCS#8 format defined in [RFC 9881](https://datatracker.ietf.org/doc/rfc9881/). By default, OpenSSL writes keys that hold both the seed and the expanded key, so set the seed-only output format when you create the key.
+
+Run the following commands in `config/certs`. The first command creates an ML-DSA-65 private key. The second creates a self-signed certificate for it.
+
+```bash
+openssl genpkey -algorithm ML-DSA-65 -provparam ml-dsa.output_formats=seed-only -out mldsa-signing.key
+openssl req -new -x509 -key mldsa-signing.key -out mldsa-signing.cert -days 365 -subj "/CN=ML-DSA signing key"
+```
+
+To use a different parameter set, replace `ML-DSA-65` with `ML-DSA-44` or `ML-DSA-87`. The algorithm <ProductName /> advertises for the key follows the parameter set of the key.
+
+If you already have an ML-DSA key that holds both the seed and the expanded key, convert it to the seed-only format. See [ML-DSA Key Format](./configuration.mdx#ml-dsa-key-format).
+
+In a production deployment, every replica must use the same key and certificate. Mount them the same way as the other signing keys. See [Provide Token Signing Keys](./production-guidelines.mdx#provide-token-signing-keys).
+
+## Add the Key to the Deployment
+
+Add the key pair to `crypto.keys` in `deployment.yaml`. Keep the existing signing key in the list:
+
+```yaml
+crypto:
+  keys:
+    - id: "default-key"
+      cert_file: "config/certs/signing.cert"
+      key_file: "config/certs/signing.key"
+    - id: "mldsa-key"
+      cert_file: "config/certs/mldsa-signing.cert"
+      key_file: "config/certs/mldsa-signing.key"
+```
+
+Restart <ProductName />. Adding the key publishes it and advertises its algorithm, but it does not change how any token is signed yet. Tokens keep using the key set in `jwt.preferred_key_id`.
+
+Publishing the key before you sign with it gives relying parties time to fetch and cache the new JWKS.
+
+## Check the JWKS and Discovery Output
+
+Fetch the JWKS and confirm that it lists the ML-DSA key as an `AKP` key:
+
+```bash
+curl -k https://localhost:8090/oauth2/jwks
+```
+
+The new entry has `"kty": "AKP"`, `"alg": "ML-DSA-65"`, the base64url-encoded public key in `pub`, and the certificate chain in `x5c`.
+
+Fetch the OpenID Connect discovery document and confirm that the ML-DSA algorithm is advertised:
+
+```bash
+curl -k https://localhost:8090/.well-known/openid-configuration
+```
+
+`id_token_signing_alg_values_supported` and `userinfo_signing_alg_values_supported` now include `ML-DSA-65` next to the algorithm of your existing key. See [Server Metadata](../guides/protocols/oauth-oidc/server-metadata.mdx) for the other fields.
+
+## Check That Relying Parties Can Verify ML-DSA
+
+Before you sign any production token with ML-DSA, confirm that each party that verifies the token supports [RFC 9964](https://datatracker.ietf.org/doc/rfc9964/):
+
+- **Client applications** verify ID tokens and signed UserInfo responses.
+- **Resource servers** verify access tokens.
+- **Gateways and proxies** that inspect tokens verify access tokens, and must also accept the larger header size.
+
+For each one, confirm that its JOSE library accepts the `AKP` key type and the ML-DSA algorithm you chose. Then test it with a real token signed with ML-DSA:
+
+- **Client applications:** switch a test application to ML-DSA, as described in [Sign Tokens for One Application](#sign-tokens-for-one-application), sign in, and pass the ID token and UserInfo response to the client.
+- **Resource servers and gateways:** use a test deployment whose `jwt.preferred_key_id` names the ML-DSA key, because access tokens always use the preferred key. Switching one application to ML-DSA leaves its access tokens on the classical algorithm. Decode the header of a test access token and confirm that its `alg` is the ML-DSA algorithm before you send it to the resource server.
+
+A library without ML-DSA support rejects the token, usually with an unsupported algorithm or unknown key type error.
+
+Also check that the tokens fit where the relying party carries them. An ML-DSA-65 signature alone takes 4,412 characters in a JWT, so a token can exceed cookie and header size limits. See [Token and Key Size](../key-concepts/post-quantum-cryptography.mdx#token-and-key-size).
+
+## Sign Tokens with ML-DSA
+
+Choose how many applications move to ML-DSA. Signing for one application at a time lets you switch the applications whose relying parties are ready and leave the rest on a classical algorithm.
+
+### Sign Tokens for One Application
+
+An application can select the algorithm that signs its ID tokens and signed UserInfo responses. Access tokens and refresh tokens always use the key set in `jwt.preferred_key_id`, so they keep their current algorithm.
+
+Through the application management API, set `token.idToken.signingAlg`, and `userInfo.signingAlg` if the application uses signed UserInfo responses. The following fragment shows where these fields sit on an application:
+
+```json
+{
+  "inboundAuthConfig": [
+    {
+      "type": "oauth2",
+      "config": {
+        "token": {
+          "idToken": {"signingAlg": "ML-DSA-65"}
+        },
+        "userInfo": {
+          "responseType": "JWS",
+          "signingAlg": "ML-DSA-65"
+        }
+      }
+    }
+  ]
+}
+```
+
+`userInfo.signingAlg` applies only when `userInfo.responseType` is `JWS` or `NESTED_JWT`. The value of each field must be an algorithm the deployment advertises. Otherwise <ProductName /> rejects the update.
+
+A client registered through [Dynamic Client Registration](../guides/protocols/oauth-oidc/dynamic-client-registration.mdx) selects the same algorithms with `id_token_signed_response_alg` and `userinfo_signed_response_alg`.
+
+The Console does not set a per-application signing algorithm. Changing the UserInfo response type in the Console clears `userInfo.signingAlg`, so set it again through the API afterward.
+
+### Sign Tokens for All Applications
+
+Set `jwt.preferred_key_id` to the ID of the ML-DSA key:
+
+```yaml
+jwt:
+  preferred_key_id: "mldsa-key"
+```
+
+Restart <ProductName />. Access tokens, refresh tokens, ID tokens, and signed UserInfo responses are all signed with ML-DSA, except where an application selects another algorithm with `signingAlg`. Every relying party must support ML-DSA before you make this change.
+
+Keep the previous signing key in `crypto.keys`. Tokens signed before the change still carry the previous key's `kid`, and <ProductName /> and relying parties need that key to verify them until they expire. This includes refresh tokens, which can stay valid much longer than access tokens.
+
+## Verify Issued Tokens
+
+Sign in to an application that uses ML-DSA and decode the header of the ID token, or of the access token if you changed `jwt.preferred_key_id`. The header carries the ML-DSA algorithm and the `kid` of the ML-DSA key:
+
+```json
+{
+  "alg": "ML-DSA-65",
+  "kid": "...",
+  "typ": "JWT"
+}
+```
+
+Find the key with the same `kid` in the JWKS to confirm that the token was signed with the key you added.
+
+## Roll Back
+
+Return to a classical algorithm in the reverse order of adoption:
+
+1. Move each application that selects ML-DSA back to a classical algorithm:
+    - Through the application management API, set `token.idToken.signingAlg` and `userInfo.signingAlg` to the classical algorithm the application used before, such as `RS256`. You can also clear them, but a cleared field follows `jwt.preferred_key_id`, which still names the ML-DSA key until you complete the next step. Clearing `userInfo.signingAlg` keeps the UserInfo response signed, because `userInfo.responseType` stays `JWS`.
+    - For a client registered through Dynamic Client Registration, set `id_token_signed_response_alg` and `userinfo_signed_response_alg` to a classical algorithm, such as `RS256`. Do not clear `userinfo_signed_response_alg`: a client registered without it receives unsigned JSON UserInfo responses.
+2. If you changed `jwt.preferred_key_id`, set it back to the previous key ID, such as `default-key`, and restart <ProductName />.
+3. Keep the ML-DSA key in `crypto.keys` until every token signed with it has expired, including refresh tokens. Relying parties need the published key to verify those tokens, and <ProductName /> needs it to verify the refresh tokens it receives.
+4. Remove the ML-DSA key from `crypto.keys` and restart <ProductName />.
+
+Do not remove the ML-DSA key while an application still selects an ML-DSA algorithm. <ProductName /> then has no key for that algorithm, and token requests for the application fail with `server_error`.
+
+## Next Steps
+
+- [Post-Quantum Cryptography](../key-concepts/post-quantum-cryptography.mdx): what ML-DSA and hybrid key exchange protect, and their trade-offs.
+- [Token Formats](../guides/protocols/oauth-oidc/token-formats.mdx): how signing algorithms are chosen for ID tokens and UserInfo responses.
+- [Client Authentication Methods](../guides/protocols/oauth-oidc/client-authentication-methods.mdx#private_key_jwt): let clients authenticate with ML-DSA-signed assertions.
+- [DPoP](../guides/protocols/oauth-oidc/dpop.mdx): accept ML-DSA proofs with `oauth.dpop.allowed_algs`.

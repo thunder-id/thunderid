@@ -85,9 +85,9 @@ export default function ConfigureMetadataDocument({
           <Typography variant="h1" gutterBottom>
             {t('applications:cimd.document.title', "Enter the client's metadata document")}
           </Typography>
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
             <Lightbulb size={20} color={theme.vars?.palette.warning.main} />
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {t(
                 'applications:cimd.document.subtitle',
                 "The client's URL is its client ID. Its name and sign-in details come from its vendor, with no setup in the client itself.",
@@ -112,7 +112,7 @@ export default function ConfigureMetadataDocument({
             }}
             placeholder="https://example.com/oauth/client-metadata.json"
             error={previewDocument.isError}
-            inputProps={{'data-testid': 'cimd-document-url-input'}}
+            slotProps={{htmlInput: {'data-testid': 'cimd-document-url-input'}}}
           />
           <Button
             variant="outlined"
@@ -131,8 +131,8 @@ export default function ConfigureMetadataDocument({
       </FormControl>
 
       {knownClients.length > 0 && (
-        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-          <Typography variant="body2" color="text.secondary">
+        <Stack direction="row" spacing={1} useFlexGap sx={{alignItems: 'center', flexWrap: 'wrap'}}>
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t('applications:cimd.document.quickPicks', 'Known clients:')}
           </Typography>
           {knownClients.map((client) => (

@@ -16,6 +16,11 @@ export interface Capabilities {
    */
   can: (resource: string, action?: string) => boolean;
   isLoading: boolean;
+  /**
+   * Whether the deployment requires projects: project-scoped resources are created only in a project, and
+   * every project manages every resource type. False while loading and when the server doesn't say.
+   */
+  projectsRequired?: boolean;
   /** Why the capabilities couldn't be read, so a page can say so instead of reporting a denial. */
   error?: Error | null;
   /** Reads the capabilities again after `error`. */

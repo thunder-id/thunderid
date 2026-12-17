@@ -17,7 +17,7 @@ type ApplicationDTO struct {
 	ID          string          `json:"id,omitempty" jsonschema:"Application ID. Auto-generated unique identifier."`
 	OUID        string          `json:"ouId,omitempty" jsonschema:"Organization unit ID. The OU this application belongs to. Defaults to the system OU."`
 	OUHandle    string          `json:"ouHandle,omitempty" jsonschema:"Organization unit handle. Resolved to an ID by the service layer."`
-	ProjectID   string          `json:"projectId,omitempty" jsonschema:"Project ID, required where projects are served. Places the application in the project. Its organization unit must belong to the project."`
+	ProjectID   string          `json:"projectId,omitempty" jsonschema:"Project ID, required where the deployment requires projects. Places the application in the project, in any organization unit."`
 	Name        string          `json:"name" jsonschema:"Application name."`
 	Description string          `json:"description,omitempty" jsonschema:"Optional description of the application's purpose or functionality."`
 	Type        ApplicationType `json:"type,omitempty" jsonschema:"Application type. Canonical platform/client class: browser, fullstack, mobile, m2m, mcp, or custom. Required at creation and immutable."`
@@ -193,12 +193,12 @@ type BasicApplicationResponse struct {
 	LogoURL                   string          `json:"logoUrl,omitempty" jsonschema:"Logo URL."`
 	AuthFlowID                string          `json:"authFlowId,omitempty" jsonschema:"Authentication Flow ID."`
 	DeviceGrantFlowID         string          `json:"deviceGrantFlowId,omitempty" jsonschema:"Device Grant Flow ID."`
+	CIBAFlowID                string          `json:"cibaFlowId,omitempty" jsonschema:"CIBA Flow ID."`
 	RegistrationFlowID        string          `json:"registrationFlowId,omitempty" jsonschema:"Registration Flow ID."`
 	IsRegistrationFlowEnabled bool            `json:"isRegistrationFlowEnabled" jsonschema:"Registration enabled status."`
 	RecoveryFlowID            string          `json:"recoveryFlowId,omitempty" jsonschema:"Recovery Flow ID."`
 	IsRecoveryFlowEnabled     bool            `json:"isRecoveryFlowEnabled" jsonschema:"Recovery enabled status."`
 	SignOutFlowID             string          `json:"signOutFlowId,omitempty" jsonschema:"Sign-out flow ID."`
-	IsSignOutFlowEnabled      bool            `json:"isSignOutFlowEnabled" jsonschema:"Sign-out enabled status."`
 	ThemeID                   string          `json:"themeId,omitempty" jsonschema:"Theme ID."`
 	LayoutID                  string          `json:"layoutId,omitempty" jsonschema:"Layout ID."`
 	Type                      ApplicationType `json:"type,omitempty" jsonschema:"Application type (browser, fullstack, mobile, m2m, mcp, custom)."`

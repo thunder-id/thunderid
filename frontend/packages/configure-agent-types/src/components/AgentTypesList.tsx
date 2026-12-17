@@ -1,13 +1,13 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {EditOrViewAction, QueryErrorNotice} from '@thunderid/components';
+import {EditOrViewAction, type EmptyListActionProps, EmptyListNotice, QueryErrorNotice} from '@thunderid/components';
 import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useDataGridLocaleText, useResolveDisplayName} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {IconButton, Stack, Tooltip, Typography, ListingTable, DataGrid} from '@wso2/oxygen-ui';
 import {Eye, Trash2} from '@wso2/oxygen-ui-icons-react';
-import {useCallback, useMemo, useState, type JSX} from 'react';
+import {useCallback, useMemo, useState, type JSX, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import AgentTypeDeleteDialog from './edit-agent-type/AgentTypeDeleteDialog';
@@ -21,7 +21,10 @@ import type {AgentTypeListItem} from '../models/agent-type';
  *
  * @public
  */
-export default function AgentTypesList(): JSX.Element {
+export default function AgentTypesList({
+  emptyAction = undefined,
+  onEmptyChange = undefined,
+}: EmptyListActionProps): JSX.Element {
   const navigate = useNavigate();
   const {t} = useTranslation();
   const logger = useLogger('AgentTypesList');
@@ -61,9 +64,9 @@ export default function AgentTypesList(): JSX.Element {
         // A display name can be a translation template, so the list shows and sorts by what it reads as.
         valueGetter: (_value, row): string => resolveDisplayName(row.displayName) || row.handle,
         renderCell: (params: DataGrid.GridRenderCellParams<AgentTypeListItem>) => (
-          <Stack justifyContent="center" sx={{height: '100%'}}>
+          <Stack sx={{justifyContent: 'center', height: '100%'}}>
             <Typography variant="body2">{resolveDisplayName(params.row.displayName) || params.row.handle}</Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{color: 'text.secondary'}}>
               {params.row.handle}
             </Typography>
           </Stack>
@@ -139,6 +142,14 @@ export default function AgentTypesList(): JSX.Element {
     [can, t, handleDeleteClick, handleViewClick, resolveDisplayName],
   );
 
+  // An empty list shows what is missing and why it is useful, in place of an empty grid.
+  const isEmpty = !isLoading && !agentTypesRequestError && !agentTypes?.length;
+
+  // The page hides its own create action while the empty notice offers it.
+  useEffect(() => {
+    onEmptyChange?.(isEmpty);
+  }, [isEmpty, onEmptyChange]);
+
   if (agentTypesRequestError) {
     return (
       <QueryErrorNotice
@@ -153,34 +164,45 @@ export default function AgentTypesList(): JSX.Element {
 
   return (
     <>
-      <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
-        <ListingTable.Container disablePaper>
-          <ListingTable.DataGrid
-            rows={agentTypes ?? []}
-            columns={columns}
-            getRowId={(row) => (row as AgentTypeListItem).id}
-            onRowClick={(params) => {
-              handleViewClick((params.row as AgentTypeListItem).id);
-            }}
-            initialState={{
-              pagination: {
-                paginationModel: {pageSize: 10},
-              },
-            }}
-            pageSizeOptions={[5, 10, 25, 50]}
-            disableRowSelectionOnClick
-            // Filtering is not wired end to end, so the column filter panel stays hidden.
-            disableColumnFilter
-            localeText={dataGridLocaleText}
-            autoHeight
-            sx={{
-              '& .MuiDataGrid-row': {
-                cursor: 'pointer',
-              },
-            }}
-          />
-        </ListingTable.Container>
-      </ListingTable.Provider>
+      {isEmpty ? (
+        <EmptyListNotice
+          action={emptyAction}
+          title={t('agentTypes:listing.empty.title', 'No agent types yet')}
+          description={t(
+            'agentTypes:listing.empty.description',
+            'Create an agent type to define the attributes your agents have.',
+          )}
+        />
+      ) : (
+        <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
+          <ListingTable.Container disablePaper>
+            <ListingTable.DataGrid
+              rows={agentTypes ?? []}
+              columns={columns}
+              getRowId={(row) => (row as AgentTypeListItem).id}
+              onRowClick={(params) => {
+                handleViewClick((params.row as AgentTypeListItem).id);
+              }}
+              initialState={{
+                pagination: {
+                  paginationModel: {pageSize: 10},
+                },
+              }}
+              pageSizeOptions={[5, 10, 25, 50]}
+              disableRowSelectionOnClick
+              // Filtering is not wired end to end, so the column filter panel stays hidden.
+              disableColumnFilter
+              localeText={dataGridLocaleText}
+              autoHeight
+              sx={{
+                '& .MuiDataGrid-row': {
+                  cursor: 'pointer',
+                },
+              }}
+            />
+          </ListingTable.Container>
+        </ListingTable.Provider>
+      )}
 
       <AgentTypeDeleteDialog
         open={selectedAgentTypeId !== null}

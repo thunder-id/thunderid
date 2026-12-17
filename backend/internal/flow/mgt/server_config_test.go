@@ -142,37 +142,58 @@ func (s *FlowConfigHandlerTestSuite) TestValidate_HandleValidatorRejectsUnknown(
 	s.Error(err)
 }
 
-// The attribute verification and credential reset entries name administrator-initiated flows, so their
-// handles are checked against that type, not ADMINISTRATION.
-func (s *FlowConfigHandlerTestSuite) TestValidate_AdminInitiatedEntriesAreAdminInitiated() {
+// Each per-purpose entry names a flow of one type: the attribute verification, credential reset and agent owner
+// verification entries administrator-initiated flows, not ADMINISTRATION, and the self attribute verification entry
+// the SELF flow applications start for the signed-in user. Their handles are checked against that type.
+func (s *FlowConfigHandlerTestSuite) TestValidate_PerPurposeEntriesCheckTheirFlowType() {
 	for _, test := range []struct {
-		key    string
-		handle string
-		cfg    flowconfig.FlowSectionConfig
+		key      string
+		handle   string
+		flowType providers.FlowType
+		cfg      flowconfig.FlowSectionConfig
 	}{
 		{"adminAttributeVerificationFlow", "default-admin-attribute-verification-flow",
+			providers.FlowTypeAdminInitiated,
 			flowconfig.FlowSectionConfig{AdminAttributeVerificationFlow: flowconfig.FlowTypeConfig{
 				DefaultHandle: "default-admin-attribute-verification-flow"}}},
 		{"adminUserCredentialResetFlow", "default-admin-user-credential-reset-flow",
+			providers.FlowTypeAdminInitiated,
 			flowconfig.FlowSectionConfig{AdminUserCredentialResetFlow: flowconfig.FlowTypeConfig{
 				DefaultHandle: "default-admin-user-credential-reset-flow"}}},
+		{"adminAgentOwnerVerificationFlow", "default-admin-agent-owner-verification-flow",
+			providers.FlowTypeAdminInitiated,
+			flowconfig.FlowSectionConfig{AdminAgentOwnerVerificationFlow: flowconfig.FlowTypeConfig{
+				DefaultHandle: "default-admin-agent-owner-verification-flow"}}},
+		{"selfAttributeVerificationFlow", "acme-self-attribute-verification",
+			providers.FlowTypeSelf,
+			flowconfig.FlowSectionConfig{SelfAttributeVerificationFlow: flowconfig.FlowTypeConfig{
+				DefaultHandle: "acme-self-attribute-verification"}}},
 	} {
 		s.Run(test.key, func() {
 			var gotHandle string
 			var gotType providers.FlowType
 			s.handler.SetHandleValidator(func(_ context.Context, handle string, flowType providers.FlowType) bool {
 				gotHandle, gotType = handle, flowType
-				return flowType == providers.FlowTypeAdminInitiated
+				return flowType == test.flowType
 			})
 
 			s.Require().NoError(s.handler.Validate(context.Background(), test.cfg, nil, nil))
 			s.Equal(test.handle, gotHandle)
-			s.Equal(providers.FlowTypeAdminInitiated, gotType)
+			s.Equal(test.flowType, gotType)
 
 			s.handler.SetHandleValidator(func(_ context.Context, _ string, _ providers.FlowType) bool { return false })
 			s.ErrorContains(s.handler.Validate(context.Background(), test.cfg, nil, nil), test.key+".defaultHandle")
 		})
 	}
+}
+
+// The self attribute verification flow expires on selfFlow.expirySeconds, so an expiry on its own entry is refused
+// rather than stored unused.
+func (s *FlowConfigHandlerTestSuite) TestValidate_SelfAttributeVerificationFlowRefusesExpiry() {
+	cfg := flowconfig.FlowSectionConfig{SelfAttributeVerificationFlow: flowconfig.FlowTypeConfig{ExpirySeconds: 600}}
+
+	s.ErrorContains(s.handler.Validate(context.Background(), cfg, nil, nil),
+		"selfAttributeVerificationFlow.expirySeconds")
 }
 
 func (s *FlowConfigHandlerTestSuite) TestValidate_NoValidatorSkipsHandleCheck() {
@@ -324,22 +345,39 @@ func (s *FlowConfigHandlerTestSuite) TestMerge_AgentOnboardingHandleOverlays() {
 	s.Equal("default-agent-onboarding-flow", kept.AgentOnboardingFlow.DefaultHandle)
 }
 
+// A self attribute verification flow set through the writable layer replaces the declarative one, and an empty
+// writable layer leaves it standing.
+func (s *FlowConfigHandlerTestSuite) TestMerge_SelfAttributeVerificationHandleOverlays() {
+	ro := flowconfig.FlowSectionConfig{SelfAttributeVerificationFlow: flowconfig.FlowTypeConfig{
+		DefaultHandle: "default-self-attribute-verification-flow"}}
+
+	overridden, ok := s.handler.Merge(ro, flowconfig.FlowSectionConfig{
+		SelfAttributeVerificationFlow: flowconfig.FlowTypeConfig{DefaultHandle: "acme-self-attribute-verification"},
+	}).(flowconfig.FlowSectionConfig)
+	s.Require().True(ok)
+	s.Equal("acme-self-attribute-verification", overridden.SelfAttributeVerificationFlow.DefaultHandle)
+
+	kept, _ := s.handler.Merge(ro, flowconfig.FlowSectionConfig{}).(flowconfig.FlowSectionConfig)
+	s.Equal("default-self-attribute-verification-flow", kept.SelfAttributeVerificationFlow.DefaultHandle)
+}
+
 // everyAdministrationFlow names a handle, prefixed with prefix, for every administration flow.
 func everyAdministrationFlow(prefix string) flowconfig.FlowSectionConfig {
 	handle := func(name string) flowconfig.FlowTypeConfig {
 		return flowconfig.FlowTypeConfig{DefaultHandle: prefix + "-" + name}
 	}
 	return flowconfig.FlowSectionConfig{
-		AdminAttributeVerificationFlow: handle("admin-attribute-verification"),
-		AdminUserCredentialResetFlow:   handle("admin-user-credential-reset"),
-		UserUnlockFlow:                 handle("user-unlock"),
-		UserSuspendFlow:                handle("user-suspend"),
-		UserUnsuspendFlow:              handle("user-unsuspend"),
-		AgentUnlockFlow:                handle("agent-unlock"),
-		AgentSuspendFlow:               handle("agent-suspend"),
-		AgentUnsuspendFlow:             handle("agent-unsuspend"),
-		ApplicationSuspendFlow:         handle("application-suspend"),
-		ApplicationUnsuspendFlow:       handle("application-unsuspend"),
+		AdminAttributeVerificationFlow:  handle("admin-attribute-verification"),
+		AdminUserCredentialResetFlow:    handle("admin-user-credential-reset"),
+		AdminAgentOwnerVerificationFlow: handle("agent-owner-verification"),
+		UserUnlockFlow:                  handle("user-unlock"),
+		UserSuspendFlow:                 handle("user-suspend"),
+		UserUnsuspendFlow:               handle("user-unsuspend"),
+		AgentUnlockFlow:                 handle("agent-unlock"),
+		AgentSuspendFlow:                handle("agent-suspend"),
+		AgentUnsuspendFlow:              handle("agent-unsuspend"),
+		ApplicationSuspendFlow:          handle("application-suspend"),
+		ApplicationUnsuspendFlow:        handle("application-unsuspend"),
 	}
 }
 

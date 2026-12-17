@@ -52,9 +52,16 @@ func (eh *exportHandler) HandleExportRequest(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	jsonResponse := JSONExportResponse{
-		Resources:            buildCombinedResources(exportResponse.Files),
-		EnvironmentVariables: "",
+	jsonResponse := JSONExportResponse{EnvironmentVariables: ""}
+	if exportRequest.Options != nil && exportRequest.Options.ValueReferences {
+		jsonResponse.Files = exportResponse.Files
+		jsonResponse.Summary = exportResponse.Summary
+	} else {
+		jsonResponse.Resources = buildCombinedResources(exportResponse.Files)
+		// The resources that could not be exported are reported, so a caller can tell a partial export.
+		if exportResponse.Summary != nil && len(exportResponse.Summary.Errors) > 0 {
+			jsonResponse.Summary = exportResponse.Summary
+		}
 	}
 	if exportResponse.EnvFile != nil {
 		jsonResponse.EnvironmentVariables = exportResponse.EnvFile.Content
@@ -81,10 +88,33 @@ func buildCombinedResources(files []ExportFile) string {
 	return builder.String()
 }
 
+// combinedFileSeparator is what buildCombinedResources puts between two files and the start of the second.
+const combinedFileSeparator = "\n---\n# File: "
+
+// SplitCombinedResources reads the files of a combined export, as buildCombinedResources writes them,
+// back into their names and contents.
+func SplitCombinedResources(resources string) []ExportFile {
+	if resources == "" {
+		return nil
+	}
+	parts := strings.Split(strings.TrimPrefix(resources, "# File: "), combinedFileSeparator)
+	files := make([]ExportFile, 0, len(parts))
+	for _, part := range parts {
+		name, content, _ := strings.Cut(part, "\n")
+		files = append(files, ExportFile{FileName: name, Content: content, Size: int64(len(content))})
+	}
+	return files
+}
+
 // handleError handles service errors and sends appropriate HTTP responses.
 func (eh *exportHandler) handleError(ctx context.Context, w http.ResponseWriter, svcErr *tidcommon.ServiceError) {
 	statusCode := http.StatusInternalServerError
-	if svcErr.Type == tidcommon.ClientErrorType {
+	switch {
+	case svcErr.Code == ErrorValueReferencesNeedManagementKey.Code ||
+		svcErr.Code == ErrorManagementKeyNeedsValueReferences.Code ||
+		svcErr.Code == ErrorDefaultGatewayDeniedExport.Code:
+		statusCode = http.StatusForbidden
+	case svcErr.Type == tidcommon.ClientErrorType:
 		statusCode = http.StatusBadRequest
 	}
 

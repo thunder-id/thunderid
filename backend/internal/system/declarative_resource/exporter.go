@@ -58,12 +58,22 @@ type ResourceExporter interface {
 	GetResourceRules() *ResourceRules
 }
 
+// ProjectScopedExporter is implemented by an exporter whose resources can belong to a project, so that an
+// export can be limited to the resources of one project.
+type ProjectScopedExporter interface {
+	// GetProjectResourceIDs returns the IDs of the resources that belong to the project.
+	GetProjectResourceIDs(ctx context.Context, projectID string) ([]string, *tidcommon.ServiceError)
+	// GetResourceProjectID returns the ID of the project a resource the exporter read belongs to, or ""
+	// when it belongs to no project.
+	GetResourceProjectID(resource interface{}) string
+}
+
 // PerResourceRuler is an optional interface that an exporter can implement to provide
 // resource-instance-specific parameterization rules. When implemented, the export service
 // will call GetResourceRulesForResource instead of GetResourceRules, allowing the exporter
 // to tailor rules based on the resource's own data (e.g. omit client_secret for public clients).
 type PerResourceRuler interface {
-	GetResourceRulesForResource(resource interface{}) *ResourceRules
+	GetResourceRulesForResource(ctx context.Context, resource interface{}) *ResourceRules
 }
 
 // ResourceIdentifier is implemented by an exporter whose export names values, so that the ID a name is
@@ -106,6 +116,21 @@ func SecretFieldsOf(exporters []ResourceExporter) map[string][]string {
 // "{{.NAME}}" where it writes templates.
 type ReferenceWriter interface {
 	WriteValueReferences(references bool)
+}
+
+// valueReferencesKey marks a context whose export writes value references whatever the plane's style.
+type valueReferencesKey struct{}
+
+// WithValueReferences returns a context whose export writes value references, as a control plane's
+// does, rather than the style the plane exports in.
+func WithValueReferences(ctx context.Context) context.Context {
+	return context.WithValue(ctx, valueReferencesKey{}, true)
+}
+
+// WritesValueReferences reports whether the context's export writes value references.
+func WritesValueReferences(ctx context.Context) bool {
+	references, _ := ctx.Value(valueReferencesKey{}).(bool)
+	return references
 }
 
 // CredentialPlaceholders returns the placeholder an export writes for each credential a resource

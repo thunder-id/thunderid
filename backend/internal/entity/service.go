@@ -68,6 +68,18 @@ type EntityServiceInterface interface {
 		plaintextUpdates json.RawMessage) error
 	UpdateSystemCredentials(ctx context.Context, entityID string,
 		plaintextUpdates json.RawMessage) error
+	// AddSystemCredentialIfUnchanged stores a system credential already in stored form, under the entity lock and
+	// only when the entity holds no credential of that type and its credentials have not changed since
+	// unchangedSince. It reports whether it stored it.
+	AddSystemCredentialIfUnchanged(ctx context.Context, entityID, credentialType string,
+		storedEntries json.RawMessage, unchangedSince time.Time) (bool, error)
+	// GetLastUsedStep returns the step of the method's last accepted one-time code, zero when none. A missing
+	// runtime row is created.
+	GetLastUsedStep(ctx context.Context, entityID string, method providers.AuthenticationMethod) (uint64, error)
+	// SetLastUsedStepIfUnchanged records the step of the method's last accepted one-time code, only while the
+	// recorded one is still expected. It reports whether it wrote.
+	SetLastUsedStepIfUnchanged(ctx context.Context, entityID string, method providers.AuthenticationMethod,
+		step, expected uint64) (bool, error)
 	// RemoveCredential removes the stored values of one declared credential and returns the credential
 	// marker it wrote.
 	RemoveCredential(ctx context.Context, entityID, credentialType string) (string, error)
@@ -700,7 +712,8 @@ func (s *entityService) UpdateSystemAttributes(ctx context.Context, entityID str
 	if err := s.validateIndexedValueLimit(attrs); err != nil {
 		return err
 	}
-	return s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+	var cleared []clearedVerification
+	err := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
 		current, err := s.store.LockEntity(txCtx, entityID)
 		if err != nil {
 			return err
@@ -710,8 +723,20 @@ func (s *entityService) UpdateSystemAttributes(ctx context.Context, entityID str
 		if err != nil {
 			return err
 		}
+
+		if current.Category == providers.EntityCategoryAgent {
+			if preserved, cleared, err = s.invalidateOwnerVerification(current, preserved); err != nil {
+				return err
+			}
+		}
 		return s.store.UpdateSystemAttributes(txCtx, entityID, preserved)
 	})
+	if err != nil {
+		return err
+	}
+
+	s.publishClearedVerifications(ctx, entityID, cleared)
+	return nil
 }
 
 // UpdateOwnership moves an entity to another organization unit and project.
@@ -1817,9 +1842,10 @@ func (s *entityService) UpdateSystemCredentials(ctx context.Context, entityID st
 		return fmt.Errorf("failed to unmarshal hashed updates: %w", err)
 	}
 
-	// Fetch existing, merge, and store.
+	// Fetch existing under the entity lock, merge, and store, so a concurrent system credential write such as
+	// AddSystemCredentialIfUnchanged is not overwritten with a stale copy.
 	return s.transactioner.Transact(ctx, func(txCtx context.Context) error {
-		existing, err := s.store.GetEntityWithCredentials(txCtx, entityID)
+		existing, err := s.store.LockEntityWithCredentials(txCtx, entityID)
 		if err != nil {
 			return err
 		}
@@ -1853,6 +1879,62 @@ func (s *entityService) UpdateSystemCredentials(ctx context.Context, entityID st
 		return s.setReservedAttribute(txCtx, entityID, authnprovidercm.SystemAttrCredentialUpdatedAt,
 			time.Now().UTC().Format(time.RFC3339))
 	})
+}
+
+// AddSystemCredentialIfUnchanged stores a system credential already in stored form, under the entity lock and
+// only when the entity holds no credential of that type and its credential marker is not later than
+// unchangedSince, so a credential change after the caller started, such as a removal, ends what it started. The
+// entries are written as given, without hashing, and the entity's other system credentials are kept unchanged.
+// It reports whether it stored them.
+func (s *entityService) AddSystemCredentialIfUnchanged(ctx context.Context, entityID, credentialType string,
+	storedEntries json.RawMessage, unchangedSince time.Time) (bool, error) {
+	added := false
+	err := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		existing, err := s.store.LockEntityWithCredentials(txCtx, entityID)
+		if err != nil {
+			return err
+		}
+		changed, err := credentialChangedAfter(existing.Entity.SystemAttributes, unchangedSince)
+		if err != nil || changed {
+			return err
+		}
+
+		creds := make(map[string]json.RawMessage)
+		if len(existing.SystemCredentials) > 0 {
+			if err := json.Unmarshal(existing.SystemCredentials, &creds); err != nil {
+				return fmt.Errorf("failed to unmarshal existing credentials: %w", err)
+			}
+		}
+		if _, held := creds[credentialType]; held {
+			return nil
+		}
+		creds[credentialType] = storedEntries
+
+		merged, err := json.Marshal(creds)
+		if err != nil {
+			return fmt.Errorf("failed to marshal merged credentials: %w", err)
+		}
+		added = true
+		return s.store.UpdateSystemCredentials(txCtx, entityID, merged)
+	})
+	return added && err == nil, err
+}
+
+// credentialChangedAfter reports whether the credential marker in systemAttributes is later than at. An entity
+// with no marker has had no credential change.
+func credentialChangedAfter(systemAttributes json.RawMessage, at time.Time) (bool, error) {
+	var attrs map[string]any
+	if len(systemAttributes) > 0 {
+		if err := json.Unmarshal(systemAttributes, &attrs); err != nil {
+			return false, fmt.Errorf("failed to unmarshal system attributes: %w", err)
+		}
+	}
+	stored, _ := attrs[authnprovidercm.SystemAttrCredentialUpdatedAt].(string)
+	if stored == "" {
+		return false, nil
+	}
+	marker, err := time.Parse(time.RFC3339Nano, stored)
+	return marker.After(at), err
 }
 
 // withoutCreateProtectedAttributes drops incoming linked identities and verification metadata.
@@ -2392,6 +2474,31 @@ func (s *entityService) ClearAccessStateIfUnchanged(ctx context.Context, entityI
 	return s.runtimeStore.ClearAccessStateIfUnchanged(ctx, entityID, method, revision)
 }
 
+// GetLastUsedStep returns the step of the method's last accepted one-time code, zero when none. A missing runtime
+// row is created, so a guarded write has a row to update.
+func (s *entityService) GetLastUsedStep(ctx context.Context, entityID string,
+	method providers.AuthenticationMethod) (uint64, error) {
+	entity, err := s.store.GetEntity(ctx, entityID)
+	if err != nil {
+		return 0, err
+	}
+	record, err := s.governedRuntimeData(ctx, entity, true)
+	if err != nil {
+		return 0, err
+	}
+
+	var attrs lastUsedStepRuntimeAttributes
+	err = json.Unmarshal(record.Attributes, &attrs)
+	return attrs.LastUsedSteps[method], err
+}
+
+// SetLastUsedStepIfUnchanged records the step of the method's last accepted one-time code, only while the
+// recorded one is still expected. It reports whether it wrote.
+func (s *entityService) SetLastUsedStepIfUnchanged(ctx context.Context, entityID string,
+	method providers.AuthenticationMethod, step, expected uint64) (bool, error) {
+	return s.runtimeStore.SetLastUsedStepIfUnchanged(ctx, entityID, method, step, expected)
+}
+
 // RecordLogin stores when access was last granted, unless the stored value is already within
 // [notBefore, at].
 func (s *entityService) RecordLogin(ctx context.Context, entityID string,
@@ -2447,7 +2554,7 @@ func (s *entityService) RecordAttributeVerification(ctx context.Context,
 	applied := false
 	_, err := s.transactOnLockedEntity(ctx, pinned, func(txCtx context.Context, current providers.Entity,
 		verifiableAttributes map[string]string) error {
-		stored, err := s.storedContactValue(current.Attributes, verifiableAttributes, record.Attribute)
+		stored, err := s.verifiableValue(current, verifiableAttributes, record.Attribute)
 		if err != nil || stored != record.Value {
 			return err
 		}
@@ -2553,11 +2660,12 @@ func (s *entityService) publishClearedVerifications(ctx context.Context, entityI
 // attribute, never its value, and names the caller as the actor outside a runtime context.
 func (s *entityService) newVerificationInvalidatedEvent(ctx context.Context, entityID string,
 	cleared clearedVerification) *providers.Event {
+	subjectType := event.PrincipalType(string(cleared.category))
 	evt := event.NewEvent(syscontext.GetTraceID(ctx), string(event.EventTypeAttributeVerificationInvalidated),
 		event.ComponentEntityService).
 		WithStatus(providers.StatusSuccess).
 		WithData(event.DataKey.Subject, entityID).
-		WithData(event.DataKey.SubjectType, event.PrincipalTypeUser).
+		WithData(event.DataKey.SubjectType, subjectType).
 		WithData(event.DataKey.Attribute, cleared.attribute).
 		WithData(event.DataKey.InvalidationReason, string(cleared.reason))
 	if actor := security.GetSubject(ctx); actor != "" && !security.IsRuntimeContext(ctx) {
@@ -2630,6 +2738,10 @@ func (s *entityService) transactOnLockedEntity(ctx context.Context, existing pro
 func (s *entityService) invalidateVerification(current providers.Entity, nextType string,
 	verifiableAttributes map[string]string, nextAttributes, systemAttributes json.RawMessage) (
 	json.RawMessage, []clearedVerification, error) {
+	if current.Category == providers.EntityCategoryAgent {
+		return s.invalidateOwnerVerification(current, systemAttributes)
+	}
+
 	if current.Category != providers.EntityCategoryUser {
 		return systemAttributes, nil, nil
 	}
@@ -2647,7 +2759,7 @@ func (s *entityService) invalidateVerification(current providers.Entity, nextTyp
 	if current.Type != nextType {
 		for _, name := range slices.Sorted(maps.Keys(entries)) {
 			cleared = append(cleared, clearedVerification{attribute: name,
-				reason: verificationUserTypeChanged})
+				reason: verificationUserTypeChanged, category: current.Category})
 		}
 	} else {
 		cleared, err = s.changedVerifiedValues(current, verifiableAttributes, nextAttributes, entries)
@@ -2670,6 +2782,52 @@ func (s *entityService) invalidateVerification(current providers.Entity, nextTyp
 	}
 
 	return invalidated, cleared, nil
+}
+
+// invalidateOwnerVerification removes an agent's owner verification when the system attributes being written
+// change the owner it was recorded for, or no longer name an owner that can be verified.
+func (s *entityService) invalidateOwnerVerification(current providers.Entity, systemAttributes json.RawMessage) (
+	json.RawMessage, []clearedVerification, error) {
+	entries, err := ReadRecordedAttributeVerifications(systemAttributes)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if _, recorded := entries[AgentOwnerVerificationAttribute]; !recorded {
+		return systemAttributes, nil, nil
+	}
+
+	before, beforeType := AgentOwnerContact(current.SystemAttributes)
+	after, afterType := AgentOwnerContact(systemAttributes)
+	if after != "" && after == before && afterType == beforeType {
+		return systemAttributes, nil, nil
+	}
+
+	reason := verificationValueChanged
+	if after == "" {
+		reason = verificationValueRemoved
+	}
+
+	delete(entries, AgentOwnerVerificationAttribute)
+	invalidated, err := s.withVerifiedAttributes(systemAttributes, entries)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return invalidated, []clearedVerification{{attribute: AgentOwnerVerificationAttribute, reason: reason,
+		category: current.Category}}, nil
+}
+
+// verifiableValue returns the canonical value a verification of the attribute is recorded for: an agent's
+// owner managed in another identity system, or an email or mobile attribute of the entity's type.
+func (s *entityService) verifiableValue(current providers.Entity, verifiableAttributes map[string]string,
+	attribute string) (string, error) {
+	if current.Category == providers.EntityCategoryAgent && attribute == AgentOwnerVerificationAttribute {
+		value, _ := AgentOwnerContact(current.SystemAttributes)
+		return value, nil
+	}
+
+	return s.storedContactValue(current.Attributes, verifiableAttributes, attribute)
 }
 
 // withVerifiedAttributes returns the system attributes with the recorded verification replaced by entries.
@@ -2723,7 +2881,7 @@ func (s *entityService) changedVerifiedValues(current providers.Entity, verifiab
 			reason = verificationValueRemoved
 		}
 
-		cleared = append(cleared, clearedVerification{attribute: name, reason: reason})
+		cleared = append(cleared, clearedVerification{attribute: name, reason: reason, category: current.Category})
 	}
 
 	return cleared, nil

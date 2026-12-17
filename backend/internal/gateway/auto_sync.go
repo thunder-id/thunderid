@@ -47,18 +47,18 @@ func (r *syncRuns) last(projectID string) (AutoSyncRun, bool) {
 	return run, ok
 }
 
-// latestResources is the content of the newest version before a capture, for what the capture changed
-// to be read from. A deployment without a version, or one that cannot be read, has none.
-func (s *versionService) latestResources(ctx context.Context) string {
-	seq, err := s.versions.Latest(ctx)
-	if err != nil || seq == 0 {
+// resourcesAt is the content of the version with a sequence number, for what a capture changed to be read
+// from. A sequence that holds no version, such as the one before the first, or one that cannot be read, has
+// none.
+func (s *versionService) resourcesAt(ctx context.Context, seq int) string {
+	if seq <= 0 {
 		return ""
 	}
-	latest, err := s.versions.Get(ctx, seq)
-	if err != nil || latest == nil {
+	version, err := s.versions.Get(ctx, seq)
+	if err != nil || version == nil {
 		return ""
 	}
-	return latest.Resources
+	return version.Resources
 }
 
 // syncAfterCapture deploys what a capture changed. While no project has a sync setting of its own, auto
@@ -185,6 +185,13 @@ func (s *versionService) firstGatewayOf(ctx context.Context, named string) (stri
 		gw, svcErr := s.gateway(ctx, named)
 		if svcErr != nil {
 			return "", svcErr
+		}
+		// A setting kept from before the default gateway became the source names a gateway that is never
+		// deployed to, so the project has no first gateway.
+		if s.pipeline.defaultIsSource && gw.IsDefault {
+			s.logger.Warn(ctx, "A project's first gateway is the default gateway, which is never deployed to",
+				log.String("gatewayId", gw.ID))
+			return "", nil
 		}
 		return gw.ID, nil
 	}

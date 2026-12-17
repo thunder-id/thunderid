@@ -68,7 +68,7 @@ export default function GatewayValuesPage(): JSX.Element {
       </Box>
     );
   } else if (!gateway) {
-    body = <Alert severity="error">{t('explorer.noGateway', 'No gateway is registered under this id.')}</Alert>;
+    body = <Alert severity="error">{t('explorer.noGateway', 'No runtime is registered under this id.')}</Alert>;
   } else if (running.isError) {
     body = (
       <Alert severity="error">
@@ -156,7 +156,7 @@ export default function GatewayValuesPage(): JSX.Element {
           <PageTitle.SubHeader>
             {t(
               'values.description',
-              'The variables and secrets this gateway holds. The configuration refers to them by name; each gateway holds its own.',
+              'The variables and secrets this runtime holds. The configuration refers to them by name; each runtime holds its own.',
             )}
           </PageTitle.SubHeader>
         </PageTitle>

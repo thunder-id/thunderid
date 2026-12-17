@@ -74,9 +74,9 @@ function ClassesPropertyField({
           options={[] as string[]}
           value={classNames}
           onChange={(_event: SyntheticEvent, newValue: string[]) => commitClasses(newValue)}
-          renderTags={(value: string[], getTagProps) =>
+          renderValue={(value: string[], getItemProps) =>
             value.map((option: string, index: number) => {
-              const {key, ...tagProps} = getTagProps({index});
+              const {key, ...tagProps} = getItemProps({index});
               return <Chip key={key} size="small" label={option} {...tagProps} />;
             })
           }

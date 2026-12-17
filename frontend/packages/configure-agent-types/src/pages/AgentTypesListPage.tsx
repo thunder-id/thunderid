@@ -6,7 +6,7 @@ import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {Button, PageContent, PageTitle} from '@wso2/oxygen-ui';
 import {Plus} from '@wso2/oxygen-ui-icons-react';
-import type {JSX} from 'react';
+import {useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import AgentTypesList from '../components/AgentTypesList';
@@ -20,9 +20,27 @@ import useAgentTypeRoutes from '../hooks/useAgentTypeRoutes';
 export default function AgentTypesListPage(): JSX.Element {
   const navigate = useNavigate();
   const {t} = useTranslation();
+  const [isListEmpty, setIsListEmpty] = useState(false);
   const logger = useLogger('AgentTypesListPage');
   const routes = useAgentTypeRoutes();
   const {can} = useCapabilitiesContext();
+
+  // The create action. While the list is empty it moves from the page title into the empty notice.
+  const addAction = can('agenttype', 'create') ? (
+    <Button
+      variant="contained"
+      startIcon={<Plus size={18} />}
+      onClick={() => {
+        (async () => {
+          await navigate(routes.create());
+        })().catch((error: unknown) => {
+          logger.error('Failed to navigate to create agent type page', {error});
+        });
+      }}
+    >
+      {t('agentTypes:createAgentType', 'Create agent type')}
+    </Button>
+  ) : undefined;
 
   return (
     <PageContent>
@@ -33,26 +51,10 @@ export default function AgentTypesListPage(): JSX.Element {
           {t('agentTypes:subtitle', 'Define and manage agent types with custom schemas')}{' '}
           <ExternalLink docKey="agentTypes" />
         </PageTitle.SubHeader>
-        <PageTitle.Actions>
-          {can('agenttype', 'create') && (
-            <Button
-              variant="contained"
-              startIcon={<Plus size={18} />}
-              onClick={() => {
-                (async () => {
-                  await navigate(routes.create());
-                })().catch((error: unknown) => {
-                  logger.error('Failed to navigate to create agent type page', {error});
-                });
-              }}
-            >
-              {t('agentTypes:createAgentType', 'Create agent type')}
-            </Button>
-          )}
-        </PageTitle.Actions>
+        <PageTitle.Actions>{!isListEmpty && addAction}</PageTitle.Actions>
       </PageTitle>
 
-      <AgentTypesList />
+      <AgentTypesList emptyAction={addAction} onEmptyChange={setIsListEmpty} />
     </PageContent>
   );
 }

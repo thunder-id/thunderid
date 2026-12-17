@@ -262,6 +262,8 @@ func (s *EnforcerScopeTestSuite) TestUnitScopedRevocationRejectsOnlyTokensIssued
 			entry(revocation.EntityScopeOUCriterionValue(user, audience, "read", "ou-a"))}},
 		"entity scope subtree": {EntityScopeSubtreeOUs: []revokedEntry{
 			entry(revocation.EntityScopeSubtreeOUCriterionValue(user, audience, "reports", ":", "ou-a"))}},
+		"audience": {AudienceOUs: []revokedEntry{
+			entry(revocation.OUAudienceCriteria("ou-a", []string{audience})[0].Value)}},
 	}
 	for name, snapshot := range cases {
 		s.Run(name, func() {

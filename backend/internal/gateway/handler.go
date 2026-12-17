@@ -120,7 +120,20 @@ func decodeRegistration(w http.ResponseWriter, r *http.Request) (*RegisterReques
 // decodeBody reads the request body as one JSON object into target, on the terms
 // decodeRegistration describes.
 func decodeBody(w http.ResponseWriter, r *http.Request, target any) bool {
+	return decodeJSON(w, r, target, false)
+}
+
+// decodeStrictBody reads the request body as decodeBody does, and refuses one that carries a field the
+// target does not have, so a field no longer accepted is not silently dropped.
+func decodeStrictBody(w http.ResponseWriter, r *http.Request, target any) bool {
+	return decodeJSON(w, r, target, true)
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, target any, strict bool) bool {
 	decoder := json.NewDecoder(r.Body)
+	if strict {
+		decoder.DisallowUnknownFields()
+	}
 	if err := decoder.Decode(target); err != nil {
 		handleError(r.Context(), w, &ErrorInvalidRegistrationBody)
 		return false

@@ -51,10 +51,13 @@ func (s *FederatedMappingSuite) TestOAuthTokenEndpointError() {
 	sub := s.knownOAuthIdentity().Sub
 	defer s.mockOAuth.ClearOverrides()
 	s.mockOAuth.SetTokenResponseOverride(func() (int, string) {
-		return http.StatusBadRequest, `{"error":"invalid_grant"}`
+		return http.StatusUnauthorized, `{"error":"invalid_client"}`
 	})
 
-	s.authFails(s.authenticateOAuth(sub), "a rejected token exchange must not authenticate")
+	s.applyConfigTo("oauth", s.oauthIDPID, mapping(fedPersonType.Handle, pair("email", "email")))
+	status, _, code := s.authenticateDirectVia(s.oauthIDPID, sub)
+	s.Equal(http.StatusBadRequest, status, "a rejected token exchange should fail as a client error")
+	s.Equal("AUTHN-1014", code, "expected the rejected token request error")
 }
 
 // BO18: the token endpoint answers with something that is not JSON.

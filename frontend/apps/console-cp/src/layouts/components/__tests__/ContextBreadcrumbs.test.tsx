@@ -231,7 +231,7 @@ describe('ContextBreadcrumbs', () => {
       expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     });
 
-    it("renders nothing on a gateway's pages", () => {
+    it("renders nothing on a runtime's pages", () => {
       select(core);
       renderTrail(false);
 

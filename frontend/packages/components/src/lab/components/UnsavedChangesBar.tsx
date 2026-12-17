@@ -66,7 +66,7 @@ export default function UnsavedChangesBar({
           {error}
         </Alert>
       )}
-      <Stack direction="row" spacing={2} alignItems="center">
+      <Stack direction="row" spacing={2} sx={{alignItems: 'center'}}>
         <Typography variant="body2" sx={{display: 'flex', alignItems: 'center', gap: 1}}>
           <Box
             component="span"

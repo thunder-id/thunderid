@@ -5,6 +5,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -77,10 +78,11 @@ func (suite *ApplicationToolsTestSuite) TestListApplications_Success() {
 		},
 	}
 
-	mockService.On("GetApplicationList", mock.Anything, mock.Anything).Return(&model.ApplicationListResponse{
-		TotalResults: 2,
-		Applications: expectedApps,
-	}, nil)
+	mockService.On("GetOrganizationApplicationList", mock.Anything, mock.Anything, false).
+		Return(&model.ApplicationListResponse{
+			TotalResults: 2,
+			Applications: expectedApps,
+		}, nil)
 
 	ctx := context.Background()
 	req := &mcp.CallToolRequest{}
@@ -100,9 +102,10 @@ func (suite *ApplicationToolsTestSuite) TestListApplications_Error() {
 	mockService := NewApplicationServiceInterfaceMock(suite.T())
 	tools := &applicationTools{appService: mockService}
 
-	mockService.On("GetApplicationList", mock.Anything, mock.Anything).Return(nil, &tidcommon.ServiceError{
-		ErrorDescription: tidcommon.I18nMessage{DefaultValue: "database error"},
-	})
+	mockService.On("GetOrganizationApplicationList", mock.Anything, mock.Anything, false).
+		Return(nil, &tidcommon.ServiceError{
+			ErrorDescription: tidcommon.I18nMessage{DefaultValue: "database error"},
+		})
 
 	ctx := context.Background()
 	req := &mcp.CallToolRequest{}
@@ -131,7 +134,14 @@ func (suite *ApplicationToolsTestSuite) TestListApplications_Scoped() {
 		"an organization unit": {
 			input: model.ApplicationListInput{OUID: "ou-1"},
 			expect: func(m *ApplicationServiceInterfaceMock) {
-				m.On("GetApplicationList", mock.Anything, ouFilter).Return(listed, nil)
+				m.On("GetOrganizationApplicationList", mock.Anything, ouFilter, false).Return(listed, nil)
+			},
+		},
+		"every application, the ones of projects too": {
+			input: model.ApplicationListInput{IncludeAll: true},
+			expect: func(m *ApplicationServiceInterfaceMock) {
+				m.On("GetOrganizationApplicationList", mock.Anything, map[string]interface{}(nil), true).
+					Return(listed, nil)
 			},
 		},
 		"a project": {
@@ -174,6 +184,40 @@ func (suite *ApplicationToolsTestSuite) TestListApplications_ProjectError() {
 	assert.Error(suite.T(), err)
 	assert.Equal(suite.T(), model.ApplicationListOutput{}, output)
 	assert.Contains(suite.T(), err.Error(), "failed to list applications")
+}
+
+func (suite *ApplicationToolsTestSuite) TestCallTool_ListApplicationsHasNoSignOutEnabledFlag() {
+	mockService := NewApplicationServiceInterfaceMock(suite.T())
+	mockService.On("GetOrganizationApplicationList", mock.Anything, mock.Anything, false).
+		Return(&model.ApplicationListResponse{
+			TotalResults: 1,
+			Applications: []model.BasicApplicationResponse{
+				{ID: "app1", Name: "App 1", SignOutFlowID: "signout-flow-1"},
+			},
+		}, nil)
+	session := suite.toolSession(mockService)
+	ctx := context.Background()
+
+	tools, err := session.ListTools(ctx, nil)
+	suite.Require().NoError(err)
+	var outputSchema []byte
+	for _, t := range tools.Tools {
+		if t.Name == "list_applications" {
+			outputSchema, err = json.Marshal(t.OutputSchema)
+			suite.Require().NoError(err)
+		}
+	}
+	suite.Require().NotEmpty(outputSchema, "list_applications must be registered")
+	assert.Contains(suite.T(), string(outputSchema), "signOutFlowId")
+	assert.NotContains(suite.T(), string(outputSchema), "isSignOutFlowEnabled")
+
+	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_applications", Arguments: map[string]any{}})
+	suite.Require().NoError(err)
+	suite.Require().False(result.IsError, "content: %s", toolResultText(result))
+	content, err := json.Marshal(result.StructuredContent)
+	suite.Require().NoError(err)
+	assert.Contains(suite.T(), string(content), `"signOutFlowId":"signout-flow-1"`)
+	assert.NotContains(suite.T(), string(content), "isSignOutFlowEnabled")
 }
 
 func (suite *ApplicationToolsTestSuite) TestGetApplicationByID_Success() {

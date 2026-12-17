@@ -385,11 +385,11 @@ export default function OAuth2ConfigSection({
             onChange={(e) => onOAuth2ConfigChange?.(applyGrantTypesChange(oauth2Config, e.target.value as string[]))}
             renderValue={(selected) =>
               selected.length === 0 ? (
-                <Typography color="text.secondary" variant="body2">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {t('applications:edit.advanced.grantTypes.placeholder')}
                 </Typography>
               ) : (
-                <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                <Stack direction="row" spacing={0.5} useFlexGap sx={{flexWrap: 'wrap'}}>
                   {selected.map((v) => (
                     <Chip key={v} label={getGrantTypeLabel(v, t)} size="small" />
                   ))}
@@ -420,7 +420,7 @@ export default function OAuth2ConfigSection({
               );
             })}
           </Select>
-          <Typography variant="caption" color="text.secondary" sx={{mt: 0.5}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', mt: 0.5}}>
             {isCimdClient
               ? t(
                   'applications:edit.advanced.grantTypes.metadataDocumentHint',
@@ -454,11 +454,11 @@ export default function OAuth2ConfigSection({
             onChange={(e) => onOAuth2ConfigChange?.({responseTypes: e.target.value as string[]})}
             renderValue={(selected) =>
               selected.length === 0 ? (
-                <Typography color="text.secondary" variant="body2">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {t('applications:edit.advanced.responseTypes.placeholder')}
                 </Typography>
               ) : (
-                <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                <Stack direction="row" spacing={0.5} useFlexGap sx={{flexWrap: 'wrap'}}>
                   {selected.map((v) => (
                     <Chip key={v} label={v} size="small" />
                   ))}
@@ -473,7 +473,7 @@ export default function OAuth2ConfigSection({
               </MenuItem>
             ))}
           </Select>
-          <Typography variant="caption" color="text.secondary" sx={{mt: 0.5}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', mt: 0.5}}>
             {hasAuthorizationCodeGrant
               ? t(
                   'applications:edit.advanced.responseTypes.codeRequiredHint',
@@ -489,7 +489,7 @@ export default function OAuth2ConfigSection({
         {showRedirectUris && (
           <FormControl fullWidth required={hasAuthorizationCodeGrant}>
             <FormLabel htmlFor="redirect-uris-section">{t('applications:edit.general.redirectUris.title')}</FormLabel>
-            <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 2}}>
+            <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 2}}>
               {t(
                 'applications:edit.general.redirectUris.description',
                 'Where {{productName}} sends users back after they sign in. Sign-in requests must use one of these URIs.',
@@ -501,7 +501,7 @@ export default function OAuth2ConfigSection({
               {displayRedirectUris.map((uri, index) => (
                 // IMPORTANT: Do not remove the suppression since it affects functionality.
                 // eslint-disable-next-line react/no-array-index-key
-                <Stack key={index} direction="row" spacing={1} alignItems="flex-start">
+                <Stack key={index} direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
                   <FormControl fullWidth required sx={{flex: 1}}>
                     <TextField
                       fullWidth
@@ -549,7 +549,7 @@ export default function OAuth2ConfigSection({
             <FormLabel htmlFor="post-logout-redirect-uris-section">
               {t('applications:edit.general.postLogoutRedirectUris.title', 'Post-logout redirect URIs')}
             </FormLabel>
-            <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 2}}>
+            <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 2}}>
               {t(
                 'applications:edit.general.postLogoutRedirectUris.description',
                 'Allowed URIs to redirect to after signout. A post_logout_redirect_uri passed to the signout endpoint must match one of these.',
@@ -560,7 +560,7 @@ export default function OAuth2ConfigSection({
               {displayPostLogoutRedirectUris.map((uri, index) => (
                 // IMPORTANT: Do not remove the suppression since it affects functionality.
                 // eslint-disable-next-line react/no-array-index-key
-                <Stack key={index} direction="row" spacing={1} alignItems="flex-start">
+                <Stack key={index} direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
                   <FormControl fullWidth sx={{flex: 1}}>
                     <TextField
                       fullWidth
@@ -627,7 +627,7 @@ export default function OAuth2ConfigSection({
             onChange={(e) => onOAuth2ConfigChange?.(applyTokenEndpointAuthMethodChange(oauth2Config, e.target.value))}
             renderValue={(selected) =>
               !selected ? (
-                <Typography color="text.secondary" variant="body2">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {t('applications:edit.advanced.tokenEndpointAuthMethod.placeholder')}
                 </Typography>
               ) : (
@@ -645,7 +645,7 @@ export default function OAuth2ConfigSection({
               </MenuItem>
             ))}
           </Select>
-          <Typography variant="caption" color="text.secondary" sx={{mt: 0.5}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', mt: 0.5}}>
             {tokenMethodCaption}
           </Typography>
         </FormControl>
@@ -672,11 +672,11 @@ export default function OAuth2ConfigSection({
               onChange={(e) => onOAuth2ConfigChange?.({acrValues: e.target.value as string[]})}
               renderValue={(selected) =>
                 selected.length === 0 ? (
-                  <Typography color="text.secondary" variant="body2">
+                  <Typography variant="body2" sx={{color: 'text.secondary'}}>
                     {t('applications:edit.advanced.acrValues.placeholder', 'Select ACR values')}
                   </Typography>
                 ) : (
-                  <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                  <Stack direction="row" spacing={0.5} useFlexGap sx={{flexWrap: 'wrap'}}>
                     {selected.map((v) => (
                       <Chip key={v} label={v} size="small" />
                     ))}
@@ -691,7 +691,7 @@ export default function OAuth2ConfigSection({
                 </MenuItem>
               ))}
             </Select>
-            <Typography variant="caption" color="text.secondary" sx={{mt: 0.5}}>
+            <Typography variant="caption" sx={{color: 'text.secondary', mt: 0.5}}>
               {t(
                 'applications:edit.advanced.acrValues.hint',
                 'When acr_values is included in the authorization request, only values configured here are accepted.',
@@ -710,11 +710,11 @@ export default function OAuth2ConfigSection({
                 checked={oauth2Config.publicClient ?? false}
                 disabled={!isEditable || isPublicClientLocked || isPublicClientDisallowed}
                 onChange={(e) => onOAuth2ConfigChange?.(applyPublicClientChange(oauth2Config, e.target.checked))}
-                inputProps={{'aria-label': t('applications:edit.advanced.labels.publicClient')}}
+                slotProps={{input: {'aria-label': t('applications:edit.advanced.labels.publicClient')}}}
               />
             }
             label={
-              <Stack direction="row" alignItems="center" spacing={0.5}>
+              <Stack direction="row" spacing={0.5} sx={{alignItems: 'center'}}>
                 <Typography variant="subtitle2">{t('applications:edit.advanced.labels.publicClient')}</Typography>
                 {isPublicClientLocked && (
                   <Tooltip title={lockedTooltip}>
@@ -724,7 +724,7 @@ export default function OAuth2ConfigSection({
               </Stack>
             }
           />
-          <Typography variant="caption" color="text.secondary" sx={{display: 'block', ml: '52px'}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', ml: '52px'}}>
             {t(...getPublicClientCaption(flags, oauth2Config))}
           </Typography>
         </Box>
@@ -737,11 +737,11 @@ export default function OAuth2ConfigSection({
                 checked={isPkceForcedByPublicClient ? true : (oauth2Config.pkceRequired ?? false)}
                 disabled={!isEditable || isPkceLocked || isPkceDisabledByGrants || isPkceForcedByPublicClient}
                 onChange={(e) => onOAuth2ConfigChange?.({pkceRequired: e.target.checked})}
-                inputProps={{'aria-label': t('applications:edit.advanced.labels.pkceRequired')}}
+                slotProps={{input: {'aria-label': t('applications:edit.advanced.labels.pkceRequired')}}}
               />
             }
             label={
-              <Stack direction="row" alignItems="center" spacing={0.5}>
+              <Stack direction="row" spacing={0.5} sx={{alignItems: 'center'}}>
                 <Typography variant="subtitle2">{t('applications:edit.advanced.labels.pkceRequired')}</Typography>
                 {isPkceLocked && (
                   <Tooltip title={lockedTooltip}>
@@ -751,7 +751,7 @@ export default function OAuth2ConfigSection({
               </Stack>
             }
           />
-          <Typography variant="caption" color="text.secondary" sx={{display: 'block', ml: '52px'}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', ml: '52px'}}>
             {t(...getPkceCaption(flags, oauth2Config))}
           </Typography>
         </Box>
@@ -764,16 +764,18 @@ export default function OAuth2ConfigSection({
                 checked={isParDisabledByGrants ? false : (oauth2Config.requirePushedAuthorizationRequests ?? false)}
                 disabled={!isEditable || isParLocked || isParDisabledByGrants}
                 onChange={(e) => onOAuth2ConfigChange?.({requirePushedAuthorizationRequests: e.target.checked})}
-                inputProps={{
-                  'aria-label': t(
-                    'applications:edit.advanced.labels.requirePAR',
-                    'Require pushed authorization requests',
-                  ),
+                slotProps={{
+                  input: {
+                    'aria-label': t(
+                      'applications:edit.advanced.labels.requirePAR',
+                      'Require pushed authorization requests',
+                    ),
+                  },
                 }}
               />
             }
             label={
-              <Stack direction="row" alignItems="center" spacing={0.5}>
+              <Stack direction="row" spacing={0.5} sx={{alignItems: 'center'}}>
                 <Typography variant="subtitle2">
                   {t('applications:edit.advanced.labels.requirePAR', 'Require pushed authorization requests')}
                 </Typography>
@@ -785,7 +787,7 @@ export default function OAuth2ConfigSection({
               </Stack>
             }
           />
-          <Typography variant="caption" color="text.secondary" sx={{display: 'block', ml: '52px'}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', ml: '52px'}}>
             {isParDisabledByGrants
               ? t(
                   'applications:edit.advanced.par.requiresAuthorizationCode',

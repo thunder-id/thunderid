@@ -3,6 +3,7 @@
 
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {useCopyToClipboard} from '@thunderid/hooks';
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import CopyableField from '../CopyableField';
 
@@ -34,5 +35,28 @@ describe('CopyableField', () => {
     await user.click(screen.getByRole('button', {name: 'Copy Client ID'}));
 
     expect(mockCopy).toHaveBeenCalledWith('my-client-id');
+  });
+
+  it('renders the hint when one is given', () => {
+    render(
+      <CopyableField
+        id="field-id"
+        label="Client ID"
+        value="my-client-id"
+        copyAriaLabel="Copy Client ID"
+        hint="Paste this into your MCP client."
+      />,
+    );
+
+    expect(screen.getByText('Paste this into your MCP client.')).toBeInTheDocument();
+  });
+
+  it('shows a check icon instead of the copy icon once the value is copied', () => {
+    vi.mocked(useCopyToClipboard).mockReturnValueOnce({copied: true, copy: mockCopy});
+    render(<CopyableField id="field-id" label="Client ID" value="my-client-id" copyAriaLabel="Copy Client ID" />);
+
+    const button = screen.getByRole('button', {name: 'Copy Client ID'});
+    expect(button.querySelector('.lucide-check')).toBeInTheDocument();
+    expect(button.querySelector('.lucide-copy')).not.toBeInTheDocument();
   });
 });

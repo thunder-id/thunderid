@@ -9,13 +9,17 @@ import {
   PageLoadingAnimation,
 } from '@thunderid/components';
 import {OrganizationUnitTreePicker} from '@thunderid/configure-organization-units';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useConfig} from '@thunderid/contexts';
 import {CopyableTextAdapter, type FlowComponent, mapEmbeddedFlowTextColor} from '@thunderid/design';
 import {useLogger} from '@thunderid/logger/react';
 import {
   EmbeddedFlowComponentType,
   EmbeddedFlowEventType,
-  InviteUser,
+  BaseInviteUser,
+  useThunderID,
   type EmbeddedFlowComponent,
+  type InviteUserFlowResponse,
   type InviteUserRenderProps,
 } from '@thunderid/react';
 import type {ApiError, I18nMessage} from '@thunderid/types';
@@ -104,10 +108,7 @@ function isMissingOnboardingFlow(error: unknown): boolean {
       description?: {defaultValue?: string; key?: string};
       message?: {defaultValue?: string; key?: string};
     };
-    response?: {
-      data?: ApiError;
-      status?: number;
-    };
+    response?: {data?: ApiError; status?: number};
     status?: number;
   };
   const {response} = flowError;
@@ -445,7 +446,7 @@ function InviteUserStepContent({
             )}
           />
           {hint && (
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{color: 'text.secondary'}}>
               {hint}
             </Typography>
           )}
@@ -527,12 +528,12 @@ function InviteUserStepContent({
                   ))}
                 </Select>
                 {formErrors[ref] && (
-                  <Typography variant="caption" color="error.main" sx={{mt: 0.5}}>
+                  <Typography variant="caption" sx={{color: 'error.main', mt: 0.5}}>
                     {formErrors[ref]?.message as string}
                   </Typography>
                 )}
                 {hint && (
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{color: 'text.secondary'}}>
                     {hint}
                   </Typography>
                 )}
@@ -673,7 +674,13 @@ function InviteUserStepContent({
 
             if (variant === 'HEADING_1') {
               return (
-                <Typography key={component.id ?? index} variant="h1" gutterBottom textAlign={align} color={textColor}>
+                <Typography
+                  key={component.id ?? index}
+                  variant="h1"
+                  gutterBottom
+                  color={textColor}
+                  sx={{textAlign: align}}
+                >
                   {resolve(label) ?? label}
                 </Typography>
               );
@@ -685,7 +692,7 @@ function InviteUserStepContent({
                 key={component.id ?? index}
                 variant={variant === 'HEADING_2' ? 'h2' : 'body1'}
                 color={textColor}
-                textAlign={align}
+                sx={{textAlign: align}}
               >
                 {resolve(label) ?? label}
               </Typography>
@@ -782,9 +789,7 @@ function InviteUserStepContent({
                           key={subComponent.id ?? compIndex}
                           direction={direction}
                           spacing={2}
-                          justifyContent={justify}
-                          flexWrap="wrap"
-                          sx={{mt: 2}}
+                          sx={{justifyContent: justify, flexWrap: 'wrap', mt: 2}}
                         >
                           {stackActions.map((action, actionIndex) => {
                             const actionKey = action.id ?? String(actionIndex);
@@ -813,7 +818,7 @@ function InviteUserStepContent({
                                   }}
                                 >
                                   <CardContent sx={{p: 0, '&:last-child': {pb: 0}}}>
-                                    <Stack direction="column" spacing={1.5} alignItems="flex-start">
+                                    <Stack direction="column" spacing={1.5} sx={{alignItems: 'flex-start'}}>
                                       {metadata.icon && <Box sx={{color: 'text.secondary'}}>{metadata.icon}</Box>}
                                       <Stack direction="column" spacing={0.5}>
                                         <Typography variant="subtitle1" sx={{fontWeight: 500}}>
@@ -824,7 +829,7 @@ function InviteUserStepContent({
                                           )}
                                         </Typography>
                                         {metadata.descriptionKey && (
-                                          <Typography variant="body2" color="text.secondary">
+                                          <Typography variant="body2" sx={{color: 'text.secondary'}}>
                                             {t(metadata.descriptionKey, metadata.descriptionDefault)}
                                           </Typography>
                                         )}
@@ -845,9 +850,7 @@ function InviteUserStepContent({
                         key={subComponent.id ?? compIndex}
                         direction={direction}
                         spacing={2}
-                        justifyContent={justify}
-                        flexWrap="wrap"
-                        sx={{mt: 2}}
+                        sx={{justifyContent: justify, flexWrap: 'wrap', mt: 2}}
                       >
                         {stackActions.map((action, actionIndex) => {
                           const actionKey = action.id ?? String(actionIndex);
@@ -888,8 +891,7 @@ function InviteUserStepContent({
                       key={subComponent.id ?? compIndex}
                       direction="row"
                       spacing={2}
-                      justifyContent="flex-end"
-                      sx={{mt: 4}}
+                      sx={{justifyContent: 'flex-end', mt: 4}}
                     >
                       <Button
                         type="button"
@@ -915,7 +917,7 @@ function InviteUserStepContent({
         })}
       </Stack>
       {!hasInteractiveComponents && (
-        <Stack direction="row" spacing={2} justifyContent="flex-start" sx={{mt: 4}}>
+        <Stack direction="row" spacing={2} sx={{justifyContent: 'flex-start', mt: 4}}>
           <Button variant="outlined" onClick={handleClose}>
             {t('common:actions.close', 'Close')}
           </Button>
@@ -1010,6 +1012,9 @@ export default function UserAddPage(): JSX.Element {
   const {t} = useTranslation();
   const navigate = useNavigate();
   const logger = useLogger('UserAddPage');
+  const {http, isInitialized} = useThunderID();
+  const {getServerUrl} = useConfig();
+  const {projectId} = useProjectScope();
   const [flowError, setFlowError] = useState<string | null>(null);
   // Set when the onboarding flow cannot be resolved at all. The run cannot start, so the page
   // reports it rather than leaving the wizard on a step that will never load.
@@ -1020,6 +1025,29 @@ export default function UserAddPage(): JSX.Element {
   const [breadcrumbs, setBreadcrumbs] = useState<string[]>([t('users:addUser', 'Add user')]);
   const prevStepLabelRef = useRef<string>('');
   const [hasOuStep, setHasOuStep] = useState(false);
+
+  // The users the flow creates belong to the project being worked in, which only the console knows, so it is named
+  // when the flow starts. The SDK's InviteUser wrapper cannot add to that request, which is why this page drives
+  // BaseInviteUser.
+  const executeFlow = useCallback(
+    async (payload: Record<string, unknown>): Promise<InviteUserFlowResponse> => {
+      const response: {data: InviteUserFlowResponse} = await http.request({
+        url: `${getServerUrl()}/flow/execute`,
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        data: payload,
+      } as unknown as Parameters<typeof http.request>[0]);
+
+      return response.data;
+    },
+    [http, getServerUrl],
+  );
+
+  const handleInitialize = useCallback(
+    (payload: Record<string, unknown>): Promise<InviteUserFlowResponse> =>
+      executeFlow({...payload, verbose: true, ...(projectId ? {projectId} : {})}),
+    [executeFlow, projectId],
+  );
 
   const handleClose = useCallback(() => {
     Promise.resolve(navigate(-1)).catch((error: unknown) => {
@@ -1124,7 +1152,10 @@ export default function UserAddPage(): JSX.Element {
       footer={null}
     >
       <DocumentTitle title={t('users:addUser', 'Add user')} />
-      <InviteUser
+      <BaseInviteUser
+        onInitialize={handleInitialize}
+        onSubmit={executeFlow}
+        isInitialized={isInitialized}
         onError={(err: Error) => {
           if (isMissingOnboardingFlow(err)) {
             handleUnavailableFlow();
@@ -1179,7 +1210,7 @@ export default function UserAddPage(): JSX.Element {
             }}
           />
         )}
-      </InviteUser>
+      </BaseInviteUser>
     </FullScreenCreationWizardLayout>
   );
 }

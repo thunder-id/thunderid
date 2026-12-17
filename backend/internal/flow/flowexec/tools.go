@@ -16,7 +16,9 @@ import (
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	flowconfig "github.com/thunder-id/thunderid/internal/flow/config"
 	"github.com/thunder-id/thunderid/internal/system/mcp/tool"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/system/security"
+	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -29,6 +31,7 @@ type onboardMCPInput struct {
 	ChallengeToken string            `json:"challengeToken,omitempty" jsonschema:"The challengeToken from the result that paused, when it had one. It changes on every step, so always send the latest."`
 	Action         string            `json:"action,omitempty" jsonschema:"The action to take, one of the actions the paused step returned. Send it every time you go on with a paused run, even when the step offers only one."`
 	Inputs         map[string]string `json:"inputs,omitempty" jsonschema:"Values for the flow's inputs, by identifier, such as name or ouId. To start, give every value you already know. To go on, send the inputs the paused step asks for, since other values are ignored."`
+	ProjectID      string            `json:"projectId,omitempty" jsonschema:"ID of the project to create the account in, from list_projects. Leave it out for an account of the organization. Give it only to start a run, not to go on with one."`
 }
 
 // flowInputMCPItem is one input a paused step asks for.
@@ -92,7 +95,8 @@ func registerMCPTools(server *mcp.Server, tools *flowTools) {
 			`server: it runs the agent onboarding flow the server uses, the way the Console does, and returns ` +
 			`the agent's agentId, clientId and clientSecret. The clientSecret is shown only once.
 
-` + stepsGuide + ` An agent goes under the unit of its agent type, from list_agent_types.
+` + stepsGuide + ` An agent goes under the unit of its agent type, from list_agent_types. To put it in a ` +
+			`project, give projectId from list_projects when you start.
 
 Change an agent's credential or the ways it acts for users afterwards with update_agent. To create a user, ` +
 			`use onboard_users.`,
@@ -112,7 +116,8 @@ Change an agent's credential or the ways it acts for users afterwards with updat
 			`server: it runs the user onboarding flow the server uses, the way the Console does, which creates ` +
 			`the user directly or invites them to set up their own account.
 
-` + stepsGuide + ` Use list_organization_units for an ouId.
+` + stepsGuide + ` Use list_organization_units for an ouId. To put the user in a project, give ` +
+			`projectId from list_projects when you start.
 
 To create an agent, use onboard_agents.`,
 		InputSchema: tool.GenerateSchema[onboardMCPInput](),
@@ -133,6 +138,18 @@ func (t *flowTools) onboard(purpose onboardingFlow) func(context.Context, *mcp.C
 		*mcp.CallToolResult, *onboardMCPResponse, error) {
 		var step *FlowStep
 		var svcErr *tidcommon.ServiceError
+		projectID := sysutils.SanitizeString(input.ProjectID)
+		if projectID != "" {
+			if input.ExecutionID != "" {
+				return nil, nil, errors.New("failed to go on with onboarding: projectId can be given only to " +
+					"start a run, since a paused run keeps the project it started with")
+			}
+			if projectscope.ProjectIDTooLong(projectID) {
+				return nil, nil, fmt.Errorf("failed to start onboarding: projectId is longer than %d characters",
+					projectscope.MaxProjectIDLength)
+			}
+			ctx = withRequestedProjectID(ctx, projectID)
+		}
 		if input.ExecutionID == "" {
 			flowID, err := t.onboardingFlowID(ctx, purpose)
 			if err != nil {

@@ -219,13 +219,14 @@ To restrict tokens to this API, set `audience_required` to the protected resourc
 
 #### Obtain an Access Token with the Required Scope
 
-Request a token for the application that has the role assigned:
+Request a token for the application that has the role assigned. The `resource` parameter is the resource server's identifier, which binds the token to that resource server:
 
 ```bash
 curl --location 'https://<THUNDER_HOST>:8090/oauth2/token' \
   --header 'Content-Type: application/x-www-form-urlencoded' \
   --data-urlencode 'grant_type=client_credentials' \
   --data-urlencode 'scope=bookings:read' \
+  --data-urlencode 'resource=https://bookings.example.com' \
   --data-urlencode 'client_id=<CLIENT_ID>' \
   --data-urlencode 'client_secret=<CLIENT_SECRET>'
 ```

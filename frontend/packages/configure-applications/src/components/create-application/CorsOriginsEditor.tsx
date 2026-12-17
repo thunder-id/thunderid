@@ -77,7 +77,7 @@ export default function CorsOriginsEditor({rows, onRowsChange}: CorsOriginsEdito
   return (
     <FormControl fullWidth>
       <FormLabel>{t('applications:onboarding.configure.details.corsOrigins.title', 'CORS allowed origins')}</FormLabel>
-      <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 2}}>
+      <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 2}}>
         {t(
           'applications:onboarding.configure.details.corsOrigins.description',
           'Origins allowed to make cross-origin requests to the token and userinfo endpoints. Each entry is either an exact origin or a regular expression.',

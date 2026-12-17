@@ -33,6 +33,14 @@ func IsFederatedToken(token any) bool {
 	return idpID != "" && sub != ""
 }
 
+// IsFederatedCredential reports whether the credentials authenticate a federated identity: an external
+// provider's authorization code or a verified presentation. Both resolve through recorded links.
+func IsFederatedCredential(credentials map[string]interface{}) bool {
+	_, federated := credentials[CredentialTypeFederated]
+	_, presented := credentials[CredentialTypeOpenID4VP]
+	return federated || presented
+}
+
 // SystemAttrCredentialUpdatedAt is the entity system-attribute key recording when the entity's
 // authentication credential last changed: a user's password, or a client secret.
 const SystemAttrCredentialUpdatedAt = "credentialUpdatedAt" // #nosec G101 -- attribute key, not a secret
@@ -72,6 +80,8 @@ const (
 	CredentialTypeProvisionedEntityID = "provisionedEntityID"
 	// CredentialTypePasskey identifies a passkey credential.
 	CredentialTypePasskey = "passkey"
+	// CredentialTypeTOTP identifies an authenticator app (TOTP) code.
+	CredentialTypeTOTP = "totp"
 	// CredentialTypeOTP identifies a one time password.
 	CredentialTypeOTP = "otp"
 	// CredentialTypeFederated identifies an authorization code from an external identity provider.
@@ -92,6 +102,7 @@ const (
 var InternalCredentialTypes = []string{
 	CredentialTypeProvisionedEntityID,
 	CredentialTypePasskey,
+	CredentialTypeTOTP,
 	CredentialTypeOTP,
 	CredentialTypeFederated,
 	CredentialTypeMagicLink,

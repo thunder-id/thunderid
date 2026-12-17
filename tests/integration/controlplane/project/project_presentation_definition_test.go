@@ -49,15 +49,21 @@ func (ts *ProjectAPITestSuite) TestCreatePresentationDefinitionInProject() {
 	ts.Equal(shop.ID, fetched.ProjectID)
 }
 
-// A definition in a project is in the system organization unit, and no other.
+// A definition in a project is placed in any existing organization unit, here one of another project below the
+// system one, and stays in its project. A unit that does not exist is refused before the project is checked.
 func (ts *ProjectAPITestSuite) TestPresentationDefinitionInProjectOrganizationUnit() {
 	shop := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Shop"}`, ts.handle("vp-ou-shop")))
 	childOUID := ts.createChildOU("vp-ou-child", defaultOUID)
 
-	status, body := ts.do(http.MethodPost, definitionsPath,
-		ts.definitionBody("ou-child", `"projectId":%q,"ouId":%q`, shop.ID, childOUID))
+	inChild := ts.createDefinition(ts.definitionBodyIn(childOUID, "ou-child", `"projectId":%q,"ouId":%q`, shop.ID,
+		childOUID))
+	ts.Equal(childOUID, inChild.OUID)
+	ts.Equal(shop.ID, inChild.ProjectID)
+
+	status, body := ts.do(http.MethodPost, definitionsPath, ts.definitionBody("ou-unknown",
+		`"projectId":%q,"ouId":%q`, shop.ID, "019a0000-0000-7000-8000-00000000beef"))
 	ts.Equal(http.StatusBadRequest, status, body)
-	ts.Equal("VP-2019", codeOf(ts.T(), body))
+	ts.Equal("VP-2007", codeOf(ts.T(), body))
 }
 
 // An update keeps a definition in its project unless it names another one, moves it between projects, and
@@ -110,15 +116,41 @@ func (ts *ProjectAPITestSuite) TestExportedPresentationDefinitionKeepsItsProject
 	ts.Contains(exported.Resources, "projectId: "+shop.ID)
 }
 
-// definitionBody builds a presentation definition request that trusts one issuer, with the given fields
-// spliced in.
+// definitionBody builds a presentation definition request in the system organization unit that trusts one
+// issuer, with the given fields spliced in.
 func (ts *ProjectAPITestSuite) definitionBody(name, fields string, args ...interface{}) string {
+	return ts.definitionBodyIn(defaultOUID, name, fields, args...)
+}
+
+// definitionBodyIn is definitionBody for a definition that an organization unit holds, which its issuer is
+// owned by.
+func (ts *ProjectAPITestSuite) definitionBodyIn(ouID, name, fields string, args ...interface{}) string {
+	return fmt.Sprintf(`{"handle":%q,"vct":"urn:example:pid:1","trustedIssuers":[%q],%s}`, ts.handle("vp-"+name),
+		ts.issuerIn(ouID), fmt.Sprintf(fields, args...))
+}
+
+// issuerIn returns the credential issuer connection the organization unit owns, creating it on first use.
+func (ts *ProjectAPITestSuite) issuerIn(ouID string) string {
+	if id, ok := ts.issuers[ouID]; ok {
+		return id
+	}
 	certificate, err := testutils.NewSelfSignedCertificatePEM("Project Issuer CA", time.Now().Add(24*time.Hour))
 	ts.Require().NoError(err)
-	authorities, err := json.Marshal([]testutils.TrustedAuthority{{Name: "project-issuer", Certificate: certificate}})
+	certificates, err := json.Marshal([]testutils.TrustedCertificate{{Name: "project-issuer", Certificate: certificate}})
 	ts.Require().NoError(err)
-	return fmt.Sprintf(`{"handle":%q,"vct":"urn:example:pid:1","trustedAuthorities":%s,%s}`, ts.handle("vp-"+name),
-		authorities, fmt.Sprintf(fields, args...))
+	status, resp := ts.do(http.MethodPost, "/connections/vc-issuer",
+		fmt.Sprintf(`{"name":%q,"ouId":%q,"credentialIssuer":"https://issuer.example.com","trustedCertificates":%s,`+
+			`"subjectClaim":"national_id"}`, ts.handle("vp-issuer-"+ouID), ouID, certificates))
+	ts.Require().Equal(http.StatusCreated, status, resp)
+	var created struct {
+		ID string `json:"id"`
+	}
+	ts.Require().NoError(json.Unmarshal([]byte(resp), &created))
+	if ts.issuers == nil {
+		ts.issuers = map[string]string{}
+	}
+	ts.issuers[ouID] = created.ID
+	return created.ID
 }
 
 // createDefinition posts a presentation definition, requires a 201, and records it for cleanup.

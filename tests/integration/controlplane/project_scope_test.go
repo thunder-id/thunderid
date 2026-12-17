@@ -6,6 +6,8 @@ package controlplane
 import (
 	"net/http"
 	"strings"
+
+	"github.com/thunder-id/thunderid/tests/integration/testutils"
 )
 
 type scopedChange struct {
@@ -18,7 +20,8 @@ type scopedChange struct {
 // and the flows the application names, which the Data Plane lacks, as needed changes it requires. An
 // apply that leaves them out is refused before anything is sent, and an unknown project is not found.
 func (ts *ControlPlaneTestSuite) TestADeployScopedToAProjectSendsWhatItNeeds() {
-	gatewayID := ts.registerDataPlane()
+	ts.registerSource()
+	gatewayID := ts.registerTarget()
 	var created struct {
 		ID string `json:"id"`
 	}
@@ -29,20 +32,18 @@ func (ts *ControlPlaneTestSuite) TestADeployScopedToAProjectSendsWhatItNeeds() {
 	var app struct {
 		ID string `json:"id"`
 	}
-	status, raw = ts.call(http.MethodPost, "/applications", map[string]any{"name": unique("Scoped App"),
-		"projectId": created.ID, "type": "m2m"}, &app)
+	status, raw = ts.callAtSource(http.MethodPost, "/applications", map[string]any{"name": unique("Scoped App"),
+		"projectId": created.ID, "type": "m2m", "ouId": defaultOUID}, &app)
 	ts.Require().Equal(http.StatusCreated, status, string(raw))
 	defer func() {
-		ts.call(http.MethodDelete, "/applications/"+app.ID, nil, nil)
+		ts.callAtSource(http.MethodDelete, "/applications/"+app.ID, nil, nil)
 		ts.call(http.MethodDelete, "/projects/"+created.ID, nil, nil)
 	}()
 
 	var captured struct {
 		Version string `json:"version"`
 	}
-	status, raw = ts.call(http.MethodPost, "/configuration-versions", map[string]any{"note": "a project's app"},
-		&captured)
-	ts.Require().Contains([]int{http.StatusCreated, http.StatusOK}, status, string(raw))
+	captured.Version = ts.captureVersion("a project's app", nil)
 
 	var diff struct {
 		Changes []scopedChange `json:"changes"`
@@ -65,7 +66,7 @@ func (ts *ControlPlaneTestSuite) TestADeployScopedToAProjectSendsWhatItNeeds() {
 	}
 	ts.Positive(required, "nothing the application needs is required")
 
-	status, raw = ts.call(http.MethodPost, "/gateways/"+gatewayID+"/apply", map[string]any{
+	status, raw = ts.applyToTarget(gatewayID, map[string]any{
 		"version": captured.Version, "project": created.ID, "selection": []string{appKey}}, nil)
 	ts.Equal(http.StatusBadRequest, status, string(raw))
 	ts.True(strings.Contains(string(raw), "GTW-1040"), string(raw))
@@ -73,4 +74,60 @@ func (ts *ControlPlaneTestSuite) TestADeployScopedToAProjectSendsWhatItNeeds() {
 	status, raw = ts.call(http.MethodGet, "/gateways/"+gatewayID+"/diff?project=no-such-project", nil, nil)
 	ts.Equal(http.StatusNotFound, status, string(raw))
 	ts.True(strings.Contains(string(raw), "GTW-1038"), string(raw))
+}
+
+// A project deploy that leaves out the application's flow, which the Data Plane lacks, is refused naming the flow.
+func (ts *ControlPlaneTestSuite) TestAProjectDeployLeavingOutAnOwnChangeItsSelectionNeedsIsRefused() {
+	ts.registerSource()
+	gatewayID := ts.registerTarget()
+	var created struct {
+		ID string `json:"id"`
+	}
+	handle := unique("own-needs")
+	status, raw := ts.call(http.MethodPost, "/projects", map[string]any{"handle": handle, "displayName": handle},
+		&created)
+	ts.Require().Equal(http.StatusCreated, status, string(raw))
+	flow := testutils.IsolatedAuthFlow(handle)
+	flow.ProjectID = created.ID
+	var flowID string
+	ts.atSource(func() {
+		var err error
+		flowID, err = testutils.CreateFlow(flow)
+		ts.Require().NoError(err)
+	})
+	var app struct {
+		ID string `json:"id"`
+	}
+	status, raw = ts.callAtSource(http.MethodPost, "/applications", map[string]any{"name": unique("Own Needs App"),
+		"projectId": created.ID, "type": "m2m", "ouId": defaultOUID, "authFlowId": flowID}, &app)
+	ts.Require().Equal(http.StatusCreated, status, string(raw))
+	defer func() {
+		ts.callAtSource(http.MethodDelete, "/applications/"+app.ID, nil, nil)
+		ts.atSource(func() { _ = testutils.DeleteFlow(flowID) })
+		ts.call(http.MethodDelete, "/projects/"+created.ID, nil, nil)
+	}()
+
+	version := ts.captureVersion("own needs", nil)
+	var diff struct {
+		Changes []scopedChange `json:"changes"`
+	}
+	status, raw = ts.call(http.MethodGet, "/gateways/"+gatewayID+"/diff?version="+version+
+		"&project="+created.ID, nil, &diff)
+	ts.Require().Equal(http.StatusOK, status, string(raw))
+	flowKey := "flow/" + flowID
+	selection := []string{"application/" + app.ID}
+	for _, change := range diff.Changes {
+		if change.Key == flowKey {
+			ts.Equal("project", change.Section, "the project's flow is not its own")
+		}
+		if change.Required {
+			selection = append(selection, change.Key)
+		}
+	}
+
+	status, raw = ts.applyToTarget(gatewayID, map[string]any{
+		"version": version, "project": created.ID, "selection": selection}, nil)
+	ts.Equal(http.StatusBadRequest, status, string(raw))
+	ts.True(strings.Contains(string(raw), "GTW-1040"), string(raw))
+	ts.True(strings.Contains(string(raw), flowKey), string(raw))
 }

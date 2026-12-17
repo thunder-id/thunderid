@@ -9,6 +9,7 @@ import (
 	"time"
 
 	mock "github.com/stretchr/testify/mock"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 )
 
 // NewServiceMock creates a new instance of ServiceMock. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
@@ -318,16 +319,16 @@ func (_c *ServiceMock_CreateDirect_Call) RunAndReturn(run func(ctx context.Conte
 }
 
 // DetachApplication provides a mock function for the type ServiceMock
-func (_mock *ServiceMock) DetachApplication(ctx context.Context, appID string) error {
-	ret := _mock.Called(ctx, appID)
+func (_mock *ServiceMock) DetachApplication(ctx context.Context, appID string, reason TerminationReason) error {
+	ret := _mock.Called(ctx, appID, reason)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DetachApplication")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) error); ok {
-		r0 = returnFunc(ctx, appID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, TerminationReason) error); ok {
+		r0 = returnFunc(ctx, appID, reason)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -342,11 +343,12 @@ type ServiceMock_DetachApplication_Call struct {
 // DetachApplication is a helper method to define mock.On call
 //   - ctx context.Context
 //   - appID string
-func (_e *ServiceMock_Expecter) DetachApplication(ctx any, appID any) *ServiceMock_DetachApplication_Call {
-	return &ServiceMock_DetachApplication_Call{Call: _e.mock.On("DetachApplication", ctx, appID)}
+//   - reason TerminationReason
+func (_e *ServiceMock_Expecter) DetachApplication(ctx any, appID any, reason any) *ServiceMock_DetachApplication_Call {
+	return &ServiceMock_DetachApplication_Call{Call: _e.mock.On("DetachApplication", ctx, appID, reason)}
 }
 
-func (_c *ServiceMock_DetachApplication_Call) Run(run func(ctx context.Context, appID string)) *ServiceMock_DetachApplication_Call {
+func (_c *ServiceMock_DetachApplication_Call) Run(run func(ctx context.Context, appID string, reason TerminationReason)) *ServiceMock_DetachApplication_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -356,9 +358,14 @@ func (_c *ServiceMock_DetachApplication_Call) Run(run func(ctx context.Context, 
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
+		var arg2 TerminationReason
+		if args[2] != nil {
+			arg2 = args[2].(TerminationReason)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -369,7 +376,7 @@ func (_c *ServiceMock_DetachApplication_Call) Return(err error) *ServiceMock_Det
 	return _c
 }
 
-func (_c *ServiceMock_DetachApplication_Call) RunAndReturn(run func(ctx context.Context, appID string) error) *ServiceMock_DetachApplication_Call {
+func (_c *ServiceMock_DetachApplication_Call) RunAndReturn(run func(ctx context.Context, appID string, reason TerminationReason) error) *ServiceMock_DetachApplication_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -567,6 +574,75 @@ func (_c *ServiceMock_RecordActivity_Call) Return(err error) *ServiceMock_Record
 }
 
 func (_c *ServiceMock_RecordActivity_Call) RunAndReturn(run func(ctx context.Context, sessionID string) error) *ServiceMock_RecordActivity_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RemoveParticipant provides a mock function for the type ServiceMock
+func (_mock *ServiceMock) RemoveParticipant(ctx context.Context, tokenFamilyID string, appID string, actor audit.Actor) error {
+	ret := _mock.Called(ctx, tokenFamilyID, appID, actor)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RemoveParticipant")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, audit.Actor) error); ok {
+		r0 = returnFunc(ctx, tokenFamilyID, appID, actor)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// ServiceMock_RemoveParticipant_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RemoveParticipant'
+type ServiceMock_RemoveParticipant_Call struct {
+	*mock.Call
+}
+
+// RemoveParticipant is a helper method to define mock.On call
+//   - ctx context.Context
+//   - tokenFamilyID string
+//   - appID string
+//   - actor audit.Actor
+func (_e *ServiceMock_Expecter) RemoveParticipant(ctx any, tokenFamilyID any, appID any, actor any) *ServiceMock_RemoveParticipant_Call {
+	return &ServiceMock_RemoveParticipant_Call{Call: _e.mock.On("RemoveParticipant", ctx, tokenFamilyID, appID, actor)}
+}
+
+func (_c *ServiceMock_RemoveParticipant_Call) Run(run func(ctx context.Context, tokenFamilyID string, appID string, actor audit.Actor)) *ServiceMock_RemoveParticipant_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 audit.Actor
+		if args[3] != nil {
+			arg3 = args[3].(audit.Actor)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *ServiceMock_RemoveParticipant_Call) Return(err error) *ServiceMock_RemoveParticipant_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *ServiceMock_RemoveParticipant_Call) RunAndReturn(run func(ctx context.Context, tokenFamilyID string, appID string, actor audit.Actor) error) *ServiceMock_RemoveParticipant_Call {
 	_c.Call.Return(run)
 	return _c
 }

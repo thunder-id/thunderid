@@ -386,7 +386,7 @@ export default function LogoPicker({
   return (
     <Stack spacing={2.5}>
       {/* Preview tile + URL */}
-      <Stack direction="row" spacing={1.75} alignItems="stretch">
+      <Stack direction="row" spacing={1.75} sx={{alignItems: 'stretch'}}>
         <Box
           sx={{
             width: 76,
@@ -409,7 +409,7 @@ export default function LogoPicker({
             <img src={preview.src} alt="" style={{width: '100%', height: '100%', objectFit: 'cover'}} />
           )}
         </Box>
-        <Stack spacing={0.75} flex={1} justifyContent="center">
+        <Stack spacing={0.75} sx={{flex: 1, justifyContent: 'center'}}>
           <TextField
             fullWidth
             size="small"
@@ -429,9 +429,9 @@ export default function LogoPicker({
         </Stack>
       </Stack>
 
-      <Stack direction="row" alignItems="center" spacing={1.5}>
+      <Stack direction="row" spacing={1.5} sx={{alignItems: 'center'}}>
         <Box sx={{flex: 1, height: '1px', bgcolor: 'divider'}} />
-        <Typography variant="caption" color="text.secondary" sx={{letterSpacing: '0.04em'}}>
+        <Typography variant="caption" sx={{color: 'text.secondary', letterSpacing: '0.04em'}}>
           {t('logo_picker.divider', 'OR PICK ONE')}
         </Typography>
         <Box sx={{flex: 1, height: '1px', bgcolor: 'divider'}} />
@@ -667,7 +667,7 @@ export default function LogoPicker({
       {/* Full emoji picker, opened via the "+" tile in the Emoji flyout */}
       <Dialog open={emojiDialogOpen} onClose={() => setEmojiDialogOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>
-          <Stack direction="row" alignItems="center" justifyContent="space-between">
+          <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between'}}>
             <Typography variant="h5">{t('logo_picker.emoji_dialog.title', 'Choose an emoji')}</Typography>
             <IconButton
               aria-label={t('resource_logo_dialog.actions.close', 'Close')}
@@ -743,7 +743,7 @@ function GroupTile({
       >
         {tile}
       </Box>
-      <Typography variant="caption" color="text.secondary" sx={{display: 'block', textAlign: 'center', mt: 0.5}}>
+      <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', textAlign: 'center', mt: 0.5}}>
         {label}
       </Typography>
       <Popover
@@ -793,9 +793,14 @@ function FlyoutContent({
     <>
       <Stack
         direction="row"
-        alignItems="center"
-        justifyContent="space-between"
-        sx={{px: 1.5, py: 1.25, borderBottom: '1px solid', borderColor: 'divider'}}
+        sx={{
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          px: 1.5,
+          py: 1.25,
+          borderBottom: '1px solid',
+          borderColor: 'divider',
+        }}
       >
         <Typography variant="subtitle2" sx={{fontWeight: 600}}>
           {label}
@@ -816,11 +821,7 @@ function VariantTile({
   onClick,
   children,
   ...rest
-}: {
-  selected: boolean;
-  onClick: () => void;
-  children: ReactNode;
-} & Record<string, unknown>): JSX.Element {
+}: {selected: boolean; onClick: () => void; children: ReactNode} & Record<string, unknown>): JSX.Element {
   return (
     <Box
       component="button"

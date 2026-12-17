@@ -66,6 +66,8 @@ func (ah *applicationHandler) HandleApplicationPostRequest(w http.ResponseWriter
 			AuthFlowID:                appRequest.AuthFlowID,
 			DeviceGrantFlowHandle:     appRequest.DeviceGrantFlowHandle,
 			DeviceGrantFlowID:         appRequest.DeviceGrantFlowID,
+			CIBAFlowHandle:            appRequest.CIBAFlowHandle,
+			CIBAFlowID:                appRequest.CIBAFlowID,
 			RegistrationFlowID:        appRequest.RegistrationFlowID,
 			IsRegistrationFlowEnabled: appRequest.IsRegistrationFlowEnabled,
 			RecoveryFlowID:            appRequest.RecoveryFlowID,
@@ -133,7 +135,12 @@ func (ah *applicationHandler) HandleApplicationListRequest(w http.ResponseWriter
 	if query.Has(projectIDQueryParam) {
 		listResponse, svcErr = ah.service.GetApplicationListByProject(ctx, query.Get(projectIDQueryParam), filters)
 	} else {
-		listResponse, svcErr = ah.service.GetApplicationList(ctx, filters)
+		includeAll, parseErr := sysutils.ParseIncludeAllQueryParam(query)
+		if parseErr != nil {
+			ah.handleError(ctx, w, r, &ErrorInvalidIncludeAll)
+			return
+		}
+		listResponse, svcErr = ah.service.GetOrganizationApplicationList(ctx, filters, includeAll)
 	}
 	if svcErr != nil {
 		ah.handleError(ctx, w, r, svcErr)
@@ -186,6 +193,7 @@ func toApplicationGetResponse(ctx context.Context, appDTO *providers.Application
 		InboundAuthProfileReq: inboundmodel.InboundAuthProfileReq{
 			AuthFlowID:                appDTO.AuthFlowID,
 			DeviceGrantFlowID:         appDTO.DeviceGrantFlowID,
+			CIBAFlowID:                appDTO.CIBAFlowID,
 			RegistrationFlowID:        appDTO.RegistrationFlowID,
 			IsRegistrationFlowEnabled: appDTO.IsRegistrationFlowEnabled,
 			RecoveryFlowID:            appDTO.RecoveryFlowID,
@@ -322,6 +330,8 @@ func (ah *applicationHandler) HandleApplicationPutRequest(w http.ResponseWriter,
 			AuthFlowID:                appRequest.AuthFlowID,
 			DeviceGrantFlowHandle:     appRequest.DeviceGrantFlowHandle,
 			DeviceGrantFlowID:         appRequest.DeviceGrantFlowID,
+			CIBAFlowHandle:            appRequest.CIBAFlowHandle,
+			CIBAFlowID:                appRequest.CIBAFlowID,
 			RegistrationFlowID:        appRequest.RegistrationFlowID,
 			IsRegistrationFlowEnabled: appRequest.IsRegistrationFlowEnabled,
 			RecoveryFlowID:            appRequest.RecoveryFlowID,
@@ -718,6 +728,7 @@ func applicationCompleteResponseFromDTO(
 		InboundAuthProfileReq: inboundmodel.InboundAuthProfileReq{
 			AuthFlowID:                dto.AuthFlowID,
 			DeviceGrantFlowID:         dto.DeviceGrantFlowID,
+			CIBAFlowID:                dto.CIBAFlowID,
 			RegistrationFlowID:        dto.RegistrationFlowID,
 			IsRegistrationFlowEnabled: dto.IsRegistrationFlowEnabled,
 			RecoveryFlowID:            dto.RecoveryFlowID,

@@ -11,11 +11,9 @@ name: 👷🛠️ PR Builder
 # (added when the PR is ready) turns CI on for that push and every subsequent
 # one. Merge queue runs are always on. Remove this gate (restore unconditional
 # pull_request runs) once queue pressure is resolved.
-# Label events start a new run so adding the label builds and removing it cancels.
-# Any label change restarts the build, so a skipped run never hides a real result.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened]
   merge_group:
   workflow_dispatch:
 
@@ -55,8 +53,8 @@ jobs:
       docs-changed: ${{ steps.filter.outputs.docs }}
       powershell-changed: ${{ steps.filter.outputs.powershell }}
     steps:
-      # A manual re-run carries the labels of the original event, so the label is
-      # read from the pull request itself.
+      # A re-run started by the PR Builder Trigger workflow carries the labels of the
+      # original event, so the label is read from the pull request itself.
       - name: 🏷️ Check Trigger Label
         id: gate
         env:
@@ -1052,9 +1050,9 @@ jobs:
 
   test-integration-pack:
     name: 🧪 Integration Tests (quickstart pack)
-    # The quickstart pack the build job packages: auth-dp, the Data Plane and the Control Plane, as
-    # shipped. The suites in tests/integration/pack author on the Control Plane and prove the result
-    # on the Data Plane. Each test group runs a pack of its own on its own ports, at the same time as
+    # The quickstart pack the build job packages: the Data Plane and the Control Plane, as
+    # shipped. The suites in tests/integration/pack author on the default gateway, capture a version on the
+    # Control Plane and prove the result on a second Data Plane. Each test group runs a pack of its own on its own ports, at the same time as
     # the others. Its coverage joins the other integration jobs' in the integration patch coverage
     # check, which is how the sync from the Control Plane to the Data Plane gets measured at all.
     needs: [build]
@@ -1176,7 +1174,7 @@ jobs:
       run:
         shell: bash
     # Provisions and runs against two quickstart packs in sequence (core, then a fresh one for
-    # @wayfinder). Each pack is a Control Plane, the Data Plane it manages and auth-dp; the specs
+    # @wayfinder). Each pack is a Control Plane and the Data Plane it manages; the specs
     # drive the Data Plane on port 8090.
     timeout-minutes: 40
     steps:
@@ -1232,7 +1230,7 @@ jobs:
           SECRET_ADMIN_PASSWORD: ${{ secrets.PLAYWRIGHT_ADMIN_PASSWORD }}
         run: |
           # Resolve a single admin username/password pair (Secret > Variable > defaults.env) once,
-          # up front, and reuse it for the pack's Service Desk Admin (the account the specs sign in
+          # up front, and reuse it for the pack's admin (the account the specs sign in
           # with), token acquisition, and the Playwright run below, instead of each resolving (or
           # hardcoding) its own copy.
           DEFAULT_ADMIN_USERNAME=$(grep '^ADMIN_USERNAME=' tests/e2e/defaults.env | cut -d= -f2-)
@@ -1277,9 +1275,8 @@ jobs:
           echo "✅ Pointed identity provider endpoints at the mock servers"
 
           cd tests/e2e/server
-          # auth-dp's admin only signs into the Control Plane, which the specs do not drive; the
-          # Service Desk Admin is the account that signs into the Data Plane's Admin Console.
-          SERVICE_DESK_USERNAME="$ADMIN_USERNAME" SERVICE_DESK_PASSWORD="$ADMIN_PASSWORD" ./setup.sh
+          # One admin account signs into both planes, so the specs sign in with the one set up here.
+          ADMIN_USERNAME="$ADMIN_USERNAME" ADMIN_PASSWORD="$ADMIN_PASSWORD" ./setup.sh
           # In container jobs, GitHub Actions reaps a step's descendant processes when the step's
           # shell exits. `setsid` runs start.sh in a new session detached from the shell so it
           # survives the step boundary and remains up when the Playwright test step runs later.
@@ -1364,7 +1361,7 @@ jobs:
           # (start.sh backgrounds the server binaries, so killing start.sh
           # may leave them running as orphans)
           sleep 2
-          for port in 8090 8091 8095; do
+          for port in 8090 8095; do
             if lsof -ti tcp:$port >/dev/null 2>&1; then
               echo "Port $port still in use, killing remaining processes..."
               kill -9 $(lsof -ti tcp:$port) 2>/dev/null || true
@@ -1534,7 +1531,7 @@ jobs:
         run: |
           kill $SERVER_PID 2>/dev/null || true
           sleep 2
-          for port in 8090 8091 8095; do
+          for port in 8090 8095; do
             if lsof -ti tcp:$port >/dev/null 2>&1; then
               kill -9 $(lsof -ti tcp:$port) 2>/dev/null || true
             fi
@@ -1565,7 +1562,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           cd tests/e2e/server
-          SERVICE_DESK_USERNAME="$ADMIN_USERNAME" SERVICE_DESK_PASSWORD="$ADMIN_PASSWORD" ./setup.sh
+          ADMIN_USERNAME="$ADMIN_USERNAME" ADMIN_PASSWORD="$ADMIN_PASSWORD" ./setup.sh
           setsid ./start.sh > "$GITHUB_WORKSPACE/server-wayfinder.log" 2>&1 < /dev/null &
           SERVER_PID=$!
           echo "SERVER_PID=$SERVER_PID" >> $GITHUB_ENV
@@ -1610,7 +1607,7 @@ jobs:
           variables-json: |
             {
               "WAYFINDER_CLIENT_ID": "WAYFINDER",
-              "AGENT_OWNER_ID": "01900000-0000-7000-8000-0000000000f3",
+              "AGENT_OWNER_ID": "01900000-0000-7000-8000-000000000030",
               "AGENT_CLIENT_ID": "WAYFINDER-CONCIERGE",
               "AGENT_CLIENT_SECRET": "wayfinder-agent-secret",
               "UPGRADE_AGENT_CLIENT_ID": "WAYFINDER-UPGRADE-AGENT",
@@ -1620,6 +1617,7 @@ jobs:
               "ALEX_CARTER_PASSWORD": "alex.carter",
               "SMS_SENDER_ID": "sender-id-value",
               "CIBA_LOGIN_HINT_ATTRIBUTE": "email",
+              "SKYPASS_CREDENTIAL_ISSUER": "https://localhost:8090",
               "SKYPASS_ISSUER_CERTIFICATE": ${{ toJSON(env.SKYPASS_ISSUER_CERTIFICATE) }}
             }
 

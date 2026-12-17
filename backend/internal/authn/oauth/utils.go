@@ -14,6 +14,7 @@ import (
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 
+	authncm "github.com/thunder-id/thunderid/internal/authn/common"
 	idpPkg "github.com/thunder-id/thunderid/internal/idp"
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	sysconst "github.com/thunder-id/thunderid/internal/system/constants"
@@ -118,18 +119,30 @@ func sendTokenRequest(httpReq *http.Request, httpClient httpservice.HTTPClientIn
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnauthorized {
+			logger.Warn(ctx, "Identity provider rejected the token request, check the client credentials",
+				log.Int("statusCode", resp.StatusCode), log.String("response", string(body)))
+			return nil, &authncm.ErrorTokenRequestRejected
+		}
 		logger.Error(ctx, "Token endpoint returned an error response",
 			log.Int("statusCode", resp.StatusCode), log.String("response", string(body)))
 		return nil, &tidcommon.InternalServerError
 	}
 
-	var tokenResp TokenResponse
+	var tokenResp tokenEndpointResponse
 	if err := json.NewDecoder(resp.Body).Decode(&tokenResp); err != nil {
 		logger.Error(ctx, "Failed to parse token response", log.Error(err))
 		return nil, &tidcommon.InternalServerError
 	}
 
-	return &tokenResp, nil
+	// Some providers, such as GitHub, answer a rejected token request with 200 and an error body.
+	if tokenResp.AccessToken == "" && tokenResp.Error != "" {
+		logger.Warn(ctx, "Identity provider rejected the token request, check the client credentials",
+			log.String("error", tokenResp.Error))
+		return nil, &authncm.ErrorTokenRequestRejected
+	}
+
+	return &tokenResp.TokenResponse, nil
 }
 
 // buildUserInfoRequest constructs the HTTP request to fetch user information from the identity provider.

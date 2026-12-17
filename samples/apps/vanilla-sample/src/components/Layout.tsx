@@ -190,7 +190,7 @@ const PageLayout = ({ children }: { children: React.ReactNode }) => {
                                 <Typography variant="body2" sx={{ fontWeight: 700 }}>
                                     {userLabel}
                                 </Typography>
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{ color: "text.secondary" }}>
                                     Account options
                                 </Typography>
                             </Box>

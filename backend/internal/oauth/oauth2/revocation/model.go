@@ -87,6 +87,7 @@ const (
 	CriterionTypeApplicationKeyOU     = sharedrevocation.CriterionTypeApplicationKeyOU
 	CriterionTypeEntityScopeOU        = sharedrevocation.CriterionTypeEntityScopeOU
 	CriterionTypeEntityScopeSubtreeOU = sharedrevocation.CriterionTypeEntityScopeSubtreeOU
+	CriterionTypeAudienceOU           = sharedrevocation.CriterionTypeAudienceOU
 )
 
 // RevocationMode controls whether a criterion applies permanently or only to artifacts established
@@ -121,6 +122,11 @@ func TokenAudiences(claims map[string]interface{}, scopes []string) ([]string, e
 // OUCriteria returns the criteria a token issued in ouID is checked against within that unit.
 func OUCriteria(subject, clientKey, ouID string, audiences, scopes []string) []Criterion {
 	return sharedrevocation.OUCriteria(subject, clientKey, ouID, audiences, scopes)
+}
+
+// OUAudienceCriteria returns the criteria revoking every token issued within ouID for each audience.
+func OUAudienceCriteria(ouID string, audiences []string) []Criterion {
+	return sharedrevocation.OUAudienceCriteria(ouID, audiences)
 }
 
 // OUScopeCriteria returns the criteria revoking each scope for one principal within ouID.

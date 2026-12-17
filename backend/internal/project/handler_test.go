@@ -258,6 +258,7 @@ func (suite *ProjectHandlerTestSuite) TestWriteProjectErrorStatusMapping() {
 		{ErrorProjectIDConflict, http.StatusConflict},
 		{ErrorHandleConflict, http.StatusConflict},
 		{ErrorProjectNotEmpty, http.StatusConflict},
+		{ErrorManagedTypeNotEmpty, http.StatusConflict},
 		{tidcommon.ErrorUnauthorized, http.StatusForbidden},
 		{ErrorInvalidDisplayName, http.StatusBadRequest},
 		{tidcommon.InternalServerError, http.StatusInternalServerError},

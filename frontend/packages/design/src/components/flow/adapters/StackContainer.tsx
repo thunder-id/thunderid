@@ -34,13 +34,15 @@ export default function StackContainer({component, children}: StackContainerProp
       className={className}
       direction={component.direction ?? 'column'}
       spacing={component.gap ?? 2}
-      alignItems={component.align ?? 'center'}
-      justifyContent={component.justify ?? 'flex-start'}
       // Wrap like the flow builder canvas and the SDK do, instead of squeezing
       // children onto one line. `useFlexGap` keeps the spacing gap based, which is
       // the wrap-safe mode.
       useFlexGap
-      sx={{flexWrap: 'wrap'}}
+      sx={{
+        alignItems: component.align ?? 'center',
+        justifyContent: component.justify ?? 'flex-start',
+        flexWrap: 'wrap',
+      }}
     >
       {children}
     </Stack>

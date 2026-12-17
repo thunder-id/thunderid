@@ -500,6 +500,35 @@ func (suite *CompositeStoreCoverageTestSuite) TestCompositeStore_GetOrganization
 	})
 }
 
+// TestCompositeStore_GetOrganizationUnitListOutsideProjects lists the database roots outside projects followed by
+// the declared ones, leaving out the declared roots of a project.
+func (suite *CompositeStoreCoverageTestSuite) TestCompositeStore_GetOrganizationUnitListOutsideProjects() {
+	ctx := context.Background()
+	suite.Require().NoError(suite.fileStore.CreateOrganizationUnit(ctx,
+		OrganizationUnit{ID: "file-org", Handle: "file-org", Name: "File Org"}))
+	suite.Require().NoError(suite.fileStore.CreateOrganizationUnit(ctx,
+		OrganizationUnit{ID: "file-project", Handle: "file-project", Name: "File Project", ProjectID: "project-1"}))
+
+	dbList := []OrganizationUnitBasic{{ID: "db-org", Handle: "db-org", Name: "DB Org"}}
+	suite.dbStoreMock.On("GetOrganizationUnitListCountOutsideProjects", mock.Anything, mock.Anything).
+		Return(1, nil)
+	suite.dbStoreMock.On("GetOrganizationUnitListOutsideProjects", mock.Anything, 1, 0, mock.Anything).
+		Return(dbList, nil).
+		Once()
+	suite.dbStoreMock.On("GetOrganizationUnitsByIDs", mock.Anything, []string{"file-org"}).
+		Return([]OrganizationUnitBasic{}, nil)
+
+	count, err := suite.compositeStore.GetOrganizationUnitListCountOutsideProjects(ctx, nil)
+	suite.Require().NoError(err)
+	suite.Equal(2, count)
+
+	result, err := suite.compositeStore.GetOrganizationUnitListOutsideProjects(ctx, 10, 0, nil)
+	suite.Require().NoError(err)
+	suite.Require().Len(result, 2)
+	suite.Equal("db-org", result[0].ID)
+	suite.Equal("file-org", result[1].ID)
+}
+
 // TestCompositeStore_GetOrganizationUnitByPath tests path-based retrieval.
 func (suite *CompositeStoreCoverageTestSuite) TestCompositeStore_GetOrganizationUnitByPath() {
 	handles := []string{"level1", "level2"}

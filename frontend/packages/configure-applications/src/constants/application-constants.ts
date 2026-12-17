@@ -30,8 +30,8 @@ const ApplicationConstants = {
   NAME_MAX_LENGTH: 100,
 
   /**
-   * The system organization unit, where the API places an application created in a project when none
-   * of the project's organization units is picked. The sign-in flow generated for such an application
+   * The system organization unit, where the API places an application created in a project when no
+   * organization unit is picked. The sign-in flow generated for such an application
    * is created there too. Keep in sync with
    * `SystemOUID` in `backend/internal/ou/constants.go`.
    */

@@ -472,6 +472,7 @@ func (uh *userHandler) HandleSelfUserMetadataGetRequest(w http.ResponseWriter, r
 
 	response := map[string]interface{}{
 		"schema": userMetadata.Schema,
+		"flows":  uh.userService.GetSelfFlows(ctx),
 	}
 	sysutils.WriteSuccessResponse(ctx, w, http.StatusOK, response)
 

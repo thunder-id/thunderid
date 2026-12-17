@@ -1,6 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import type {IdMultiSelectOption} from '@thunderid/components';
 import type {NotificationTemplateSummary} from '../../../../models/notification-templates';
 
 /**
@@ -70,4 +71,21 @@ export const clampToInteger = (raw: string, min: number, max?: number): string |
   const floored = Math.max(min, Math.floor(parsed));
 
   return String(max === undefined ? floored : Math.min(max, floored));
+};
+
+/**
+ * Turns groups or roles into picker options. Names are unique only within an organization unit, so a name that more than
+ * one resource has is shown with the handle of its organization unit to tell them apart.
+ *
+ * @param resources - The groups or roles to offer.
+ * @returns The options, stored by ID and shown by name.
+ */
+export const toOptions = (resources: {id: string; name: string; ouHandle?: string}[] = []): IdMultiSelectOption[] => {
+  const nameCounts = new Map<string, number>();
+  resources.forEach(({name}) => nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1));
+
+  return resources.map(({id, name, ouHandle}) => ({
+    id,
+    name: (nameCounts.get(name) ?? 0) > 1 && ouHandle ? `${name} (${ouHandle})` : name,
+  }));
 };

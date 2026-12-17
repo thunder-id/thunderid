@@ -208,7 +208,7 @@ export default function SwitchAccessConfirmDialog({
               )}
             </Alert>
           )}
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t(
               'resourceSharing:switch.notYet',
               'Nothing is removed until you save. Until then, Reset brings everything back.',

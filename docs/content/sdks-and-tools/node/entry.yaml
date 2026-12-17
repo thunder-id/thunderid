@@ -149,6 +149,28 @@ sections:
 
         // Override only maxAge; all other properties use defaults
         const options = getSessionCookieOptions({ maxAge: 86400 }) // 24 hours
+    - group: Utilities
+      kind: export
+      name: parseUpdateMeAgentRequest()
+      description: '`parseUpdateMeAgentRequest` reads a personal agent update that the browser sends to your server. It
+        keeps only `attributes`, `description`, `grantTypes`, and `redirectUris`, and returns `undefined` for a body of
+        the wrong shape. Forward the result with `updateMeAgent`.'
+      rowsLabel: Parameters
+      rows:
+      - name: payload
+        type: unknown
+        tag: required
+        description: The request body as your server received it.
+      example: |-
+        import { parseUpdateMeAgentRequest, updateMeAgent } from '@thunderid/node'
+
+        const payload = parseUpdateMeAgentRequest(req.body)
+
+        if (!payload) {
+          return res.status(400).end()
+        }
+
+        const agent = await updateMeAgent({ baseUrl, headers, agentId: req.params.id, payload })
 
   - type: quickstart
     id: quickstart

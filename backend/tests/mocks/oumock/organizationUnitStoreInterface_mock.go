@@ -1131,6 +1131,152 @@ func (_c *organizationUnitStoreInterfaceMock_GetOrganizationUnitListCountByProje
 	return _c
 }
 
+// GetOrganizationUnitListCountOutsideProjects provides a mock function for the type organizationUnitStoreInterfaceMock
+func (_mock *organizationUnitStoreInterfaceMock) GetOrganizationUnitListCountOutsideProjects(ctx context.Context, f *common.FilterGroup) (int, error) {
+	ret := _mock.Called(ctx, f)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetOrganizationUnitListCountOutsideProjects")
+	}
+
+	var r0 int
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *common.FilterGroup) (int, error)); ok {
+		return returnFunc(ctx, f)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *common.FilterGroup) int); ok {
+		r0 = returnFunc(ctx, f)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *common.FilterGroup) error); ok {
+		r1 = returnFunc(ctx, f)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// organizationUnitStoreInterfaceMock_GetOrganizationUnitListCountOutsideProjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOrganizationUnitListCountOutsideProjects'
+type organizationUnitStoreInterfaceMock_GetOrganizationUnitListCountOutsideProjects_Call struct {
+	*mock.Call
+}
+
+// GetOrganizationUnitListCountOutsideProjects is a helper method to define mock.On call
+//   - ctx context.Context
+//   - f *common.FilterGroup
+func (_e *organizationUnitStoreInterfaceMock_Expecter) GetOrganizationUnitListCountOutsideProjects(ctx any, f any) *organizationUnitStoreInterfaceMock_GetOrganizationUnitListCountOutsideProjects_Call {
+	return &organizationUnitStoreInterfaceMock_GetOrganizationUnitListCountOutsideProjects_Call{Call: _e.mock.On("GetOrganizationUnitListCountOutsideProjects", ctx, f)}
+}
+
+func (_c *organizationUnitStoreInterfaceMock_GetOrganizationUnitListCountOutsideProjects_Call) Run(run func(ctx context.Context, f *common.FilterGroup)) *organizationUnitStoreInterfaceMock_GetOrganizationUnitListCountOutsideProjects_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *common.FilterGroup
+		if args[1] != nil {
+			arg1 = args[1].(*common.FilterGroup)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *organizationUnitStoreInterfaceMock_GetOrganizationUnitListCountOutsideProjects_Call) Return(n int, err error) *organizationUnitStoreInterfaceMock_GetOrganizationUnitListCountOutsideProjects_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *organizationUnitStoreInterfaceMock_GetOrganizationUnitListCountOutsideProjects_Call) RunAndReturn(run func(ctx context.Context, f *common.FilterGroup) (int, error)) *organizationUnitStoreInterfaceMock_GetOrganizationUnitListCountOutsideProjects_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetOrganizationUnitListOutsideProjects provides a mock function for the type organizationUnitStoreInterfaceMock
+func (_mock *organizationUnitStoreInterfaceMock) GetOrganizationUnitListOutsideProjects(ctx context.Context, limit int, offset int, f *common.FilterGroup) ([]ou.OrganizationUnitBasic, error) {
+	ret := _mock.Called(ctx, limit, offset, f)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetOrganizationUnitListOutsideProjects")
+	}
+
+	var r0 []ou.OrganizationUnitBasic
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int, *common.FilterGroup) ([]ou.OrganizationUnitBasic, error)); ok {
+		return returnFunc(ctx, limit, offset, f)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int, *common.FilterGroup) []ou.OrganizationUnitBasic); ok {
+		r0 = returnFunc(ctx, limit, offset, f)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]ou.OrganizationUnitBasic)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int, int, *common.FilterGroup) error); ok {
+		r1 = returnFunc(ctx, limit, offset, f)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// organizationUnitStoreInterfaceMock_GetOrganizationUnitListOutsideProjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOrganizationUnitListOutsideProjects'
+type organizationUnitStoreInterfaceMock_GetOrganizationUnitListOutsideProjects_Call struct {
+	*mock.Call
+}
+
+// GetOrganizationUnitListOutsideProjects is a helper method to define mock.On call
+//   - ctx context.Context
+//   - limit int
+//   - offset int
+//   - f *common.FilterGroup
+func (_e *organizationUnitStoreInterfaceMock_Expecter) GetOrganizationUnitListOutsideProjects(ctx any, limit any, offset any, f any) *organizationUnitStoreInterfaceMock_GetOrganizationUnitListOutsideProjects_Call {
+	return &organizationUnitStoreInterfaceMock_GetOrganizationUnitListOutsideProjects_Call{Call: _e.mock.On("GetOrganizationUnitListOutsideProjects", ctx, limit, offset, f)}
+}
+
+func (_c *organizationUnitStoreInterfaceMock_GetOrganizationUnitListOutsideProjects_Call) Run(run func(ctx context.Context, limit int, offset int, f *common.FilterGroup)) *organizationUnitStoreInterfaceMock_GetOrganizationUnitListOutsideProjects_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		var arg3 *common.FilterGroup
+		if args[3] != nil {
+			arg3 = args[3].(*common.FilterGroup)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *organizationUnitStoreInterfaceMock_GetOrganizationUnitListOutsideProjects_Call) Return(organizationUnitBasics []ou.OrganizationUnitBasic, err error) *organizationUnitStoreInterfaceMock_GetOrganizationUnitListOutsideProjects_Call {
+	_c.Call.Return(organizationUnitBasics, err)
+	return _c
+}
+
+func (_c *organizationUnitStoreInterfaceMock_GetOrganizationUnitListOutsideProjects_Call) RunAndReturn(run func(ctx context.Context, limit int, offset int, f *common.FilterGroup) ([]ou.OrganizationUnitBasic, error)) *organizationUnitStoreInterfaceMock_GetOrganizationUnitListOutsideProjects_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetOrganizationUnitsByIDs provides a mock function for the type organizationUnitStoreInterfaceMock
 func (_mock *organizationUnitStoreInterfaceMock) GetOrganizationUnitsByIDs(ctx context.Context, ids []string) ([]ou.OrganizationUnitBasic, error) {
 	ret := _mock.Called(ctx, ids)

@@ -27,6 +27,9 @@ type gatewayDeclarativeYAML struct {
 	BaseURL       string `yaml:"baseUrl"`
 	Key           string `yaml:"key,omitempty"`
 	CACertificate string `yaml:"caCertificate,omitempty"`
+	// IsDefault makes the gateway the default one, as a registration or an edit through the API can.
+	// Unset leaves a gateway already registered as it is.
+	IsDefault *bool `yaml:"isDefault,omitempty"`
 }
 
 // importGateway registers a gateway, or updates the one already registered under that name.
@@ -88,6 +91,7 @@ func (s *importService) importGateway(
 		BaseURL:       req.BaseURL,
 		Key:           req.Key,
 		CACertificate: req.CACertificate,
+		IsDefault:     req.IsDefault != nil && *req.IsDefault,
 	})
 	if svcErr != nil {
 		return serviceErrorOutcome(resourceTypeGateway, "", req.Name, operationCreate, svcErr)
@@ -108,6 +112,7 @@ func (s *importService) updateImportedGateway(
 	if req.CACertificate != "" {
 		update.CACertificate = &req.CACertificate
 	}
+	update.IsDefault = req.IsDefault
 
 	updated, svcErr := s.gatewayService.Update(ctx, id, update)
 	if svcErr != nil {

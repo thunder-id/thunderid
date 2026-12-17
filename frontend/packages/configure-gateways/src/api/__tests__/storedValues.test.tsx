@@ -66,7 +66,7 @@ describe('useStoredValuesPage', () => {
     expect(result.current.data?.totalResults).toBe(10);
   });
 
-  it('keeps the page before shown while the next is read, but not across gateways', async () => {
+  it('keeps the page before shown while the next is read, but not across runtimes', async () => {
     http = fakeHttp({
       'GET /gateways/gw-dev/variables': storeListing('variables', variables),
       'GET /gateways/gw-prod/variables': () => new Promise(() => undefined),
@@ -96,7 +96,7 @@ describe('useStoredValuesPage', () => {
 });
 
 describe('useStoredValueCount', () => {
-  it('counts what a gateway holds with a page of one', async () => {
+  it('counts what a runtime holds with a page of one', async () => {
     const {result} = renderHook(() => useStoredValueCount('gw-dev', 'variable'));
 
     await waitFor(() => expect(result.current.data).toBe(250));

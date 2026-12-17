@@ -1083,7 +1083,7 @@ function DecoratedVisualFlow({
   // application list and design resolution) doesn't run for plain editing.
   const rightPanel = useMemo(
     () => (
-      <Box marginLeft={1} display="flex" flexDirection="row">
+      <Box sx={{marginLeft: 1, display: 'flex', flexDirection: 'row'}}>
         {editPanels}
         {simulation.isSimulating && <SimulationStepPreview node={simulationNode} simulation={simulation} />}
       </Box>
@@ -1343,7 +1343,7 @@ function DecoratedVisualFlow({
                       }}
                     >
                       <CardContent sx={{p: 0, '&:last-child': {pb: 0}}}>
-                        <Typography variant="body2" fontWeight={500} noWrap>
+                        <Typography variant="body2" noWrap sx={{fontWeight: 500}}>
                           {label}
                         </Typography>
                       </CardContent>

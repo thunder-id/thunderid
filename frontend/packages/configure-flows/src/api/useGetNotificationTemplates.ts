@@ -15,7 +15,8 @@ import fetchAllPages from '../utils/fetchAllPages';
 /**
  * Fetches all notification templates of a channel, used to populate the Email/SMS executor
  * template pickers. Backed by GET /notification-templates/{channel}/templates, paging through
- * with offset until the full set is loaded.
+ * with offset until the full set is loaded. It includes the templates of every project, so a flow can
+ * pick the template of the project it belongs to.
  *
  * @param channel - The template channel to list (email or sms).
  * @returns TanStack Query result with the channel's template summaries.
@@ -38,6 +39,7 @@ export default function useGetNotificationTemplates(
         const queryParams: URLSearchParams = new URLSearchParams({
           limit: limit.toString(),
           offset: offset.toString(),
+          includeAll: 'true',
         });
 
         const response: {

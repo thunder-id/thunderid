@@ -168,6 +168,83 @@ var (
 		},
 	}
 
+	// ErrorProjectNotFound is returned when an import names a project that does not exist.
+	ErrorProjectNotFound = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IMP-1010",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.import.projectNotFound",
+			DefaultValue: "Project not found",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.import.projectNotFound.description",
+			DefaultValue: "The project the import is for does not exist",
+		},
+	}
+
+	// ErrorProjectImportNotServed is returned when an import for a project is made to a deployment that
+	// does not import into projects.
+	ErrorProjectImportNotServed = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IMP-1011",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.import.projectImportNotServed",
+			DefaultValue: "Project imports are not served",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.import.projectImportNotServed.description",
+			DefaultValue: "Import into a project through the Control Plane",
+		},
+	}
+
+	// ErrorControlPlaneResourceInProject is returned when an import for a project carries a resource a project
+	// never holds, such as a project or a translation.
+	ErrorControlPlaneResourceInProject = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IMP-1012",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.import.controlPlaneResourceInProject",
+			DefaultValue: "Resource cannot be imported into a project",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.import.controlPlaneResourceInProject.description",
+			DefaultValue: "An import into a project cannot carry a project, gateway, connection, user type, agent " +
+				"type, translation or server configuration. Remove it from the content",
+		},
+	}
+
+	// ErrorDeletionInProjectImport is returned for an import into a project that deletes resources.
+	ErrorDeletionInProjectImport = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IMP-1013",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.import.deletionInProjectImport",
+			DefaultValue: "An import into a project cannot delete resources",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.import.deletionInProjectImport.description",
+			DefaultValue: "An import into a project cannot carry deletions. " +
+				"Delete the resources from the project instead",
+		},
+	}
+
+	// ErrorForwardingNeedsToken is returned when an import asks for the default gateway on a call
+	// without the caller's bearer token, such as one with the management API key: the default gateway
+	// is reached as the caller.
+	ErrorForwardingNeedsToken = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IMP-1014",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.import.forwardingNeedsToken",
+			DefaultValue: "The default gateway is reached with a bearer token only",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.import.forwardingNeedsToken.description",
+			DefaultValue: "Import through the default gateway with a bearer token, " +
+				"or leave throughDefaultGateway unset to import to the Control Plane's own store",
+		},
+	}
+
 	// errNilEventBus is returned when the service is initialized without the event bus it audits on.
 	errNilEventBus = errors.New("the import service needs an event bus")
 )

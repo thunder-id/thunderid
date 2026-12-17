@@ -19,6 +19,7 @@ const (
 	auditSessionClientSecret = "AuditSessionClientSecret0123456789"
 	// auditSessionDevice is the user agent the sign-in comes from, which the session records as its device data.
 	auditSessionDevice = "audit-session-device/1.0"
+	jwtTokenType       = "urn:ietf:params:oauth:token-type:jwt"
 )
 
 // auditDirectFlowNodes sign the user in with a password, with no Session node, so each sign-in records a direct
@@ -146,6 +147,62 @@ func (ts *AuditLogTestSuite) TestASessionsCreationAndRevocationWriteTheirEvents(
 		ts.NotContains(line.Raw, tokenFamilyID, "%s: the token family is not recorded", line.Event)
 		ts.NotContains(line.Raw, username, "%s: the identifier typed at sign-in is not recorded", line.Event)
 		ts.NotContains(line.Raw, auditSessionPassword, "%s: no credential is recorded", line.Event)
+	}
+}
+
+// A client that revokes its grant through RFC 7009 takes it out of its direct session, and since it was the session's
+// last grant, ends the session. The revocation writes session.participant.remove for the application and
+// session.terminate for the session, both under its trace ID, with the client as actor, never the token's subject,
+// and the grant_revoked trigger. No line carries the token or its family.
+func (ts *AuditLogTestSuite) TestARevokedGrantWritesItsRemovalAndTheEndOfItsDirectSession() {
+	signIn := ts.createSignIn("session-revoke", auditDirectFlowNodes)
+	appID := signIn.appID
+	client := auditClient{appID: appID, clientID: ts.prefix + "session-revoke-client", secret: auditSessionClientSecret}
+	adminToken, err := testutils.GetAccessToken()
+	ts.Require().NoError(err)
+	_, step := ts.signInFrom(adminToken, appID, signIn.username)
+	ts.Require().Equal("COMPLETE", step.FlowStatus, "the sign-in completes")
+	assertion, err := testutils.DecodeJWTPayloadMap(step.Assertion)
+	ts.Require().NoError(err)
+	sessionID, _ := assertion["sid"].(string)
+	tokenFamilyID, _ := assertion["tfid"].(string)
+	ts.Require().NotEmpty(sessionID, "the assertion names the direct session")
+	exchanged, body := ts.oauthCall("/oauth2/token", url.Values{
+		"grant_type":         {tokenExchangeGrant},
+		"subject_token":      {step.Assertion},
+		"subject_token_type": {jwtTokenType},
+	}, client, nil)
+	ts.Require().Equal(http.StatusOK, exchanged.StatusCode, string(body))
+	accessToken := ts.accessTokenOf(body)
+
+	revoked, body := ts.oauthCall("/oauth2/revoke", url.Values{"token": {accessToken}}, client, nil)
+	ts.Require().Equal(http.StatusOK, revoked.StatusCode, string(body))
+
+	written := ts.linesPerCall(revoked)[0]
+	sessionRef := testutils.AuditRef{Type: "session", ID: sessionID}
+	clientRef := testutils.AuditRef{Type: "application", ID: appID}
+	removed := ts.onlyLineOf(written, "session.participant.remove", "the revocation")
+	ts.Equal("remove", removed.Action)
+	ts.Equal(sessionRef, removed.Target)
+	ts.Equal(clientRef, removed.Actor, "the client that revoked its grant removed it")
+	ts.Equal(map[string]string{"result": "succeeded"}, removed.Outcome)
+	removedDetails := ts.detailsOf(removed)
+	ts.Equal("grant_revoked", removedDetails["trigger"])
+	ts.Equal(appID, removedDetails["participant"])
+	ts.NotEmpty(removedDetails["participant_ou"], "the application signed in under its organization unit")
+	ts.Equal("revoked", removedDetails["credentials"], "revoking the grant revoked its family")
+
+	terminated := ts.onlyLineOf(written, "session.terminate", "the revocation")
+	ts.Equal("terminate", terminated.Action)
+	ts.Equal(sessionRef, terminated.Target)
+	ts.Equal(clientRef, terminated.Actor, "the client's revocation ended the session")
+	ts.Equal(map[string]string{"trigger": "grant_revoked"}, ts.detailsOf(terminated),
+		"the session ended with no participant left in it")
+
+	for _, line := range []testutils.AuditLine{removed, terminated} {
+		ts.NotContains(line.Raw, accessToken, "%s: the token is not recorded", line.Event)
+		ts.NotContains(line.Raw, tokenFamilyID, "%s: the token family is not recorded", line.Event)
+		ts.NotContains(line.Raw, auditSessionDevice, "%s: the session's device data is not recorded", line.Event)
 	}
 }
 

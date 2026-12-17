@@ -92,7 +92,7 @@ export default function SubjectMappingGroupEditor({
       sx={{border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2}}
       data-testid={`subject-mapping-group-${group.key}`}
     >
-      <Stack direction="row" spacing={2} alignItems="flex-end" sx={{mb: 2}}>
+      <Stack direction="row" spacing={2} sx={{alignItems: 'flex-end', mb: 2}}>
         {showEntityType && hasOnlyAvailableType && (
           <TextField
             labelPlacement="top"
@@ -141,7 +141,7 @@ export default function SubjectMappingGroupEditor({
       </Stack>
       <Stack direction="column" spacing={1.5}>
         <Stack direction="row" spacing={1.5}>
-          <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{flex: 1}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', fontWeight: 600, flex: 1}}>
             {t('subjectMapping.mappings.thunderIdAttribute', '{{productName}} attribute', {productName})}
           </Typography>
           <Box sx={{width: 40}} />
@@ -163,7 +163,7 @@ export default function SubjectMappingGroupEditor({
           const showPDPAttribute = hasPDPAttributeRename || pdpAttributeRows.has(row.key);
           return (
             <Stack key={row.key} direction="column" spacing={1}>
-              <Stack direction="row" spacing={1.5} alignItems="center">
+              <Stack direction="row" spacing={1.5} sx={{alignItems: 'center'}}>
                 <Autocomplete
                   fullWidth
                   freeSolo
@@ -176,12 +176,6 @@ export default function SubjectMappingGroupEditor({
                       {...params}
                       id={`subject-mapping-attribute-${group.key}-${index + 1}`}
                       placeholder={t('subjectMapping.mappings.thunderIdPlaceholder', 'e.g. email')}
-                      inputProps={{
-                        ...params.inputProps,
-                        'aria-label': t('subjectMapping.mappings.thunderIdAttribute', '{{productName}} attribute', {
-                          productName,
-                        }),
-                      }}
                       error={duplicateAttribute}
                       helperText={
                         duplicateAttribute
@@ -192,6 +186,16 @@ export default function SubjectMappingGroupEditor({
                             )
                           : undefined
                       }
+                      slotProps={{
+                        ...params.slotProps,
+
+                        htmlInput: {
+                          ...params.slotProps.htmlInput,
+                          'aria-label': t('subjectMapping.mappings.thunderIdAttribute', '{{productName}} attribute', {
+                            productName,
+                          }),
+                        },
+                      }}
                     />
                   )}
                 />

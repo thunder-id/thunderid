@@ -23,10 +23,7 @@ export interface AuthCardLayoutProps {
   /** Class name prefix for product name prefixed CSS (e.g. 'SignInBox' → '<PRODUCT_NAME>SignInBox--root'). */
   variant?: string;
   /** Logo image sources for light/dark modes. */
-  logo?: {
-    src: {light: string; dark: string};
-    alt?: {light: string; dark: string};
-  };
+  logo?: {src: {light: string; dark: string}; alt?: {light: string; dark: string}};
   /** Whether to show the logo. Defaults to true. */
   showLogo?: boolean;
   /** Custom sx for the logo's display behavior. Defaults to mobile-only. */
@@ -42,7 +39,7 @@ export default function AuthCardLayout({
   children,
 }: AuthCardLayoutProps): JSX.Element {
   return (
-    <Stack gap={2} className={variant ? cn(`${variant}--root`) : undefined}>
+    <Stack className={variant ? cn(`${variant}--root`) : undefined} sx={{gap: 2}}>
       {showLogo && logo && (
         <ColorSchemeImage
           className={variant ? cn(`${variant}--logo`) : undefined}

@@ -76,15 +76,22 @@ func (h *flowMgtHandler) listFlows(w http.ResponseWriter, r *http.Request) {
 
 	// With a project, the list is of the project's flows, narrowed to the ones an organization unit owns when the
 	// filter names one. With only an organization unit filter, the list is of the flows it owns and the ones shared
-	// with it. Without either, it is of every flow.
+	// with it. Without either, it is of the flows outside projects, or of every flow with includeAll.
 	var flowList *FlowListResponse
 	if query := r.URL.Query(); query.Has(queryParamProject) {
 		flowList, svcErr = h.service.ListFlowsByProject(
 			ctx, query.Get(queryParamProject), ouID, flowType, limit, offset)
-	} else if ouID != "" {
-		flowList, svcErr = h.service.ListFlowsForOU(ctx, ouID, flowType, limit, offset)
 	} else {
-		flowList, svcErr = h.service.ListFlows(ctx, limit, offset, flowType)
+		includeAll, parseErr := utils.ParseIncludeAllQueryParam(query)
+		if parseErr != nil {
+			handleError(ctx, w, &ErrorInvalidIncludeAll)
+			return
+		}
+		if ouID != "" {
+			flowList, svcErr = h.service.ListFlowsForOU(ctx, ouID, flowType, limit, offset)
+		} else {
+			flowList, svcErr = h.service.ListOrganizationFlows(ctx, limit, offset, flowType, includeAll)
+		}
 	}
 	if svcErr != nil {
 		handleError(ctx, w, svcErr)

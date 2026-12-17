@@ -39,6 +39,10 @@ type declaredGateway struct {
 	// the file itself carries only the name.
 	Key           string `yaml:"key"`
 	CACertificate string `yaml:"caCertificate,omitempty"`
+	// IsDefault declares the gateway as the default one, as a registration through the API can. Where
+	// versions are captured from the default gateway, a control plane whose gateways are all declared in
+	// files needs one declared so.
+	IsDefault bool `yaml:"isDefault,omitempty"`
 }
 
 // parseDeclaredGateway reads one declared gateway.
@@ -115,6 +119,7 @@ func (d *declaredGatewayStore) Create(_ string, data interface{}) error {
 		BaseURL:       declared.BaseURL,
 		CACertificate: declared.CACertificate,
 		Key:           declared.Key,
+		IsDefault:     declared.IsDefault,
 	}); err != nil {
 		return fmt.Errorf("failed to load gateway %q: %w", declared.Name, err)
 	}

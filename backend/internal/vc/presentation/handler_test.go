@@ -38,6 +38,7 @@ func (s *DefinitionHandlerTestSuite) TestNewDefinitionHandler() {
 
 func (s *DefinitionHandlerTestSuite) TestHandleCreateSuccess() {
 	body := `{"handle":"eudi-pid","vct":"urn:eudi:pid:1","ouId":"ou-1"}`
+	s.service.EXPECT().ResolveIssuers(mock.Anything, mock.Anything).Return(&ResolvedIssuers{CanSignIn: false}, nil)
 	s.service.EXPECT().CreatePresentationDefinition(mock.Anything, mock.Anything).RunAndReturn(
 		func(_ context.Context, dto *PresentationDefinitionDTO) (
 			*PresentationDefinitionDTO, *tidcommon.ServiceError,
@@ -52,6 +53,26 @@ func (s *DefinitionHandlerTestSuite) TestHandleCreateSuccess() {
 
 	s.Equal(http.StatusCreated, rec.Code)
 	s.Contains(rec.Body.String(), "def-1")
+}
+
+// The definition is already stored, so a failed issuer lookup after the write does not report the write as failed.
+func (s *DefinitionHandlerTestSuite) TestHandleCreateReportsTheWriteWhenTheIssuerLookupFails() {
+	body := `{"handle":"eudi-pid","vct":"urn:eudi:pid:1","ouId":"ou-1"}`
+	s.service.EXPECT().ResolveIssuers(mock.Anything, mock.Anything).Return(nil, &tidcommon.InternalServerError)
+	s.service.EXPECT().CreatePresentationDefinition(mock.Anything, mock.Anything).RunAndReturn(
+		func(_ context.Context, dto *PresentationDefinitionDTO) (
+			*PresentationDefinitionDTO, *tidcommon.ServiceError,
+		) {
+			dto.ID = "def-1"
+			return dto, nil
+		})
+
+	req := httptest.NewRequest(http.MethodPost, definitionsPath, strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	s.handler.HandleCreate(rec, req)
+
+	s.Equal(http.StatusCreated, rec.Code)
+	s.Contains(rec.Body.String(), `"canSignIn":false`)
 }
 
 func (s *DefinitionHandlerTestSuite) TestHandleCreateInvalidBody() {
@@ -80,6 +101,7 @@ func (s *DefinitionHandlerTestSuite) TestHandleCreateWithoutOUIDIsLeftToTheServi
 }
 
 func (s *DefinitionHandlerTestSuite) TestHandleCreatePassesTheProject() {
+	s.service.EXPECT().ResolveIssuers(mock.Anything, mock.Anything).Return(&ResolvedIssuers{CanSignIn: false}, nil)
 	s.service.EXPECT().CreatePresentationDefinition(mock.Anything,
 		mock.MatchedBy(func(dto *PresentationDefinitionDTO) bool { return dto.ProjectID == "proj-1" })).
 		Return(&PresentationDefinitionDTO{ID: "def-1", Handle: "h", VCT: "v", ProjectID: "proj-1"}, nil)
@@ -119,7 +141,7 @@ func (s *DefinitionHandlerTestSuite) TestHandleCreateServiceError() {
 }
 
 func (s *DefinitionHandlerTestSuite) TestHandleListSuccess() {
-	s.service.EXPECT().ListPresentationDefinitionSummaries(mock.Anything).
+	s.service.EXPECT().ListOrganizationPresentationDefinitionSummaries(mock.Anything, false).
 		Return([]PresentationDefinitionList{{ID: "def-1", Handle: "h"}}, nil)
 
 	req := httptest.NewRequest(http.MethodGet, definitionsPath, nil)
@@ -131,7 +153,7 @@ func (s *DefinitionHandlerTestSuite) TestHandleListSuccess() {
 }
 
 func (s *DefinitionHandlerTestSuite) TestHandleListServiceError() {
-	s.service.EXPECT().ListPresentationDefinitionSummaries(mock.Anything).
+	s.service.EXPECT().ListOrganizationPresentationDefinitionSummaries(mock.Anything, false).
 		Return(nil, &tidcommon.InternalServerError)
 
 	req := httptest.NewRequest(http.MethodGet, definitionsPath, nil)
@@ -141,7 +163,42 @@ func (s *DefinitionHandlerTestSuite) TestHandleListServiceError() {
 	s.Equal(http.StatusInternalServerError, rec.Code)
 }
 
+func (s *DefinitionHandlerTestSuite) TestHandleListIncludeAll() {
+	cases := []struct {
+		query      string
+		includeAll bool
+	}{
+		{"?includeAll=true", true},
+		{"?includeAll=false", false},
+		{"?includeAll=TRUE", true},
+		{"?includeAll=1", true},
+		{"", false},
+	}
+	for _, tc := range cases {
+		s.SetupTest()
+		s.service.EXPECT().ListOrganizationPresentationDefinitionSummaries(mock.Anything, tc.includeAll).
+			Return([]PresentationDefinitionList{}, nil).Once()
+
+		rec := httptest.NewRecorder()
+		s.handler.HandleList(rec, httptest.NewRequest(http.MethodGet, definitionsPath+tc.query, nil))
+
+		s.Equal(http.StatusOK, rec.Code, tc.query)
+		s.service.AssertExpectations(s.T())
+	}
+}
+
+func (s *DefinitionHandlerTestSuite) TestHandleListInvalidIncludeAll() {
+	rec := httptest.NewRecorder()
+	s.handler.HandleList(rec, httptest.NewRequest(http.MethodGet, definitionsPath+"?includeAll=yes", nil))
+
+	s.Equal(http.StatusBadRequest, rec.Code)
+	s.Contains(rec.Body.String(), ErrorInvalidIncludeAll.Code)
+	s.service.AssertNotCalled(s.T(), "ListOrganizationPresentationDefinitionSummaries", mock.Anything,
+		mock.Anything)
+}
+
 func (s *DefinitionHandlerTestSuite) TestHandleGetSuccess() {
+	s.service.EXPECT().ResolveIssuers(mock.Anything, mock.Anything).Return(&ResolvedIssuers{CanSignIn: true}, nil)
 	s.service.EXPECT().GetPresentationDefinition(mock.Anything, "def-1").
 		Return(&PresentationDefinitionDTO{ID: "def-1", Handle: "h", VCT: "v"}, nil)
 
@@ -152,6 +209,21 @@ func (s *DefinitionHandlerTestSuite) TestHandleGetSuccess() {
 
 	s.Equal(http.StatusOK, rec.Code)
 	s.Contains(rec.Body.String(), "def-1")
+	s.Contains(rec.Body.String(), `"canSignIn":true`)
+}
+
+func (s *DefinitionHandlerTestSuite) TestHandleGetReportsAFailedIssuerLookup() {
+	s.service.EXPECT().GetPresentationDefinition(mock.Anything, "def-1").
+		Return(&PresentationDefinitionDTO{ID: "def-1", Handle: "h", VCT: "v"}, nil)
+	s.service.EXPECT().ResolveIssuers(mock.Anything, mock.Anything).Return(nil, &tidcommon.InternalServerError)
+
+	req := httptest.NewRequest(http.MethodGet, definitionsPath+"/def-1", nil)
+	req.SetPathValue("id", "def-1")
+	rec := httptest.NewRecorder()
+	s.handler.HandleGet(rec, req)
+
+	s.Equal(http.StatusInternalServerError, rec.Code)
+	s.NotContains(rec.Body.String(), "canSignIn")
 }
 
 func (s *DefinitionHandlerTestSuite) TestHandleGetMissingID() {
@@ -176,6 +248,7 @@ func (s *DefinitionHandlerTestSuite) TestHandleGetNotFound() {
 }
 
 func (s *DefinitionHandlerTestSuite) TestHandleUpdateSuccess() {
+	s.service.EXPECT().ResolveIssuers(mock.Anything, mock.Anything).Return(&ResolvedIssuers{}, nil)
 	s.service.EXPECT().UpdatePresentationDefinition(mock.Anything, "def-1", mock.Anything).RunAndReturn(
 		func(_ context.Context, id string, dto *PresentationDefinitionDTO) (
 			*PresentationDefinitionDTO, *tidcommon.ServiceError) {
@@ -257,15 +330,15 @@ func (s *DefinitionHandlerTestSuite) TestHandleDeleteServiceError() {
 
 func (s *DefinitionHandlerTestSuite) TestRequestToDTOSanitizes() {
 	dto := requestToDTO(&presentationDefinitionRequest{
-		Handle:             "  eudi-pid  ",
-		OUID:               "ou-1",
-		Name:               "  EUDI  ",
-		VCT:                " v ",
-		Format:             DefaultCredentialFormat,
-		RequestedClaims:    []string{" given_name ", "family_name"},
-		MandatoryClaims:    []string{"given_name"},
-		ClaimValues:        map[string][]string{" address.country ": {" DE ", "", "AT"}, "  ": {"x"}, "empty": {""}},
-		TrustedAuthorities: []TrustedAuthority{{Name: " root-a ", Certificate: " pem\r\n "}, {Name: "root-b"}},
+		Handle:          "  eudi-pid  ",
+		OUID:            "ou-1",
+		Name:            "  EUDI  ",
+		VCT:             " v ",
+		Format:          DefaultCredentialFormat,
+		RequestedClaims: []string{" given_name ", "family_name"},
+		MandatoryClaims: []string{"given_name"},
+		ClaimValues:     map[string][]string{" address.country ": {" DE ", "", "AT"}, "  ": {"x"}, "empty": {""}},
+		TrustedIssuers:  []string{" issuer-a ", "issuer-b"},
 	})
 
 	s.Equal("eudi-pid", dto.Handle)
@@ -275,7 +348,7 @@ func (s *DefinitionHandlerTestSuite) TestRequestToDTOSanitizes() {
 	s.Equal([]string{"DE", "AT"}, dto.ClaimValues["address.country"])
 	// Entry with blank path is dropped; entry with only-empty values is dropped.
 	s.Len(dto.ClaimValues, 1)
-	s.Equal([]TrustedAuthority{{Name: "root-a", Certificate: "pem"}, {Name: "root-b"}}, dto.TrustedAuthorities)
+	s.Equal([]string{"issuer-a", "issuer-b"}, dto.TrustedIssuers)
 }
 
 func (s *DefinitionHandlerTestSuite) TestSanitizeStrings() {

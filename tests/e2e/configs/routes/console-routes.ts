@@ -64,6 +64,9 @@ export const ConsoleRoutes = {
    */
   userDetails: (userId: string) => `/console/users/${userId}`,
 
+  /** Role details page, by role id */
+  roleDetails: (roleId: string) => `/console/roles/${roleId}`,
+
   /** User types list page */
   userTypes: "/console/user-types",
 

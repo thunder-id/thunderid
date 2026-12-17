@@ -53,6 +53,10 @@ var (
 type FlowMgtServiceInterface interface {
 	ListFlows(ctx context.Context, limit, offset int, flowType providers.FlowType) (
 		*FlowListResponse, *tidcommon.ServiceError)
+	// ListOrganizationFlows lists the flows for the organization view. Where projects are optional it leaves out the
+	// flows of a project unless includeAll is set.
+	ListOrganizationFlows(ctx context.Context, limit, offset int, flowType providers.FlowType, includeAll bool) (
+		*FlowListResponse, *tidcommon.ServiceError)
 	// ListFlowsByProject lists the flows of a project, narrowed to the ones an organization unit owns when ouID is
 	// set.
 	ListFlowsByProject(ctx context.Context, projectID, ouID string, flowType providers.FlowType, limit, offset int) (
@@ -83,6 +87,9 @@ type FlowMgtServiceInterface interface {
 	ResolveEffectiveFlowID(ctx context.Context, overriddenFlowID, ouID string, flowType providers.FlowType) (
 		string, *tidcommon.ServiceError)
 	GetSystemFlow(ctx context.Context, handle string) (*providers.CompleteFlowDefinition, *tidcommon.ServiceError)
+	// GetSelfAttributeVerificationFlowHandle returns the handle of the SELF flow applications start to verify an
+	// attribute, or "" if none is configured.
+	GetSelfAttributeVerificationFlowHandle(ctx context.Context) string
 	ResolveFlowOU(ctx context.Context, flowDef *FlowDefinition) *tidcommon.ServiceError
 
 	// ListFlowsForOU lists the flows an organization unit owns and the ones shared with it.
@@ -146,7 +153,8 @@ type ouProvider interface {
 
 // projectOUValidator checks that a resource scoped to a project is in an organization unit the project holds.
 type projectOUValidator interface {
-	ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError
+	ValidateProjectOU(ctx context.Context, projectID, ouID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
 // flowOwnerErrors are the errors given when the organization unit of a flow is refused.
@@ -229,7 +237,6 @@ func newFlowMgtService(
 		idps:                idps,
 		bus:                 bus,
 		projectValidator:    projectValidator,
-		projectRequired:     projectValidator != nil && projectscope.ProjectRequired(security.ResourceTypeFlow),
 		authzService:        authzService,
 		logger:              log.GetLogger().With(log.String(log.LoggerKeyComponentName, loggerComponentName)),
 	}
@@ -240,6 +247,21 @@ func newFlowMgtService(
 // ListFlows retrieves a paginated list of flow definitions. Supports optional filtering by flow type.
 func (s *flowMgtService) ListFlows(ctx context.Context, limit, offset int, flowType providers.FlowType) (
 	*FlowListResponse, *tidcommon.ServiceError) {
+	return s.listFlows(ctx, limit, offset, flowType, false, "")
+}
+
+// ListOrganizationFlows retrieves the flows for the organization view. Where projects are optional, the
+// organization-wide listing leaves out the flows of a project unless includeAll is set.
+func (s *flowMgtService) ListOrganizationFlows(ctx context.Context, limit, offset int, flowType providers.FlowType,
+	includeAll bool) (*FlowListResponse, *tidcommon.ServiceError) {
+	return s.listFlows(ctx, limit, offset, flowType, !includeAll && !s.projectRequired,
+		utils.IncludeAllQueryParam(includeAll))
+}
+
+// listFlows lists flow definitions, leaving the flows of a project out of the organization-wide listing when
+// excludeProjects is set. extraQuery is carried into the pagination links.
+func (s *flowMgtService) listFlows(ctx context.Context, limit, offset int, flowType providers.FlowType,
+	excludeProjects bool, extraQuery string) (*FlowListResponse, *tidcommon.ServiceError) {
 	if limit <= 0 {
 		limit = defaultPageSize
 	}
@@ -258,8 +280,9 @@ func (s *flowMgtService) ListFlows(ctx context.Context, limit, offset int, flowT
 	if svcErr != nil {
 		return nil, svcErr
 	}
+	linkQuery := extraQuery + flowTypeQueryParam(flowType)
 	if !visible {
-		return buildFlowListResponse([]BasicFlowDefinition{}, 0, limit, offset, flowTypeQueryParam(flowType)), nil
+		return buildFlowListResponse([]BasicFlowDefinition{}, 0, limit, offset, linkQuery), nil
 	}
 	if ouID != "" {
 		// A caller confined to an organization unit lists what that unit sees: the flows it owns, then the ones
@@ -267,7 +290,14 @@ func (s *flowMgtService) ListFlows(ctx context.Context, limit, offset int, flowT
 		return s.listFlowsForOU(ctx, ouID, flowType, limit, offset, true)
 	}
 
-	flows, totalCount, err := s.store.ListFlows(ctx, limit, offset, string(flowType))
+	var flows []BasicFlowDefinition
+	var totalCount int
+	var err error
+	if excludeProjects {
+		flows, totalCount, err = s.store.ListFlowsOutsideProjects(ctx, limit, offset, string(flowType))
+	} else {
+		flows, totalCount, err = s.store.ListFlows(ctx, limit, offset, string(flowType))
+	}
 	if err != nil {
 		s.logger.Error(ctx, "Failed to list flows", log.Error(err))
 		return nil, &tidcommon.InternalServerError
@@ -283,7 +313,7 @@ func (s *flowMgtService) ListFlows(ctx context.Context, limit, offset int, flowT
 		StartIndex:   offset + 1,
 		Count:        len(flows),
 		Flows:        flows,
-		Links:        buildPaginationLinks(limit, offset, totalCount, flowTypeQueryParam(flowType)),
+		Links:        buildPaginationLinks(limit, offset, totalCount, linkQuery),
 	}
 
 	return listResponse, nil
@@ -435,7 +465,7 @@ func (s *flowMgtService) checkProjectGiven(projectID string) *tidcommon.ServiceE
 // ResolveFlowOU sets the organization unit a flow is owned by. A flow has to name one, by id or by handle, and it has
 // to exist. The handle is replaced by the id it resolves to. It is only recorded: nothing restricts what an
 // organization unit can do with a flow it does not own. A flow in a project may leave the organization unit out to be
-// placed in the system organization unit; one it names has to belong to the project.
+// placed in the system organization unit; one it names may be any that exists.
 func (s *flowMgtService) ResolveFlowOU(ctx context.Context, flowDef *FlowDefinition) *tidcommon.ServiceError {
 	var ouID string
 	var svcErr *tidcommon.ServiceError
@@ -457,8 +487,10 @@ func (s *flowMgtService) ResolveFlowOU(ctx context.Context, flowDef *FlowDefinit
 	return nil
 }
 
-// validateProjectOU checks that a flow's organization unit belongs to its project. It returns ErrorInvalidProject
-// when no such project exists, and ErrorOUNotInProject when the organization unit is outside the project.
+// validateProjectOU checks a flow's project and that its organization unit exists, which may be any organization
+// unit. It returns ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization
+// unit does not exist.
+// A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the project ID as
 // given so that imported configuration retains it.
@@ -466,7 +498,7 @@ func (s *flowMgtService) validateProjectOU(ctx context.Context, projectID, ouID 
 	if s.projectValidator == nil {
 		return nil
 	}
-	svcErr := s.projectValidator.ValidateProjectOU(ctx, projectID, ouID)
+	svcErr := s.projectValidator.ValidateProjectOU(ctx, projectID, ouID, security.ResourceTypeFlow)
 	switch {
 	case svcErr == nil:
 		return nil
@@ -474,6 +506,8 @@ func (s *flowMgtService) validateProjectOU(ctx context.Context, projectID, ouID 
 		return &ErrorInvalidProject
 	case svcErr.Code == projectscope.OUNotInProjectErrorCode:
 		return &ErrorOUNotInProject
+	case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+		return svcErr
 	default:
 		s.logger.Error(ctx, "Failed to check the project of a flow",
 			log.String("projectID", projectID), log.String("code", svcErr.Code))
@@ -1052,7 +1086,7 @@ func (s *flowMgtService) updateFlow(
 		flowDef.OUID = ouID
 		flowDef.OUHandle = ""
 
-		// A project checks that the flow's organization unit belongs to it. An update that names no project, or the
+		// A project checks that the flow's organization unit exists. An update that names no project, or the
 		// current one, keeps the flow in its project without checking it again, since the organization unit cannot
 		// change.
 		if flowDef.ProjectID == "" {
@@ -1481,6 +1515,12 @@ func (s *flowMgtService) resolveDefaultFlowHandle(ctx context.Context, flowType 
 	}
 }
 
+// GetSelfAttributeVerificationFlowHandle returns selfAttributeVerificationFlow.defaultHandle, or "" if unset or
+// unreadable.
+func (s *flowMgtService) GetSelfAttributeVerificationFlowHandle(ctx context.Context) string {
+	return flowconfig.ReadFlowSectionConfig(ctx, s.serverConfigSvc).SelfAttributeVerificationFlow.DefaultHandle
+}
+
 // buildPaginationLinks constructs pagination links for the flow list response.
 func buildPaginationLinks(limit, offset, totalCount int, extraQuery string) []Link {
 	links := make([]Link, 0)
@@ -1546,6 +1586,13 @@ func (s *flowMgtService) tryInferRegistrationFlow(ctx context.Context, authFlowI
 		return
 	}
 
+	// An authenticator app step runs only after a sign-in step authenticated the user, which a registration flow
+	// has not, so an inferred registration flow would always fail there. The sign-in flow sets the app up itself.
+	if hasTOTPAuthExecutor(authFlowDef) {
+		logger.Debug(ctx, "Authentication flow contains TOTPAuthExecutor, skipping registration inference")
+		return
+	}
+
 	logger.Debug(ctx, "Inferring registration flow from authentication flow",
 		log.String("flowName", authFlowDef.Name))
 
@@ -1597,6 +1644,13 @@ func (s *flowMgtService) hasPasskeyRegistrationModes(flowDef *FlowDefinition) bo
 	}
 
 	return hasRegStart && hasRegFinish
+}
+
+// hasTOTPAuthExecutor reports whether the flow contains an authenticator app step.
+func hasTOTPAuthExecutor(flowDef *FlowDefinition) bool {
+	return slices.ContainsFunc(flowDef.Nodes, func(node providers.NodeDefinition) bool {
+		return node.Executor != nil && node.Executor.Name == executormeta.ExecutorNameTOTPAuth
+	})
 }
 
 // ---------------------------------------------------------------------------

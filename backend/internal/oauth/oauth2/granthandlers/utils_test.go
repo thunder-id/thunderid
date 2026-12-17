@@ -169,6 +169,45 @@ func (s *GrantHandlerUtilsTestSuite) TestExcludeRevokedScopes_ScopeRevokedInAnot
 	s.Equal([]string{"read", "write"}, scopes)
 }
 
+// A resource server taken from the grant's unit revokes every permission the grant holds of it there, and keeps the
+// OIDC scopes.
+func (s *GrantHandlerUtilsTestSuite) TestExcludeRevokedScopes_AudienceUnsharedFromTheGrantsUnitDropsItsScopes() {
+	s.grantOUID = testGrantOUID
+	s.mockEnforcement.EXPECT().EnsureNotRevoked(mock.Anything, mock.Anything).
+		RunAndReturn(denyListLookup(revocation.CriteriaRevocation{
+			Criterion: revocation.Criterion{
+				Type:  revocation.CriterionTypeAudienceOU,
+				Value: sharedrevocation.OUAudienceCriteria(testGrantOUID, []string{testGrantAudience})[0].Value,
+			},
+			Reason: revocation.RevocationReason("resource_unshared"),
+			Cutoff: s.issuedAt.Add(time.Minute),
+		}))
+
+	scopes, errResp := s.exclude([]string{"openid"}, []string{"read", "write"})
+
+	s.Nil(errResp)
+	s.Equal([]string{"openid"}, scopes)
+}
+
+// A grant that carries no scope holds nothing a resource server unshare revokes, so it is not refused.
+func (s *GrantHandlerUtilsTestSuite) TestExcludeRevokedScopes_AudienceUnsharedKeepsAGrantWithNoScope() {
+	s.grantOUID = testGrantOUID
+	s.mockEnforcement.EXPECT().EnsureNotRevoked(mock.Anything, mock.Anything).
+		RunAndReturn(denyListLookup(revocation.CriteriaRevocation{
+			Criterion: revocation.Criterion{
+				Type:  revocation.CriterionTypeAudienceOU,
+				Value: sharedrevocation.OUAudienceCriteria(testGrantOUID, []string{testGrantAudience})[0].Value,
+			},
+			Reason: revocation.RevocationReason("resource_unshared"),
+			Cutoff: s.issuedAt.Add(time.Minute),
+		}))
+
+	scopes, errResp := s.exclude(nil, nil)
+
+	s.Nil(errResp)
+	s.Empty(scopes)
+}
+
 func (s *GrantHandlerUtilsTestSuite) TestExcludeRevokedScopes_SubjectUnsharedFromTheGrantsUnitIsRefused() {
 	s.grantOUID = testGrantOUID
 	s.mockEnforcement.EXPECT().EnsureNotRevoked(mock.Anything, mock.Anything).

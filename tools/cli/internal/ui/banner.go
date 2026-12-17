@@ -128,7 +128,7 @@ var idLines = []string{
 }
 
 // slogan is shown under the product name in the banner.
-const slogan = "Auth for Modern Apps and Agents"
+const slogan = "Open source identity for humans, AI agents, and machines"
 
 // BannerWidth returns the outer rendered width of BannerString, so other boxes
 // and dividers in the REPL header can be sized to match it. It mirrors
@@ -181,7 +181,7 @@ func PrintBanner() {
 
 // StatusBoxString returns a bordered box showing the backend and console URLs
 // for a running server, styled to match the rest of the intro/banner chrome.
-// dataPlaneURL is the quickstart's Data Plane, whose Admin Console is listed too;
+// dataPlaneURL is the quickstart's Data Plane, whose console is listed too;
 // pass "" for an install that runs a single server.
 func StatusBoxString(baseURL, dataPlaneURL string) string {
 	dot := greenStyle.Render("●")
@@ -480,25 +480,18 @@ type credentialAccount struct {
 	creds *setup.AdminCredentials
 }
 
-// credentialAccounts lists the generated accounts in creds. The quickstart has two, and either
-// can be left out when its password was supplied rather than generated.
+// credentialAccounts lists the generated accounts in creds, none when the password was supplied
+// rather than generated.
 func credentialAccounts(creds *setup.AdminCredentials) []credentialAccount {
 	if creds == nil {
 		return nil
 	}
 	var accounts []credentialAccount
 	if creds.Password != "" {
-		hint := "Sign in to the Console with these credentials"
-		if creds.ServiceDesk != nil {
-			hint = "Sign in to the Control Plane console with these credentials"
-		}
-		accounts = append(accounts, credentialAccount{title: "Admin credentials", hint: hint, creds: creds})
-	}
-	if creds.ServiceDesk != nil {
 		accounts = append(accounts, credentialAccount{
-			title: "Service Desk Admin credentials",
-			hint:  "Sign in to the Data Plane Admin Console with these credentials",
-			creds: creds.ServiceDesk,
+			title: "Admin credentials",
+			hint:  "Sign in to the Console with these credentials",
+			creds: creds,
 		})
 	}
 	return accounts

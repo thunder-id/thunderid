@@ -371,7 +371,7 @@ export function WayfinderArchitecture() {
         {/* Staff → ThunderID: console access */}
         <g className="uc-b2c-wayfinder-arch__edges">
           <line x1="700" y1="318" x2="700" y2="279" markerEnd="url(#uc-b2c-arch-arrow)" />
-          <text x="714" y="303" className="uc-b2c-wayfinder-arch__edge-label">Admin console</text>
+          <text x="714" y="303" className="uc-b2c-wayfinder-arch__edge-label">Console</text>
         </g>
 
         {/* Staff / Admins — below ThunderID */}

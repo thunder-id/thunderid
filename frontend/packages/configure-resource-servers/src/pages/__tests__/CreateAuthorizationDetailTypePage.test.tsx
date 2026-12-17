@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import {act, renderWithProviders, screen, userEvent, fireEvent, waitFor, within} from '@thunderid/test-utils';
 import {describe, it, expect, vi, beforeEach} from 'vitest';
 import type {AuthorizationDetailType} from '../../models/authorization-detail-type';
@@ -46,7 +46,7 @@ interface CreateCallbacks {
   onError: (err: Error) => void;
 }
 
-const CREATE = 'Create intent';
+const CREATE = 'Create authorization intent';
 
 describe('CreateAuthorizationDetailTypePage', () => {
   beforeEach(() => {
@@ -58,18 +58,21 @@ describe('CreateAuthorizationDetailTypePage', () => {
   it('sets the document title', async () => {
     renderWithProviders(<CreateAuthorizationDetailTypePage />);
 
-    await waitFor(() => expect(document.title).toBe('Add intent | ThunderID'));
+    await waitFor(() => expect(document.title).toBe('Add authorization intent | ThunderID'));
   });
 
   it('creates a one-time type from its name alone, then opens it', async () => {
     const user = userEvent.setup();
     renderWithProviders(<CreateAuthorizationDetailTypePage />);
 
-    expect(screen.getByRole('heading', {name: "Let's collect some details about your intent"})).toBeVisible();
+    expect(
+      screen.getByRole('heading', {name: "Let's collect some details about your authorization intent"}),
+    ).toBeVisible();
     expect(screen.queryByText('Enter a name.'), 'nothing missing is reported while the user fills it in').toBeNull();
     expect(screen.queryByRole('button', {name: 'Back'})).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^Name/), 'the wizard opens on the name').toHaveFocus();
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '33');
+    // The first of three steps; MUI reports the exact fraction.
+    expect(Number(screen.getByRole('progressbar').getAttribute('aria-valuenow'))).toBeCloseTo(100 / 3);
 
     await user.type(screen.getByLabelText(/^Name/), 'Flight booking');
     expect(screen.getByLabelText(/^Type identifier/)).toHaveValue('flight_booking');
@@ -134,7 +137,9 @@ describe('CreateAuthorizationDetailTypePage', () => {
   it('shows no wizard outside a project when intents are created in projects only', () => {
     renderWithProviders(<CreateAuthorizationDetailTypePage createInProjectsOnly />);
 
-    expect(screen.queryByRole('heading', {name: "Let's collect some details about your intent"})).toBeNull();
+    expect(
+      screen.queryByRole('heading', {name: "Let's collect some details about your authorization intent"}),
+    ).toBeNull();
   });
 
   it('creates a type with its fields, consent, and processor', async () => {
@@ -257,7 +262,7 @@ describe('CreateAuthorizationDetailTypePage', () => {
 
     const {onError} = mockCreate.mock.calls[0][1] as CreateCallbacks;
     onError(new Error('Request failed with status code 500'));
-    const message = 'Failed to save the intent. Please try again.';
+    const message = 'Failed to save the authorization intent. Please try again.';
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(mockNavigate).not.toHaveBeenCalled();
 
@@ -268,7 +273,7 @@ describe('CreateAuthorizationDetailTypePage', () => {
     await user.click(screen.getByRole('button', {name: CREATE}));
     const {onError: onSecondError} = mockCreate.mock.calls[1][1] as CreateCallbacks;
     onSecondError(new Error('boom'));
-    const fallback = 'Failed to save the intent. Please try again.';
+    const fallback = 'Failed to save the authorization intent. Please try again.';
     expect(await screen.findByText(fallback)).toBeInTheDocument();
     await user.click(screen.getByRole('switch', {name: 'Use an external processor'}));
     expect(screen.queryByText(fallback)).not.toBeInTheDocument();
@@ -310,7 +315,9 @@ describe('CreateAuthorizationDetailTypePage', () => {
     expect(screen.queryByRole('alert')).toBeNull();
 
     await user.click(screen.getByRole('button', {name: 'Continue'}));
-    expect(screen.getByRole('heading', {name: "Let's collect some details about your intent"})).toBeVisible();
+    expect(
+      screen.getByRole('heading', {name: "Let's collect some details about your authorization intent"}),
+    ).toBeVisible();
     expect(screen.getByText('Enter a name.')).toBeInTheDocument();
     expect(screen.getByLabelText(/^Name/)).toHaveFocus();
     expect(screen.getByLabelText(/^Name/)).toBeRequired();
@@ -411,11 +418,13 @@ describe('CreateAuthorizationDetailTypePage', () => {
     const typeInput = await screen.findByLabelText(/^Type identifier/);
     expect(typeInput).toHaveAttribute('aria-invalid', 'true');
     await waitFor(() => expect(typeInput, 'the refused value takes focus').toHaveFocus());
-    expect(screen.getAllByText('An intent with the same type identifier already exists.')).toHaveLength(1);
+    expect(screen.getAllByText('An authorization intent with the same type identifier already exists.')).toHaveLength(
+      1,
+    );
     expect(screen.queryByRole('alert'), 'shown beside the value only').toBeNull();
 
     await user.type(typeInput, '_v2');
-    expect(screen.queryByText('An intent with the same type identifier already exists.')).toBeNull();
+    expect(screen.queryByText('An authorization intent with the same type identifier already exists.')).toBeNull();
   });
 
   it('shows an invalid schema beside the fields, without the server text', async () => {
@@ -457,7 +466,7 @@ describe('CreateAuthorizationDetailTypePage', () => {
     const {onError} = mockCreate.mock.calls[0][1] as CreateCallbacks;
     act(() => onError(Object.assign(new Error('Network Error'), {code: 'ERR_NETWORK'})));
 
-    expect(await screen.findByText('Failed to save the intent. Please try again.')).toBeInTheDocument();
+    expect(await screen.findByText('Failed to save the authorization intent. Please try again.')).toBeInTheDocument();
     expect(screen.queryByText('Network Error')).toBeNull();
   });
 

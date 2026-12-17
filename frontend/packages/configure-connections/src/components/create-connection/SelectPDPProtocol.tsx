@@ -21,7 +21,7 @@ export default function SelectPDPProtocol({selectedProtocol, onSelect}: SelectPD
     <Stack direction="column" spacing={3} data-testid="select-pdp-protocol">
       <Stack direction="column" spacing={0.5}>
         <Typography variant="h1">{t('wizard.protocol.heading', 'Choose a policy decision point protocol')}</Typography>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" sx={{color: 'text.secondary'}}>
           {t('wizard.protocol.subheading', 'Select the protocol supported by your policy decision point.')}
         </Typography>
       </Stack>

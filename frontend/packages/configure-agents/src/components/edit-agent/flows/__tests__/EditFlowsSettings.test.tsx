@@ -27,6 +27,9 @@ vi.mock('@thunderid/configure-applications', async (importOriginal) => ({
       data-has-retry={String(Boolean(onRetryDeviceGrantFlowQuery))}
     />
   ),
+  CibaFlowSection: ({readOnly = false}: {readOnly?: boolean}) => (
+    <div data-testid="ciba-flow" data-readonly={String(readOnly)} />
+  ),
   // Mocked so the absence assertions below fail if the section is ever wired back in.
   RecoveryFlowSection: ({readOnly = false}: {readOnly?: boolean}) => (
     <div data-testid="recovery-flow" data-readonly={String(readOnly)} />
@@ -50,6 +53,7 @@ describe('EditFlowsSettings', () => {
     expect(screen.getByTestId('auth-flow')).toBeInTheDocument();
     expect(screen.getByTestId('registration-flow')).toBeInTheDocument();
     expect(screen.getByTestId('device-grant-flow')).toBeInTheDocument();
+    expect(screen.getByTestId('ciba-flow')).toBeInTheDocument();
   });
 
   it('passes the Device Grant flow query error and retry handler to its section', () => {
@@ -106,6 +110,7 @@ describe('EditFlowsSettings', () => {
     );
 
     expect(screen.getByTestId('auth-flow')).toHaveAttribute('data-readonly', 'false');
+    expect(screen.getByTestId('ciba-flow')).toHaveAttribute('data-readonly', 'false');
     expect(screen.queryByText(/These settings are frozen for this agent/)).not.toBeInTheDocument();
   });
 
@@ -120,6 +125,7 @@ describe('EditFlowsSettings', () => {
     );
 
     expect(screen.getByTestId('auth-flow')).toHaveAttribute('data-readonly', 'false');
+    expect(screen.getByTestId('ciba-flow')).toHaveAttribute('data-readonly', 'false');
     expect(screen.queryByText(/These settings are frozen for this agent/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Sign-in flows apply only/)).not.toBeInTheDocument();
   });
@@ -141,6 +147,7 @@ describe('EditFlowsSettings', () => {
 
     expect(screen.getByTestId('auth-flow')).toHaveAttribute('data-readonly', 'true');
     expect(screen.getByTestId('registration-flow')).toHaveAttribute('data-readonly', 'true');
+    expect(screen.getByTestId('ciba-flow')).toHaveAttribute('data-readonly', 'true');
     expect(
       screen.getByText(
         'Sign-in flows apply only when this agent signs users in with the authorization code or CIBA grant type.',
@@ -161,6 +168,7 @@ describe('EditFlowsSettings', () => {
 
     expect(screen.getByTestId('auth-flow')).toHaveAttribute('data-readonly', 'true');
     expect(screen.getByTestId('registration-flow')).toHaveAttribute('data-readonly', 'true');
+    expect(screen.getByTestId('ciba-flow')).toHaveAttribute('data-readonly', 'true');
     expect(screen.getByText(/These settings are frozen for this agent/)).toBeInTheDocument();
     expect(screen.queryByText(/Sign-in flows apply only/)).not.toBeInTheDocument();
   });
@@ -177,5 +185,6 @@ describe('EditFlowsSettings', () => {
     );
 
     expect(screen.getByTestId('auth-flow')).toHaveAttribute('data-readonly', 'true');
+    expect(screen.getByTestId('ciba-flow')).toHaveAttribute('data-readonly', 'true');
   });
 });

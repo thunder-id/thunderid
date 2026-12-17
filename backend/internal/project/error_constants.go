@@ -139,19 +139,18 @@ var (
 		},
 	}
 
-	// ErrorOUNotInProject is the error returned when an organization unit is outside the organization
-	// units a project includes.
+	// ErrorOUNotInProject is the error returned when the organization unit a resource in a project names does
+	// not exist.
 	ErrorOUNotInProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: projectscope.OUNotInProjectErrorCode,
 		Error: tidcommon.I18nMessage{
 			Key:          "error.projectservice.ou_not_in_project",
-			DefaultValue: "Organization unit not in project",
+			DefaultValue: "Organization unit not found",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key: "error.projectservice.ou_not_in_project_description",
-			DefaultValue: "The organization unit must be the system organization unit " +
-				"or one that belongs to the project",
+			Key:          "error.projectservice.ou_not_in_project_description",
+			DefaultValue: "The organization unit does not exist",
 		},
 	}
 
@@ -211,6 +210,33 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.projectservice.managed_project_description",
 			DefaultValue: "The project was deployed by the control plane and can only be changed there",
+		},
+	}
+	// ErrorInvalidManagedTypes is the error returned when a project names a resource type it cannot manage.
+	ErrorInvalidManagedTypes = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "PRJ-1015",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.projectservice.invalid_managed_types",
+			DefaultValue: "Invalid managed resource types",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.projectservice.invalid_managed_types_description",
+			DefaultValue: "A project can manage only resource types that can belong to a project",
+		},
+	}
+	// ErrorManagedTypeNotEmpty is the error returned when a project would stop managing a resource type it
+	// still has resources of.
+	ErrorManagedTypeNotEmpty = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "PRJ-1016",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.projectservice.managed_type_not_empty",
+			DefaultValue: "The project still has resources of a type to remove",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.projectservice.managed_type_not_empty_description",
+			DefaultValue: "Delete the project's resources of type {{param(type)}}, then try again",
 		},
 	}
 )

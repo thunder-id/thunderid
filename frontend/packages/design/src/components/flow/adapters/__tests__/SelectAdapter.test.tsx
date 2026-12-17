@@ -46,6 +46,13 @@ describe('SelectAdapter', () => {
       expect(screen.getByText('Select an owner')).toBeTruthy();
     });
 
+    it('labels the combobox with the component label', () => {
+      renderWithProviders(<SelectAdapter {...baseProps} />);
+
+      expect(screen.getByLabelText('Owner')).toBe(screen.getByRole('combobox'));
+      expect(screen.getByRole('combobox', {name: 'Owner'})).toBeTruthy();
+    });
+
     it('lists the component options', () => {
       renderWithProviders(<SelectAdapter {...baseProps} />);
 

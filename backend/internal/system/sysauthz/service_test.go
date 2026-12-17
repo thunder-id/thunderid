@@ -137,15 +137,14 @@ func (s *SystemAuthzTestSuite) TestIsActionAllowed() {
 			wantAllowed: true,
 		},
 		{
-			// Root OUs are not created through the API under the OU boundary, even with "system".
-			name:        "SystemScope_RootOUCreation_Denied",
+			name:        "SystemScope_RootOUCreation_Allowed",
 			ctx:         buildCtxWithOU("system", "ou1"),
 			action:      security.ActionCreateOU,
 			actionCtx:   &ActionContext{ResourceType: security.ResourceTypeOU},
-			wantAllowed: false,
+			wantAllowed: true,
 		},
 		{
-			// Root OUs are not created through the API under the OU boundary with a narrower permission.
+			// A root OU lies outside the caller's OU, so a permission narrower than "system" creates none.
 			name:        "OUScope_RootOUCreation_Denied",
 			ctx:         buildCtxWithOU("system:ou", "ou1"),
 			action:      security.ActionCreateOU,
@@ -169,20 +168,18 @@ func (s *SystemAuthzTestSuite) TestIsActionAllowed() {
 			wantAllowed: true,
 		},
 		{
-			// Resources that apply to the whole deployment are not written through the API under the OU
-			// boundary, even with "system".
-			name:        "SystemScope_DeploymentWideWrite_Denied",
+			name:        "SystemScope_DeploymentWideWrite_Allowed",
 			ctx:         buildCtxWithOU("system", "ou1"),
 			action:      security.ActionUpdateDesign,
 			actionCtx:   &ActionContext{ResourceType: security.ResourceTypeDesign, ResourceID: "theme-1"},
-			wantAllowed: false,
+			wantAllowed: true,
 		},
 		{
-			name:        "ServerConfigScope_DeploymentWideWrite_Denied",
+			name:        "ServerConfigScope_DeploymentWideWrite_Allowed",
 			ctx:         buildCtxWithOU("system:serverconfig", "ou1"),
 			action:      security.ActionUpdateServerConfig,
 			actionCtx:   &ActionContext{ResourceType: security.ResourceTypeServerConfig, ResourceID: "cors"},
-			wantAllowed: false,
+			wantAllowed: true,
 		},
 		{
 			// Resources that apply to the whole deployment are read with a token under the OU boundary.
@@ -620,42 +617,6 @@ func (s *SystemAuthzTestSuite) TestSetOUHierarchyResolver_NilResolver_FallsBackT
 // ---------------------------------------------------------------------------
 // Initialize
 // ---------------------------------------------------------------------------
-
-func (s *SystemAuthzTestSuite) TestIsImportOnlyAction() {
-	tests := []struct {
-		name      string
-		action    security.Action
-		actionCtx *ActionContext
-		want      bool
-	}{
-		{"RootOUCreation", security.ActionCreateOU, &ActionContext{ResourceType: security.ResourceTypeOU}, true},
-		{"ChildOUCreation", security.ActionCreateOU,
-			&ActionContext{ResourceType: security.ResourceTypeOU, OUID: "ou1"}, false},
-		{"OUCreationWithoutContext", security.ActionCreateOU, nil, false},
-		{"OtherAction", security.ActionUpdateOU, &ActionContext{ResourceType: security.ResourceTypeOU}, false},
-		{"DesignCreation", security.ActionCreateDesign,
-			&ActionContext{ResourceType: security.ResourceTypeDesign}, true},
-		{"DesignUpdate", security.ActionUpdateDesign, &ActionContext{ResourceType: security.ResourceTypeDesign}, true},
-		{"DesignDeletion", security.ActionDeleteDesign,
-			&ActionContext{ResourceType: security.ResourceTypeDesign}, true},
-		{"DesignRead", security.ActionReadDesign, &ActionContext{ResourceType: security.ResourceTypeDesign}, false},
-		{"TranslationCreation", security.ActionCreateI18n, nil, true},
-		{"TranslationUpdate", security.ActionUpdateI18n, nil, true},
-		{"TranslationDeletion", security.ActionDeleteI18n, nil, true},
-		{"TranslationList", security.ActionListI18n, nil, false},
-		{"ServerConfigUpdate", security.ActionUpdateServerConfig, nil, true},
-		{"ServerConfigRead", security.ActionReadServerConfig, nil, false},
-		{"AuthzDetailCreation", security.ActionCreateAuthzDetail, nil, true},
-		{"AuthzDetailUpdate", security.ActionUpdateAuthzDetail, nil, true},
-		{"AuthzDetailDeletion", security.ActionDeleteAuthzDetail, nil, true},
-		{"AuthzDetailRead", security.ActionReadAuthzDetail, nil, false},
-	}
-	for _, tt := range tests {
-		s.Run(tt.name, func() {
-			s.Equal(tt.want, isImportOnlyAction(tt.action, tt.actionCtx))
-		})
-	}
-}
 
 func (s *SystemAuthzTestSuite) TestInitializeBoundary() {
 	t := s.T()

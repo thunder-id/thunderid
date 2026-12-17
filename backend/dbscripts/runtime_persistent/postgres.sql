@@ -112,6 +112,10 @@ CREATE TABLE "SESSION_PARTICIPANT" (
 -- participation must be detached from every session it joined.
 CREATE INDEX idx_session_participant_app ON "SESSION_PARTICIPANT" (DEPLOYMENT_ID, APP_ID);
 
+-- Index for participant lookups by token family, used when a client revokes a grant through RFC 7009 and the
+-- participant holding its family leaves the session.
+CREATE INDEX idx_session_participant_tfid ON "SESSION_PARTICIPANT" (DEPLOYMENT_ID, TFID);
+
 -- Table to store consent records.
 CREATE TABLE "CONSENT" (
     DEPLOYMENT_ID VARCHAR(255) NOT NULL,

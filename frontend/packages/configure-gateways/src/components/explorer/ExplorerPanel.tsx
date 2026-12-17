@@ -90,7 +90,7 @@ function Deployment({entry, history = undefined}: {entry: MasterEntry; history?:
           {entry.origin && ` · ${entry.origin}`}
         </Typography>
         {entry.failure && refusalText(entry.failure) && (
-          <Typography variant="caption" color="error.main" data-testid="explorer-entry-refusal">
+          <Typography variant="caption" data-testid="explorer-entry-refusal" sx={{color: 'error.main'}}>
             {refusalText(entry.failure)}
           </Typography>
         )}
@@ -99,16 +99,16 @@ function Deployment({entry, history = undefined}: {entry: MasterEntry; history?:
       </Stack>
       {earlier.length > 0 && (
         <Box sx={{mt: 1.5}}>
-          <Typography variant="caption" color="text.secondary" component="div" sx={{mb: 0.5}}>
+          <Typography variant="caption" component="div" sx={{color: 'text.secondary', mb: 0.5}}>
             {t('explorer.panel.history', 'Earlier')}
           </Typography>
           <Stack spacing={0.75} data-testid="explorer-history">
             {earlier.map((item: ResourceHistoryEntry) => (
-              <Stack key={item.number} direction="row" spacing={1} alignItems="baseline">
+              <Stack key={item.number} direction="row" spacing={1} sx={{alignItems: 'baseline'}}>
                 <Typography variant="caption" color={colors[item.entry.state]} sx={{minWidth: 56}}>
                   {states[item.entry.state]}
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{color: 'text.secondary'}}>
                   {item.entry.sourceVersion ? shortHash(item.entry.sourceVersion) : ''}
                   {item.entry.origin ? ` · ${item.entry.origin}` : ''}
                 </Typography>
@@ -138,14 +138,14 @@ function Endpoints({
     <Box data-testid="explorer-endpoints">
       <Typography variant="subtitle2">{title}</Typography>
       {hint && (
-        <Typography variant="caption" color="text.secondary" component="div">
+        <Typography variant="caption" component="div" sx={{color: 'text.secondary'}}>
           {hint}
         </Typography>
       )}
       <Stack spacing={1} sx={{mt: 1}}>
         {endpoints.map((endpoint: Endpoint) => (
           <Box key={endpoint.key}>
-            <Typography variant="caption" color="text.secondary" component="div" sx={{mb: 0.25}}>
+            <Typography variant="caption" component="div" sx={{color: 'text.secondary', mb: 0.25}}>
               {t(endpoint.label[0], endpoint.label[1])}
             </Typography>
             <CopyableUrl url={endpoint.url} />
@@ -196,14 +196,14 @@ export default function ExplorerPanel({
       <Box component="aside" data-testid="explorer-panel" sx={frame}>
         <Stack spacing={2} sx={{p: 2.5}}>
           <Box>
-            <Typography variant="overline" color="text.secondary">
-              {t('explorer.panel.gateway', 'Gateway')}
+            <Typography variant="overline" sx={{color: 'text.secondary'}}>
+              {t('explorer.panel.gateway', 'Runtime')}
             </Typography>
-            <Typography variant="h6" fontWeight={600}>
+            <Typography variant="h6" sx={{fontWeight: 600}}>
               {gateway.name}
             </Typography>
             {gateway.baseUrl && (
-              <Typography variant="caption" color="text.secondary" sx={{fontFamily: 'monospace'}}>
+              <Typography variant="caption" sx={{color: 'text.secondary', fontFamily: 'monospace'}}>
                 {gateway.baseUrl}
               </Typography>
             )}
@@ -217,9 +217,7 @@ export default function ExplorerPanel({
             hint={t(
               'explorer.panel.gatewayEndpointsHint',
               'Where clients discover {{gateway}} and verify its tokens.',
-              {
-                gateway: gateway.name,
-              },
+              {gateway: gateway.name},
             )}
             endpoints={gatewayEndpoints(gateway.baseUrl)}
           />
@@ -229,12 +227,12 @@ export default function ExplorerPanel({
             </Typography>
             <Stack spacing={0.75}>
               {graph.lanes.map((summary: LaneSummary) => (
-                <Stack key={summary.lane.id} direction="row" alignItems="center" spacing={1}>
+                <Stack key={summary.lane.id} direction="row" spacing={1} sx={{alignItems: 'center'}}>
                   <Box sx={{width: 8, height: 8, borderRadius: 0.5, bgcolor: summary.lane.color}} />
                   <Typography variant="body2" sx={{flex: 1}}>
                     {t(summary.lane.title[0].replace(/^deploy:/, ''), summary.lane.title[1])}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{color: 'text.secondary'}}>
                     {summary.values > 0
                       ? t('explorer.panel.laneValues', '{{count}} · {{values}} values', {
                           count: summary.count,
@@ -246,7 +244,7 @@ export default function ExplorerPanel({
               ))}
             </Stack>
           </Box>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t(
               'explorer.panel.selectHint',
               'Select a resource on the map to configure the values {{gateway}} holds for it.',
@@ -284,13 +282,13 @@ export default function ExplorerPanel({
 
   return (
     <Box component="aside" data-testid="explorer-panel" sx={frame}>
-      <Stack direction="row" alignItems="center" spacing={1.5} sx={{p: 2.5, pb: 2}}>
+      <Stack direction="row" spacing={1.5} sx={{alignItems: 'center', p: 2.5, pb: 2}}>
         <Tile lane={lane} size={44} selected icon={selected.icon} letter={selected.letter} />
         <Box sx={{minWidth: 0, flex: 1}}>
-          <Typography variant="subtitle1" fontWeight={600} noWrap>
+          <Typography variant="subtitle1" noWrap sx={{fontWeight: 600}}>
             {selected.name}
           </Typography>
-          <Typography variant="overline" color="text.secondary" sx={{lineHeight: 1.4}}>
+          <Typography variant="overline" sx={{color: 'text.secondary', lineHeight: 1.4}}>
             {labelFor(selected.kind)}
           </Typography>
         </Box>
@@ -301,25 +299,19 @@ export default function ExplorerPanel({
       <Stack spacing={2.5} sx={{px: 2.5, pb: 2.5, flex: 1}}>
         {entry && <Deployment entry={entry} history={history} />}
         {own.length === 0 && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t(
               'explorer.panel.noValues',
-              'This resource has no gateway-specific values. Its configuration is the same on every gateway and changes through a captured version.',
+              'This resource has no runtime-specific values. Its configuration is the same on every runtime and changes through a captured version.',
             )}
           </Typography>
         )}
         {own.length > 0 && (
           <Box
             data-testid="explorer-editable"
-            sx={{
-              p: 1.5,
-              borderRadius: '8px',
-              border: 1,
-              borderColor: 'divider',
-              bgcolor: 'action.hover',
-            }}
+            sx={{p: 1.5, borderRadius: '8px', border: 1, borderColor: 'divider', bgcolor: 'action.hover'}}
           >
-            <Stack direction="row" alignItems="center" spacing={1} sx={{mb: 1.5}}>
+            <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1.5}}>
               <Box sx={{display: 'flex', color: 'text.secondary'}} aria-hidden>
                 <PenLine size={14} />
               </Box>
@@ -327,7 +319,7 @@ export default function ExplorerPanel({
                 <Typography variant="subtitle2" component="div">
                   {t('explorer.panel.valuesTitle', 'Values for {{gateway}}', {gateway: gateway.name})}
                 </Typography>
-                <Typography variant="caption" color="text.secondary" component="div">
+                <Typography variant="caption" component="div" sx={{color: 'text.secondary'}}>
                   {t('explorer.panel.valuesHint', 'Editable. Changes apply to {{gateway}} only.', {
                     gateway: gateway.name,
                   })}
@@ -347,7 +339,7 @@ export default function ExplorerPanel({
                       const edited = drafts.has(reference.name) && value !== stored;
                       return (
                         <Box key={reference.name}>
-                          <Stack direction="row" alignItems="center" spacing={1} sx={{mb: 0.5}}>
+                          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 0.5}}>
                             <Typography
                               component="label"
                               htmlFor={`value-${reference.name}`}
@@ -357,12 +349,12 @@ export default function ExplorerPanel({
                               {reference.name}
                             </Typography>
                             {edited && (
-                              <Typography variant="caption" color="warning.main">
+                              <Typography variant="caption" sx={{color: 'warning.main'}}>
                                 {t('explorer.panel.edited', 'Edited')}
                               </Typography>
                             )}
                             {!variables.has(reference.name) && !edited && (
-                              <Typography variant="caption" color="text.secondary">
+                              <Typography variant="caption" sx={{color: 'text.secondary'}}>
                                 {t('explorer.panel.notSet', 'Not set')}
                               </Typography>
                             )}
@@ -401,7 +393,7 @@ export default function ExplorerPanel({
                           : t('explorer.panel.notSet', 'Not set');
                       return (
                         <Box key={reference.name}>
-                          <Stack direction="row" alignItems="center" spacing={1} sx={{mb: 0.5}}>
+                          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 0.5}}>
                             <Box sx={{display: 'flex', color: 'text.secondary'}}>
                               <KeyRound size={13} />
                             </Box>
@@ -413,7 +405,7 @@ export default function ExplorerPanel({
                             >
                               {reference.name}
                             </Typography>
-                            <Typography variant="caption" color="text.secondary">
+                            <Typography variant="caption" sx={{color: 'text.secondary'}}>
                               {status}
                             </Typography>
                           </Stack>
@@ -464,17 +456,12 @@ export default function ExplorerPanel({
               ? t(
                   'explorer.panel.redirectHint',
                   'Register this with the provider so it returns users to {{gateway}}.',
-                  {
-                    gateway: gateway.name,
-                  },
+                  {gateway: gateway.name},
                 )
               : t(
                   'explorer.panel.clientEndpointsHint',
                   'Where {{name}} signs users in and gets tokens on {{gateway}}.',
-                  {
-                    name: selected.name,
-                    gateway: gateway.name,
-                  },
+                  {name: selected.name, gateway: gateway.name},
                 )
           }
           endpoints={endpointsOf(selected, gateway.baseUrl)}
@@ -491,10 +478,10 @@ export default function ExplorerPanel({
                   component="button"
                   type="button"
                   direction="row"
-                  alignItems="flex-start"
                   spacing={1}
                   onClick={() => onSelect(entry.other.key)}
                   sx={{
+                    alignItems: 'flex-start',
                     all: 'unset',
                     display: 'flex',
                     cursor: 'pointer',
@@ -514,7 +501,7 @@ export default function ExplorerPanel({
                   />
                   <Box sx={{minWidth: 0}}>
                     <Typography variant="body2">{entry.other.name}</Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{color: 'text.secondary'}}>
                       {entry.label}
                     </Typography>
                   </Box>
@@ -545,10 +532,10 @@ export default function ExplorerPanel({
 function Summary({title, value}: {title: string; value: string}): JSX.Element {
   return (
     <Box sx={{flex: 1, p: 1.5, borderRadius: '8px', border: 1, borderColor: 'divider'}}>
-      <Typography variant="caption" color="text.secondary" component="div">
+      <Typography variant="caption" component="div" sx={{color: 'text.secondary'}}>
         {title}
       </Typography>
-      <Typography variant="body2" fontWeight={600} sx={{fontFamily: 'monospace'}}>
+      <Typography variant="body2" sx={{fontWeight: 600, fontFamily: 'monospace'}}>
         {value}
       </Typography>
     </Box>

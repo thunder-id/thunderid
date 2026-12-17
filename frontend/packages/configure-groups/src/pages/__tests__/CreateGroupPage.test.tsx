@@ -3,7 +3,7 @@
 
 import {fireEvent, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import {renderWithProviders} from '@thunderid/test-utils';
 import type {ComponentProps, JSX} from 'react';
 import {useEffect} from 'react';
@@ -468,7 +468,7 @@ describe('CreateGroupPage', () => {
       });
     });
 
-    describe('when the project has organization units', () => {
+    describe('when there is more than one organization unit', () => {
       beforeEach(() => {
         mockUseHasMultipleOUs.mockReturnValue({
           hasMultipleOUs: true,
@@ -517,5 +517,39 @@ describe('CreateGroupPage', () => {
         });
       });
     });
+  });
+});
+
+// A failed lookup says nothing about how many organization units exist, so the wizard neither skips the
+// step nor creates the group without one.
+describe('CreateGroupPage when the organization units cannot be loaded', () => {
+  const mockRefetch = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseHasMultipleOUs.mockReturnValue({
+      hasMultipleOUs: false,
+      isLoading: false,
+      isError: true,
+      error: new Error('Boom'),
+      refetch: mockRefetch,
+      ouList: [{id: 'ou-single', name: 'Default OU'}],
+    });
+  });
+
+  it('should stay on the step, show the failure and offer a retry', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText('The organization units could not be loaded.')).toBeInTheDocument();
+    expect(screen.queryByText('Boom')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('configure-name')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Refresh'}));
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
+    expect(mockMutateAsync).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', {name: 'Cancel'}));
+    expect(mockNavigate).toHaveBeenCalledWith('/groups');
   });
 });

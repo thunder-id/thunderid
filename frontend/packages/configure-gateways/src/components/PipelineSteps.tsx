@@ -37,9 +37,9 @@ export default function PipelineSteps({stages, targetId, runs = {}}: PipelineSte
             component="li"
             direction="row"
             spacing={1.5}
-            alignItems="center"
             data-current={here ? 'true' : undefined}
             sx={{
+              alignItems: 'center',
               px: 1.5,
               py: 1,
               border: 1,
@@ -68,15 +68,15 @@ export default function PipelineSteps({stages, targetId, runs = {}}: PipelineSte
               {index + 1}
             </Box>
             <Box sx={{flex: 1, minWidth: 0}}>
-              <Typography variant="body2" fontWeight={600}>
+              <Typography variant="body2" sx={{fontWeight: 600}}>
                 {stage.name}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{color: 'text.secondary'}}>
                 {note}
               </Typography>
             </Box>
             {here && (
-              <Typography variant="caption" color="primary.main" fontWeight={600}>
+              <Typography variant="caption" sx={{color: 'primary.main', fontWeight: 600}}>
                 {t('pipelineSteps.thisDeploy', 'This deploy')}
               </Typography>
             )}

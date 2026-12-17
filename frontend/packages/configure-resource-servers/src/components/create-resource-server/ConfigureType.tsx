@@ -21,7 +21,7 @@ export default function ConfigureType({selectedType, onSelect}: ConfigureTypePro
         <Typography variant="h1">
           {t('resourceServers:create.type.title', 'What type of resource server are you adding?')}
         </Typography>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" sx={{color: 'text.secondary'}}>
           {t('resourceServers:create.type.subtitle', 'Select the type that best describes this resource server.')}
         </Typography>
       </Stack>
@@ -71,7 +71,7 @@ export default function ConfigureType({selectedType, onSelect}: ConfigureTypePro
                     <Typography variant="subtitle1" sx={{fontWeight: 600, lineHeight: 1.3}}>
                       {t(option.titleKey)}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{lineHeight: 1.5}}>
+                    <Typography variant="body2" sx={{color: 'text.secondary', lineHeight: 1.5}}>
                       {t(option.descriptionKey)}
                     </Typography>
                   </Stack>

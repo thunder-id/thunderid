@@ -144,12 +144,15 @@ function RolesField({
       getOptionLabel={(o) => o.name}
       isOptionEqualToValue={(o, v) => o.id === v.id}
       onChange={(_event, newValue) => onChange(newValue.map((o) => o.id))}
-      renderTags={renderTargetChips}
+      renderValue={renderTargetChips}
       renderInput={(params) => (
         <TextField
           {...params}
           placeholder={t('authorizationRules.target.role.placeholder')}
-          inputProps={{...params.inputProps, 'aria-label': t('authorizationRules.target.role.label')}}
+          slotProps={{
+            ...params.slotProps,
+            htmlInput: {...params.slotProps.htmlInput, 'aria-label': t('authorizationRules.target.role.label')},
+          }}
         />
       )}
     />
@@ -186,12 +189,15 @@ function GroupsField({
       getOptionLabel={(o) => o.name}
       isOptionEqualToValue={(o, v) => o.id === v.id}
       onChange={(_event, newValue) => onChange(newValue.map((o) => o.id))}
-      renderTags={renderTargetChips}
+      renderValue={renderTargetChips}
       renderInput={(params) => (
         <TextField
           {...params}
           placeholder={t('authorizationRules.target.group.placeholder')}
-          inputProps={{...params.inputProps, 'aria-label': t('authorizationRules.target.group.label')}}
+          slotProps={{
+            ...params.slotProps,
+            htmlInput: {...params.slotProps.htmlInput, 'aria-label': t('authorizationRules.target.group.label')},
+          }}
         />
       )}
     />
@@ -218,7 +224,7 @@ function PermissionsField({
     <Stack direction="column" spacing={1}>
       {ouId && <PermissionCatalog ouId={ouId} selected={value} onChange={onChange} readOnly={locked} />}
       {chips.length > 0 && (
-        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+        <Stack direction="row" spacing={1} useFlexGap sx={{flexWrap: 'wrap'}}>
           {chips.map((chip) => (
             <Chip
               key={`${chip.resourceServerId}:${chip.permission}`}
@@ -259,7 +265,7 @@ function RuleValueFields({
   const operators = operatorsFor(valueType, delimiter);
 
   return (
-    <Stack direction="row" spacing={1.5} alignItems="center" sx={{flex: 1}}>
+    <Stack direction="row" spacing={1.5} sx={{alignItems: 'center', flex: 1}}>
       <Select
         value={operator}
         onChange={(e) => onChange({operator: e.target.value as AuthorizationOperator})}
@@ -295,7 +301,7 @@ function RuleValueFields({
           placeholder={t('authorizationRules.value.placeholder')}
           value={value}
           onChange={(e) => onChange({value: e.target.value})}
-          inputProps={{'aria-label': t('authorizationRules.value.label')}}
+          slotProps={{htmlInput: {'aria-label': t('authorizationRules.value.label')}}}
         />
       )}
     </Stack>
@@ -331,11 +337,11 @@ function ValueRow({
 
   return (
     <Box sx={{border: '1px dashed', borderColor: 'divider', borderRadius: 1.5, p: 1.5}}>
-      <Typography variant="caption" color="text.secondary" fontWeight={600}>
+      <Typography variant="caption" sx={{color: 'text.secondary', fontWeight: 600}}>
         {t('authorizationRules.value.label')}
       </Typography>
       <ReadOnlyFieldset readOnly={locked}>
-        <Stack direction="row" spacing={1.5} alignItems="center" sx={{mb: 1.5, mt: 0.5}}>
+        <Stack direction="row" spacing={1.5} sx={{alignItems: 'center', mb: 1.5, mt: 0.5}}>
           <RuleValueFields
             valueType={valueType}
             delimiter={delimiter}
@@ -351,7 +357,7 @@ function ValueRow({
           )}
         </Stack>
       </ReadOnlyFieldset>
-      <Typography variant="caption" color="text.secondary" fontWeight={600}>
+      <Typography variant="caption" sx={{color: 'text.secondary', fontWeight: 600}}>
         {t('authorizationRules.target.sectionLabel')}
       </Typography>
       <Stack direction="column" spacing={1.5} sx={{mt: 0.5}}>
@@ -448,7 +454,7 @@ function MappingRow({
       data-testid={`authorization-mapping-${mapping.key}`}
     >
       <ReadOnlyFieldset readOnly={locked}>
-        <Stack direction="row" spacing={2} alignItems="flex-start" sx={{mb: 2}}>
+        <Stack direction="row" spacing={2} sx={{alignItems: 'flex-start', mb: 2}}>
           <TextField
             labelPlacement="top"
             label={t('authorizationRules.claim.label')}
@@ -457,7 +463,7 @@ function MappingRow({
             value={mapping.claim}
             onChange={(e) => onChange({claim: e.target.value})}
             error={mappingIsAttempted(mapping) && mapping.claim.trim() === ''}
-            inputProps={{'aria-label': t('authorizationRules.claim.label')}}
+            slotProps={{htmlInput: {'aria-label': t('authorizationRules.claim.label')}}}
           />
           {mapping.isAdvanced && (
             <FormControl sx={{width: 160}}>
@@ -492,12 +498,10 @@ function MappingRow({
         <Stack
           direction="row"
           spacing={2}
-          alignItems="center"
-          justifyContent="space-between"
-          sx={{cursor: locked ? 'default' : 'pointer'}}
           onClick={locked ? undefined : () => toggleAdvanced(!mapping.isAdvanced)}
+          sx={{alignItems: 'center', justifyContent: 'space-between', cursor: locked ? 'default' : 'pointer'}}
         >
-          <Typography variant="body2" fontWeight={600}>
+          <Typography variant="body2" sx={{fontWeight: 600}}>
             {t('authorizationMapping.advanced.toggle.label')}
           </Typography>
           <Switch
@@ -508,16 +512,16 @@ function MappingRow({
           />
         </Stack>
       </ReadOnlyFieldset>
-      <Typography variant="caption" color="text.secondary" sx={{mb: 2, display: 'block'}}>
+      <Typography variant="caption" sx={{color: 'text.secondary', mb: 2, display: 'block'}}>
         {t('authorizationMapping.advanced.toggle.helper')}
       </Typography>
 
       {mapping.isAdvanced ? (
         <>
-          <Typography variant="body2" color="text.secondary" fontWeight={600}>
+          <Typography variant="body2" sx={{color: 'text.secondary', fontWeight: 600}}>
             {t('authorizationRules.values.title')}
           </Typography>
-          <Typography variant="caption" color="text.secondary" sx={{mb: 1, display: 'block'}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', mb: 1, display: 'block'}}>
             {t('authorizationRules.values.helper')}
           </Typography>
           <Stack direction="column" spacing={1.5}>

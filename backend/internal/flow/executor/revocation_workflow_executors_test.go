@@ -5,6 +5,7 @@ package executor
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
+	"github.com/thunder-id/thunderid/internal/flow/session"
 	"github.com/thunder-id/thunderid/internal/revocation"
 	"github.com/thunder-id/thunderid/internal/system/cache"
 	"github.com/thunder-id/thunderid/internal/system/config"
@@ -103,12 +105,62 @@ func (s *RevocationWorkflowExecutorsTestSuite) TestInboundClientDeletionFlow() {
 	s.Equal(providers.ExecComplete, criteriaResp.Status)
 
 	sessions := sessionmock.NewServiceMock(s.T())
-	sessions.EXPECT().DetachApplication(mock.Anything, "agent-1").Return(nil)
+	sessions.EXPECT().DetachApplication(mock.Anything, "agent-1",
+		session.TerminationReasonApplicationRemoved).Return(nil)
 	sessionResp, err := newSessionRevocationExecutor(s.factory, sessions).Execute(&providers.NodeContext{
 		Context: context.Background(), SharedRuntimeData: shared,
 	})
 	s.Require().NoError(err)
 	s.Equal(providers.ExecComplete, sessionResp.Status)
+}
+
+// A suspension ends the sessions its target owns and detaches it from every session it took part in, as a deletion
+// does, whether or not it has an OAuth client. A user takes part in none, so its detachment finds nothing.
+func (s *RevocationWorkflowExecutorsTestSuite) TestSuspensionDetachesItsTarget() {
+	now := time.Now()
+	for _, tc := range []struct {
+		name     string
+		subject  string
+		clientID string
+	}{
+		{"an agent with an OAuth client", "agent-1", "client-1"},
+		{"an application with no OAuth client", "app-1", ""},
+		{"a user", "user-1", ""},
+	} {
+		s.Run(tc.name, func() {
+			encoded, err := encodeRevocationPlan(buildSuspensionPlan(tc.subject, tc.clientID, time.Hour, now, 0))
+			s.Require().NoError(err)
+			sessions := sessionmock.NewServiceMock(s.T())
+			sessions.EXPECT().TerminateBySubject(mock.Anything, tc.subject).Return(nil).Once()
+			sessions.EXPECT().DetachApplication(mock.Anything, tc.subject,
+				session.TerminationReasonApplicationSuspended).Return(nil).Once()
+
+			resp, err := newSessionRevocationExecutor(s.factory, sessions).Execute(&providers.NodeContext{
+				Context:           context.Background(),
+				SharedRuntimeData: map[string]string{common.RuntimeKeyRevocationPlan: encoded},
+			})
+
+			s.Require().NoError(err)
+			s.Equal(providers.ExecComplete, resp.Status)
+		})
+	}
+}
+
+// A failed detachment fails the step, so the suspension isn't placed with the client still in its sessions.
+func (s *RevocationWorkflowExecutorsTestSuite) TestSuspensionDetachFailureFailsTheStep() {
+	encoded, err := encodeRevocationPlan(buildSuspensionPlan("agent-1", "client-1", time.Hour, time.Now(), 0))
+	s.Require().NoError(err)
+	sessions := sessionmock.NewServiceMock(s.T())
+	sessions.EXPECT().TerminateBySubject(mock.Anything, "agent-1").Return(nil).Once()
+	sessions.EXPECT().DetachApplication(mock.Anything, "agent-1", session.TerminationReasonApplicationSuspended).
+		Return(errors.New("db down")).Once()
+
+	resp, err := newSessionRevocationExecutor(s.factory, sessions).Execute(&providers.NodeContext{
+		Context: context.Background(), SharedRuntimeData: map[string]string{common.RuntimeKeyRevocationPlan: encoded},
+	})
+
+	s.Nil(resp)
+	s.ErrorContains(err, "failed to detach application from sessions")
 }
 
 func (s *RevocationWorkflowExecutorsTestSuite) TestCriteriaRevocationFailure() {

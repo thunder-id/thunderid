@@ -61,6 +61,9 @@ type InboundClientServiceInterface interface {
 	// RevalidateFKs re-runs FK validation for the inbound client identified by entityID. Used after
 	// a referenced resource (e.g. a flow) is updated to detect newly-inconsistent references.
 	RevalidateFKs(ctx context.Context, entityID string) error
+	// DropDeletedDesign returns themeID and layoutID, each cleared when its theme or layout was deleted.
+	// One whose existence cannot be read is kept.
+	DropDeletedDesign(ctx context.Context, themeID, layoutID string) (string, string)
 	// ResolveInboundAuthProfileHandles resolves flow handle fields in-place to their IDs.
 	// Only fields with an empty ID but a non-empty handle are resolved.
 	ResolveInboundAuthProfileHandles(ctx context.Context, profile *providers.InboundAuthProfile) error
@@ -389,6 +392,30 @@ func (s *inboundClientService) RevalidateFKs(ctx context.Context, entityID strin
 	return s.validateFKs(ctx, client)
 }
 
+// DropDeletedDesign returns themeID and layoutID, each cleared when its theme or layout was deleted.
+// One whose existence cannot be read is kept, so a failed read never drops a reference that still holds.
+func (s *inboundClientService) DropDeletedDesign(ctx context.Context, themeID, layoutID string) (string, string) {
+	if themeID != "" && s.themeMgt != nil {
+		exists, svcErr := s.themeMgt.IsThemeExist(ctx, themeID)
+		if svcErr != nil {
+			s.logger.Warn(ctx, "Failed to check whether a theme exists; keeping the reference",
+				log.String("themeID", themeID), log.String("error", svcErr.Error.DefaultValue))
+		} else if !exists {
+			themeID = ""
+		}
+	}
+	if layoutID != "" && s.layoutMgt != nil {
+		exists, svcErr := s.layoutMgt.IsLayoutExist(ctx, layoutID)
+		if svcErr != nil {
+			s.logger.Warn(ctx, "Failed to check whether a layout exists; keeping the reference",
+				log.String("layoutID", layoutID), log.String("error", svcErr.Error.DefaultValue))
+		} else if !exists {
+			layoutID = ""
+		}
+	}
+	return themeID, layoutID
+}
+
 func validateOAuthCertificateClientID(oauthProfile *providers.OAuthProfile, oauthClientID string) error {
 	if oauthProfile != nil && oauthProfile.Certificate != nil && oauthClientID == "" {
 		return ErrOAuthCertificateRequiresClientID
@@ -420,6 +447,13 @@ func (s *inboundClientService) ResolveInboundAuthProfileHandles(
 			return ErrFKInvalidDeviceGrantFlow
 		}
 		profile.DeviceGrantFlowID = flow.ID
+	}
+	if profile.CIBAFlowID == "" && profile.CIBAFlowHandle != "" {
+		flow, svcErr := s.flowMgt.GetFlowByHandle(ctx, profile.CIBAFlowHandle, providers.FlowTypeCIBA)
+		if svcErr != nil {
+			return ErrFKInvalidCIBAFlow
+		}
+		profile.CIBAFlowID = flow.ID
 	}
 	if profile.RegistrationFlowID == "" && profile.RegistrationFlowHandle != "" {
 		flow, svcErr := s.flowMgt.GetFlowByHandle(ctx, profile.RegistrationFlowHandle, providers.FlowTypeRegistration)
@@ -823,7 +857,8 @@ func BuildOAuthClient(
 }
 
 // resolveFlowDefaults fills the configured inbound flow IDs. Authentication may use its configured
-// defaults. Device Grant requires an explicit flow assignment when the OAuth profile enables it.
+// defaults. Device Grant and CIBA require an explicit flow assignment when the OAuth profile enables their grant. The
+// Device Grant and CIBA flows are dropped when their grant is not enabled, so no hidden binding outlives the grant.
 func (s *inboundClientService) resolveFlowDefaults(
 	ctx context.Context, c *inboundmodel.InboundClient, oauthProfile *providers.OAuthProfile,
 ) error {
@@ -840,11 +875,15 @@ func (s *inboundClientService) resolveFlowDefaults(
 	if !c.IsRecoveryFlowEnabled {
 		c.RecoveryFlowID = ""
 	}
-	deviceGrantEnabled := oauthProfileAllowsDeviceGrant(oauthProfile)
-	if !deviceGrantEnabled {
+	if !oauthProfileAllowsGrant(oauthProfile, providers.GrantTypeDeviceCode) {
 		c.DeviceGrantFlowID = ""
 	} else if c.DeviceGrantFlowID == "" {
 		return ErrFKDeviceGrantFlowRequired
+	}
+	if !oauthProfileAllowsGrant(oauthProfile, providers.GrantTypeCIBA) {
+		c.CIBAFlowID = ""
+	} else if c.CIBAFlowID == "" {
+		return ErrFKCIBAFlowRequired
 	}
 
 	if s.flowMgt == nil {
@@ -914,16 +953,12 @@ func (s *inboundClientService) resolveFlowDefaults(
 	return nil
 }
 
-func oauthProfileAllowsDeviceGrant(profile *providers.OAuthProfile) bool {
+// oauthProfileAllowsGrant reports whether the OAuth profile enables the grant type.
+func oauthProfileAllowsGrant(profile *providers.OAuthProfile, grant providers.GrantType) bool {
 	if profile == nil {
 		return false
 	}
-	for _, grantType := range profile.GrantTypes {
-		if grantType == string(providers.GrantTypeDeviceCode) {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(profile.GrantTypes, string(grant))
 }
 
 // IsDeclarative reports whether the entity's inbound profile was loaded from a declarative resource file.
@@ -1577,13 +1612,16 @@ func (s *inboundClientService) validateFKs(ctx context.Context, c *inboundmodel.
 	if err := s.validateDeviceGrantFlowID(ctx, c.DeviceGrantFlowID); err != nil {
 		return err
 	}
+	if err := s.validateCIBAFlowID(ctx, c.CIBAFlowID); err != nil {
+		return err
+	}
 	if err := s.validateReferencedFlows(ctx, c); err != nil {
 		return err
 	}
-	if err := s.validateThemeID(ctx, c.ThemeID); err != nil {
+	if err := s.validateThemeID(ctx, c.ID, c.ThemeID); err != nil {
 		return err
 	}
-	if err := s.validateLayoutID(ctx, c.LayoutID); err != nil {
+	if err := s.validateLayoutID(ctx, c.ID, c.LayoutID); err != nil {
 		return err
 	}
 	if err := s.validateAllowedUserTypes(ctx, c.AllowedUserTypes); err != nil {
@@ -1669,25 +1707,75 @@ func (s *inboundClientService) validateDeviceGrantFlowID(ctx context.Context, fl
 	return nil
 }
 
-// validateThemeID validates that the theme ID exists.
-func (s *inboundClientService) validateThemeID(ctx context.Context, themeID string) error {
+// validateCIBAFlowID validates that a CIBA flow assigned to the client is a valid CIBA flow. An empty ID is valid here,
+// since a client without the CIBA grant has none. A client with the grant is refused earlier, in resolveFlowDefaults.
+func (s *inboundClientService) validateCIBAFlowID(ctx context.Context, flowID string) error {
+	if flowID == "" || s.flowMgt == nil {
+		return nil
+	}
+	valid, svcErr := s.flowMgt.IsValidFlow(ctx, flowID, providers.FlowTypeCIBA)
+	if svcErr != nil {
+		return ErrFKFlowServerError
+	}
+	if !valid {
+		return ErrFKInvalidCIBAFlow
+	}
+	return nil
+}
+
+// storedClient returns the stored inbound client with the given ID, or nil when there is none.
+func (s *inboundClientService) storedClient(ctx context.Context, id string) (*inboundmodel.InboundClient, error) {
+	if id == "" {
+		return nil, nil
+	}
+	stored, err := s.store.GetInboundClientByEntityID(ctx, id)
+	if errors.Is(err, ErrInboundClientNotFound) {
+		return nil, nil
+	}
+	return stored, err
+}
+
+// validateThemeID validates that the theme ID exists. A deleted theme the stored client already holds is kept,
+// since a read falls back to the default for it.
+func (s *inboundClientService) validateThemeID(ctx context.Context, clientID, themeID string) error {
 	if themeID == "" || s.themeMgt == nil {
 		return nil
 	}
 	exists, svcErr := s.themeMgt.IsThemeExist(ctx, themeID)
-	if svcErr != nil || !exists {
+	if svcErr != nil {
+		return ErrFKThemeNotFound
+	}
+	if exists {
+		return nil
+	}
+	stored, err := s.storedClient(ctx, clientID)
+	if err != nil {
+		return err
+	}
+	if stored == nil || stored.ThemeID != themeID {
 		return ErrFKThemeNotFound
 	}
 	return nil
 }
 
-// validateLayoutID validates that the layout ID exists.
-func (s *inboundClientService) validateLayoutID(ctx context.Context, layoutID string) error {
+// validateLayoutID validates that the layout ID exists. A deleted layout the stored client already holds is kept,
+// since a read falls back to the default for it.
+func (s *inboundClientService) validateLayoutID(ctx context.Context, clientID, layoutID string) error {
 	if layoutID == "" || s.layoutMgt == nil {
 		return nil
 	}
 	exists, svcErr := s.layoutMgt.IsLayoutExist(ctx, layoutID)
-	if svcErr != nil || !exists {
+	if svcErr != nil {
+		return ErrFKLayoutNotFound
+	}
+	if exists {
+		return nil
+	}
+	stored, err := s.storedClient(ctx, clientID)
+	if err != nil {
+		return err
+	}
+	if stored == nil || stored.LayoutID != layoutID {
 		return ErrFKLayoutNotFound
 	}
 	return nil
@@ -2259,6 +2347,25 @@ func (s *inboundClientService) validateReferencedFlows(
 	return s.walkReferencedFlows(ctx, c, false)
 }
 
+// invalidFlowError returns the error for an invalid flow of the type.
+func invalidFlowError(flowType providers.FlowType) error {
+	switch flowType {
+	case providers.FlowTypeAuthentication:
+		return ErrFKInvalidAuthFlow
+	case providers.FlowTypeRegistration:
+		return ErrFKInvalidRegistrationFlow
+	case providers.FlowTypeRecovery:
+		return ErrFKInvalidRecoveryFlow
+	case providers.FlowTypeSignOut:
+		return ErrFKInvalidSignOutFlow
+	case providers.FlowTypeDeviceGrant:
+		return ErrFKInvalidDeviceGrantFlow
+	case providers.FlowTypeCIBA:
+		return ErrFKInvalidCIBAFlow
+	}
+	return ErrFKFlowServerError
+}
+
 // walkReferencedFlows walks call-node targets reachable from the inbound client's configured
 // flows and either reconciles or validates the client's flow bindings, depending on the reconcile flag.
 // If reconcile is true, the client is mutated in place to auto-fill unset flow IDs and disable the
@@ -2279,6 +2386,7 @@ func (s *inboundClientService) walkReferencedFlows(
 		{c.RecoveryFlowID, providers.FlowTypeRecovery},
 		{c.SignOutFlowID, providers.FlowTypeSignOut},
 		{c.DeviceGrantFlowID, providers.FlowTypeDeviceGrant},
+		{c.CIBAFlowID, providers.FlowTypeCIBA},
 	}
 	for _, start := range starts {
 		if start.id == "" {
@@ -2288,25 +2396,14 @@ func (s *inboundClientService) walkReferencedFlows(
 		targets, svcErr := s.flowMgt.GetReachableCallTargets(ctx, start.id)
 		if svcErr != nil {
 			if svcErr.Type == tidcommon.ClientErrorType {
-				switch start.flowType {
-				case providers.FlowTypeAuthentication:
-					return ErrFKInvalidAuthFlow
-				case providers.FlowTypeRegistration:
-					return ErrFKInvalidRegistrationFlow
-				case providers.FlowTypeRecovery:
-					return ErrFKInvalidRecoveryFlow
-				case providers.FlowTypeSignOut:
-					return ErrFKInvalidSignOutFlow
-				case providers.FlowTypeDeviceGrant:
-					return ErrFKInvalidDeviceGrantFlow
-				}
+				return invalidFlowError(start.flowType)
 			}
 			return ErrFKFlowServerError
 		}
-		if start.flowType == providers.FlowTypeDeviceGrant {
-			if !containsFlowType(targets, providers.FlowTypeAuthentication) {
-				return ErrFKInvalidDeviceGrantFlow
-			}
+		// A Device Grant or CIBA flow signs the user in through the client's Authentication flow.
+		if (start.flowType == providers.FlowTypeDeviceGrant || start.flowType == providers.FlowTypeCIBA) &&
+			!containsFlowType(targets, providers.FlowTypeAuthentication) {
+			return invalidFlowError(start.flowType)
 		}
 
 		for _, t := range targets {
@@ -2328,6 +2425,8 @@ func (s *inboundClientService) walkReferencedFlows(
 				expected = c.SignOutFlowID
 			case providers.FlowTypeDeviceGrant:
 				expected = c.DeviceGrantFlowID
+			case providers.FlowTypeCIBA:
+				expected = c.CIBAFlowID
 			default:
 				continue
 			}

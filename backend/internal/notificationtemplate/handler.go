@@ -44,13 +44,18 @@ func (h *notificationTemplateHandler) HandleTemplateListRequest(w http.ResponseW
 		return
 	}
 
-	// With a project, the list is of the project's templates. Without one, it is of every template.
+	// With a project, the list is of the project's templates. Without one, it is the organization view.
 	var list *TemplateListResponse
 	if query := r.URL.Query(); query.Has(projectQueryParam) {
 		list, svcErr = h.service.ListTemplatesByProject(ctx, channel,
 			sysutils.SanitizeString(query.Get(projectQueryParam)), limit, offset)
 	} else {
-		list, svcErr = h.service.ListTemplates(ctx, channel, limit, offset)
+		includeAll, parseErr := sysutils.ParseIncludeAllQueryParam(query)
+		if parseErr != nil {
+			handleError(ctx, w, &ErrorInvalidIncludeAll)
+			return
+		}
+		list, svcErr = h.service.ListOrganizationTemplates(ctx, channel, limit, offset, includeAll)
 	}
 	if svcErr != nil {
 		handleError(ctx, w, svcErr)

@@ -4,8 +4,6 @@
 package presentation
 
 const (
-	// maxTrustedAuthorities caps the trusted issuer certificates one presentation definition may carry.
-	maxTrustedAuthorities = 10
-	// pemBlockTypeCertificate is the PEM block type of an X.509 certificate.
-	pemBlockTypeCertificate = "CERTIFICATE"
+	// maxTrustedIssuers caps the issuer connections one presentation definition may trust.
+	maxTrustedIssuers = 10
 )

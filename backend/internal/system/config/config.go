@@ -261,6 +261,21 @@ type PasskeyConfig struct {
 	AllowedOrigins []string `yaml:"allowed_origins" json:"allowed_origins"`
 }
 
+// TOTPConfig holds the authenticator app (TOTP) configuration details.
+type TOTPConfig struct {
+	// Issuer is the name authenticator apps show for the entry. Empty uses the product name.
+	Issuer     string               `yaml:"issuer"     json:"issuer"`
+	Enrollment TOTPEnrollmentConfig `yaml:"enrollment" json:"enrollment"`
+}
+
+// TOTPEnrollmentConfig holds the limits of a pending authenticator app enrollment.
+type TOTPEnrollmentConfig struct {
+	// ValidityPeriodSeconds is how long a pending enrollment can be finished.
+	ValidityPeriodSeconds int `yaml:"validity_period_seconds" json:"validity_period_seconds"`
+	// MaxAttempts is how many wrong codes a pending enrollment accepts before it is discarded.
+	MaxAttempts int `yaml:"max_attempts" json:"max_attempts"`
+}
+
 // DirectAPIConfig holds the configuration for the Direct API endpoints.
 type DirectAPIConfig struct {
 	Enabled *bool `yaml:"enabled" json:"enabled"`
@@ -459,9 +474,9 @@ type GatewayPipelineStage struct {
 	Gateway string `yaml:"gateway" json:"gateway"`
 	// Name is what the stage is called, such as Development. Empty, the gateway's name.
 	Name string `yaml:"name" json:"name"`
-	// AdminConsoleURL is where the gateway's own console is reached, to manage its users and
+	// ConsoleURL is where the gateway's own console is reached, to manage its users and
 	// sessions. Empty, the console the gateway serves under its base URL.
-	AdminConsoleURL string `yaml:"admin_console_url" json:"admin_console_url"`
+	ConsoleURL string `yaml:"console_url" json:"console_url"`
 }
 
 // ApplyTimeout reports how long an apply or revert request may take to answer; zero leaves the
@@ -889,6 +904,7 @@ type OAuthConfig struct {
 	AllowedGrantTypes        []string                                `yaml:"allowed_grant_types" json:"allowed_grant_types"`                   //nolint:lll
 	AllowedResponseTypes     []string                                `yaml:"allowed_response_types" json:"allowed_response_types"`             //nolint:lll
 	AllowedAuthMethods       []string                                `yaml:"allowed_auth_methods" json:"allowed_auth_methods"`                 //nolint:lll
+	ProtectedResources       []string                                `yaml:"protected_resources" json:"protected_resources"`                   //nolint:lll
 	SendServerErrorsToClient *bool                                   `yaml:"send_server_errors_to_client" json:"send_server_errors_to_client"` //nolint:lll
 	TokenRevocation          engineconfig.OAuthTokenRevocationConfig `yaml:"token_revocation" json:"token_revocation"`
 	Logout                   engineconfig.LogoutConfig               `yaml:"logout" json:"logout"`
@@ -916,6 +932,7 @@ func (c OAuthConfig) ToEngineConfig() engineconfig.OAuthConfig {
 		AllowedGrantTypes:        c.AllowedGrantTypes,
 		AllowedResponseTypes:     c.AllowedResponseTypes,
 		AllowedAuthMethods:       c.AllowedAuthMethods,
+		ProtectedResources:       c.ProtectedResources,
 		SendServerErrorsToClient: c.SendServerErrorsToClient,
 		TokenRevocation:          c.TokenRevocation,
 		Logout:                   c.Logout,
@@ -977,6 +994,7 @@ type Config struct {
 	EntityType                 EntityTypeConfig                  `yaml:"user_type"             json:"user_type"`
 	Observability              engineconfig.ObservabilityConfig  `yaml:"observability"         json:"observability"`
 	Passkey                    PasskeyConfig                     `yaml:"passkey"               json:"passkey"`
+	TOTP                       TOTPConfig                        `yaml:"totp"                  json:"totp"`
 	DirectAPI                  DirectAPIConfig                   `yaml:"direct_api"            json:"direct_api"`
 	Attestation                AttestationConfig                 `yaml:"attestation"           json:"attestation"`
 	OpenID4VP                  OpenID4VPConfig                   `yaml:"openid4vp"             json:"openid4vp"`
@@ -997,6 +1015,16 @@ type Config struct {
 	AccountAccess              AccountAccessConfig               `yaml:"account_access"        json:"account_access"`
 	IdentityGovernanceProvider IdentityGovernanceProviderConfig  `yaml:"identity_governance_provider" json:"identity_governance_provider"` //nolint:lll
 	Session                    SessionConfig                     `yaml:"session"               json:"session"`
+	Project                    ProjectConfig                     `yaml:"project"               json:"project"`
+}
+
+// ProjectConfig holds how the deployment uses projects. It is set when the deployment is set up and is not
+// meant to change after resources exist.
+type ProjectConfig struct {
+	// Required makes every project manage every resource type, and refuses to create a resource of a
+	// project-scoped type, such as an application or a flow, outside a project. Left false, resources live
+	// at the organization level and each project manages only the types it chooses.
+	Required bool `yaml:"required" json:"required"`
 }
 
 // SessionConfig holds the SSO session limits the operator sets. The session timeouts themselves are in
@@ -1175,6 +1203,9 @@ func LoadConfig(configPath string, defaultPath string, serverHome string) (*Conf
 		return nil, err
 	}
 	if err := cfg.OAuth.AuthorizationDetails.Validate(); err != nil {
+		return nil, err
+	}
+	if err := engineconfig.ValidateProtectedResources(cfg.OAuth.ProtectedResources); err != nil {
 		return nil, err
 	}
 	if err := cfg.Notification.Validate(); err != nil {

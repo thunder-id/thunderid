@@ -36,6 +36,8 @@ vi.mock('@wso2/oxygen-ui', async (importOriginal) => {
   return {
     ...actual,
     OxygenUIThemeProvider: ({children}: {children: React.ReactNode}) => children,
+    // The theme provider is stubbed out, and the empty notice's illustration reads theme colors.
+    StatusIllustration: () => null,
     ListingTable: {
       ...actual.ListingTable,
       Provider: ({children}: {children: React.ReactNode}): React.ReactElement => children as React.ReactElement,
@@ -417,7 +419,7 @@ describe('ApplicationsList', () => {
     expect(screen.getByRole('grid')).toBeInTheDocument();
   });
 
-  it('should handle empty applications list', () => {
+  it('should render the empty notice in place of the grid for an empty applications list', () => {
     vi.mocked(useGetApplications).mockReturnValue({
       data: {
         totalResults: 0,
@@ -430,9 +432,8 @@ describe('ApplicationsList', () => {
 
     renderComponent();
 
-    // DataGrid should still render but with no rows
-    const grid = screen.getByRole('grid');
-    expect(grid).toBeInTheDocument();
+    expect(screen.getByRole('heading', {level: 2})).toBeInTheDocument();
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument();
   });
 
   it('should navigate to view page when clicking row', async () => {

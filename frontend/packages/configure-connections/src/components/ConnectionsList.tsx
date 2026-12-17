@@ -1,10 +1,10 @@
 // Copyright 2025 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {QueryErrorNotice} from '@thunderid/components';
+import {EmptyListNotice, QueryErrorNotice} from '@thunderid/components';
 import {useCapabilitiesContext} from '@thunderid/contexts';
-import {Button, Grid, InputAdornment, Paper, Skeleton, Stack, TextField, Typography} from '@wso2/oxygen-ui';
-import {Search, SearchX, X} from '@wso2/oxygen-ui-icons-react';
+import {Button, Grid, InputAdornment, Skeleton, Stack, TextField, Typography} from '@wso2/oxygen-ui';
+import {Search, X} from '@wso2/oxygen-ui-icons-react';
 import {type JSX, useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
@@ -108,8 +108,8 @@ export default function ConnectionsList(): JSX.Element {
           }}
         />
         <ConnectionCategoryFilters categories={availableCategories} selected={activeCategory} onSelect={setCategory} />
-        <Stack direction="row" alignItems="center" justifyContent="space-between">
-          <Typography variant="body2" color="text.secondary">
+        <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between'}}>
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {isLoading ? t('listing.loading') : t('listing.showingCount', {count: filteredCards.length})}
           </Typography>
           {hasFilters && (
@@ -149,20 +149,17 @@ export default function ConnectionsList(): JSX.Element {
           onRetry={() => void connectionsQuery.refetch()}
         />
       ) : filteredCards.length === 0 ? (
-        <Paper variant="outlined" sx={{p: 8, textAlign: 'center'}}>
-          <Stack direction="column" spacing={2} alignItems="center">
-            <SearchX size={40} />
-            <Typography variant="h6">{t('listing.empty.title')}</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{maxWidth: 420}}>
-              {t('listing.empty.description')}
-            </Typography>
-            {hasFilters && (
+        <EmptyListNotice
+          title={t('listing.empty.title')}
+          description={t('listing.empty.description')}
+          action={
+            hasFilters ? (
               <Button variant="contained" startIcon={<X size={16} />} onClick={clearFilters}>
                 {t('listing.clearFilters')}
               </Button>
-            )}
-          </Stack>
-        </Paper>
+            ) : undefined
+          }
+        />
       ) : (
         <Grid container spacing={2}>
           {filteredCards.map((card) => (

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {DiscardChangesDialog, DocumentTitle, FullScreenCreationWizardLayout} from '@thunderid/components';
-import {useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {useLogger} from '@thunderid/logger/react';
 import {Alert, Box, Button, CircularProgress, Stack, Typography} from '@wso2/oxygen-ui';
 import {useMemo, useRef, useState, type JSX} from 'react';
@@ -79,7 +79,10 @@ export default function CreateAuthorizationDetailTypePage({
     () => ({
       DETAILS: {
         label: t('authorizationDetailTypes:create.steps.details', 'Details'),
-        title: t('authorizationDetailTypes:create.details.title', "Let's collect some details about your intent"),
+        title: t(
+          'authorizationDetailTypes:create.details.title',
+          "Let's collect some details about your authorization intent",
+        ),
         description: t(
           'authorizationDetailTypes:general.description',
           'How clients refer to this intent, how it is named in the Console, and whether users approve each request.',
@@ -197,7 +200,7 @@ export default function CreateAuthorizationDetailTypePage({
 
   return (
     <>
-      <DocumentTitle title={t('authorizationDetailTypes:listing.addIntent', 'Add intent')} />
+      <DocumentTitle title={t('authorizationDetailTypes:listing.addIntent', 'Add authorization intent')} />
       <FullScreenCreationWizardLayout
         onClose={handleClose}
         progress={((currentIndex + 1) / STEP_ORDER.length) * 100}
@@ -223,7 +226,7 @@ export default function CreateAuthorizationDetailTypePage({
                 {isLastStep
                   ? isSubmitting
                     ? t('authorizationDetailTypes:create.creating', 'Creating…')
-                    : t('authorizationDetailTypes:create.submit', 'Create intent')
+                    : t('authorizationDetailTypes:create.submit', 'Create authorization intent')
                   : t('common:actions.continue', 'Continue')}
               </Button>
             </Box>
@@ -248,7 +251,7 @@ export default function CreateAuthorizationDetailTypePage({
             <Typography variant="h1" gutterBottom>
               {steps[currentStep].title}
             </Typography>
-            <Typography variant="body1" color="text.secondary">
+            <Typography variant="body1" sx={{color: 'text.secondary'}}>
               {steps[currentStep].description}
             </Typography>
           </Box>

@@ -157,7 +157,7 @@ func (suite *CORSIntegrationTestSuite) allowedOrigin(origin string) string {
 }
 
 // putCORS sets the cors writable layer to the given allowed-origins array (object-shaped body) through an
-// import with the management API key, the only way a data plane takes it.
+// import with the management API key.
 func (suite *CORSIntegrationTestSuite) putCORS(allowedOrigins string) {
 	suite.Require().NoError(testutils.PutWritableServerConfig("cors",
 		[]byte(`{"allowedOrigins":`+allowedOrigins+`}`)))

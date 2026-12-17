@@ -43,7 +43,7 @@ function DynamicInputPlaceholderAdapter({resource}: DynamicInputPlaceholderAdapt
       <Typography variant="h5" color="primary">
         {placeholder}
       </Typography>
-      <Typography variant="subtitle2" color="text.secondary" sx={{fontSize: '0.7rem'}}>
+      <Typography variant="subtitle2" sx={{color: 'text.secondary', fontSize: '0.7rem'}}>
         {hint}
       </Typography>
     </Box>

@@ -67,3 +67,25 @@ var Usecases = []Usecase{
 		SampleFeatures:  []string{"ai"},
 	},
 }
+
+// savedConfig returns the answers a previous run saved for inputs, or nil when the
+// user still has to be asked. Only the keys of inputs are returned: the rest of the
+// file belongs to the sample, and passing it on as collected config would overwrite
+// the values the CLI writes. A free-text value that still matches the shipped example
+// is a placeholder, such as the example API key, so it counts as unanswered; a
+// choice is a valid answer either way. When any answer is missing every input is
+// asked again, so the user also gets to pick the choices the example preset.
+func savedConfig(inputs []ConfigInput, saved, shipped map[string]string) map[string]string {
+	values := make(map[string]string, len(inputs))
+	for _, in := range inputs {
+		v := saved[in.Key]
+		if v == "" && !in.Optional {
+			return nil
+		}
+		if v != "" && len(in.Choices) == 0 && v == shipped[in.Key] {
+			return nil
+		}
+		values[in.Key] = v
+	}
+	return values
+}

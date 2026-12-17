@@ -62,13 +62,13 @@ var (
 			`WHERE IS_DEFAULT = 1 AND DEPLOYMENT_ID = $1`,
 	}
 
-	// queryUpdateGateway replaces a gateway's connection details.
+	// queryUpdateGateway replaces a gateway's connection details and whether it is the default.
 	queryUpdateGateway = dbmodel.DBQuery{
 		ID: "GTW_MGT-05",
 		Query: `UPDATE "GATEWAY" SET NAME = $2, BASE_URL = $3, MANAGEMENT_KEY = $4, ` +
-			`CA_CERTIFICATE = $5, UPDATED_AT = NOW() WHERE ID = $1 AND DEPLOYMENT_ID = $6`,
+			`CA_CERTIFICATE = $5, IS_DEFAULT = $7, UPDATED_AT = NOW() WHERE ID = $1 AND DEPLOYMENT_ID = $6`,
 		SQLiteQuery: `UPDATE "GATEWAY" SET NAME = $2, BASE_URL = $3, ` +
-			`MANAGEMENT_KEY = $4, CA_CERTIFICATE = $5, UPDATED_AT = datetime('now') ` +
+			`MANAGEMENT_KEY = $4, CA_CERTIFICATE = $5, IS_DEFAULT = $7, UPDATED_AT = datetime('now') ` +
 			`WHERE ID = $1 AND DEPLOYMENT_ID = $6`,
 	}
 	// queryDeleteGateway removes a gateway.

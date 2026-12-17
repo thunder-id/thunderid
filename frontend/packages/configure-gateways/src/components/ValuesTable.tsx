@@ -108,14 +108,14 @@ export default function ValuesTable({gatewayId, kind, rows}: ValuesTableProps): 
   const typeLabel = (resourceType: string | null): string =>
     resourceType
       ? t(`values.types.${resourceType}`, {defaultValue: TYPE_LABELS[resourceType] ?? humanize(resourceType)})
-      : t('values.other', 'Not used by the version this gateway runs');
+      : t('values.other', 'Not used by the version this runtime runs');
 
   if (rows.length === 0) {
     return (
-      <Typography variant="body2" color="text.secondary" sx={{py: 2}}>
+      <Typography variant="body2" sx={{color: 'text.secondary', py: 2}}>
         {secret
-          ? t('values.noSecrets', 'This gateway holds no secrets.')
-          : t('values.noVariables', 'This gateway holds no variables.')}
+          ? t('values.noSecrets', 'This runtime holds no secrets.')
+          : t('values.noVariables', 'This runtime holds no variables.')}
       </Typography>
     );
   }
@@ -236,7 +236,7 @@ export default function ValuesTable({gatewayId, kind, rows}: ValuesTableProps): 
             {alert ? (
               <Chip size="small" color="error" label={countOf(resources)} />
             ) : (
-              <Typography variant="body2" fontWeight={600}>
+              <Typography variant="body2" sx={{fontWeight: 600}}>
                 {countOf(resources)}
               </Typography>
             )}

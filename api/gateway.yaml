@@ -129,8 +129,8 @@ paths:
 
         The order, names and console addresses come from `gateway.pipeline` in the deployment
         configuration. A stage naming a gateway that is not registered is left out. Without
-        `gateway.pipeline`, the default gateway is the one stage, named after it. A
-        stage without an `admin_console_url` is given the console its gateway serves, at
+        `gateway.pipeline`, a control plane has no stages: the default gateway is the source of
+        versions and is never a stage. A stage without an `console_url` is given the console its gateway serves, at
         `/console` under its base URL.
       responses:
         "200":
@@ -490,6 +490,11 @@ paths:
         records lists, and the version's no longer does, is taken off it; one the gateway added
         itself stays. A refused removal leaves the role or group failed, and the next apply retries it.
 
+        On a control plane, versions are captured from the default gateway, so an apply, dry run,
+        revert or promotion that names the default gateway, as the target or as the source of a
+        promotion, is refused with `400` (`GTW-1044`), and the default gateway is never a stage of the
+        pipeline.
+
         The gateway then holds the version, and the one it held before becomes what a revert returns
         it to. A dry run sends the import as a dry run and records nothing. The gateway's own account
         of the import is returned, including any resource it refused.
@@ -531,8 +536,9 @@ paths:
           description: |
             The request was malformed, the selection names a resource the diff does not report, or the
             origin is too long. With a `project`, also when the selection names another project's own
-            resources (`GTW-1039`) or leaves out a change the project's selected resources need that the
-            gateway lacks or refused (`GTW-1040`).
+            resources, or selects a shared change that needs one of them the gateway lacks or refused
+            (`GTW-1039`), or leaves out a change that a selected change needs and the gateway lacks or
+            refused (`GTW-1040`).
           content:
             application/json:
               schema:
@@ -585,8 +591,9 @@ paths:
             waited as long as an import may take (`GTW-1029`); a capture removed the version before
             the apply could record it (`GTW-1018`); another apply finished first (`GTW-1019`); a
             selected resource needs one the gateway lacks and does not get it, because
-            `withDependencies` is off or the gateway holds it back (`GTW-1032`); or a resource to
-            remove is still named by one the gateway keeps (`GTW-1033`).
+            `withDependencies` is off or the gateway holds it back (`GTW-1032`; with a `project`, this
+            is `400` `GTW-1040`, or `GTW-1039` when a selected shared change needs another project's own
+            resource); or a resource to remove is still named by one the gateway keeps (`GTW-1033`).
           content:
             application/json:
               schema:
@@ -1029,15 +1036,15 @@ components:
           params:
             missing: "variable APP_CLIENT_ID; secret APP_SECRET"
     VersionRemoved:
-      summary: The version was removed or replaced while it was applied
+      summary: The version was removed while it was applied
       value:
         code: "GTW-1018"
         message:
           key: "error.gatewayservice.version_removed"
-          defaultValue: "The version was removed or replaced while it was applied"
+          defaultValue: "The version was removed while it was applied"
         description:
           key: "error.gatewayservice.version_removed.description"
-          defaultValue: "Only the newest versions are kept, and a capture removed this one or replaced it as the current version. Apply a version that is still kept."
+          defaultValue: "Only the newest versions are kept, and a capture removed this one. Apply a version that is still kept."
     AppliedChanged:
       summary: Another apply to the gateway finished first
       value:
@@ -1099,7 +1106,8 @@ components:
             application's runtime endpoints.
 
             At most one gateway is the default. If another already is, it gives that up to this
-            one. The first gateway registered is the default whether or not this is set.
+            one. The first gateway registered is the default whether or not this is set. A gateway
+            declared in a file and an update through the import set it the same way.
     UpdateRequest:
       type: object
       minProperties: 1
@@ -1155,12 +1163,12 @@ components:
     PipelineStage:
       type: object
       description: One stage of the pipeline, and the gateway it runs on.
-      required: [name, adminConsoleUrl, gateway]
+      required: [name, consoleUrl, gateway]
       properties:
         name:
           type: string
           description: What the stage is called. The gateway's name unless the pipeline names it.
-        adminConsoleUrl:
+        consoleUrl:
           type: string
           description: Where the gateway's own console is reached, to manage its users and sessions.
         gateway:
@@ -1382,9 +1390,16 @@ components:
             read from the version through `needs`; what names no project, such as organization units,
             users and groups, is shared. Without a selection, the apply sends the project's own changes, less
             those held back, and the needed changes the gateway lacks or refused. A selection may add
-            needed and shared changes, is refused with `400` when it names another project's own
-            resources (`GTW-1039`) or leaves out a required change (`GTW-1040`), and is not widened. An
-            unknown project is refused with `404` (`GTW-1038`).
+            needed and shared changes, and is not widened with what they need.
+
+            The selection, or the defaults, is refused with `400`:
+            - `GTW-1039` when it names another project's own resources, or selects a shared change that
+              needs another project's resource the gateway lacks or refused.
+            - `GTW-1040` when it leaves out a change that a selected change needs and the gateway lacks
+              or refused, such as one the gateway holds back.
+
+            A refusal for a needed resource names it in `description.params.missing`. An unknown project
+            is refused with `404` (`GTW-1038`).
     ProjectStatus:
       type: object
       properties:

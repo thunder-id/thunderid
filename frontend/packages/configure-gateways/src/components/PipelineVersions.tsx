@@ -90,10 +90,10 @@ export default function PipelineVersions({
       <Stack
         key={`${version.version}-${String(version.number)}`}
         direction="row"
-        alignItems="center"
         spacing={1.25}
         data-testid={`pipeline-version-${version.version}`}
         sx={{
+          alignItems: 'center',
           px: 1.5,
           py: 1.25,
           borderRadius: '10px',
@@ -106,7 +106,7 @@ export default function PipelineVersions({
           <Typography sx={{fontFamily: 'monospace', fontSize: 14}}>
             {versionLabel(version.version, version.number)}
           </Typography>
-          <Typography variant="caption" color="text.secondary" component="div" noWrap>
+          <Typography variant="caption" component="div" noWrap sx={{color: 'text.secondary'}}>
             {caption}
           </Typography>
         </Box>
@@ -139,40 +139,33 @@ export default function PipelineVersions({
 
   return (
     <Stack spacing={1.25} sx={{flex: '1 1 300px', minWidth: 0}} data-testid="pipeline-versions">
-      <Typography variant="overline" color="text.secondary" sx={{fontWeight: 600, letterSpacing: '0.08em'}}>
+      <Typography variant="overline" sx={{color: 'text.secondary', fontWeight: 600, letterSpacing: '0.08em'}}>
         {t('pipeline.versionsLabel', 'Versions · ready to deploy')}
       </Typography>
       <Stack
         spacing={1.25}
-        sx={{
-          flex: 1,
-          p: 2.5,
-          borderRadius: '12px',
-          border: 1,
-          borderColor: 'divider',
-          bgcolor: 'background.paper',
-        }}
+        sx={{flex: 1, p: 2.5, borderRadius: '12px', border: 1, borderColor: 'divider', bgcolor: 'background.paper'}}
       >
         <Box sx={{mb: 0.5}}>
-          <Typography variant="h6" fontWeight={500}>
+          <Typography variant="h6" sx={{fontWeight: 500}}>
             {project
               ? t('pipeline.projectVersionsTitle', 'Project versions')
               : t('pipeline.versionsTitle', 'Configuration versions')}
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {firstName && project
               ? t(
                   'pipeline.projectVersionsHint',
-                  'Every save creates a version. Deploys always enter the pipeline at {{first}}.',
-                  {
-                    first: firstName,
-                  },
+                  'Create a version from the default runtime. Deploys always enter the pipeline at {{first}}.',
+                  {first: firstName},
                 )
               : firstName
-                ? t('pipeline.versionsHint', 'Every change is captured as a version. A deploy enters at {{first}}.', {
-                    first: firstName,
-                  })
-                : t('pipeline.versionsHintNone', 'Every change is captured as a version.')}
+                ? t(
+                    'pipeline.versionsHint',
+                    'Create a version from the default runtime. A deploy enters at {{first}}.',
+                    {first: firstName},
+                  )
+                : t('pipeline.versionsHintNone', 'Create a version from the default runtime.')}
           </Typography>
         </Box>
         {isLoading && (
@@ -181,8 +174,11 @@ export default function PipelineVersions({
           </Box>
         )}
         {!isLoading && versions.length === 0 && (
-          <Typography variant="body2" color="text.secondary">
-            {t('pipeline.noVersions', 'Nothing is captured yet. Make a change to capture the first version.')}
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
+            {t(
+              'pipeline.noVersions',
+              'No version has been created yet. Create one from the default runtime to deploy it.',
+            )}
           </Typography>
         )}
         {shown.map(rowOf)}

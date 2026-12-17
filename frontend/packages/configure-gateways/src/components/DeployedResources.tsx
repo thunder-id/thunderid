@@ -144,9 +144,8 @@ export default function DeployedResources({
         key={change.key}
         direction="row"
         spacing={2}
-        alignItems="center"
-        sx={{py: 1, borderBottom: 1, borderColor: 'divider', '&:last-of-type': {borderBottom: 0}}}
         data-testid={`gateway-resource-${change.key}`}
+        sx={{alignItems: 'center', py: 1, borderBottom: 1, borderColor: 'divider', '&:last-of-type': {borderBottom: 0}}}
       >
         <Box sx={{flex: 1, minWidth: 0}}>
           <Typography variant="body2" noWrap>
@@ -154,13 +153,13 @@ export default function DeployedResources({
           </Typography>
           {reason && (
             <Tooltip title={reason}>
-              <Typography variant="caption" color="error.main" noWrap component="div">
+              <Typography variant="caption" noWrap component="div" sx={{color: 'error.main'}}>
                 {reason}
               </Typography>
             </Tooltip>
           )}
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{width: 96, flexShrink: 0}}>
+        <Typography variant="body2" sx={{color: 'text.secondary', width: 96, flexShrink: 0}}>
           {runningOf(change) ?? t('gateway.notRunning', 'Not running')}
         </Typography>
         <Box sx={{width: 200, flexShrink: 0}}>
@@ -183,11 +182,11 @@ export default function DeployedResources({
         data-testid={`gateway-group-${entry.key}`}
       >
         <AccordionSummary expandIcon={<ChevronDown size={16} />}>
-          <Stack direction="row" spacing={1.5} alignItems="baseline" sx={{flex: 1, flexWrap: 'wrap'}}>
+          <Stack direction="row" spacing={1.5} sx={{alignItems: 'baseline', flex: 1, flexWrap: 'wrap'}}>
             <Typography variant="subtitle2">
               {t('gateway.groupTitle', '{{title}} · {{count}}', {title: entry.title, count: entry.changes.length})}
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{color: 'text.secondary'}}>
               {summaryOf(entry.changes)}
             </Typography>
           </Stack>
@@ -214,7 +213,7 @@ export default function DeployedResources({
 
   return (
     <Stack spacing={2} data-testid="gateway-resources">
-      <Stack direction="row" spacing={1} sx={{flexWrap: 'wrap', rowGap: 1}} alignItems="center">
+      <Stack direction="row" spacing={1} sx={{alignItems: 'center', flexWrap: 'wrap', rowGap: 1}}>
         {filters.map(([key, name, count]) => (
           <Chip
             key={key}
@@ -234,14 +233,14 @@ export default function DeployedResources({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={t('gateway.search', 'Search by name')}
-            inputProps={{'aria-label': t('gateway.search', 'Search by name')}}
             sx={{ml: 'auto', minWidth: 220}}
             data-testid="gateway-search"
+            slotProps={{htmlInput: {'aria-label': t('gateway.search', 'Search by name')}}}
           />
         )}
       </Stack>
       {visible.length === 0 && (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('gateway.noneMatch', 'No resource matches.')}
         </Typography>
       )}
@@ -254,7 +253,7 @@ export default function DeployedResources({
           data-testid="gateway-group-shared"
         >
           <AccordionSummary expandIcon={<ChevronDown size={16} />}>
-            <Typography variant="overline" color="text.secondary">
+            <Typography variant="overline" sx={{color: 'text.secondary'}}>
               {t('gateway.shared', 'Shared')}
             </Typography>
           </AccordionSummary>

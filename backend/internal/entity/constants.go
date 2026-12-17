@@ -34,3 +34,7 @@ const (
 
 // systemAttrAttributeVerification holds server-owned contact verification evidence.
 const systemAttrAttributeVerification = "attributeVerification"
+
+// AgentOwnerVerificationAttribute names an agent's owner among the entity's recorded verifications. The
+// owner is a system attribute, not a schema attribute, so the name is the owner's system attribute key.
+const AgentOwnerVerificationAttribute = "owner"

@@ -21,25 +21,23 @@ interface UseHasMultipleOUsResult {
 /**
  * Tells whether creating a resource needs an organization unit choice.
  *
- * Without a project, there is a choice when the deployment has more than one organization unit. With a
- * project, the resource can go into the system organization unit or into one of the project's
- * organization units, so there is a choice when the project has any. `ouList` then holds the
- * project's organization units.
+ * There is a choice when the deployment has more than one organization unit. A resource created in a
+ * project can go into any organization unit, so the project's own and other projects' organization units
+ * count too. `ouList` holds the first root organization units.
  *
  * @param projectId - The project the resource is created in, if any
  */
 export default function useHasMultipleOUs(projectId?: string): UseHasMultipleOUsResult {
-  const isProjectMode = Boolean(projectId);
   const {
     data: ouData,
     isLoading: isOuLoading,
     isError: isOuError,
     error: ouError,
     refetch: refetchOus,
-  } = useGetOrganizationUnits({limit: 2, offset: 0, projectId});
+  } = useGetOrganizationUnits({limit: 2, offset: 0, ...(projectId ? {includeAll: true} : {})});
   const ouList = ouData?.organizationUnits ?? [];
   const rootCount = ouData?.totalResults ?? 0;
-  const singleRootId = !isProjectMode && rootCount === 1 ? ouList[0]?.id : undefined;
+  const singleRootId = rootCount === 1 ? ouList[0]?.id : undefined;
 
   const {
     data: childData,
@@ -54,17 +52,20 @@ export default function useHasMultipleOUs(projectId?: string): UseHasMultipleOUs
 
   const hasMultipleRoots = rootCount > 1;
   const singleRootHasChildren = rootCount === 1 && (childData?.totalResults ?? 0) > 0;
-  const isChildLookupFailed = Boolean(singleRootId) && isChildError;
+  // A refetch that fails keeps what was read, so only a lookup with nothing read counts as failed; an open wizard is
+  // not sent back to its error for it.
+  const isRootLookupFailed = isOuError && !ouData;
+  const isChildLookupFailed = Boolean(singleRootId) && isChildError && !childData;
   const refetch = useCallback((): void => {
-    if (isOuError) void refetchOus();
+    if (isRootLookupFailed) void refetchOus();
     if (isChildLookupFailed) void refetchChildren();
-  }, [isOuError, isChildLookupFailed, refetchOus, refetchChildren]);
+  }, [isRootLookupFailed, isChildLookupFailed, refetchOus, refetchChildren]);
 
   return {
-    hasMultipleOUs: isProjectMode ? rootCount > 0 : hasMultipleRoots || singleRootHasChildren,
+    hasMultipleOUs: hasMultipleRoots || singleRootHasChildren,
     isLoading: isOuLoading || (Boolean(singleRootId) && isChildLoading),
-    isError: isOuError || isChildLookupFailed,
-    error: (isOuError ? ouError : null) ?? (isChildLookupFailed ? childError : null),
+    isError: isRootLookupFailed || isChildLookupFailed,
+    error: (isRootLookupFailed ? ouError : null) ?? (isChildLookupFailed ? childError : null),
     refetch,
     ouList,
   };

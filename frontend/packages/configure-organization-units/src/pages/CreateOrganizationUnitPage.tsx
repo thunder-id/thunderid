@@ -8,7 +8,7 @@ import {
   NameSuggestion,
   OrganizationUnitSummaryChip,
 } from '@thunderid/components';
-import {useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {useLogger} from '@thunderid/logger/react';
 import {generateHandle, getErrorMessage} from '@thunderid/utils';
 import {Box, Stack, Typography, Button, TextField, Alert} from '@wso2/oxygen-ui';

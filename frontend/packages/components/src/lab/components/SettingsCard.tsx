@@ -111,14 +111,14 @@ export default function SettingsCard({
   return (
     <Paper {...rootProps} sx={rootSx}>
       <Box {...headerProps} sx={{p: 3, ...(headerSx as object)}}>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>
-          <Stack direction="row" alignItems="center" spacing={1.5}>
+        <Stack direction="row" spacing={2} sx={{alignItems: 'center', justifyContent: 'space-between'}}>
+          <Stack direction="row" spacing={1.5} sx={{alignItems: 'center'}}>
             {titleIcon}
             <Typography variant="h5" {...titleProps} sx={titleSx}>
               {title}
             </Typography>
           </Stack>
-          <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{alignItems: 'center'}}>
             {headerAction}
             {hasToggle && (
               <Switch

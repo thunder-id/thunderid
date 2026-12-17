@@ -14,7 +14,7 @@
  * await agentDetails.accountStatus.chooseAction("Suspend");
  */
 
-import { Page } from "@playwright/test";
+import { Locator, Page } from "@playwright/test";
 import { ConsoleRoutes } from "../../configs/routes/console-routes";
 import { Timeouts } from "../../constants/timeouts";
 import { BasePage } from "../base.page";
@@ -29,11 +29,19 @@ export class AgentDetailsPage extends BasePage {
   // Sessions tab: the sessions the agent signed in to as itself, and the dialog that revokes them
   readonly sessions: SessionsPanel;
 
+  // An external owner's verification: its status, and the panel on the Advanced tab that sends the owner a link.
+  readonly ownerNotVerified: Locator;
+  readonly ownerVerificationPanel: Locator;
+  readonly sendOwnerVerificationButton: Locator;
+
   constructor(page: Page, baseUrl: string) {
     super(page);
     this.baseUrl = baseUrl;
     this.accountStatus = new AccountStatusControls(page);
     this.sessions = new SessionsPanel(page);
+    this.ownerNotVerified = page.getByTestId("agent-owner-not-verified");
+    this.ownerVerificationPanel = page.getByTestId("agent-owner-verification");
+    this.sendOwnerVerificationButton = page.getByTestId("agent-owner-send-verification");
   }
 
   /** Navigate straight to an agent's details page by id and wait for its tabs. */

@@ -97,7 +97,7 @@ export default function ConfigureProperties({
         <Typography variant="h1" gutterBottom>
           {t('agentTypes:createWizard.properties.title', 'Define your schema properties')}
         </Typography>
-        <Typography variant="subtitle1" color="text.secondary">
+        <Typography variant="subtitle1" sx={{color: 'text.secondary'}}>
           {t('agentTypes:createWizard.properties.subtitle', 'Add the fields that make up this agent type')}
         </Typography>
       </Stack>
@@ -114,7 +114,7 @@ export default function ConfigureProperties({
             <FormLabel id="agent-type-display-attribute-label">
               {t('agentTypes:displayAttribute', 'Display attribute')}
             </FormLabel>
-            <Typography variant="body2" color="text.secondary" sx={{mb: 1}}>
+            <Typography variant="body2" sx={{color: 'text.secondary', mb: 1}}>
               {t(
                 'agentTypes:displayAttributeHint',
                 'The property used to display agent names in listings and references',
@@ -130,7 +130,7 @@ export default function ConfigureProperties({
                 const value = typeof selected === 'string' ? selected : '';
                 if (!value) {
                   return (
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{color: 'text.secondary'}}>
                       {t('agentTypes:selectDisplayAttribute', 'Select a display attribute')}
                     </Typography>
                   );
@@ -141,7 +141,7 @@ export default function ConfigureProperties({
               }}
             >
               <MenuItem value="">
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {t('common:none', 'None')}
                 </Typography>
               </MenuItem>

@@ -4,6 +4,7 @@
 package attributeverification
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -215,6 +216,19 @@ func (ts *SelfVerificationMobileTestSuite) TestTheOtherChannelOnTheStartDoesNotC
 			ts.Empty(verifiedAt(ts.T(), user.id, tc.other), "the other contact must not be verified")
 		})
 	}
+}
+
+// A provider that answers the send with an error fails the SMS step, and nothing is recorded.
+func (ts *SelfVerificationMobileTestSuite) TestAFailedSMSSendRecordsNothing() {
+	user := ts.fixture.newUser(ts.T(), "mobile_send_failed")
+	ts.sms.server.SetResponseStatus(http.StatusInternalServerError)
+	defer ts.sms.server.SetResponseStatus(0)
+
+	result := ts.fixture.startVerification(ts.T(), ts.fixture.token(ts.T(), user),
+		map[string]string{"attribute": mobileAttribute})
+
+	requireRefused(ts.T(), result, errCodeSMSSendFailed, "a provider error must fail the SMS step")
+	ts.Empty(verifiedAt(ts.T(), user.id, mobileAttribute), "nothing may be recorded")
 }
 
 // awaitCodeOnlyOn returns the code sent to the user's attribute on its channel, requires nothing on the

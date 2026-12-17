@@ -44,9 +44,15 @@ const (
 	TerminationReasonSubjectRevocation TerminationReason = "subject_revocation"
 	// TerminationReasonSessionRevocation is a revocation of sessions through the session management API.
 	TerminationReasonSessionRevocation TerminationReason = "session_revocation"
+	// TerminationReasonGrantRevoked is a participant's grant revoked by its token family, which removes the
+	// participant and ends a direct session it leaves with none.
+	TerminationReasonGrantRevoked TerminationReason = "grant_revoked"
 	// TerminationReasonApplicationRemoved is an application detached from every session it signed in to, which ends
 	// a session it leaves with no participant.
 	TerminationReasonApplicationRemoved TerminationReason = "application_removed"
+	// TerminationReasonApplicationSuspended is a suspended application or agent detached from every session it
+	// signed in to, as on its removal.
+	TerminationReasonApplicationSuspended TerminationReason = "application_suspended"
 )
 
 // NotificationStatus is how a participating application was asked to sign the subject out when its session ended.
@@ -77,8 +83,8 @@ const (
 	credentialsNoneHeld credentialsStatus = "none_held"
 )
 
-// TerminatedSession describes a session the service has ended. Participants are the rows the termination
-// deleted, so it is the only remaining record of which applications shared the session.
+// TerminatedSession describes a session that ended for the participants it names: the rows a termination deleted, or
+// those of a suspended application detached from a session that continues. It is the only remaining record of them.
 type TerminatedSession struct {
 	SessionID    string
 	SubjectID    string
@@ -93,8 +99,8 @@ type TerminatedSession struct {
 	Notifications NotificationRecorderInterface
 }
 
-// TerminationListener is told about every terminated session after the terminating transaction
-// commits. The contract is the eventlistener package's.
+// TerminationListener is told about every terminated session, and each session a suspended application leaves,
+// after the transaction that ended it or took the application out commits. The contract is the eventlistener package's.
 type TerminationListener = eventlistener.Listener[TerminatedSession]
 
 // TerminationHook registers termination listeners. Initialize hands it to the composition root.

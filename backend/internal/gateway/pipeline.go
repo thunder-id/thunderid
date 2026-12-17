@@ -11,16 +11,16 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/log"
 )
 
-// adminConsolePath is where a gateway serves its own console, under its base URL.
-const adminConsolePath = "/console"
+// consolePath is where a gateway serves its own console, under its base URL.
+const consolePath = "/console"
 
 // PipelineStage is one stage a version is deployed and promoted through: a gateway, named.
 type PipelineStage struct {
 	// Name is what the stage is called.
 	Name string `json:"name"`
-	// AdminConsoleURL is where the gateway's own console is reached, to manage its users and
+	// ConsoleURL is where the gateway's own console is reached, to manage its users and
 	// sessions.
-	AdminConsoleURL string `json:"adminConsoleUrl"`
+	ConsoleURL string `json:"consoleUrl"`
 	// Gateway is the gateway the stage runs on.
 	Gateway Gateway `json:"gateway"`
 }
@@ -34,12 +34,16 @@ type Pipeline struct {
 // pipeline is the deploy pipeline as gateway.pipeline configures it.
 type pipeline struct {
 	configured []config.GatewayPipelineStage
-	logger     *log.Logger
+	// defaultIsSource keeps the default gateway out of the pipeline, where versions are captured from
+	// it.
+	defaultIsSource bool
+	logger          *log.Logger
 }
 
 // newPipeline reads the pipeline from configuration.
-func newPipeline() pipeline {
-	p := pipeline{logger: log.GetLogger().With(log.String(log.LoggerKeyComponentName, "GatewayPipeline"))}
+func newPipeline(defaultIsSource bool) pipeline {
+	p := pipeline{defaultIsSource: defaultIsSource,
+		logger: log.GetLogger().With(log.String(log.LoggerKeyComponentName, "GatewayPipeline"))}
 	if config.IsServerRuntimeInitialized() {
 		p.configured = config.GetServerRuntime().Config.Gateway.Pipeline
 	}
@@ -49,7 +53,8 @@ func newPipeline() pipeline {
 // of lays the configured pipeline over the registered gateways. A stage is left out when nothing can
 // be deployed to it for certain: the gateway it names is not registered, or two gateways have that
 // name, as a gateway declared in a file and one registered through the API can. Without a configured
-// pipeline, the default gateway is the one stage.
+// pipeline, the default gateway is the one stage, unless versions are captured from it: then there is
+// none, and it is never a stage.
 func (p pipeline) of(ctx context.Context, gateways []Gateway) Pipeline {
 	stages, _ := p.resolve(ctx, gateways)
 	return Pipeline{Stages: stages}
@@ -70,6 +75,9 @@ func (p pipeline) first(ctx context.Context, gateways []Gateway) (Gateway, bool)
 func (p pipeline) resolve(ctx context.Context, gateways []Gateway) ([]PipelineStage, bool) {
 	stages := []PipelineStage{}
 	if len(p.configured) == 0 {
+		if p.defaultIsSource {
+			return stages, false
+		}
 		for _, gw := range gateways {
 			if gw.IsDefault {
 				stages = append(stages, p.stage(gw, config.GatewayPipelineStage{}))
@@ -97,6 +105,10 @@ func (p pipeline) resolve(ctx context.Context, gateways []Gateway) ([]PipelineSt
 			p.logger.Warn(ctx, "A pipeline stage names a gateway name more than one gateway has; leaving it out",
 				log.String("gateway", configured.Gateway))
 			continue
+		case p.defaultIsSource && gw.IsDefault:
+			p.logger.Warn(ctx, "A pipeline stage names the default gateway, which versions are captured from; "+
+				"leaving it out", log.String("gateway", configured.Gateway))
+			continue
 		}
 		if i == 0 {
 			firstResolved = true
@@ -108,12 +120,12 @@ func (p pipeline) resolve(ctx context.Context, gateways []Gateway) ([]PipelineSt
 
 // stage names a gateway's place in the pipeline, falling back to the gateway's own name and console.
 func (p pipeline) stage(gw Gateway, configured config.GatewayPipelineStage) PipelineStage {
-	stage := PipelineStage{Name: configured.Name, AdminConsoleURL: configured.AdminConsoleURL, Gateway: gw}
+	stage := PipelineStage{Name: configured.Name, ConsoleURL: configured.ConsoleURL, Gateway: gw}
 	if stage.Name == "" {
 		stage.Name = gw.Name
 	}
-	if stage.AdminConsoleURL == "" {
-		stage.AdminConsoleURL = strings.TrimRight(gw.BaseURL, "/") + adminConsolePath
+	if stage.ConsoleURL == "" {
+		stage.ConsoleURL = strings.TrimRight(gw.BaseURL, "/") + consolePath
 	}
 	return stage
 }

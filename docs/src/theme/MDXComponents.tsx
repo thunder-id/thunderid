@@ -82,6 +82,7 @@ import ProductName from '@site/src/components/ProductName';
 import RepoLink from '@site/src/components/RepoLink';
 import RunThunderID from '@site/src/components/RunThunderID';
 import SampleDownload from '@site/src/components/SampleDownload';
+import SampleReleaseLink from '@site/src/components/SampleReleaseLink';
 import SDKCard from '@site/src/components/SDKCard';
 import SdkQuickstartDownload from '@site/src/components/SdkQuickstartDownload';
 import {SolutionArchitectureDiagram} from '@site/src/components/SolutionArchitectureDiagram';
@@ -255,6 +256,7 @@ export default {
   DeveloperShortcut,
   GettingStartedJourney,
   SampleDownload,
+  SampleReleaseLink,
   SdkQuickstartDownload,
   AgentAuthorityDiagram,
   AgentSolutionArchitectureDiagram,

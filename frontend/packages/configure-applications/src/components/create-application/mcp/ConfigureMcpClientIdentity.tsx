@@ -113,9 +113,9 @@ export default function ConfigureMcpClientIdentity({
         <Typography variant="h1" gutterBottom>
           {title}
         </Typography>
-        <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
           <Lightbulb size={20} color={theme.vars?.palette.warning.main} />
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t(
               'applications:cimd.identity.subtitle',
               'Known clients register in one step from the metadata document their vendor publishes.',
@@ -139,7 +139,7 @@ export default function ConfigureMcpClientIdentity({
                     sx={{height: '100%', '&:hover': {bgcolor: 'action.hover'}}}
                   >
                     <CardContent>
-                      <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+                      <Stack direction="row" spacing={1} sx={{alignItems: 'center', justifyContent: 'space-between'}}>
                         <Typography variant="h6">{client.name}</Typography>
                         {isLoading && <CircularProgress size={18} />}
                       </Stack>
@@ -182,7 +182,7 @@ export default function ConfigureMcpClientIdentity({
                     }}
                   >
                     <CardContent>
-                      <Stack direction="row" spacing={2} alignItems="flex-start">
+                      <Stack direction="row" spacing={2} sx={{alignItems: 'flex-start'}}>
                         <FormControlLabel
                           value={option.value}
                           control={<Radio />}
@@ -191,11 +191,11 @@ export default function ConfigureMcpClientIdentity({
                           onClick={(e) => e.stopPropagation()}
                         />
                         <Box sx={{flex: 1}}>
-                          <Stack direction="row" spacing={1} alignItems="center" sx={{mb: 1}}>
+                          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
                             {option.icon}
                             <Typography variant="h6">{option.title}</Typography>
                           </Stack>
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography variant="body2" sx={{color: 'text.secondary'}}>
                             {option.description}
                           </Typography>
                         </Box>

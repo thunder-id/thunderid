@@ -25,6 +25,10 @@ type ImportRequest struct {
 	Variables map[string]interface{} `json:"variables,omitempty"`
 	DryRun    bool                   `json:"dryRun,omitempty"`
 	Options   *ImportOptions         `json:"options,omitempty"`
+	// ProjectID imports the resources into a project: each one is given the project, in place of any it
+	// names. Such an import carries no project or gateway. Control Plane only.
+	//nolint:lll
+	ProjectID string `json:"projectId,omitempty" jsonschema:"ID of a project, from list_projects, to import the resources into. Each resource is given this project, in place of any it names, and the content may carry no project or gateway. Control Plane only."`
 	// Deletions removes runtime resources that are no longer part of the desired configuration. It
 	// complements the declarative upsert in Content, which can create and update but never remove.
 	Deletions []ResourceDeletion `json:"deletions,omitempty"`
@@ -62,6 +66,10 @@ type ImportOptions struct {
 	// different reach, by rewriting the policy and removing the reshares that lose their standing. A control plane
 	// sets it when it publishes a version to a gateway.
 	ForceSharingEdits bool `json:"forceSharingEdits,omitempty"`
+	// ThroughDefaultGateway imports, on a Control Plane, what the Control Plane does not keep to its default
+	// gateway, where the configuration is authored, as the caller. A deployment that holds the configuration it
+	// imports ignores it.
+	ThroughDefaultGateway bool `json:"throughDefaultGateway,omitempty"`
 }
 
 // IsUpsertEnabled returns whether upsert behavior is enabled.

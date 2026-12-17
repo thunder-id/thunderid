@@ -11,8 +11,9 @@ type ApplicationListOutput struct {
 
 // ApplicationListInput represents the optional scope of the list_applications tool.
 type ApplicationListInput struct {
-	ProjectID string `json:"projectId,omitempty" jsonschema:"Project ID. Lists its applications, within ouId if set."`
-	OUID      string `json:"ouId,omitempty" jsonschema:"Organization unit ID whose applications to list."`
+	ProjectID  string `json:"projectId,omitempty" jsonschema:"Project ID. Lists its applications, within ouId if set."`
+	OUID       string `json:"ouId,omitempty" jsonschema:"Organization unit ID whose applications to list."`
+	IncludeAll bool   `json:"includeAll,omitempty" jsonschema:"Without projectId or ouId, list project apps too."`
 }
 
 // ClientIDInput represents input for client ID-based lookups.

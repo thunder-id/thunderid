@@ -43,8 +43,9 @@ func (s *agentService) captureValues(ctx context.Context, agent *model.AgentComp
 		Kind:              agent.Kind,
 		InboundAuthConfig: agent.InboundAuthConfig,
 	}
-	if ownerSet {
-		resource.Owner = agent.Owner
+	if ownerSet && agent.Owner != nil {
+		// A deployment's verification of the owner is no value a gateway is given.
+		resource.Owner = ownerWithoutVerification(agent.Owner)
 	}
 	s.capture(ctx, resource, agent.Attributes, credentials)
 }

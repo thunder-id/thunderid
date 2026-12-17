@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type {UseMutationResult} from '@tanstack/react-query';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import {render, screen, userEvent, waitFor, fireEvent} from '@thunderid/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {ConfigSummaryItem, ImportResponse, ProductConfig} from '../../models/import-configuration';
@@ -739,6 +740,16 @@ describe('ImportConfigurationSummaryPage', () => {
       expect(screen.getAllByText('flight_booking'), 'named by its type identifier without a name').toHaveLength(2);
     });
 
+    it('falls back to an unnamed label for an intent with neither a name nor a type', () => {
+      mockLocationState.configData = {
+        authorization_detail_type: [{id: 'adt-1'}],
+      } as ProductConfig;
+
+      render(<ImportConfigurationSummaryPage />);
+
+      expect(screen.getByText('Unnamed authorization intent')).toBeInTheDocument();
+    });
+
     it('displays roles when role data is present', () => {
       mockLocationState.configData = {
         role: [{name: 'Admin', description: 'Administrator'}],
@@ -922,13 +933,27 @@ describe('ImportConfigurationSummaryPage', () => {
       render(<ImportConfigurationSummaryPage />);
 
       expect(screen.getByText('Credential configurations: 1')).toBeInTheDocument();
-      expect(screen.getByText('Presentation definitions: 1')).toBeInTheDocument();
+      expect(screen.getByText('Verification profiles: 1')).toBeInTheDocument();
       expect(screen.getByText('My Credential')).toBeInTheDocument();
       expect(screen.getByText('My Presentation')).toBeInTheDocument();
       expect(screen.getByText('VCT-1')).toBeInTheDocument();
       expect(screen.getByText('VCT-2')).toBeInTheDocument();
       expect(screen.getByText('cc-1')).toBeInTheDocument();
       expect(screen.getByText('pd-1')).toBeInTheDocument();
+    });
+
+    it('renders notification templates with their channel and handle', () => {
+      mockLocationState.configData = {
+        notification_template: [{handle: 'invite-sms', displayName: 'Invite SMS', channel: 'sms'}, {}],
+      } as ProductConfig;
+
+      render(<ImportConfigurationSummaryPage />);
+
+      expect(screen.getByText('Notification templates: 2')).toBeInTheDocument();
+      expect(screen.getByText('Invite SMS')).toBeInTheDocument();
+      expect(screen.getByText('sms')).toBeInTheDocument();
+      expect(screen.getByText('invite-sms')).toBeInTheDocument();
+      expect(screen.getByText('Unnamed template')).toBeInTheDocument();
     });
 
     it('falls back to unnamed labels for credential configurations and presentation definitions', () => {
@@ -940,7 +965,7 @@ describe('ImportConfigurationSummaryPage', () => {
       render(<ImportConfigurationSummaryPage />);
 
       expect(screen.getByText('Unnamed credential configuration')).toBeInTheDocument();
-      expect(screen.getByText('Unnamed presentation definition')).toBeInTheDocument();
+      expect(screen.getByText('Unnamed verification profile')).toBeInTheDocument();
     });
   });
 
@@ -973,6 +998,42 @@ describe('ImportConfigurationSummaryPage', () => {
 
       mockLocationState.configContent = originalConfigContent;
       mockLocationState.envData = originalEnvData;
+    });
+  });
+
+  describe('project scope', () => {
+    beforeEach(() => {
+      mockMutateAsync.mockResolvedValue({
+        results: [],
+        summary: {imported: 0, totalDocuments: 0, failed: 0, importedAt: new Date(0).toISOString()},
+      });
+    });
+
+    it('imports into the project it is opened in', async () => {
+      render(
+        <ProjectScopeProvider project={{id: 'p-shop'}}>
+          <ImportConfigurationSummaryPage />
+        </ProjectScopeProvider>,
+      );
+
+      await waitFor(() => {
+        expect(mockMutateAsync).toHaveBeenCalledWith(
+          expect.objectContaining({
+            projectId: 'p-shop',
+            dryRun: true,
+            options: expect.objectContaining({throughDefaultGateway: true}) as unknown,
+          }),
+        );
+      });
+    });
+
+    it('names no project at the organization level', async () => {
+      render(<ImportConfigurationSummaryPage />);
+
+      await waitFor(() => {
+        expect(mockMutateAsync).toHaveBeenCalled();
+      });
+      expect(mockMutateAsync.mock.calls[0][0]).not.toHaveProperty('projectId');
     });
   });
 

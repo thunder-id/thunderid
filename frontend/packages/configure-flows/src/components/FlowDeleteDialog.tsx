@@ -124,7 +124,7 @@ export default function FlowDeleteDialog({
                 <ListItem disableGutters sx={{py: 0}}>
                   <ListItemText
                     primary={
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{color: 'text.secondary'}}>
                         {t('flows:delete.usages.more', {count: hiddenCount})}
                       </Typography>
                     }

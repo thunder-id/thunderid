@@ -163,7 +163,7 @@ function SimulationScreenSketch({components, options, onChoose, onPreview}: Simu
       case ElementTypes.Divider:
         return component.label ? (
           <Divider>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{color: 'text.secondary'}}>
               {resolveText(component.label)}
             </Typography>
           </Divider>
@@ -174,7 +174,7 @@ function SimulationScreenSketch({components, options, onChoose, onPreview}: Simu
         return <FormControlLabel control={<Checkbox size="small" />} label={resolveText(component.label)} />;
       case ElementTypes.OtpInput:
         return (
-          <Stack direction="row" spacing={0.75} justifyContent="center">
+          <Stack direction="row" spacing={0.75} sx={{justifyContent: 'center'}}>
             {['d1', 'd2', 'd3', 'd4', 'd5', 'd6'].map((digit) => (
               <Box
                 key={digit}
@@ -186,7 +186,7 @@ function SimulationScreenSketch({components, options, onChoose, onPreview}: Simu
       case ElementTypes.Captcha:
         return (
           <Box sx={{p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1, textAlign: 'center'}}>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{color: 'text.secondary'}}>
               reCAPTCHA
             </Typography>
           </Box>
@@ -308,7 +308,7 @@ function SimulationScreenSketch({components, options, onChoose, onPreview}: Simu
 
   if (components.length === 0) {
     return (
-      <Stack alignItems="center" spacing={1} sx={{px: 2, py: 4, color: 'text.secondary', textAlign: 'center'}}>
+      <Stack spacing={1} sx={{alignItems: 'center', px: 2, py: 4, color: 'text.secondary', textAlign: 'center'}}>
         <Workflow size={24} />
         <Typography variant="body2">
           {t('flows:core.simulation.preview.noScreen', 'No screen is shown for this step')}

@@ -113,6 +113,8 @@ A reset is refused, and the current credential keeps working, when the user has 
 2. Click **Actions**. Select **Suspend**, **Unsuspend**, **Unlock**, or **Unsuspend and unlock**. The menu offers only the operations that apply to the user's status.
 3. Confirm the operation. **Unlock** runs without a confirmation.
 
+Suspending a user also suspends the personal agents they own. Unsuspending the user lifts only that suspension, so an agent the user or an administrator suspended separately stays suspended. See [When the owner's account changes](../../agents/personal-agents/oversight#when-the-owners-account-changes).
+
 For what each operation does, see [Suspend and Restore Accounts](../../account-protection/suspend-and-restore-accounts). For the lock policy and how a user recovers from a lock, see [Configure Account Lockout](../../account-protection/configure-account-lockout).
 
 ## Email Address and Mobile Number Verification
@@ -136,6 +138,27 @@ In the <ProductName /> SDK profile, a signed-in user selects **Verify** beside a
 User API responses that include a user's attributes also include `verifiedAttributes`: each verified attribute with the time it was verified, or an empty object when none is verified. The field is omitted when the server could not read the user's verification state, and from listings that return identifiers only.
 
 Applications can receive the verification status in tokens and the UserInfo response as `<attribute>_verified`, for example `email_verified`, beside the attribute it describes. If the user type defines an attribute with that name, its stored value is released instead. See [Verified Contact Claims](../../protocols/oauth-oidc/claims-and-scopes#verified-contact-claims).
+
+### Replace the Self-Service Verification Flow
+
+Applications start the self-service verification flow by its handle, `default-self-attribute-verification-flow` unless they name another. To have applications run your own flow, set it on the server, and let them read its handle from the server instead of fixing it in their code:
+
+1. Create a flow of type **Self**, for example from the **Self Attribute Verification** template, and save it. See [Build a Flow](../../flows/build-a-flow#go-further).
+2. Set `selfAttributeVerificationFlow.defaultHandle` in the `flow` server configuration section to that flow's handle. The server configuration API refuses a handle that names no saved Self flow. See [Flow Defaults](../../../deployment/configuration#flow-defaults).
+3. In the application, read the handle from `GET /users/me/meta` with the signed-in user's access token, and start the flow with it. An application that does this picks up a later change of the setting without a change of its own:
+
+   ```json
+   {
+     "schema": { "...": "..." },
+     "flows": {
+       "attributeVerification": { "handle": "<your-flow-handle>" }
+     }
+   }
+   ```
+
+   The response needs no permission beyond the user's own token, and reflects a change without a restart. When no handle is set, `flows` has no `attributeVerification` entry, so start the shipped flow then.
+
+The SDK's **Verify** action in the profile does not read this setting yet: it starts the shipped flow unless the application passes another handle. Until it does, pass the handle from `GET /users/me/meta` to it.
 
 ## Let Users Change Their Own Account
 
@@ -193,7 +216,7 @@ A token that an agent got on the user's behalf through a token exchange keeps th
 2. Click **Delete** and confirm.
 
 :::warning
-Deleting a user is permanent. The user's account, attributes, and group memberships are removed immediately.
+Deleting a user is permanent. The user's account, attributes, and group memberships are removed immediately. The personal agents the user owns are deleted with them, except those defined in a declarative file, which block the deletion. Other agents the user owns also block it. See [When the owner's account changes](../../agents/personal-agents/oversight#when-the-owners-account-changes).
 :::
 
 ## Mandate Roles on a Shared User
@@ -238,7 +261,7 @@ Each role must also meet these requirements:
 - The role is owned by, or shared with, the receiving organization unit. Otherwise the request fails with `ROL-1035`. <ProductName /> never shares the role for you.
 - You hold every permission the role grants, the same rule as for adding a role assignment. Otherwise the request fails with `403 Forbidden` and the code `SAZ-4030`. See [Permission Requirements](./manage-roles.mdx#permission-requirements).
 
-Mandating roles needs only the permission to manage users (`system:user`), not the permission to manage roles. An administrator who can share a user can therefore assign that user roles in the child organization units the share names, limited to roles that grant nothing the administrator lacks.
+Mandating roles needs only the permission to manage users (`system:user:update` or `system:user` on the Control Plane, `org:user:update`, `org:user`, or `system` on the Data Plane), not the permission to manage roles. An administrator who can share a user can therefore assign that user roles in the child organization units the share names, limited to roles that grant nothing the administrator lacks.
 
 ### How a Mandate Behaves
 
@@ -259,9 +282,10 @@ To import a user whose shares carry roles, put the user, the role, and the share
 
 On the control plane, a user can belong to a project. A user without a `projectId` belongs to no project, so the users created before projects existed stay outside every project. Which organization units can use it still follows its organization unit and sharing policy. See [Resource Sharing Across Organization Units](../../key-concepts/resource-sharing.mdx). To learn what a project is, see [Projects](../../key-concepts/projects.mdx).
 
-When a project is selected in the Console, **Users** lists only that project's users, and **Add user** creates the user in the project. When the project has organization units, it asks which one the user belongs to, offering only the ones the user type allows, with the first of them selected. A user type that can't be used in the project is reported before the user is created. With no project selected, **Administrators** lists only the users outside projects.
+When a project is selected in the Console, **Users** lists only that project's users, and **Add user** creates the user in the project. It asks which organization unit the user belongs to, offering the user type's organization unit and those below it, including units of other projects, with the user type's organization unit selected. With no project selected, **Users** lists only the users outside projects.
 
-- **Create or update**: set `projectId` in the request body of `POST /users` or `PUT /users/{id}`. On create, a user in a project without `ouId` is placed in the system organization unit. An update names the user's organization unit in `ouId`. With `ouId`, it must be the system organization unit or an organization unit of the project. Any other organization unit fails the request with `USR-1043`, and a project that does not exist fails it with `USR-1042`. The organization unit must also be the user type's organization unit or one beneath it, so even the system organization unit fails for a user type owned by another organization unit. This check can fail first, with `USR-1023`.
+- **Create or update**: set `projectId` in the request body of `POST /users` or `PUT /users/{id}`. On create, a user in a project without `ouId` is placed in the system organization unit. An update names the user's organization unit in `ouId`. With `ouId`, it can be any organization unit: the system organization unit, one of the project's, one at the organization level, or one of another project. An organization unit that does not exist fails the request with `USR-1005` and status `404`, and a project that does not exist fails it with `USR-1042`. The organization unit must also be the user type's organization unit or one beneath it, so even the system organization unit fails for a user type owned by another organization unit. This check can fail first, with `USR-1023`.
+- **Create through the Add user flow**: the Console starts the flow with `projectId` set to the project you are working in, so the new user belongs to it. A call to `POST /flow/execute` can set `projectId` in the same way, on the request that starts the user onboarding flow, by `flowType` or by `flowId`. Any other request that carries it, or a `projectId` longer than 36 characters, fails with `FES-1034`.
 - **Update without `projectId`**: the user keeps its current project. A different `projectId` moves the user to that project, unless the user is shared with other organization units, which fails the request with `USR-1038`. A user in a project stays in a project: no update returns it to the organization, so delete the user and create it again without a `projectId` to make it an organization user.
 - **List**: `GET /users?projectId=<project-id>` returns the users of the project. To list only the ones an organization unit in the project owns, add `filter=ouId eq "<ou-id>"`. A project that does not exist returns an empty list. Without `projectId`, `GET /users` leaves out the users of projects. Add `includeAll=true` to list every user. A `filter=ouId eq "<ou-id>"` still lists every user that organization unit holds, including the ones in projects, and a caller limited to some organization units sees every user those units hold in the same way.
 

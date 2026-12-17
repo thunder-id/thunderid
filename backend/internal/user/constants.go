@@ -12,12 +12,14 @@ type CredentialType string
 // System-managed credentials are not defined in user types.
 const (
 	CredentialTypePasskey CredentialType = "passkey"
+	CredentialTypeTOTP    CredentialType = "totp"
 )
 
 // systemManagedCredentialTypes defines credential types that are managed by the system,
 // not through user types. These may support multiple values per user.
 var systemManagedCredentialTypes = []CredentialType{
 	CredentialTypePasskey,
+	CredentialTypeTOTP,
 }
 
 // String returns the string representation of the credential type.

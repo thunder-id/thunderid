@@ -369,7 +369,7 @@ export default function ViewAgentTypePage(): JSX.Element {
           {t('agentTypes:edit.back', 'Back to agent types')}
         </PageTitle.BackButton>
         <PageTitle.Header>
-          <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
             <Typography variant="h3">{agentTypeName}</Typography>
           </Stack>
         </PageTitle.Header>

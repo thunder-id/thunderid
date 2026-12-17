@@ -11,9 +11,10 @@ import (
 	"github.com/thunder-id/thunderid/tests/integration/testutils"
 )
 
-// A resource in a project is placed in the system organization unit or in an organization unit of the project,
-// and in no organization unit of another project.
+// A resource in a project is placed in any existing organization unit: the system one, one of the project, or
+// one of another project. It stays in its project wherever it is placed, and a unit that does not exist is refused.
 func (ts *ProjectAPITestSuite) TestProjectResourcesInProjectOrganizationUnits() {
+	const unknownOUID = "019a0000-0000-7000-8000-00000000beef"
 	shop := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Shop"}`, ts.handle("place-shop")))
 	root := ts.createOU(ts.ouBody("place-root", nil, shop.ID))
 	child := ts.createOU(ts.ouBody("place-child", &root.ID, shop.ID))
@@ -29,11 +30,24 @@ func (ts *ProjectAPITestSuite) TestProjectResourcesInProjectOrganizationUnits() 
 	ts.Equal(child.ID, server.OUID)
 
 	const outside = `"projectId":%q,"ouId":%q`
+	outApp := ts.createApp(ts.appBody("place-out", outside, shop.ID, otherOUID))
+	ts.Equal(otherOUID, outApp.OUID)
+	ts.Equal(shop.ID, outApp.ProjectID)
+	outRole := ts.createRole(ts.roleBody("place-out", outside, shop.ID, otherOUID))
+	ts.Equal(otherOUID, outRole.OUID)
+	ts.Equal(shop.ID, outRole.ProjectID)
+	outGroup := ts.createGroup(ts.groupBody("place-out", outside, shop.ID, otherOUID))
+	ts.Equal(otherOUID, outGroup.OUID)
+	ts.Equal(shop.ID, outGroup.ProjectID)
+	outServer := ts.createResourceServer(ts.resourceServerBody("place-out", outside, shop.ID, otherOUID))
+	ts.Equal(otherOUID, outServer.OUID)
+	ts.Equal(shop.ID, outServer.ProjectID)
+
 	for path, tc := range map[string]struct{ body, code string }{
-		"/applications":     {ts.appBody("place-out", outside, shop.ID, otherOUID), "APP-1064"},
-		"/roles":            {ts.roleBody("place-out", outside, shop.ID, otherOUID), "ROL-1041"},
-		"/groups":           {ts.groupBody("place-out", outside, shop.ID, otherOUID), "GRP-1022"},
-		"/resource-servers": {ts.resourceServerBody("place-out", outside, shop.ID, otherOUID), "RES-1026"},
+		"/applications":     {ts.appBody("place-unknown", outside, shop.ID, unknownOUID), "APP-1064"},
+		"/roles":            {ts.roleBody("place-unknown", outside, shop.ID, unknownOUID), "ROL-1041"},
+		"/groups":           {ts.groupBody("place-unknown", outside, shop.ID, unknownOUID), "GRP-1005"},
+		"/resource-servers": {ts.resourceServerBody("place-unknown", outside, shop.ID, unknownOUID), "RES-1026"},
 	} {
 		status, body := ts.do(http.MethodPost, path, tc.body)
 		ts.Equal(http.StatusBadRequest, status, path, body)
@@ -47,6 +61,15 @@ func (ts *ProjectAPITestSuite) TestOUHoldingResourcesIsNotDeleted() {
 	systemOUID := defaultOUID
 	shop := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Shop"}`, ts.handle("hold-shop")))
 	const placed = `"projectId":%q,"ouId":%q`
+	// The presentation definition trusts an issuer the system organization unit shares with every child unit, so
+	// the definition alone holds its unit. A unit the issuer only reaches is still deleted.
+	sharedIssuer := ts.issuerIn(systemOUID)
+	status, body := ts.do(http.MethodPost, "/connections/vc-issuer/"+sharedIssuer+"/sharing-policies",
+		`{"childUnits":{"mode":"all"}}`)
+	ts.Require().Equal(http.StatusCreated, status, body)
+	reached := ts.createOU(ts.ouBody("hold-reached", &systemOUID, shop.ID))
+	status, body = ts.do(http.MethodDelete, "/organization-units/"+reached.ID, "")
+	ts.Require().Equal(http.StatusNoContent, status, body)
 	for name, place := range map[string]func(ouID string){
 		"application": func(ouID string) {
 			ts.createApp(ts.appBody("hold", `"projectId":%q,"ouId":%q`, shop.ID, ouID))
@@ -70,13 +93,14 @@ func (ts *ProjectAPITestSuite) TestOUHoldingResourcesIsNotDeleted() {
 			ts.createConfiguration(ts.configurationBody("hold", placed, shop.ID, ouID))
 		},
 		"presentation definition": func(ouID string) {
-			ts.createDefinition(ts.definitionBody("hold", placed, shop.ID, ouID))
+			ts.createDefinition(fmt.Sprintf(`{"handle":%q,"vct":"urn:example:pid:1","trustedIssuers":[%q],`+placed+`}`,
+				ts.handle("vp-hold"), sharedIssuer, shop.ID, ouID))
 		},
 	} {
 		unit := ts.createOU(ts.ouBody("hold-"+name, &systemOUID, shop.ID))
 		place(unit.ID)
 
-		status, body := ts.do(http.MethodDelete, "/organization-units/"+unit.ID, "")
+		status, body = ts.do(http.MethodDelete, "/organization-units/"+unit.ID, "")
 		ts.Equal(http.StatusBadRequest, status, name, body)
 		ts.Equal("OU-1006", codeOf(ts.T(), body), name)
 	}

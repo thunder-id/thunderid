@@ -18,12 +18,15 @@ import (
 // capabilityService answers each catalog action through the server's system authorization service,
 // with the checks that don't depend on a record.
 type capabilityService struct {
-	authzService sysauthz.SystemAuthorizationServiceInterface
+	authzService     sysauthz.SystemAuthorizationServiceInterface
+	projectsRequired bool
 }
 
-// newCapabilityService returns a capabilityService.
-func newCapabilityService(authzService sysauthz.SystemAuthorizationServiceInterface) *capabilityService {
-	return &capabilityService{authzService: authzService}
+// newCapabilityService returns a capabilityService. projectsRequired is reported as is: only the Control Plane,
+// which serves projects, sets it.
+func newCapabilityService(authzService sysauthz.SystemAuthorizationServiceInterface,
+	projectsRequired bool) *capabilityService {
+	return &capabilityService{authzService: authzService, projectsRequired: projectsRequired}
 }
 
 // GetCapabilities returns the management actions the caller may perform, and where.
@@ -62,6 +65,7 @@ func (s *capabilityService) GetCapabilities(ctx context.Context) (*capabilitiesR
 	return &capabilitiesResponse{
 		Scope:     capabilityScope{Type: boundary.Type, OUID: boundary.OUID},
 		Resources: resources,
+		Projects:  projectCapabilities{Required: s.projectsRequired},
 	}, nil
 }
 

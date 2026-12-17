@@ -37,10 +37,12 @@ type UnshareRevocationTestSuite struct {
 	childBOUID string
 	// grandchildOUID sits beneath child A, which may reshare into it.
 	grandchildOUID string
-	typeID         string
-	observerID     string
-	signIn         testutils.OUSignInApps
-	cleanups       []func()
+	// otherRootOUID is the root of another tree, which a policy reaches through its other tree roots.
+	otherRootOUID string
+	typeID        string
+	observerID    string
+	signIn        testutils.OUSignInApps
+	cleanups      []func()
 }
 
 func TestUnshareRevocationTestSuite(t *testing.T) {
@@ -52,6 +54,7 @@ func (ts *UnshareRevocationTestSuite) SetupSuite() {
 	ts.childAOUID = ts.createOU("unshare-revocation-child-a", &ts.parentOUID)
 	ts.childBOUID = ts.createOU("unshare-revocation-child-b", &ts.parentOUID)
 	ts.grandchildOUID = ts.createOU("unshare-revocation-grandchild", &ts.childAOUID)
+	ts.otherRootOUID = ts.createOU("unshare-revocation-other-root", nil)
 
 	typeID, err := testutils.CreateUserType(testutils.UserType{
 		Handle:      unshareUserType,
@@ -79,7 +82,7 @@ func (ts *UnshareRevocationTestSuite) TearDownSuite() {
 	if ts.typeID != "" {
 		ts.NoError(testutils.DeleteUserType(ts.typeID))
 	}
-	for _, ouID := range []string{ts.grandchildOUID, ts.childAOUID, ts.childBOUID, ts.parentOUID} {
+	for _, ouID := range []string{ts.otherRootOUID, ts.grandchildOUID, ts.childAOUID, ts.childBOUID, ts.parentOUID} {
 		if ouID != "" {
 			ts.NoError(testutils.DeleteOrganizationUnit(ouID))
 		}
@@ -151,13 +154,155 @@ func (ts *UnshareRevocationTestSuite) TestUnsharingARoleRevokesItsScopesInTheUni
 	ts.True(ts.active(unscoped), "a token carrying none of the role's scopes was revoked")
 }
 
+// A resource server taken from a unit revokes every token issued there for it, whoever holds it, and keeps the
+// tokens issued for it in the units that keep it, in its owner, and the tokens issued in that unit for another
+// resource server.
+func (ts *UnshareRevocationTestSuite) TestUnsharingAResourceServerRevokesItsTokensOnlyInTheUnitsThatLoseIt() {
+	const clientID, secret = "unshare_revocation_rs_client", "unshare_revocation_rs_client_secret" // #nosec G101
+	const identifier, permission = "https://unshare-resource-server.test", "unshare-rs-permit"
+	const otherIdentifier, otherPermission = "https://unshare-other-server.test", "unshare-other-permit"
+	rsID := ts.createResourceServer("Unshare Revocation Server API", identifier, permission, ts.parentOUID)
+	rsPolicyID := ts.share("/resource-servers/"+rsID, ts.childAOUID, ts.childBOUID)
+	otherRSID := ts.createResourceServer("Unshare Revocation Other Server API", otherIdentifier, otherPermission,
+		ts.parentOUID)
+	ts.share("/resource-servers/"+otherRSID, ts.childAOUID)
+
+	// An application of the owner holds both permissions through roles assigned in the owner, and acts for the
+	// children it is shared with.
+	appID := ts.createApp(ts.parentOUID, clientID, secret, true)
+	ts.cleanups = append(ts.cleanups, func() { ts.NoError(testutils.DeleteApplication(appID)) })
+	ts.share("/applications/"+appID, ts.childAOUID, ts.childBOUID)
+	ts.assign(ts.createRole("Unshare Revocation Server Role", ts.parentOUID, rsID, permission),
+		ts.parentOUID, "app", appID)
+	ts.assign(ts.createRole("Unshare Revocation Other Server Role", ts.parentOUID, otherRSID, otherPermission),
+		ts.parentOUID, "app", appID)
+
+	serverToken := func(ouID, permission, identifier string) string {
+		ts.T().Helper()
+		result, err := testutils.RequestOUClientCredentialsToken(ouID, clientID, secret, permission, identifier)
+		ts.Require().NoError(err)
+		ts.Require().Equal(http.StatusOK, result.StatusCode, "token in %s: %s", ouID, string(result.Body))
+		ts.Require().Contains(strings.Fields(result.Token.Scope), permission)
+		ts.Require().True(ts.active(result.Token.AccessToken), "the token for the resource server is active")
+		return result.Token.AccessToken
+	}
+	tokenInA := serverToken(ts.childAOUID, permission, identifier)
+	tokenInB := serverToken(ts.childBOUID, permission, identifier)
+	tokenInOwner := serverToken(ts.parentOUID, permission, identifier)
+	otherServerInA := serverToken(ts.childAOUID, otherPermission, otherIdentifier)
+
+	ts.setUnits("/resource-servers/"+rsID, rsPolicyID, ts.childBOUID)
+
+	ts.False(ts.active(tokenInA), "the token issued for the resource server in the unit that lost it still works")
+	ts.True(ts.active(tokenInB), "the token issued in the unit that keeps the resource server was revoked")
+	ts.True(ts.active(tokenInOwner), "the token issued in the owning unit was revoked")
+	ts.True(ts.active(otherServerInA), "a token issued in the unit for another resource server was revoked")
+
+	ts.deletePolicy("/resource-servers/"+rsID, rsPolicyID)
+
+	ts.False(ts.active(tokenInB), "the token issued in the last unit still works after the share is deleted")
+	ts.True(ts.active(tokenInOwner), "the token issued in the owning unit was revoked")
+}
+
+// A resource server taken from a unit revokes the tokens a holder of a role shared into it got there, whichever
+// application they signed in through: one of the unit's own, or one shared into it and signed in to on the unit's
+// path. A refresh token issued there for the resource server is refused.
+func (ts *UnshareRevocationTestSuite) TestUnsharingAResourceServerRevokesTheTokensOfSharedRoleHolders() {
+	const identifier, permission = "https://unshare-shared-role.test", "unshare-shared-role-permit"
+	const username = "unshare.revocation.rs.holder"
+	rsID := ts.createResourceServer("Unshare Revocation Shared Role API", identifier, permission, ts.parentOUID)
+	rsPolicyID := ts.share("/resource-servers/"+rsID, ts.childAOUID)
+	roleID := ts.createRole("Unshare Revocation Shared Role", ts.parentOUID, rsID, permission)
+	ts.share("/roles/"+roleID, ts.childAOUID)
+	userID := ts.createUserIn(unshareUserType, ts.childAOUID, username)
+	ts.assign(roleID, ts.childAOUID, "user", userID)
+
+	sharedClient := fmt.Sprintf("unshare_revocation_shared_sign_in_%d", time.Now().UnixNano())
+	sharedSecret := sharedClient + "_secret"
+	sharedAppID := ts.createSignInApp(ts.parentOUID, sharedClient, sharedSecret)
+	ts.share("/applications/"+sharedAppID, ts.childAOUID)
+
+	ownAppToken := ts.permissionSignIn(ts.childAOUID, username, permission, identifier)
+	shared, err := testutils.ObtainOUAccessTokenWithPassword(ts.childAOUID, sharedClient, sharedSecret,
+		testutils.OUSignInRedirectURI, "openid "+permission, username, unsharePassword, identifier)
+	ts.Require().NoError(err, "sign in through the shared application on the unit's path")
+	ts.Require().Contains(strings.Fields(fmt.Sprint(ts.claim(shared.AccessToken, "scope"))), permission)
+	ts.Require().True(ts.active(shared.AccessToken))
+	ts.Require().NotEmpty(shared.RefreshToken)
+	refreshed, err := testutils.RefreshAccessTokenWithClientCredentialsInBody(sharedClient, sharedSecret,
+		shared.RefreshToken)
+	ts.Require().NoError(err, "the refresh token works before the unshare")
+	refreshToken := shared.RefreshToken
+	if refreshed.RefreshToken != "" {
+		refreshToken = refreshed.RefreshToken
+	}
+
+	ts.deletePolicy("/resource-servers/"+rsID, rsPolicyID)
+
+	ts.False(ts.active(ownAppToken), "the token through the unit's own application still works")
+	ts.False(ts.active(shared.AccessToken), "the token through the shared application still works")
+	_, err = testutils.RefreshAccessTokenWithClientCredentialsInBody(sharedClient, sharedSecret, refreshToken)
+	ts.Require().Error(err, "the refresh token issued before the unshare still works")
+	ts.Contains(err.Error(), "invalid_grant")
+}
+
+// A resource server shared with another tree's root and taken from it again revokes the tokens issued there for it.
+func (ts *UnshareRevocationTestSuite) TestUnsharingAResourceServerFromAnotherTreesRootRevokesItsTokensThere() {
+	const identifier, permission = "https://unshare-other-root.test", "unshare-other-root-permit"
+	const username = "unshare.revocation.root.holder"
+	rsID := ts.createResourceServer("Unshare Revocation Other Root API", identifier, permission, ts.parentOUID)
+	rsPolicyID := ts.shareWithRoot("/resource-servers/"+rsID, ts.otherRootOUID)
+	roleID := ts.createRole("Unshare Revocation Other Root Role", ts.parentOUID, rsID, permission)
+	ts.shareWithRoot("/roles/"+roleID, ts.otherRootOUID)
+
+	typeID, err := testutils.CreateUserType(testutils.UserType{
+		Handle: "unshare-revocation-root-person", DisplayName: "Unshare Revocation Root Person",
+		OUID: ts.otherRootOUID,
+		Schema: map[string]interface{}{
+			"username": map[string]interface{}{"type": "string", "unique": true},
+			"password": map[string]interface{}{"type": "string", "credential": true},
+		},
+	})
+	ts.Require().NoError(err, "create the other root's user type")
+	ts.cleanups = append(ts.cleanups, func() { ts.NoError(testutils.DeleteUserType(typeID)) })
+	userID := ts.createUserIn("unshare-revocation-root-person", ts.otherRootOUID, username)
+	ts.assign(roleID, ts.otherRootOUID, "user", userID)
+	token := ts.permissionSignIn(ts.otherRootOUID, username, permission, identifier)
+
+	ts.deletePolicy("/resource-servers/"+rsID, rsPolicyID)
+
+	ts.False(ts.active(token), "the holder's token for the resource server still works")
+}
+
+// Taking a resource server from a unit whose own role holds its permission is refused, and revokes nothing.
+func (ts *UnshareRevocationTestSuite) TestARefusedResourceServerUnshareRevokesNothing() {
+	const identifier, permission = "https://unshare-refused-server.test", "unshare-refused-server-permit"
+	const username = "unshare.revocation.rs.refused"
+	rsID := ts.createResourceServer("Unshare Revocation Refused API", identifier, permission, ts.parentOUID)
+	rsPolicyID := ts.share("/resource-servers/"+rsID, ts.childAOUID)
+	roleID := ts.createRole("Unshare Revocation Unit Role", ts.childAOUID, rsID, permission)
+	userID := ts.createUserIn(unshareUserType, ts.childAOUID, username)
+	ts.assign(roleID, ts.childAOUID, "user", userID)
+	token := ts.permissionSignIn(ts.childAOUID, username, permission, identifier)
+
+	raw := ts.send(http.MethodDelete, "/resource-servers/"+rsID+"/sharing-policies/"+rsPolicyID,
+		http.StatusBadRequest, nil)
+	var refusal struct {
+		Code string `json:"code"`
+	}
+	ts.Require().NoError(json.Unmarshal(raw, &refusal), string(raw))
+	ts.Equal("RES-1039", refusal.Code, "the unit's own role keeps the resource server there")
+
+	ts.True(ts.active(token), "a refused unshare revoked the token")
+}
+
 func (ts *UnshareRevocationTestSuite) TestDroppingAMandatedRoleRevokesItsScopesInThatUnit() {
 	const username = "unshare.revocation.mandated"
 	role := ts.createScopedRole("Unshare Mandated", "https://unshare-mandate.test", "mandate-permit")
 	ts.share("/roles/"+role.id, ts.childAOUID)
 	userID := ts.createUser(username)
 	policyID, version := ts.shareWithMandatedRole(userID, role.id)
-	scoped := ts.scopedSignIn(username, role)
+	scoped := ts.permissionSignIn(ts.childAOUID, username, role.permission, role.resourceID)
 	unscoped := ts.signInAs(ts.childAOUID, username)
 
 	ts.send(http.MethodPut, "/users/"+userID+"/sharing-policies/"+policyID, http.StatusOK,
@@ -280,10 +425,8 @@ func (ts *UnshareRevocationTestSuite) TestDroppingAMandatedRoleKeepsItsScopesFor
 	ts.share("/roles/"+role.id, ts.childAOUID)
 	userID := ts.createUser(username)
 	policyID, version := ts.shareWithMandatedRole(userID, role.id)
-	ts.send(http.MethodPost, "/roles/"+role.id+"/assignments/add", http.StatusNoContent, map[string]interface{}{
-		"ouId": ts.childAOUID, "assignments": []map[string]string{{"id": userID, "type": "user"}},
-	})
-	scoped := ts.scopedSignIn(username, role)
+	ts.assign(role.id, ts.childAOUID, "user", userID)
+	scoped := ts.permissionSignIn(ts.childAOUID, username, role.permission, role.resourceID)
 
 	ts.send(http.MethodPut, "/users/"+userID+"/sharing-policies/"+policyID, http.StatusOK,
 		ts.namedUnits(version, ts.childAOUID))
@@ -301,21 +444,9 @@ type scopedRole struct {
 // createScopedRole creates a role granting permission on a new resource server identified by resourceID.
 func (ts *UnshareRevocationTestSuite) createScopedRole(name, resourceID, permission string) scopedRole {
 	ts.T().Helper()
-	rsID, err := testutils.CreateResourceServerWithActions(testutils.ResourceServer{
-		Name: name + " API", Identifier: resourceID, OUID: ts.parentOUID,
-	}, nil)
-	ts.Require().NoError(err, "create resource server")
-	ts.cleanups = append(ts.cleanups, func() { ts.NoError(testutils.DeleteResourceServer(rsID)) })
+	rsID := ts.createResourceServer(name+" API", resourceID, permission, ts.parentOUID)
 	ts.Require().NoError(testutils.ShareResourceServerWithChildUnits(rsID), "share resource server")
-	permissionID, err := testutils.CreateResource(rsID, permission, permission, "")
-	ts.Require().NoError(err, "create resource")
-	ts.cleanups = append(ts.cleanups, func() { ts.NoError(testutils.DeleteResource(rsID, permissionID)) })
-	roleID, err := testutils.CreateRole(testutils.Role{
-		Name: name + " Role", OUID: ts.parentOUID,
-		Permissions: []testutils.ResourcePermissions{{ResourceServerID: rsID, Permissions: []string{permission}}},
-	})
-	ts.Require().NoError(err, "create role")
-	ts.cleanups = append(ts.cleanups, func() { ts.NoError(testutils.DeleteRole(roleID)) })
+	roleID := ts.createRole(name+" Role", ts.parentOUID, rsID, permission)
 	return scopedRole{id: roleID, resourceID: resourceID, permission: permission}
 }
 
@@ -325,9 +456,7 @@ func (ts *UnshareRevocationTestSuite) roleHolderToken(ouID, clientID, secret str
 	ts.T().Helper()
 	holderID := ts.createApp(ouID, clientID, secret, true)
 	ts.cleanups = append(ts.cleanups, func() { ts.NoError(testutils.DeleteApplication(holderID)) })
-	ts.send(http.MethodPost, "/roles/"+role.id+"/assignments/add", http.StatusNoContent, map[string]interface{}{
-		"ouId": ouID, "assignments": []map[string]string{{"id": holderID, "type": "app"}},
-	})
+	ts.assign(role.id, ouID, "app", holderID)
 	result, err := testutils.RequestClientCredentialsToken(clientID, secret, role.permission, role.resourceID)
 	ts.Require().NoError(err)
 	ts.Require().Equal(http.StatusOK, result.StatusCode, "token response: %s", string(result.Body))
@@ -356,22 +485,92 @@ func (ts *UnshareRevocationTestSuite) shareWithMandatedRole(userID, roleID strin
 	return created.ID, created.Version
 }
 
-// scopedSignIn signs the user in to child A asking for the role's permission, and requires it granted.
-func (ts *UnshareRevocationTestSuite) scopedSignIn(username string, role scopedRole) string {
+// waitForNextSecond returns once the current second has passed: a revocation covers what was issued up to and
+// including the second it was recorded in.
+func waitForNextSecond() {
+	time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(time.Second)))
+}
+
+// createResourceServer creates a resource server owned by ouID with one permission.
+func (ts *UnshareRevocationTestSuite) createResourceServer(name, identifier, permission, ouID string) string {
 	ts.T().Helper()
-	token, err := ts.signIn.ObtainAccessToken(ts.childAOUID, "openid "+role.permission, username, unsharePassword,
-		role.resourceID)
-	ts.Require().NoError(err, "sign in with the role's permission")
-	ts.Require().Contains(strings.Fields(fmt.Sprint(ts.claim(token.AccessToken, "scope"))), role.permission,
+	rsID, err := testutils.CreateResourceServerWithActions(testutils.ResourceServer{
+		Name: name, Identifier: identifier, OUID: ouID,
+	}, nil)
+	ts.Require().NoError(err, "create resource server")
+	ts.cleanups = append(ts.cleanups, func() { ts.NoError(testutils.DeleteResourceServer(rsID)) })
+	resourceID, err := testutils.CreateResource(rsID, permission, permission, "")
+	ts.Require().NoError(err, "create resource")
+	ts.cleanups = append(ts.cleanups, func() { ts.NoError(testutils.DeleteResource(rsID, resourceID)) })
+	return rsID
+}
+
+// createRole creates a role owned by ouID granting the resource server's permission.
+func (ts *UnshareRevocationTestSuite) createRole(name, ouID, rsID, permission string) string {
+	ts.T().Helper()
+	roleID, err := testutils.CreateRole(testutils.Role{
+		Name: name, OUID: ouID,
+		Permissions: []testutils.ResourcePermissions{{ResourceServerID: rsID, Permissions: []string{permission}}},
+	})
+	ts.Require().NoError(err, "create role %s", name)
+	ts.cleanups = append(ts.cleanups, func() { ts.NoError(testutils.DeleteRole(roleID)) })
+	return roleID
+}
+
+// assign assigns the role in ouID to an assignee of the given type.
+func (ts *UnshareRevocationTestSuite) assign(roleID, ouID, assigneeType, assigneeID string) {
+	ts.T().Helper()
+	ts.send(http.MethodPost, "/roles/"+roleID+"/assignments/add", http.StatusNoContent, map[string]interface{}{
+		"ouId": ouID, "assignments": []map[string]string{{"id": assigneeID, "type": assigneeType}},
+	})
+}
+
+// shareWithRoot shares the resource at path with another tree's root and returns the policy's id.
+func (ts *UnshareRevocationTestSuite) shareWithRoot(path, rootOUID string) string {
+	ts.T().Helper()
+	raw := ts.send(http.MethodPost, path+"/sharing-policies", http.StatusCreated, map[string]interface{}{
+		"otherTreeRoots": map[string]interface{}{"mode": "selected", "units": []map[string]string{{"ouId": rootOUID}}},
+	})
+	var created struct {
+		ID string `json:"id"`
+	}
+	ts.Require().NoError(json.Unmarshal(raw, &created), string(raw))
+	return created.ID
+}
+
+// permissionSignIn signs the user in through ouID's sign-in application asking for the permission, and requires it
+// granted.
+func (ts *UnshareRevocationTestSuite) permissionSignIn(ouID, username, permission, resourceID string) string {
+	ts.T().Helper()
+	token, err := ts.signIn.ObtainAccessToken(ouID, "openid "+permission, username, unsharePassword, resourceID)
+	ts.Require().NoError(err, "sign %s in to %s", username, ouID)
+	ts.Require().Contains(strings.Fields(fmt.Sprint(ts.claim(token.AccessToken, "scope"))), permission,
 		"the role grants its permission in the unit")
 	ts.Require().True(ts.active(token.AccessToken))
 	return token.AccessToken
 }
 
-// waitForNextSecond returns once the current second has passed: a revocation covers what was issued up to and
-// including the second it was recorded in.
-func waitForNextSecond() {
-	time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(time.Second)))
+// createSignInApp creates a confidential application owned by ouID that signs users in through the default flow,
+// issues refresh tokens, and puts their unit in its access tokens.
+func (ts *UnshareRevocationTestSuite) createSignInApp(ouID, clientID, secret string) string {
+	ts.T().Helper()
+	id, err := testutils.CreateApplication(testutils.Application{
+		Name: clientID, OUID: ouID,
+		InboundAuthConfig: []map[string]interface{}{{"type": "oauth2", "config": map[string]interface{}{
+			"clientId":                clientID,
+			"clientSecret":            secret,
+			"redirectUris":            []string{testutils.OUSignInRedirectURI},
+			"grantTypes":              []string{"authorization_code", "refresh_token"},
+			"responseTypes":           []string{"code"},
+			"tokenEndpointAuthMethod": "client_secret_post",
+			"token": map[string]interface{}{
+				"accessToken": map[string]interface{}{"userConfig": map[string]interface{}{"attributes": []string{"ouId"}}},
+			},
+		}}},
+	})
+	ts.Require().NoError(err, "create application %s", clientID)
+	ts.cleanups = append(ts.cleanups, func() { ts.NoError(testutils.DeleteApplication(id)) })
+	return id
 }
 
 func (ts *UnshareRevocationTestSuite) createOU(handle string, parent *string) string {
@@ -383,8 +582,14 @@ func (ts *UnshareRevocationTestSuite) createOU(handle string, parent *string) st
 
 func (ts *UnshareRevocationTestSuite) createUser(username string) string {
 	ts.T().Helper()
+	return ts.createUserIn(unshareUserType, ts.parentOUID, username)
+}
+
+// createUserIn creates a user of userType owned by ouID.
+func (ts *UnshareRevocationTestSuite) createUserIn(userType, ouID, username string) string {
+	ts.T().Helper()
 	id, err := testutils.CreateUser(testutils.User{
-		Type: unshareUserType, OUID: ts.parentOUID,
+		Type: userType, OUID: ouID,
 		Attributes: json.RawMessage(fmt.Sprintf(`{"username": %q, "password": %q}`, username, unsharePassword)),
 	})
 	ts.Require().NoError(err, "create user %s", username)

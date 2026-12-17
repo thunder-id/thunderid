@@ -39,4 +39,12 @@ describe('useGetVerifiableCredentials', () => {
       expect.objectContaining({url: 'https://api.test.com/openid4vci/credential-configurations?projectId=project-1'}),
     );
   });
+  it('asks for the credential configurations of every project when includeAll is set', async () => {
+    const {result} = renderHook(() => useGetVerifiableCredentials(undefined, true));
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockHttpRequest).toHaveBeenCalledWith(
+      expect.objectContaining({url: 'https://api.test.com/openid4vci/credential-configurations?includeAll=true'}),
+    );
+  });
 });

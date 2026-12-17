@@ -220,18 +220,18 @@ var (
 		},
 	}
 
-	// ErrorConfigurationOUNotInProject is returned when a credential configuration names an organization unit
-	// outside its project.
+	// ErrorConfigurationOUNotInProject is returned when a credential configuration in a project names an
+	// organization unit that does not exist.
 	ErrorConfigurationOUNotInProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "VCI-2014",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.vci.configuration_ou_not_in_project",
-			DefaultValue: "Organization unit not in project",
+			DefaultValue: "Organization unit not found",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.vci.configuration_ou_not_in_project_description",
-			DefaultValue: "The organization unit must belong to the project",
+			DefaultValue: "The organization unit does not exist",
 		},
 	}
 
@@ -264,6 +264,21 @@ var (
 			Key: "error.vci.configuration_managed_description",
 			DefaultValue: "The credential configuration was deployed by the control plane and can only be " +
 				"changed there",
+		},
+	}
+
+	// ErrorInvalidIncludeAll is returned when a credential configuration listing carries an includeAll value that
+	// is not a boolean.
+	ErrorInvalidIncludeAll = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "VCI-2017",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.vci.invalid_include_all_parameter",
+			DefaultValue: "Invalid includeAll parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.vci.invalid_include_all_parameter_description",
+			DefaultValue: "The includeAll parameter must be true or false",
 		},
 	}
 )

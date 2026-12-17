@@ -32,7 +32,9 @@ func registerMCPTools(server *mcp.Server, flowService FlowMgtServiceInterface) {
 		Description: `List available flows. Supports optional filtering by flow_type.
 
 Behavior:
-- With project_id, lists only the flows of the project. A project that does not exist has no flows.`,
+- With project_id, lists only the flows of the project. A project that does not exist has no flows.
+- Without project_id, a deployment where projects are optional leaves out the flows of projects, unless
+  include_all is set.`,
 		InputSchema: getListFlowsSchema(),
 		Annotations: &mcp.ToolAnnotations{
 			Title:        "List Flows",
@@ -70,9 +72,9 @@ Prerequisites:
 
 Key Requirements:
 - Handle: Lowercase alphanumeric, dashes/underscores allowed (not at start/end). Unique per flow type.
-- Owner: Give ouId, projectId, or both. projectId is required where the deployment serves projects.
+- Owner: Give ouId, projectId, or both. projectId is required where the deployment requires projects.
   With only projectId, the flow is placed in the system organization unit. With both, the organization
-  unit must belong to the project.
+  unit can be any that exists.
 - Structure: Must include START and END nodes with at least one functional node in between.
 - Node types: START, END, TASK_EXECUTION, PROMPT.
 - PROMPT nodes: Require 'meta.components' array for UI rendering.
@@ -124,7 +126,7 @@ func (t *flowTools) listFlows(
 	if input.ProjectID != "" {
 		listResponse, svcErr = t.flowService.ListFlowsByProject(ctx, input.ProjectID, "", flowType, limit, input.Offset)
 	} else {
-		listResponse, svcErr = t.flowService.ListFlows(ctx, limit, input.Offset, flowType)
+		listResponse, svcErr = t.flowService.ListOrganizationFlows(ctx, limit, input.Offset, flowType, input.IncludeAll)
 	}
 	if svcErr != nil {
 		return nil, flowListOutput{}, fmt.Errorf("failed to list flows: %s", svcErr.ErrorDescription)

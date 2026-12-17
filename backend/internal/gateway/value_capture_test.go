@@ -91,9 +91,9 @@ func newCaptureFixture(t *testing.T) *captureFixture {
 		}
 	}
 	other := gatewayFor(t, record(&f.others))
-	other.ID, other.Name, other.Key = "gw-1", "other", seal("other-key")
+	other.ID, other.Name, other.Key = testGatewayID, "other", seal("other-key")
 	dev := gatewayFor(t, record(&f.calls))
-	dev.ID, dev.Name, dev.Key, dev.IsDefault = "gw-2", testGatewayName, seal("the-key"), true
+	dev.ID, dev.Name, dev.Key, dev.IsDefault = scopeTarget, testGatewayName, seal("the-key"), true
 	f.gateways = &fakeStore{gateways: []Gateway{*other, *dev}}
 
 	f.capture = NewValueCapture()
@@ -101,7 +101,7 @@ func newCaptureFixture(t *testing.T) *captureFixture {
 	// of one write; a test of the retries sets its own.
 	f.capture.retryDelay = 5 * time.Millisecond
 	f.capture.attempts = 1
-	f.capture.bind(f.exporter, f.gateways, newStoreService(f.gateways, testGatewayClient()), newPipeline())
+	f.capture.bind(f.exporter, f.gateways, newStoreService(f.gateways, testGatewayClient()), newPipeline(false))
 	return f
 }
 

@@ -303,8 +303,8 @@ paths:
                       defaultValue: "Updating declarative resources is not permitted"
         "403":
           description: |
-            The caller may not write translations. On a data plane, no token writes them, whatever its
-            permissions: only an import with the management API key does.
+            The caller may not write translations, because its token lacks the permission.
+            A token with the matching permission writes them on any plane, a data plane included.
           content:
             application/json:
               schema:
@@ -380,8 +380,8 @@ paths:
                       defaultValue: "Deleting declarative resources is not permitted"
         "403":
           description: |
-            The caller may not write translations. On a data plane, no token writes them, whatever its
-            permissions: only an import with the management API key does.
+            The caller may not write translations, because its token lacks the permission.
+            A token with the matching permission writes them on any plane, a data plane included.
           content:
             application/json:
               schema:
@@ -601,8 +601,8 @@ paths:
                       defaultValue: "Updating declarative resources is not permitted"
         "403":
           description: |
-            The caller may not write translations. On a data plane, no token writes them, whatever its
-            permissions: only an import with the management API key does.
+            The caller may not write translations, because its token lacks the permission.
+            A token with the matching permission writes them on any plane, a data plane included.
           content:
             application/json:
               schema:
@@ -688,8 +688,8 @@ paths:
                       defaultValue: "Deleting declarative resources is not permitted"
         "403":
           description: |
-            The caller may not write translations. On a data plane, no token writes them, whatever its
-            permissions: only an import with the management API key does.
+            The caller may not write translations, because its token lacks the permission.
+            A token with the matching permission writes them on any plane, a data plane included.
           content:
             application/json:
               schema:

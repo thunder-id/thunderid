@@ -48,8 +48,8 @@ catalog:
   '@vitejs/plugin-react': 6.0.2
   '@vitest/browser-playwright': 4.1.12
   '@vitest/coverage-istanbul': 4.1.12
-  '@wso2/oxygen-ui': 0.27.2
-  '@wso2/oxygen-ui-icons-react': 0.27.2
+  '@wso2/oxygen-ui': 1.0.1
+  '@wso2/oxygen-ui-icons-react': 1.0.0
   babel-plugin-react-compiler: 19.1.0-rc.3
   clsx: 2.1.1
   dayjs: 1.11.18
@@ -73,10 +73,10 @@ catalog:
   rolldown: 1.0.0-beta.45
   rollup-plugin-visualizer: 6.0.5
   tslib: 2.8.1
-  turbo: 2.10.2
+  turbo: 2.11.14
   typescript: 5.9.3
   typescript-eslint: 8.57.2
-  vite: 8.1.6
+  vite: 8.1.7
   vite-plugin-svgr: 5.2.0
   vitest: 4.1.12
   zod: 4.6.6
@@ -342,7 +342,7 @@ packageExtensions:
 peerDependencyRules:
   allowedVersions:
     # JUSTIFICATION: @codecov/vite-plugin@2.0.1 declares a vite peer range of
-    # 4.x || 5.x || 6.x, but this workspace pins vite to 8.1.6. Bundle analysis
+    # 4.x || 5.x || 6.x, but this workspace pins vite to 8.1.7. Bundle analysis
     # was verified to run correctly against this build (the plugin collects stats
     # during the build and uploads via OIDC in CI), so Vite 8 is explicitly
     # allowed for this plugin's vite peer.
@@ -400,6 +400,7 @@ minimumReleaseAgeExclude:
   # JUSTIFICATION: Install the security patch for GHSA-68fv-2mgg-jv7q without waiting
   # for the release-age window. Limited to this patched source-map-js version.
   - source-map-js@1.2.2
+  - '@wso2/oxygen-ui@1.0.1'
 
 patchedDependencies:
   minimatch@3.1.5: patches/minimatch@3.1.5.patch

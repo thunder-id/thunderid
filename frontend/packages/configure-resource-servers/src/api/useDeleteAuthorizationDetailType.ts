@@ -25,7 +25,7 @@ export default function useDeleteAuthorizationDetailType(): UseMutationResult<vo
     onSuccess: (_result, id) => {
       queryClient.removeQueries({queryKey: [AuthorizationDetailTypeQueryKeys.AUTHORIZATION_DETAIL_TYPE, id]});
       void queryClient.invalidateQueries({queryKey: [AuthorizationDetailTypeQueryKeys.AUTHORIZATION_DETAIL_TYPES]});
-      showToast(t('authorizationDetailTypes:delete.success', 'Intent deleted successfully.'), 'success');
+      showToast(t('authorizationDetailTypes:delete.success', 'Authorization intent deleted successfully.'), 'success');
     },
     // A type that is already gone, or changed, shows as it is now once the list is fetched again.
     onError: () => {

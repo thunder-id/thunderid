@@ -39,7 +39,7 @@ export default function useUpdateAuthorizationDetailType(): UseMutationResult<
       // query shares no structure with the type before, so a reorder is kept as the server returned it.
       queryClient.setQueryData([AuthorizationDetailTypeQueryKeys.AUTHORIZATION_DETAIL_TYPE, id], result);
       void queryClient.invalidateQueries({queryKey: [AuthorizationDetailTypeQueryKeys.AUTHORIZATION_DETAIL_TYPES]});
-      showToast(t('authorizationDetailTypes:update.success', 'Intent updated successfully.'), 'success');
+      showToast(t('authorizationDetailTypes:update.success', 'Authorization intent updated successfully.'), 'success');
     },
   });
 }

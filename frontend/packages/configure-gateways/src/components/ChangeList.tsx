@@ -79,19 +79,19 @@ export default function ChangeList({
 
   if (active.length === 0) {
     return (
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {target
           ? t('changes.noneAt', '{{target}} already runs this version as it is.', {target})
-          : t('changes.none', 'The gateway already runs this version as it is.')}
+          : t('changes.none', 'The runtime already runs this version as it is.')}
       </Typography>
     );
   }
   const label = (change: Change): JSX.Element => (
-    <Stack direction="row" alignItems="center" spacing={1} sx={{minWidth: 0}}>
+    <Stack direction="row" spacing={1} sx={{alignItems: 'center', minWidth: 0}}>
       <Typography variant="body2" noWrap>
         {nameOfChange(change)}
       </Typography>
-      <Typography variant="caption" color="text.secondary" noWrap>
+      <Typography variant="caption" noWrap sx={{color: 'text.secondary'}}>
         {t(`changes.types.${change.resourceType}`, change.resourceType.replace(/_/g, ' '))}
       </Typography>
       <Chip
@@ -122,7 +122,7 @@ export default function ChangeList({
             />
           }
           label={
-            <Typography variant="body2" fontWeight={600}>
+            <Typography variant="body2" sx={{fontWeight: 600}}>
               {t('changes.selectAll', '{{count}} resources to write', {count: keys.length})}
             </Typography>
           }
@@ -139,11 +139,11 @@ export default function ChangeList({
                   keyboard and for what it tells a screen reader. */}
               <Stack
                 direction="row"
-                alignItems="center"
                 spacing={1}
                 data-testid={`change-row-${change.key}`}
                 onClick={hasLines ? () => toggleOpen(change.key) : undefined}
                 sx={{
+                  alignItems: 'center',
                   minHeight: 38,
                   borderRadius: 1,
                   ...(hasLines ? {cursor: 'pointer', '&:hover': {bgcolor: 'action.hover'}} : {}),
@@ -156,7 +156,7 @@ export default function ChangeList({
                     disabled={change.sourceExcluded === true || required?.has(change.key) === true}
                     onClick={(event) => event.stopPropagation()}
                     onChange={() => onToggle?.(change.key)}
-                    inputProps={{'aria-label': t('changes.selectOne', 'Write {{name}}', {name})}}
+                    slotProps={{input: {'aria-label': t('changes.selectOne', 'Write {{name}}', {name})}}}
                   />
                 )}
                 <Box sx={{minWidth: 0, py: 0.5}}>{label(change)}</Box>
@@ -193,7 +193,7 @@ export default function ChangeList({
         })}
       </Stack>
       {unchanged > 0 && (
-        <Typography variant="caption" color="text.secondary" component="div" sx={{mt: 1}}>
+        <Typography variant="caption" component="div" sx={{color: 'text.secondary', mt: 1}}>
           {t('changes.unchangedCount', '{{count}} resources are already as the version has them.', {count: unchanged})}
         </Typography>
       )}

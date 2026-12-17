@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -22,6 +23,7 @@ const (
 	cimdConfidentialClientID = "https://cimd-confidential.example.com/oauth/client-metadata.json"
 	cimdTokenExchangeGrant   = "urn:ietf:params:oauth:grant-type:token-exchange"
 	cimdJWTBearerGrant       = "urn:ietf:params:oauth:grant-type:jwt-bearer"
+	cimdCIBAGrant            = "urn:openid:params:grant-type:ciba"
 )
 
 var cimdOU = testutils.OrganizationUnit{
@@ -36,6 +38,10 @@ var cimdOU = testutils.OrganizationUnit{
 type CIMDTestSuite struct {
 	suite.Suite
 	ouID string
+	// authFlowID and cibaFlowID let a request with the CIBA grant pass the CIBA flow check, so the document
+	// rules are what refuse it.
+	authFlowID string
+	cibaFlowID string
 }
 
 func TestCIMDTestSuite(t *testing.T) {
@@ -46,9 +52,22 @@ func (ts *CIMDTestSuite) SetupSuite() {
 	ouID, err := testutils.CreateOrganizationUnit(cimdOU)
 	ts.Require().NoError(err, "Failed to create the test organization unit")
 	ts.ouID = ouID
+
+	authFlowID, err := testutils.CreateIsolatedAuthFlow("cimd_test_auth_flow")
+	ts.Require().NoError(err, "Failed to create the authentication flow")
+	ts.authFlowID = authFlowID
+	cibaFlowID, err := testutils.CreateFlow(testutils.IsolatedCIBAFlow("cimd_test_ciba_flow", authFlowID))
+	ts.Require().NoError(err, "Failed to create the CIBA flow")
+	ts.cibaFlowID = cibaFlowID
 }
 
 func (ts *CIMDTestSuite) TearDownSuite() {
+	if ts.cibaFlowID != "" {
+		_ = testutils.DeleteFlow(ts.cibaFlowID)
+	}
+	if ts.authFlowID != "" {
+		_ = testutils.DeleteFlow(ts.authFlowID)
+	}
 	if ts.ouID != "" {
 		if err := testutils.DeleteOrganizationUnit(ts.ouID); err != nil {
 			ts.T().Logf("Failed to delete the test organization unit during teardown: %v", err)
@@ -292,7 +311,7 @@ func (ts *CIMDTestSuite) TestCreateRejectsRuleViolations() {
 		}, "invalid_grant_types"},
 		{"confidential client with CIBA", func(c *OAuthAppConfig) {
 			makeConfidentialCIMD(c)
-			c.GrantTypes = []string{"authorization_code", "urn:openid:params:grant-type:ciba"}
+			c.GrantTypes = []string{"authorization_code", cimdCIBAGrant}
 		}, "invalid_grant_types"},
 		{"confidential client with token exchange but no ID-JAG", func(c *OAuthAppConfig) {
 			makeConfidentialCIMD(c)
@@ -317,6 +336,9 @@ func (ts *CIMDTestSuite) TestCreateRejectsRuleViolations() {
 		ts.Run(tc.name, func() {
 			app := ts.publicCIMDApp("CIMD Rejected Client")
 			tc.modify(app.InboundAuthConfig[0].OAuthAppConfig)
+			if slices.Contains(app.InboundAuthConfig[0].OAuthAppConfig.GrantTypes, cimdCIBAGrant) {
+				app.AuthFlowID, app.CIBAFlowID = ts.authFlowID, ts.cibaFlowID
+			}
 
 			ts.requireRuleViolation(http.MethodPost, "/applications", app, tc.rule)
 		})

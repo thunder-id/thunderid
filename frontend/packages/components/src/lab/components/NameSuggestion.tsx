@@ -40,8 +40,8 @@ export default function NameSuggestion({onSelect}: NameSuggestionProps): JSX.Ele
   const shuffleAriaLabel = t('name_suggestion.shuffle_aria_label', 'Try another suggestion');
 
   return (
-    <Stack direction="row" alignItems="center" spacing={0.5} flexWrap="wrap">
-      <Typography variant="body2" color="text.secondary">
+    <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', flexWrap: 'wrap'}}>
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t('name_suggestion.prefix', 'Need inspiration? How about')}
       </Typography>
       <Typography
@@ -65,7 +65,7 @@ export default function NameSuggestion({onSelect}: NameSuggestionProps): JSX.Ele
           <Shuffle size={14} />
         </IconButton>
       </Tooltip>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t('name_suggestion.suffix', '?')}
       </Typography>
     </Stack>

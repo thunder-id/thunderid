@@ -51,6 +51,33 @@ describe('FlowOrganizationUnitStep', () => {
     expect(screen.queryByTestId('ou-picker')).not.toBeInTheDocument();
   });
 
+  it('shows the failed lookup with a retry instead of the picker', () => {
+    const onRetry = vi.fn();
+    const onBack = vi.fn();
+    render(
+      <FlowOrganizationUnitStep
+        isLoading
+        error={new Error('Boom')}
+        onRetry={onRetry}
+        value=""
+        onChange={vi.fn()}
+        onBack={onBack}
+        onContinue={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('The organization units could not be loaded.')).toBeInTheDocument();
+    expect(screen.queryByText('Boom')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ou-picker')).not.toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', {name: 'Refresh'}));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
   it('renders the picker with the flow wording and the selected value', () => {
     render(
       <FlowOrganizationUnitStep
@@ -68,7 +95,7 @@ describe('FlowOrganizationUnitStep', () => {
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
-  it("passes the project on to the picker so it offers the project's organization units", () => {
+  it('passes the project on to the picker so it lists every organization unit', () => {
     render(
       <FlowOrganizationUnitStep
         isLoading={false}

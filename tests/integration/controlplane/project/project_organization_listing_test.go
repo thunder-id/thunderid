@@ -90,14 +90,155 @@ func (ts *ProjectAPITestSuite) TestOrganizationListOmitsProjectRoles() {
 // Every organization list refuses an includeAll value that is not a boolean.
 func (ts *ProjectAPITestSuite) TestOrganizationListRejectsNonBooleanIncludeAll() {
 	for path, code := range map[string]string{
-		"/users":            "USR-1050",
-		"/groups":           "GRP-1026",
-		"/roles":            "ROL-1048",
-		"/resource-servers": "RES-1040",
+		"/users":                     "USR-1050",
+		"/groups":                    "GRP-1026",
+		"/roles":                     "ROL-1048",
+		"/resource-servers":          "RES-1040",
+		"/applications":              "APP-1071",
+		"/agents":                    "AGT-1070",
+		"/flows":                     "FLM-1051",
+		templatesPath:                "NTM-1033",
+		"/design/themes":             "THM-1021",
+		"/design/layouts":            "LAY-1022",
+		"/organization-units":        "OU-1029",
+		authorizationDetailTypesPath: "RAR-1033",
+		configurationsPath:           "VCI-2017",
+		definitionsPath:              "VP-2023",
 	} {
 		status, body := ts.do(http.MethodGet, path+"?includeAll=yes", "")
 		ts.Equal(http.StatusBadRequest, status, path)
 		ts.Contains(body, code, path)
+	}
+}
+
+// Where projects are required, every other organization list holds the resources of projects, with or without
+// includeAll.
+func (ts *ProjectAPITestSuite) TestOrganizationListsHoldProjectResourcesWhereProjectsAreRequired() {
+	shop := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Shop"}`, ts.handle("every-org-list")))
+	inShop := ts.populateProject(shop.ID, "every-org-list")
+
+	for _, list := range otherOrganizationLists {
+		id := inShop[list.resourceType]
+		ts.Contains(ts.pagedIDs(list.path, list.itemsKey, ""), id, list.path)
+		ts.Contains(ts.pagedIDs(list.path, list.itemsKey, "includeAll=true"), id, list.path)
+	}
+
+	ts.Contains(ts.configurationIDs(""), inShop["vc-configuration"])
+	ts.Contains(ts.definitionIDs(""), inShop["vc-definition"])
+}
+
+// otherOrganizationLists are the organization lists that leave out the resources of projects only where
+// projects are optional.
+var otherOrganizationLists = []struct{ resourceType, path, itemsKey string }{
+	{"app", "/applications", "applications"},
+	{"agent", "/agents", "agents"},
+	{"flow", "/flows", "flows"},
+	{"notificationtemplate", templatesPath, "templates"},
+	{"theme", "/design/themes", "themes"},
+	{"layout", "/design/layouts", "layouts"},
+	{"ou", "/organization-units", "organizationUnits"},
+	{"authzdetail", authorizationDetailTypesPath, "types"},
+}
+
+// populateProject creates one resource of every type in the project and returns their IDs by type.
+func (ts *ProjectAPITestSuite) populateProject(projectID, name string) map[string]string {
+	userType := ts.createProjectUserType(name)
+	return map[string]string{
+		"app":   ts.createApp(ts.appBody(name, `"projectId":%q`, projectID)).ID,
+		"agent": ts.createAgent(ts.agentBody(name, `"projectId":%q`, projectID)).ID,
+		"flow":  ts.createFlow(ts.flowBody(name, `"projectId":%q`, projectID)).ID,
+		"notificationtemplate": ts.createTemplate(
+			ts.templateBody(name, `"projectId":%q`, projectID)).ID,
+		"theme":  ts.createTheme(ts.themeBody(name, fmt.Sprintf(`,"projectId":%q`, projectID))).ID,
+		"layout": ts.createLayout(ts.layoutBody(name, fmt.Sprintf(`"projectId":%q,`, projectID))).ID,
+		"ou":     ts.createOU(ts.ouBody(name, nil, projectID)).ID,
+		"authzdetail": ts.createAuthorizationDetailType(
+			ts.authorizationDetailTypeBody(name, projectID)).ID,
+		"vc-configuration": ts.createConfiguration(
+			ts.configurationBody(name, `"projectId":%q`, projectID)).ID,
+		"vc-definition": ts.createDefinition(ts.definitionBody(name, `"projectId":%q`, projectID)).ID,
+		"user":          ts.createUser(ts.userBody(userType, name, `"projectId":%q`, projectID)).ID,
+		"group":         ts.createGroup(ts.groupBody(name, `"projectId":%q`, projectID)).ID,
+		"role":          ts.createRole(ts.roleBody(name, `"projectId":%q`, projectID)).ID,
+		"rs":            ts.createResourceServer(ts.resourceServerBody(name, `"projectId":%q`, projectID)).ID,
+	}
+}
+
+// declaredDesignResources declares a layout, a theme, an email template and an authorization details type in
+// the Default project.
+const declaredDesignResources = `resource_type: layout
+id: 019b0000-0000-7000-8000-0000000000d1
+handle: cp-decl-list-layout
+displayName: Declared Listing Layout
+projectId: ` + defaultProjectID + `
+layout:
+  structure: centered
+---
+resource_type: theme
+id: 019b0000-0000-7000-8000-0000000000d2
+handle: cp-decl-list-theme
+displayName: Declared Listing Theme
+projectId: ` + defaultProjectID + `
+theme:
+  colorSchemes:
+    light: {}
+---
+resource_type: notification_template
+id: 019b0000-0000-7000-8000-0000000000d3
+channel: email
+handle: cp-decl-list-template
+displayName: Declared Listing Template
+ouId: ` + defaultOUID + `
+projectId: ` + defaultProjectID + `
+content:
+  subject: Hello
+  body: <p>Hello</p>
+---
+resource_type: authorization_detail_type
+id: 019b0000-0000-7000-8000-0000000000d4
+type: https://types.example.com/cp-decl-list
+name: Declared Listing Type
+projectId: ` + defaultProjectID + `
+schema:
+  type: object
+  properties:
+    amount:
+      type: number
+`
+
+// Where declared resources sit beside stored ones and projects are optional, the organization lists leave out
+// the declared resources of a project unless includeAll is set.
+func (ts *ProjectAPITestSuite) TestOrganizationListOmitsDeclaredProjectDesigns() {
+	dir := ts.T().TempDir()
+	deployment, err := os.ReadFile(filepath.Join(testutils.GetExtractedProductHome(), "deployment.yaml"))
+	ts.Require().NoError(err)
+	snapshot := filepath.Join(dir, "deployment.yaml")
+	ts.Require().NoError(os.WriteFile(snapshot, deployment, 0o600))
+	resourcesPath := filepath.Join(dir, "resources.yaml")
+	ts.Require().NoError(os.WriteFile(resourcesPath, []byte(declaredDesignResources), 0o600))
+	defer func() {
+		ts.Assert().NoError(testutils.UpdateDeploymentConfig(snapshot), "the deployment must be put back")
+		ts.Assert().NoError(testutils.RestartServer(), "the Control Plane must start again on the deployment it had")
+	}()
+	composite := map[string]interface{}{"store": "composite"}
+	ts.Require().NoError(testutils.PatchDeploymentConfig(map[string]interface{}{
+		"declarative_resources":     map[string]interface{}{"enabled": true},
+		"layout":                    composite,
+		"theme":                     composite,
+		"notification":              map[string]interface{}{"template": composite},
+		"authorization_detail_type": composite,
+		"project":                   map[string]interface{}{"required": false},
+	}))
+	ts.Require().NoError(testutils.RestartServerWithResourcesFile(resourcesPath))
+
+	for _, list := range []struct{ path, itemsKey, id string }{
+		{"/design/layouts", "layouts", "019b0000-0000-7000-8000-0000000000d1"},
+		{"/design/themes", "themes", "019b0000-0000-7000-8000-0000000000d2"},
+		{templatesPath, "templates", "019b0000-0000-7000-8000-0000000000d3"},
+		{authorizationDetailTypesPath, "types", "019b0000-0000-7000-8000-0000000000d4"},
+	} {
+		ts.NotContains(ts.pagedIDs(list.path, list.itemsKey, ""), list.id, list.path)
+		ts.Contains(ts.pagedIDs(list.path, list.itemsKey, "includeAll=true"), list.id, list.path)
 	}
 }
 
@@ -246,5 +387,33 @@ func (ts *ProjectAPITestSuite) listAllIDs(path, itemsKey, extraQuery string) []s
 		}
 		ts.Require().NotEmpty(next, "a page with more to list must link to the next one")
 		ts.True(strings.Contains(next, extraQuery), next)
+	}
+}
+
+// pagedIDs pages through a list endpoint and returns the IDs of every item under itemsKey.
+func (ts *ProjectAPITestSuite) pagedIDs(path, itemsKey, extraQuery string) []string {
+	const pageSize = 50
+	ids := []string{}
+	for offset := 0; ; offset += pageSize {
+		query := fmt.Sprintf("?limit=%d&offset=%d", pageSize, offset)
+		if extraQuery != "" {
+			query += "&" + extraQuery
+		}
+		status, body := ts.do(http.MethodGet, path+query, "")
+		ts.Require().Equal(http.StatusOK, status, body)
+		var page map[string]json.RawMessage
+		ts.Require().NoError(json.Unmarshal([]byte(body), &page))
+		var total int
+		ts.Require().NoError(json.Unmarshal(page["totalResults"], &total), body)
+		var listed []struct {
+			ID string `json:"id"`
+		}
+		ts.Require().NoError(json.Unmarshal(page[itemsKey], &listed), body)
+		for _, item := range listed {
+			ids = append(ids, item.ID)
+		}
+		if len(listed) == 0 || offset+pageSize >= total {
+			return ids
+		}
 	}
 }

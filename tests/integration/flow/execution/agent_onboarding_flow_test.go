@@ -175,11 +175,23 @@ func agentOnboardingStep(s *suite.Suite, flowID, executionID, challengeToken, ac
 	inputs map[string]string,
 ) (int, common.FlowStep, []byte) {
 	s.T().Helper()
+	return agentOnboardingStepInProject(s, "", flowID, executionID, challengeToken, action, inputs)
+}
+
+// agentOnboardingStepInProject is agentOnboardingStep for a start that names the project the agent is created
+// in, which only the start of a flow carries.
+func agentOnboardingStepInProject(s *suite.Suite, projectID, flowID, executionID, challengeToken, action string,
+	inputs map[string]string,
+) (int, common.FlowStep, []byte) {
+	s.T().Helper()
 
 	token, err := testutils.GetAccessToken()
 	s.Require().NoError(err, "Failed to obtain admin access token")
 
 	payload := map[string]interface{}{"flowId": flowID}
+	if projectID != "" {
+		payload["projectId"] = projectID
+	}
 	if executionID != "" {
 		// The engine issues a challenge token per step and rejects the next request without it.
 		payload = map[string]interface{}{"executionId": executionID, "challengeToken": challengeToken}
@@ -318,6 +330,37 @@ func (ts *AgentOnboardingFlowTestSuite) TestAgentOnboardingFlow_CompletesAndRetu
 	ts.Equal([]string{"client_credentials"}, agent.InboundAuthConfig[0].Config.GrantTypes)
 	ts.Equal(agentName, attributeString(agent.Attributes, agentNameInput),
 		"the name collected by the details prompt is stored as the name attribute")
+}
+
+// A start of the agent onboarding flow can name the project the agent is created in, and the provisioning
+// executor stores it on the agent.
+func (ts *AgentOnboardingFlowTestSuite) TestAgentOnboardingFlow_ProjectIsStoredOnTheAgent() {
+	const projectID = "01900000-0000-7000-8000-000000000002"
+
+	status, step, body := agentOnboardingStepInProject(&ts.Suite, projectID, ts.flowID, "", "", "", nil)
+	ts.Require().Equal(http.StatusOK, status, "Flow initiation failed: %s", string(body))
+	if slices.Contains(inputIdentifiers(step), agentTypeInput) {
+		_, step, _ = agentOnboardingStep(&ts.Suite, ts.flowID, step.ExecutionID, step.ChallengeToken,
+			agentTypeAction, map[string]string{agentTypeInput: bootstrapAgentType})
+	}
+	executionID := step.ExecutionID
+	_, step, _ = ts.step(executionID, step.ChallengeToken, agentOwnerAction, map[string]string{})
+
+	_, step, body = ts.step(executionID, step.ChallengeToken, agentDetailsAction, map[string]string{
+		agentNameInput: common.GenerateUniqueUsername("integration_agent_project"),
+	})
+	ts.Require().Equal("COMPLETE", step.FlowStatus, "The flow should complete: %s", string(body))
+	agentID := step.Data.AdditionalData[agentIDData]
+	ts.Require().NotEmpty(agentID)
+	ts.T().Cleanup(func() {
+		if err := testutils.DeleteAgent(agentID); err != nil {
+			ts.T().Logf("Failed to delete the provisioned agent: %v", err)
+		}
+	})
+
+	agent, err := testutils.GetAgent(agentID)
+	ts.Require().NoError(err, "Failed to read the provisioned agent")
+	ts.Equal(projectID, agent.ProjectID, "The agent must belong to the project the flow start named")
 }
 
 // Every attribute except the name is optional, so the detail step can be submitted with only a

@@ -90,7 +90,7 @@ export default function ConfigureName({
   return (
     <Stack direction="column" spacing={4} data-testid="configure-name">
       <Typography variant="h1" gutterBottom>
-        {t('createWizard.name.title', "Let's collect some details about your verifiable credential")}
+        {t('createWizard.name.title', "Let's collect some details about your issuance profile")}
       </Typography>
 
       {hasMultipleOUs && onChangeOu && (

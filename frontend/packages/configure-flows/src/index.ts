@@ -23,6 +23,7 @@ export {default as FlowsListPage} from './pages/FlowsListPage';
 // Routes
 export type {FlowRoutePaths} from './hooks/useFlowRoutes';
 export {defaultFlowRoutePaths, default as useFlowRoutes} from './hooks/useFlowRoutes';
+export {default as useFlowOpensHere} from './hooks/useFlowOpensHere';
 
 // Utils
 export {default as findMatchingFlowForIntegrations} from './utils/findMatchingFlowForIntegrations';

@@ -57,9 +57,29 @@ paths:
       tags: [Configuration Versions]
       summary: Capture a configuration version
       description: |
-        Records this deployment's configuration as it is now, through the export, as a new
-        version. Every resource is captured, users and groups included. A user's credentials are
-        captured as references, which the gateway fills in from its own store.
+        Records the configuration as it is now, through the export, as a new version. Every resource
+        is captured, users and groups included, unless `selection` names what to capture; what the
+        selected resources name is always captured with them. A user's credentials are captured as
+        references, which the gateway fills in from its own store.
+
+        A control plane captures from its default gateway, where the configuration is authored, through
+        the gateway's export of value references (`POST /export` with `options.valueReferences`,
+        presenting the gateway's management key). Each gateway's own administration (its bootstrap
+        `admin` user, `Administrators` group, `Administrator` role, `Console` application and `System`
+        resource server) and the resources operators sign in to the control plane with are never
+        captured. A capture is refused with `400` when a captured resource names one of the sign-in
+        resources (`GTW-1045`), when no default gateway is registered (`GTW-1046`), when the default
+        gateway refuses the export with `401` or `403` (`GTW-1047`), when its export is larger than a
+        version may hold (`GTW-1048`), when the capture would leave nothing in the version
+        (`GTW-1049`), and when the gateway does not accept the selection (`GTW-1050`). It answers `502`
+        when the default gateway cannot be reached, such as an address on a private network, fails, or
+        answers with something that is not understood.
+
+        The request holds `name`, `note`, `selection` and `dryRun` only. A body with any other field, a
+        stale `current` included, is refused with `400` (`GTW-1007`), so no version is added.
+
+        Auto apply and auto sync deploy only a capture of everything. A version captured from a
+        `selection` is never applied on its own, and an apply of `latest` does not take it.
 
         A resource the export cannot write, such as a user with no username, is left out of the
         version, as the export leaves it out of its own answer, and is listed in `skipped` with why.
@@ -97,7 +117,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/Version'
         "200":
-          description: The configuration matches a version already captured, which is answered, marked `unchanged`.
+          description: |
+            The configuration matches a version already captured, which is answered, marked
+            `unchanged`. With `dryRun`, the answer is what the capture would hold instead (see
+            `CaptureRequest`), with number 0, no name or note, and its references.
           content:
             application/json:
               schema:
@@ -108,6 +131,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         "403":
           $ref: '#/components/responses/Forbidden'
+        "502":
+          $ref: '#/components/responses/BadGateway'
   /configuration-versions/{version}:
     parameters:
       - name: version
@@ -142,9 +167,20 @@ paths:
           $ref: '#/components/responses/Forbidden'
         "404":
           $ref: '#/components/responses/NotFound'
+        "502":
+          $ref: '#/components/responses/BadGateway'
 
 components:
   responses:
+    BadGateway:
+      description: |
+        The default gateway could not be reached, failed, or answered with something that is not
+        understood, or its address is one the control plane may not call. Only a capture and the read
+        of `current` call it.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     BadRequest:
       description: The request is malformed
       content:
@@ -157,7 +193,10 @@ components:
               key: "error.gatewayservice.invalid_request_body"
               defaultValue: "The request body is not valid JSON"
     InvalidVersion:
-      description: The version is not named by its hash, a prefix of it, `latest` or `current`
+      description: |
+        The version is not named by its hash, a prefix of it, `latest` or `current`. The read of
+        `current` is also refused when no default gateway is registered (`GTW-1046`) or the default
+        gateway refused the export (`GTW-1047`).
       content:
         application/json:
           schema:
@@ -170,6 +209,20 @@ components:
                 message:
                   key: "error.gatewayservice.invalid_version"
                   defaultValue: "A version is named by its hash, at least seven of its characters, or latest"
+            noDefaultGateway:
+              summary: No default gateway is registered, for the read of current
+              value:
+                code: "GTW-1046"
+                message:
+                  key: "error.gatewayservice.no_source_gateway"
+                  defaultValue: "There is no default gateway to capture from"
+            refusedExport:
+              summary: The default gateway refused the export, for the read of current
+              value:
+                code: "GTW-1047"
+                message:
+                  key: "error.gatewayservice.source_refused_export"
+                  defaultValue: "The default gateway refused the export"
             ambiguousVersion:
               summary: The prefix names more than one version
               value:
@@ -224,20 +277,12 @@ components:
         unchanged:
           type: boolean
           description: Only in a capture's answer, when the configuration matched this version already captured.
-        current:
-          type: boolean
-          description: |
-            Set on the newest version when it was captured as the current one: a capture with `current`
-            replaces it in place until it is applied to a gateway. Once an apply sends it, it is kept and
-            stays current until the next capture.
         createdAt:
           type: string
           format: date-time
         createdBy:
           description: |
-            The user the version was captured for: who captured it, or whose change a capture after a
-            change followed. A current version replaced in place names the latest change's user. Left
-            out when the user's name cannot be read.
+            The user who captured the version. Left out when the user's name cannot be read.
           allOf:
             - $ref: '#/components/schemas/Actor'
         resources:
@@ -245,7 +290,9 @@ components:
           description: The exported configuration, one document per resource. Left out of a listing.
         references:
           type: array
-          description: Each place the version refers to a variable or a secret. Only a read of one version carries it.
+          description: |
+            Each place the version refers to a variable or a secret. Only a read of one version and a
+            dry run of a capture carry it.
           items:
             $ref: '#/components/schemas/ValueReference'
         skipped:
@@ -283,6 +330,8 @@ components:
           description: The user's name as the trusted issuer's user API reports it, read when the record is read and never stored.
     CaptureRequest:
       type: object
+      additionalProperties: false
+      description: A field other than the ones below is refused with `400` (`GTW-1007`).
       properties:
         name:
           type: string
@@ -290,13 +339,31 @@ components:
         note:
           type: string
           description: A note to remember the version by.
-        current:
-          type: boolean
+        selection:
+          type: object
           description: |
-            Keeps the configuration as the current version rather than adding one. The newest version is
-            replaced in place when it was captured as current and has not been applied to a gateway;
-            otherwise a new current version is added. A control plane captures this way on its own
-            after each change to the configuration.
+            The resources to capture, in the shape of an export request (`ExportRequest` in the Export
+            API: `agents`, `applications`, `connections`, `userTypes`, `agentTypes`, `organizationUnits`,
+            `projects`, `users`, `groups`, `resourceServers`, `authorizationDetailTypes`, `roles`, `flows`,
+            `translations`, `layouts`, `themes`, `serverConfigs`, `credentialConfigurations`,
+            `presentationDefinitions` and `notificationTemplates`): each a list of IDs, or `["*"]` for all
+            of that type. What the selected resources name is captured with them. Without a selection,
+            every resource is captured.
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          example:
+            applications: ["550e8400-e29b-41d4-a716-446655440000"]
+            roles: ["*"]
+        dryRun:
+          type: boolean
+          default: false
+          description: |
+            Answers `200` with what the capture would hold, its documents, hash and references, what the
+            selected resources need included, and keeps, records and deploys nothing. The answer has
+            number 0 and no name or note, and carries `references`, which a read of one version also
+            carries.
     ValueReference:
       type: object
       description: |

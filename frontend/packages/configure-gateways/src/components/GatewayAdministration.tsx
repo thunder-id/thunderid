@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {getInitials} from '@thunderid/components';
+import {hostOf} from '@thunderid/utils';
 import {Avatar, Box, Button, Chip, CircularProgress, Stack, Typography} from '@wso2/oxygen-ui';
 import {ExternalLink, Server} from '@wso2/oxygen-ui-icons-react';
 import type {JSX} from 'react';
@@ -16,17 +17,8 @@ const LISTED = 3;
 export interface GatewayAdministrationProps {
   /** The gateway's tag, such as DEV. */
   tag: string;
-  /** Where the gateway's admin portal is, if it has one. */
-  adminConsoleUrl?: string;
-}
-
-/** The host an address names, or the address itself when it names none. */
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
+  /** Where the gateway's Console is, if it has one. */
+  consoleUrl?: string;
 }
 
 function nameOf(user: Administrator): string {
@@ -40,13 +32,10 @@ function emailOf(user: Administrator): string | undefined {
 }
 
 /**
- * Where a gateway's own resources are managed: its admin portal, with what lives there, beside the
+ * Where a gateway's own resources are managed: its Console, with what lives there, beside the
  * administrators who can sign in to it.
  */
-export default function GatewayAdministration({
-  tag,
-  adminConsoleUrl = undefined,
-}: GatewayAdministrationProps): JSX.Element {
+export default function GatewayAdministration({tag, consoleUrl = undefined}: GatewayAdministrationProps): JSX.Element {
   const {t} = useTranslation('deploy');
   const users = userRoutesOf(useDeployRoutes());
   const administrators = useAdministrators(LISTED);
@@ -61,7 +50,7 @@ export default function GatewayAdministration({
   return (
     <Box
       component="section"
-      aria-label={t('gateway.manageRegion', 'Manage this gateway')}
+      aria-label={t('gateway.manageRegion', 'Manage this runtime')}
       data-testid="gateway-administration"
       sx={{
         display: 'grid',
@@ -73,8 +62,8 @@ export default function GatewayAdministration({
         overflow: 'hidden',
       }}
     >
-      <Stack spacing={1.75} sx={{p: 3}} data-testid="gateway-admin-portal">
-        <Stack direction="row" spacing={1.75} alignItems="center">
+      <Stack spacing={1.75} sx={{p: 3}} data-testid="gateway-console">
+        <Stack direction="row" spacing={1.75} sx={{alignItems: 'center'}}>
           <Box
             sx={{
               width: 48,
@@ -92,20 +81,20 @@ export default function GatewayAdministration({
             <Server size={24} />
           </Box>
           <Box sx={{minWidth: 0}}>
-            <Typography variant="subtitle1" component="h2" fontWeight={600}>
-              {t('gateway.adminPortalTitle', '{{tag}} admin portal', {tag})}
+            <Typography variant="subtitle1" component="h2" sx={{fontWeight: 600}}>
+              {t('gateway.consoleTitle', '{{tag}} Console', {tag})}
             </Typography>
-            {adminConsoleUrl && (
-              <Typography sx={{fontFamily: 'monospace', fontSize: 12}} color="text.secondary" noWrap>
-                {hostOf(adminConsoleUrl)}
+            {consoleUrl && (
+              <Typography noWrap sx={{color: 'text.secondary', fontFamily: 'monospace', fontSize: 12}}>
+                {hostOf(consoleUrl)}
               </Typography>
             )}
           </Box>
         </Stack>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t(
-            'gateway.adminPortalLead',
-            'Manage the resources that live in this gateway, such as its users, groups, agents and roles.',
+            'gateway.consoleLead',
+            'Manage the resources that live in this runtime, such as its users, groups, agents and roles.',
           )}
         </Typography>
         <Stack direction="row" spacing={0.75} sx={{flexWrap: 'wrap', rowGap: 0.75}}>
@@ -113,17 +102,17 @@ export default function GatewayAdministration({
             <Chip key={kind} size="small" label={kind} />
           ))}
         </Stack>
-        {adminConsoleUrl && (
+        {consoleUrl && (
           <Button
             variant="contained"
-            href={adminConsoleUrl}
+            href={consoleUrl}
             target="_blank"
             rel="noopener noreferrer"
             endIcon={<ExternalLink size={14} aria-hidden />}
             sx={{alignSelf: 'flex-start', mt: 'auto'}}
-            data-testid="gateway-open-admin-portal"
+            data-testid="gateway-open-console"
           >
-            {t('gateway.openAdminPortal', 'Open admin portal')}
+            {t('gateway.openConsole', 'Open Console')}
             <Box
               component="span"
               sx={{position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)'}}
@@ -144,11 +133,11 @@ export default function GatewayAdministration({
         }}
         data-testid="gateway-administrators"
       >
-        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1.5}>
-          <Typography variant="subtitle1" component="h2" fontWeight={600}>
+        <Stack direction="row" spacing={1.5} sx={{alignItems: 'center', justifyContent: 'space-between'}}>
+          <Typography variant="subtitle1" component="h2" sx={{fontWeight: 600}}>
             {t('gateway.administrators', 'Administrators')}{' '}
             {administrators.data && (
-              <Typography component="span" color="text.secondary" fontWeight={400}>
+              <Typography component="span" sx={{color: 'text.secondary', fontWeight: 400}}>
                 {administrators.data.totalResults}
               </Typography>
             )}
@@ -157,12 +146,12 @@ export default function GatewayAdministration({
             {t('gateway.viewAllAdministrators', 'View all')}
           </Button>
         </Stack>
-        <Typography variant="body2" color="text.secondary">
-          {t('gateway.administratorsLead', 'They can sign in to the {{tag}} admin portal', {tag})}
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
+          {t('gateway.administratorsLead', 'They can sign in to the {{tag}} Console', {tag})}
         </Typography>
         {administrators.isLoading && <CircularProgress size={20} />}
         {administrators.isError && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t('gateway.administratorsFailed', 'The administrators could not be read.')}
           </Typography>
         )}
@@ -175,20 +164,19 @@ export default function GatewayAdministration({
                 component="li"
                 key={user.id}
                 direction="row"
-                alignItems="center"
                 spacing={1.5}
-                sx={{py: 1.25, borderTop: index > 0 ? 1 : 0, borderColor: 'divider'}}
                 data-testid={`gateway-administrator-${user.id}`}
+                sx={{alignItems: 'center', py: 1.25, borderTop: index > 0 ? 1 : 0, borderColor: 'divider'}}
               >
                 <Avatar sx={{width: 32, height: 32, fontSize: 12, fontWeight: 600}} aria-hidden>
                   {getInitials(name)}
                 </Avatar>
                 <Box sx={{flex: 1, minWidth: 0}}>
-                  <Typography variant="body2" fontWeight={500} noWrap>
+                  <Typography variant="body2" noWrap sx={{fontWeight: 500}}>
                     {name}
                   </Typography>
                   {email && (
-                    <Typography variant="caption" color="text.secondary" component="div" noWrap>
+                    <Typography variant="caption" component="div" noWrap sx={{color: 'text.secondary'}}>
                       {email}
                     </Typography>
                   )}

@@ -101,6 +101,17 @@ type UpdateSelfUserRequest struct {
 	Attributes json.RawMessage `json:"attributes,omitempty"`
 }
 
+// SelfFlows names the SELF flow applications start for each self-service task, keyed by the task. A task with no
+// configured flow is left out.
+type SelfFlows struct {
+	AttributeVerification *SelfFlow `json:"attributeVerification,omitempty"`
+}
+
+// SelfFlow is the SELF flow an application starts for one self-service task.
+type SelfFlow struct {
+	Handle string `json:"handle"`
+}
+
 // UpdateSelfUserCredentialRequest is the body of a change to one of the signed-in user's own credentials.
 type UpdateSelfUserCredentialRequest struct {
 	// Name is the credential attribute, such as password.

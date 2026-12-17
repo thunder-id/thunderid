@@ -23,6 +23,7 @@ import (
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 	"github.com/thunder-id/thunderid/tests/mocks/entitymock"
+	"github.com/thunder-id/thunderid/tests/mocks/inboundclientmock"
 	"github.com/thunder-id/thunderid/tests/mocks/sharingmock"
 )
 
@@ -757,7 +758,7 @@ func (s *ApplicationExportInternalTestSuite) TestExporterReadsTheApplicationOutO
 	s.Equal("Public App", name)
 
 	var ruler declarativeresource.PerResourceRuler = exporter
-	rules := ruler.GetResourceRulesForResource(document)
+	rules := ruler.GetResourceRulesForResource(context.Background(), document)
 	s.Require().NotNil(rules)
 	s.Contains(rules.Variables, "InboundAuthConfig[].OAuthConfig.ClientID")
 }
@@ -805,7 +806,8 @@ func (s *ApplicationExportInternalTestSuite) TestExportRefersToAFlowSecretOnlyWh
 
 			s.Empty(exported.FlowSecret, "a read holds no Flow Secret, so none is exported in the clear")
 			s.Equal(tc.wantReference,
-				slices.Contains(exporter.GetResourceRulesForResource(exported).SecretVariables, "FlowSecret"))
+				slices.Contains(exporter.GetResourceRulesForResource(context.Background(), exported).SecretVariables,
+					"FlowSecret"))
 		})
 	}
 }
@@ -832,7 +834,8 @@ func (s *ApplicationExportInternalTestSuite) TestExportOfAClientWithoutAClientSe
 	resource, _, err := exporter.GetResourceByID(context.Background(), "app1")
 	s.Require().Nil(err)
 
-	s.Equal([]string{"FlowSecret"}, exporter.GetResourceRulesForResource(resource).SecretVariables)
+	s.Equal([]string{"FlowSecret"},
+		exporter.GetResourceRulesForResource(context.Background(), resource).SecretVariables)
 }
 
 // A failure to read the Flow Secret fails the export rather than dropping the reference, which would
@@ -867,7 +870,7 @@ func (s *ApplicationExportInternalTestSuite) TestACapturedFlowSecretIsASecretVar
 				FlowSecret:  tc.flowSecret,
 			}
 
-			rules := s.exporter().GetResourceRulesForResource(captured)
+			rules := s.exporter().GetResourceRulesForResource(context.Background(), captured)
 
 			s.Equal(tc.wantReference, slices.Contains(rules.SecretVariables, "FlowSecret"))
 		})
@@ -877,4 +880,22 @@ func (s *ApplicationExportInternalTestSuite) TestACapturedFlowSecretIsASecretVar
 // The Flow Secret is a field a secret reference may stand in, so an import resolves it.
 func (s *ApplicationExportInternalTestSuite) TestSecretFieldsNameTheFlowSecret() {
 	s.Contains(s.exporter().SecretFields(), "flowSecret")
+}
+
+// An export leaves out a theme or layout deleted since the application chose it.
+func (s *ApplicationExportInternalTestSuite) TestExportLeavesOutADeletedThemeOrLayout() {
+	app := &providers.Application{ID: "app1", Name: "Test App", ThemeID: "theme-gone", LayoutID: "layout-ok"}
+	s.expectApplication(app, nil)
+	s.expectNoFlowSecretHeld("app1")
+	inboundClient := inboundclientmock.NewInboundClientServiceInterfaceMock(s.T())
+	inboundClient.EXPECT().DropDeletedDesign(mock.Anything, "theme-gone", "layout-ok").Return("", "layout-ok").Once()
+	exporter := s.exporter()
+	exporter.inboundClient = inboundClient
+
+	resource, _, err := exporter.GetResourceByID(context.Background(), "app1")
+
+	s.Require().Nil(err)
+	exported := resource.(*applicationDeclarativeResource)
+	s.Empty(exported.ThemeID)
+	s.Equal("layout-ok", exported.LayoutID)
 }

@@ -25,7 +25,15 @@ const (
 // ouExporter implements declarativeresource.ResourceExporter for organization units.
 type ouExporter struct {
 	service OrganizationUnitServiceInterface
+	design  designChecker
 }
+
+// designChecker clears a theme or layout ID whose theme or layout was deleted.
+type designChecker interface {
+	DropDeletedDesign(ctx context.Context, themeID, layoutID string) (string, string)
+}
+
+var _ declarativeresource.ProjectScopedExporter = (*ouExporter)(nil)
 
 // newOUExporter creates a new OU exporter.
 func newOUExporter(service OrganizationUnitServiceInterface) *ouExporter {
@@ -60,7 +68,41 @@ func (e *ouExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tidcommo
 	if err != nil {
 		return nil, err
 	}
+	return e.mutableOUIDs(ctx, ous)
+}
 
+// GetProjectResourceIDs returns the IDs of the project's organization units: its top organization units and
+// their children, leaving out declarative ones as GetAllResourceIDs does. A child of a project's organization
+// unit is always in the same project. The system organization unit belongs to no project.
+func (e *ouExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	ous := &OrganizationUnitListResponse{}
+	for offset := 0; ; {
+		page, err := e.service.GetOrganizationUnitListByProject(ctx, projectID, serverconst.MaxPageSize, offset, nil)
+		if err != nil {
+			return nil, err
+		}
+		ous.OrganizationUnits = append(ous.OrganizationUnits, page.OrganizationUnits...)
+		offset += len(page.OrganizationUnits)
+		if len(page.OrganizationUnits) == 0 || offset >= page.TotalResults {
+			break
+		}
+	}
+	return e.mutableOUIDs(ctx, ous)
+}
+
+// GetResourceProjectID returns the project an exported organization unit belongs to.
+func (e *ouExporter) GetResourceProjectID(resource interface{}) string {
+	if ou, ok := resource.(*OrganizationUnit); ok {
+		return ou.ProjectID
+	}
+	return ""
+}
+
+// mutableOUIDs returns the IDs of the database-backed organization units in a list and of their
+// database-backed descendants.
+func (e *ouExporter) mutableOUIDs(ctx context.Context,
+	ous *OrganizationUnitListResponse) ([]string, *tidcommon.ServiceError) {
 	// Collect only mutable OUs (exclude immutable OUs from file store)
 	// In composite mode, we need to filter out declarative resources
 	ids := make([]string, 0, len(ous.OrganizationUnits))
@@ -126,7 +168,15 @@ func (e *ouExporter) GetResourceByID(
 	if err != nil {
 		return nil, "", err
 	}
+	e.dropDeletedDesign(ctx, &ou)
 	return &ou, ou.Name, nil
+}
+
+// dropDeletedDesign leaves out a theme or layout deleted since the organization unit chose it.
+func (e *ouExporter) dropDeletedDesign(ctx context.Context, ou *OrganizationUnit) {
+	if e.design != nil {
+		ou.ThemeID, ou.LayoutID = e.design.DropDeletedDesign(ctx, ou.ThemeID, ou.LayoutID)
+	}
 }
 
 // ValidateResource validates an organization unit resource.

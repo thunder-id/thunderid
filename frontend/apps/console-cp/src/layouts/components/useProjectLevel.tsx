@@ -4,7 +4,7 @@
 import {useProjectRoutes, useProjectSelection} from '@thunderid/configure-projects';
 import {useCapabilitiesContext} from '@thunderid/contexts';
 import type {HeaderBreadcrumbsItem, HeaderBreadcrumbsLevel} from '@wso2/oxygen-ui';
-import {BoxIcon} from '@wso2/oxygen-ui-icons-react';
+import {Folder} from '@wso2/oxygen-ui-icons-react';
 import {useTranslation} from 'react-i18next';
 import {useLocation, useNavigate} from 'react-router';
 
@@ -64,7 +64,7 @@ export default function useProjectLevel(): BreadcrumbLevel {
       id: PROJECT_LEVEL,
       label: t('common:header.project', 'Project'),
       pluralLabel: t('common:header.projects', 'Projects'),
-      icon: <BoxIcon />,
+      icon: <Folder />,
       items,
       selectedId: selectedProject?.handle ?? null,
       loading: isLoading,

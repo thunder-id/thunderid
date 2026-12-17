@@ -258,6 +258,35 @@ describe('ImportConfigurationUploadPage', () => {
     );
   });
 
+  it('accepts a notification_template resource without flagging it as unknown', async () => {
+    const user = userEvent.setup();
+    render(<ImportConfigurationUploadPage />);
+
+    const yamlContent =
+      "resource_type: notification_template\nid: tpl-1\nchannel: sms\nhandle: invite-sms\ndisplayName: Invite SMS\ncontent:\n  body: 'Join here: {{ctx(inviteLink)}}'\n";
+    const yamlFile = new File([yamlContent], 'config.yaml', {type: 'text/yaml'});
+    Object.defineProperty(yamlFile, 'text', {value: () => Promise.resolve(yamlContent)});
+
+    await user.upload(document.getElementById('file-upload') as HTMLInputElement, yamlFile);
+    await user.click(screen.getByRole('button', {name: 'Continue'}));
+
+    await waitFor(
+      () => {
+        expect(mockNavigate).toHaveBeenCalledWith(
+          '/import-configuration/validate',
+          expect.objectContaining({
+            state: expect.objectContaining({
+              method: 'file',
+              parseErrors: [],
+              parseStats: {successCount: 1, failCount: 0},
+            }) as Record<string, unknown>,
+          }),
+        );
+      },
+      {timeout: 5000},
+    );
+  });
+
   it('accepts an intent without flagging it as unknown', async () => {
     const user = userEvent.setup();
     render(<ImportConfigurationUploadPage />);

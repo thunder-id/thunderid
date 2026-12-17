@@ -24,12 +24,6 @@ export interface Version {
   references?: ValueReference[];
   /** Present on a single version read: the YAML it holds. */
   resources?: string;
-  /**
-   * Set on the newest version when it is the current one: the configuration as it stands, which the
-   * control plane keeps up to date in place until a gateway runs it, and which stays current until
-   * the next change.
-   */
-  current?: boolean;
 }
 
 /** One place a configuration refers to a value a gateway holds. */

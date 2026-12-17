@@ -2,45 +2,40 @@
 # Copyright 2025-2026 The ThunderID Authors
 # SPDX-License-Identifier: Apache-2.0
 
-# Quickstart setup: the one-time setup for three deployments that run together, already wired to
-# each other: a Control Plane, the Data Plane it manages (pushes applications/connections/roles/
-# flows to), and a second, otherwise-ordinary Data Plane (auth-dp) dedicated to the Control
-# Plane's own sign-in. Keeping that sign-in on its own deployment means logging into the Control
-# Plane never depends on the one deployment it also manages: auth-dp's only job is to
-# authenticate Control Plane operators, not to be managed itself.
+# Quickstart setup: the one-time setup for two deployments that run together, already wired to each
+# other: a Data Plane and a Control Plane. The Data Plane is the Control Plane's default gateway,
+# where configuration is authored and versions are captured from, and it signs operators into the
+# Control Plane's console.
 #
-# Run this once, then use start.sh to start all three. It creates the certs, key material and
-# default resources for all three, and registers the managed Data Plane as a gateway on the
-# Control Plane. Running it again is safe (it skips what already exists and upserts what doesn't
-# need to change), but it also resets any setting changed since, so start.sh does not run it.
+# Run this once, then use start.sh to start both. It creates the certs, key material and default
+# resources for both, registers the Data Plane as the Control Plane's default gateway, and writes
+# the resources operators sign in with to the Data Plane. Running it again is safe (it skips what
+# already exists and upserts what doesn't need to change), but it also resets any setting changed
+# since, so start.sh does not run it.
 #
-# auth-dp, the managed Data Plane, and the Control Plane share one generated certificate rather
-# than each minting its own, which is what lets the Control Plane's bootstrap gateway resource
-# name a fixed caCertificate: it is the one certificate this script generates, not a guess at what
-# any of the three would have generated on their own. Sharing the certificate with the managed
-# Data Plane too (rather than only with auth-dp, which is all correctness actually requires) keeps
-# this to one self-signed certificate for an operator's browser to trust instead of two.
+# The Control Plane presents the Data Plane's TLS certificate, so an operator's browser trusts one
+# self-signed certificate. It trusts the tokens the Data Plane issues through the Data Plane's
+# published JWKS (trusted_issuer), and holds none of its private keys.
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-if [ ! -d "auth-dp" ] || [ ! -d "dp" ] || [ ! -d "cp" ]; then
-    echo "❌ Expected an auth-dp/, a dp/ and a cp/ directory next to this script (this is meant to"
-    echo "   be run from inside the unzipped quickstart distribution)."
+if [ ! -d "dp" ] || [ ! -d "cp" ]; then
+    echo "❌ Expected a dp/ and a cp/ directory next to this script (this is meant to be run from"
+    echo "   inside the unzipped quickstart distribution)."
     exit 1
 fi
 
 # shellcheck source=quickstart/bootstrap.sh
 source "$SCRIPT_DIR/quickstart-bootstrap.sh"
 
-# Defensive: a prior run that didn't exit cleanly (e.g. the terminal was closed) can leave any of
-# the three binaries still running. Clear all three ports before setup starts, so this run doesn't
-# fail on a port conflict the operator never caused themselves.
+# Defensive: a prior run that didn't exit cleanly (e.g. the terminal was closed) can leave either
+# binary still running. Clear both ports before setup starts, so this run doesn't fail on a port
+# conflict the operator never caused themselves.
 kill_port "$CP_PORT"
 kill_port "$DP_PORT"
-kill_port "$AUTH_DP_PORT"
 
 # A marker from an earlier run must not let start.sh proceed if this run fails part-way.
 rm -f .quickstart-setup-done
@@ -51,23 +46,15 @@ echo "========================================="
 echo ""
 
 # ============================================================================
-# Account credentials: requested once, here, for two separate accounts.
+# Account credentials: requested once, here. The admin is the Data Plane's own administrator, and
+# signs into the Control Plane's console too (ADMIN_USERNAME / ADMIN_PASSWORD, the names the Data
+# Plane's setup already reads).
 #
-#   Admin: the operator who signs into the Control Plane console. Created on auth-dp, which
-#   authenticates it (ADMIN_USERNAME / ADMIN_PASSWORD, the names auth-dp's setup already reads).
-#
-#   Service Desk Admin: authored on the Control Plane and synced to the managed Data Plane, where it
-#   signs into the Admin Console. Both planes get the same account, so the Data Plane has it from
-#   the start and the Control Plane's copy arrives on the first sync unchanged
-#   (SERVICE_DESK_USERNAME / SERVICE_DESK_PASSWORD).
-#
-# Left to each setup script, an operator would be prompted three times. This mirrors setup.sh's
-# own prompt (a generated password offered as the default, interactive only when stdin is a
-# terminal) and exports the result so none of the nested scripts prompts again or generates a
-# password of its own.
+# Left to each setup script, an operator would be prompted twice. This mirrors setup.sh's own
+# prompt (a generated password offered as the default, interactive only when stdin is a terminal)
+# and exports the result so neither nested script prompts again or generates a password of its own.
 # ============================================================================
 ADMIN_PASSWORD_GENERATED=false
-SERVICE_DESK_PASSWORD_GENERATED=false
 
 # random_password prints a 12-character password mixing letters, digits, and special characters,
 # the same way setup.sh does: the value flows through environment variables and a YAML bootstrap
@@ -120,63 +107,43 @@ configure_account() {
     printf -v "$generated_var" '%s' "$generated"
 }
 
-configure_account "admin who signs into the Control Plane console (created on auth-dp)" admin \
+configure_account "admin (signs into the Data Plane and the Control Plane console)" admin \
     ADMIN_USERNAME ADMIN_PASSWORD ADMIN_PASSWORD_GENERATED
-configure_account "Service Desk Admin (created on the Control Plane, synced to the Data Plane)" servicedeskadmin \
-    SERVICE_DESK_USERNAME SERVICE_DESK_PASSWORD SERVICE_DESK_PASSWORD_GENERATED
-export ADMIN_USERNAME ADMIN_PASSWORD SERVICE_DESK_USERNAME SERVICE_DESK_PASSWORD
+export ADMIN_USERNAME ADMIN_PASSWORD
 
 export_console_urls
 
-echo "⚙️  Setting up auth-dp (backs the Control Plane's own sign-in)..."
-# auth-dp carries one application, the Control Plane console's own client (CP_CONSOLE); it has no
-# console UI of its own.
-(cd auth-dp && ./setup.sh)
-
-# Share auth-dp's key material with the managed Data Plane and the Control Plane before their
-# setups run, so configure_certificates there finds everything already present and generates
-# nothing of its own: all three end up presenting the identical TLS certificate, and — just as
-# important for the Control Plane — signing with the identical JWT signing keys. That second part
-# is what lets a token auth-dp issued (the Control Plane mints none of its own, and the managed
-# Data Plane issues its own, independent tokens for its own Gate/Admin Console) verify on the
-# Control Plane too, once its deployment.yaml is patched (at package time) to claim auth-dp's
-# issuer as its own.
-echo ""
-echo "⚙️  Sharing auth-dp's key material with the Data Plane and the Control Plane..."
-mkdir -p dp/config/certs cp/config/certs
-for target in dp cp; do
-    cp auth-dp/config/certs/server.cert auth-dp/config/certs/server.key \
-       auth-dp/config/certs/signing.cert auth-dp/config/certs/signing.key \
-       auth-dp/config/certs/ecdsa-signing.cert auth-dp/config/certs/ecdsa-signing.key \
-       auth-dp/config/certs/crypto.key \
-       "$target/config/certs/"
-done
-
-# The Control Plane's bootstrap gateway resource trusts the managed Data Plane by its certificate.
-export_dp_ca_certificate
-
-# The Control Plane registers the managed Data Plane as a gateway with a key generated here, and the
-# Data Plane trusts that key's digest, so the link needs no key committed to the repository.
+# The Control Plane registers the Data Plane as its default gateway with a key generated here, and
+# the Data Plane trusts that key's digest, so the link needs no key committed to the repository.
 new_gateway_key
 trust_gateway_key
 
+echo "⚙️  Setting up the Data Plane..."
+(cd dp && ./setup.sh)
+
+# Share the Data Plane's TLS certificate with the Control Plane before its setup runs, so both
+# present the same certificate and an operator's browser trusts one. The Control Plane also verifies
+# the Data Plane's JWKS endpoint against it (trusted_issuer.ca_cert_file, set at package time). The
+# Control Plane generates its own signing keys: it checks the Data Plane's tokens against the Data
+# Plane's published keys, and holds none of its private ones.
 echo ""
-echo "⚙️  Setting up the managed Data Plane..."
-(cd dp && ADMIN_USERNAME="$SERVICE_DESK_USERNAME" ADMIN_PASSWORD="$SERVICE_DESK_PASSWORD" ./setup.sh)
+echo "⚙️  Sharing the Data Plane's TLS certificate with the Control Plane..."
+mkdir -p cp/config/certs
+cp dp/config/certs/server.cert dp/config/certs/server.key cp/config/certs/
+
+# The Control Plane's bootstrap gateway resource trusts the Data Plane by its certificate.
+export_dp_ca_certificate
 
 echo ""
-echo "⚙️  Setting up the Control Plane, and registering the managed Data Plane as its gateway..."
-# The Data Plane's own console is its own application (ADMIN_CONSOLE), bootstrapped from the same
-# file on the Data Plane and here with the same fixed ID, so the copy this Control Plane syncs
-# replaces the Data Plane's rather than duplicating it.
-(cd cp && ADMIN_USERNAME="$SERVICE_DESK_USERNAME" ADMIN_PASSWORD="$SERVICE_DESK_PASSWORD" ./setup-cp.sh)
+echo "⚙️  Setting up the Control Plane, and registering the Data Plane as its default gateway..."
+(cd cp && ./setup-cp.sh)
 
 echo ""
-echo "⚙️  Seeding the bootstrap values auto-apply needs on the managed Data Plane..."
-# Needs the Data Plane running, so it is started just long enough to hold these values, which
-# persist in its own stores.
+echo "⚙️  Writing the Control Plane's sign-in to the Data Plane..."
+# Needs the Data Plane running, so it is started just long enough to take them, and they persist in
+# its own stores.
 (cd dp && ./start.sh) &
-seed_dp_values || { kill_port "$DP_PORT"; exit 1; }
+import_cp_sign_in || { kill_port "$DP_PORT"; exit 1; }
 kill_port "$DP_PORT"
 wait 2>/dev/null || true
 touch .quickstart-setup-done
@@ -184,10 +151,7 @@ touch .quickstart-setup-done
 echo ""
 echo "✅ Setup complete. Run ./start.sh to start the quickstart."
 echo ""
-echo "  Accounts:"
-echo "    admin (signs into the Control Plane console, created on auth-dp)"
+echo "  Account:"
+echo "    admin (signs into the Data Plane and the Control Plane console)"
 echo "      Username: ${ADMIN_USERNAME}"
 if [ "$ADMIN_PASSWORD_GENERATED" = "true" ]; then echo "      Password: ${ADMIN_PASSWORD} (generated)"; fi
-echo "    Service Desk Admin (created on the Control Plane, synced to the Data Plane)"
-echo "      Username: ${SERVICE_DESK_USERNAME}"
-if [ "$SERVICE_DESK_PASSWORD_GENERATED" = "true" ]; then echo "      Password: ${SERVICE_DESK_PASSWORD} (generated)"; fi

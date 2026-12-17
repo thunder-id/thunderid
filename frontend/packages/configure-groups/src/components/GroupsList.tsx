@@ -1,13 +1,14 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {EditOrViewAction, QueryErrorNotice} from '@thunderid/components';
-import {useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
+import {EditOrViewAction, type EmptyListActionProps, EmptyListNotice, QueryErrorNotice} from '@thunderid/components';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useDataGridLocaleText} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {IconButton, Typography, Tooltip, DataGrid, ListingTable} from '@wso2/oxygen-ui';
 import {Eye, Trash2} from '@wso2/oxygen-ui-icons-react';
-import {useMemo, useCallback, useState, type JSX} from 'react';
+import {useMemo, useCallback, useState, type JSX, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import GroupDeleteDialog from './GroupDeleteDialog';
@@ -18,7 +19,10 @@ import type {GroupBasic} from '../models/group';
 /**
  * DataGrid component for displaying the list of groups.
  */
-export default function GroupsList(): JSX.Element {
+export default function GroupsList({
+  emptyAction = undefined,
+  onEmptyChange = undefined,
+}: EmptyListActionProps): JSX.Element {
   const navigate = useNavigate();
   const {t} = useTranslation();
   const logger = useLogger('GroupsList');
@@ -26,15 +30,16 @@ export default function GroupsList(): JSX.Element {
   const routes = useGroupRoutes();
   const {can} = useCapabilitiesContext();
   const [paginationModel, setPaginationModel] = useState<DataGrid.GridPaginationModel>({pageSize: 10, page: 0});
-  const {projectId} = useProjectScope();
+  const {projectId, includeAll} = useProjectScope();
 
   const groupsParams = useMemo(
     () => ({
       limit: paginationModel.pageSize,
       offset: paginationModel.page * paginationModel.pageSize,
       projectId,
+      includeAll,
     }),
-    [paginationModel, projectId],
+    [paginationModel, projectId, includeAll],
   );
   const {data, isLoading, error, refetch} = useGetGroups(groupsParams);
 
@@ -140,6 +145,14 @@ export default function GroupsList(): JSX.Element {
     [can, handleDeleteClick, handleViewClick, t],
   );
 
+  // An empty list shows what is missing and why it is useful, in place of an empty grid.
+  const isEmpty = !isLoading && !error && !data?.totalResults;
+
+  // The page hides its own create action while the empty notice offers it.
+  useEffect(() => {
+    onEmptyChange?.(isEmpty);
+  }, [isEmpty, onEmptyChange]);
+
   if (error) {
     return (
       <QueryErrorNotice
@@ -154,38 +167,49 @@ export default function GroupsList(): JSX.Element {
 
   return (
     <>
-      <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
-        <ListingTable.Container disablePaper>
-          <ListingTable.DataGrid
-            rows={data?.groups ?? []}
-            columns={columns}
-            getRowId={(row) => (row as GroupBasic).id}
-            onRowClick={(params) => {
-              const groupId = (params.row as GroupBasic).id;
-              (async (): Promise<void> => {
-                await navigate(routes.groups.detail(groupId));
-              })().catch((_error: unknown) => {
-                logger.error('Failed to navigate to group', {error: _error, groupId});
-              });
-            }}
-            paginationMode="server"
-            rowCount={data?.totalResults ?? 0}
-            paginationModel={paginationModel}
-            onPaginationModelChange={setPaginationModel}
-            pageSizeOptions={[5, 10, 25]}
-            disableRowSelectionOnClick
-            // Filtering is not wired end to end, so the column filter panel stays hidden.
-            disableColumnFilter
-            localeText={dataGridLocaleText}
-            autoHeight
-            sx={{
-              '& .MuiDataGrid-row': {
-                cursor: 'pointer',
-              },
-            }}
-          />
-        </ListingTable.Container>
-      </ListingTable.Provider>
+      {isEmpty ? (
+        <EmptyListNotice
+          action={emptyAction}
+          title={t('groups:listing.empty.title', 'No groups yet')}
+          description={t(
+            'groups:listing.empty.description',
+            'Create a group, add users to it, then give the group a role. Everyone in it gets the same access.',
+          )}
+        />
+      ) : (
+        <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
+          <ListingTable.Container disablePaper>
+            <ListingTable.DataGrid
+              rows={data?.groups ?? []}
+              columns={columns}
+              getRowId={(row) => (row as GroupBasic).id}
+              onRowClick={(params) => {
+                const groupId = (params.row as GroupBasic).id;
+                (async (): Promise<void> => {
+                  await navigate(routes.groups.detail(groupId));
+                })().catch((_error: unknown) => {
+                  logger.error('Failed to navigate to group', {error: _error, groupId});
+                });
+              }}
+              paginationMode="server"
+              rowCount={data?.totalResults ?? 0}
+              paginationModel={paginationModel}
+              onPaginationModelChange={setPaginationModel}
+              pageSizeOptions={[5, 10, 25]}
+              disableRowSelectionOnClick
+              // Filtering is not wired end to end, so the column filter panel stays hidden.
+              disableColumnFilter
+              localeText={dataGridLocaleText}
+              autoHeight
+              sx={{
+                '& .MuiDataGrid-row': {
+                  cursor: 'pointer',
+                },
+              }}
+            />
+          </ListingTable.Container>
+        </ListingTable.Provider>
+      )}
 
       <GroupDeleteDialog open={deleteDialogOpen} groupId={selectedGroupId} onClose={handleDeleteDialogClose} />
     </>

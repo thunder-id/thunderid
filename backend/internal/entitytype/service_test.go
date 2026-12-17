@@ -928,6 +928,33 @@ func TestValidateEntityTypeDefinitionSuccess(t *testing.T) {
 	require.Nil(t, err)
 }
 
+// An authenticator app is the system-managed totp credential, so no type may declare a totp credential attribute.
+// An attribute named totp that is not a credential is unaffected.
+func TestValidateEntityTypeDefinitionRefusesATOTPCredentialAttribute(t *testing.T) {
+	for name, tc := range map[string]struct {
+		schema  string
+		refused bool
+	}{
+		"credential":     {`{"username":{"type":"string"},"totp":{"type":"string","credential":true}}`, true},
+		"not credential": {`{"username":{"type":"string"},"totp":{"type":"string"}}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			schema := EntityType{Handle: "test-schema", DisplayName: "test-schema", OUID: testOUID1,
+				Schema: json.RawMessage(tc.schema)}
+
+			err := validateEntityTypeDefinition(context.Background(), TypeCategoryUser, &schema)
+
+			if !tc.refused {
+				require.Nil(t, err)
+				return
+			}
+			require.NotNil(t, err)
+			require.Equal(t, ErrorInvalidEntityTypeRequest.Code, err.Code)
+			require.Contains(t, err.ErrorDescription.Params["detail"], "totp is reserved")
+		})
+	}
+}
+
 func TestValidateEntityTypeDefinitionReturnsErrorWhenDisplayNameIsEmpty(t *testing.T) {
 	validOUID := testOUID1
 	validSchema := json.RawMessage(`{"email":{"type":"string"}}`)

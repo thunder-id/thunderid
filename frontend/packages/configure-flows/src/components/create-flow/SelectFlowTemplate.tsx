@@ -29,7 +29,7 @@ interface SelectFlowTemplateProps {
   onTemplateChange: (template: FlowTemplate) => void;
 }
 
-const CATEGORY_ORDER = ['PASSWORD', 'SOCIAL_LOGIN', 'MFA', 'PASSWORDLESS', 'DEVICE_AUTHORIZATION'];
+const CATEGORY_ORDER = ['PASSWORD', 'SOCIAL_LOGIN', 'MFA', 'PASSWORDLESS', 'DEVICE_AUTHORIZATION', 'CIBA'];
 
 const CATEGORY_LABELS: Record<string, string> = {
   PASSWORD: 'Password',
@@ -37,6 +37,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   MFA: 'Multi-factor',
   PASSWORDLESS: 'Passwordless',
   DEVICE_AUTHORIZATION: 'Device authorization',
+  CIBA: 'CIBA',
 };
 
 // Icons that use brand colors and should not be inverted in dark mode
@@ -74,6 +75,7 @@ const TEMPLATE_ICONS: Record<string, string[]> = {
   MAGIC_LINK: ['assets/images/icons/link.svg'],
   BASIC_MAGIC_LINK: ['assets/images/icons/password.svg', 'assets/images/icons/link.svg'],
   CIBA_EMAIL_NOTIFICATION: ['assets/images/icons/email-down.svg'],
+  CIBA_SMS_NOTIFICATION: ['assets/images/icons/mobile-message.svg'],
   DISAMBIGUATION_LOGIN: ['assets/images/icons/magnifying-glass.svg'],
   DEFAULT: ['assets/images/icons/user.svg'],
   SELF_ATTRIBUTE_VERIFICATION: ['assets/images/icons/email-down.svg'],
@@ -181,7 +183,7 @@ export default function SelectFlowTemplate({
         {icons.map((icon, idx) => (
           <Box key={icon} sx={{display: 'flex', alignItems: 'center', gap: 0.5}}>
             {idx > 0 && (
-              <Typography variant="caption" color="text.disabled" sx={{fontSize: '0.6rem', mx: 0.25}}>
+              <Typography variant="caption" sx={{color: 'text.disabled', fontSize: '0.6rem', mx: 0.25}}>
                 +
               </Typography>
             )}
@@ -215,7 +217,7 @@ export default function SelectFlowTemplate({
         >
           <CardActionArea onClick={() => onTemplateChange(blankTemplate)}>
             <CardContent sx={{py: 2, px: 2.5}}>
-              <Stack direction="row" spacing={2} alignItems="center">
+              <Stack direction="row" spacing={2} sx={{alignItems: 'center'}}>
                 <Box
                   sx={{
                     display: 'flex',
@@ -235,7 +237,7 @@ export default function SelectFlowTemplate({
                   <Typography variant="subtitle2" sx={{fontWeight: 600}}>
                     {t('flows:create.template.blank.title', 'Start from scratch')}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{color: 'text.secondary'}}>
                     {t(
                       'flows:create.template.blank.description',
                       'Build your flow from the ground up with an empty canvas',
@@ -249,7 +251,7 @@ export default function SelectFlowTemplate({
       )}
 
       {/* Search + category filters */}
-      <Stack direction="row" spacing={2} alignItems="center" sx={{flexWrap: 'wrap', gap: 1}}>
+      <Stack direction="row" spacing={2} sx={{alignItems: 'center', flexWrap: 'wrap', gap: 1}}>
         <TextField
           size="small"
           placeholder={t('flows:create.template.search', 'Search templates...')}
@@ -289,7 +291,7 @@ export default function SelectFlowTemplate({
 
       {/* Template grid */}
       {filteredTemplates.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('flows:create.template.noResults', 'No templates match your search.')}
         </Typography>
       ) : (
@@ -341,7 +343,7 @@ export default function SelectFlowTemplate({
                         {template.display.label}
                       </Typography>
                       {template.display.description && (
-                        <Typography variant="body2" color="text.secondary" sx={{lineHeight: 1.5}}>
+                        <Typography variant="body2" sx={{color: 'text.secondary', lineHeight: 1.5}}>
                           {template.display.description}
                         </Typography>
                       )}

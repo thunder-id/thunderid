@@ -9,6 +9,7 @@ import type {JSX} from 'react';
 import {Trans, useTranslation} from 'react-i18next';
 import {Link} from 'react-router';
 import useGetFlows from '../api/useGetFlows';
+import useFlowOpensHere from '../hooks/useFlowOpensHere';
 import useFlowRoutes from '../hooks/useFlowRoutes';
 import {FlowType} from '../models/flows';
 
@@ -44,9 +45,11 @@ function DefaultFlowSection({
   alertI18nKey,
 }: DefaultFlowSectionProps): JSX.Element {
   const flowRoutes = useFlowRoutes();
-  const {data: flowsData, isLoading} = useGetFlows({flowType});
+  const {data: flowsData, isLoading} = useGetFlows({flowType, limit: 100, fetchAllPages: true, includeAll: true});
   const flowOptions = flowsData?.flows ?? [];
   const selectedFlowId = editedOU[field] ?? organizationUnit[field];
+  // A flow of another project has no page here, so its name is not a link.
+  const opensHere = useFlowOpensHere(flowOptions.find((flow) => flow.id === selectedFlowId));
   const {readOnly: isReadOnly} = useRecordAccess('ou', organizationUnit);
 
   return (
@@ -62,11 +65,15 @@ function DefaultFlowSection({
             i18nKey={alertI18nKey}
             defaults="To modify the selected flow, <0>open the flow builder</0>. To create a new flow, visit the <1>Flows page</1>."
             components={[
-              <Link
-                key="edit"
-                to={flowRoutes.flows.detail(selectedFlowId)}
-                style={{color: 'inherit', fontWeight: 'bold', textDecoration: 'underline'}}
-              />,
+              opensHere ? (
+                <Link
+                  key="edit"
+                  to={flowRoutes.flows.detail(selectedFlowId)}
+                  style={{color: 'inherit', fontWeight: 'bold', textDecoration: 'underline'}}
+                />
+              ) : (
+                <span key="edit" />
+              ),
               <Link
                 key="create"
                 to={flowRoutes.flows.list()}
@@ -89,14 +96,18 @@ function DefaultFlowSection({
             {...params}
             placeholder={placeholder}
             helperText={hint}
-            InputProps={{
-              ...params.InputProps,
-              endAdornment: (
-                <>
-                  {isLoading ? <CircularProgress color="inherit" size={20} /> : null}
-                  {params.InputProps.endAdornment}
-                </>
-              ),
+            slotProps={{
+              ...params.slotProps,
+
+              input: {
+                ...params.slotProps.input,
+                endAdornment: (
+                  <>
+                    {isLoading ? <CircularProgress color="inherit" size={20} /> : null}
+                    {params.slotProps.input.endAdornment}
+                  </>
+                ),
+              },
             }}
           />
         )}
@@ -104,7 +115,7 @@ function DefaultFlowSection({
           <li {...props} key={option.id}>
             <Box>
               <Typography variant="body1">{option.name}</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{color: 'text.secondary'}}>
                 {option.handle}
               </Typography>
             </Box>

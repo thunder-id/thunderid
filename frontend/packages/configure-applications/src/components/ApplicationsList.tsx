@@ -4,17 +4,20 @@
 import {
   AccessStatusIndicator,
   EditOrViewAction,
+  type EmptyListActionProps,
+  EmptyListNotice,
   QueryErrorNotice,
   ResourceAvatar,
   ResourceDeployStatus,
   useDeployStatusSource,
 } from '@thunderid/components';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {isRecordLocked, useCapabilitiesContext, useConfig, useHiddenResources} from '@thunderid/contexts';
 import {useDataGridLocaleText} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {Box, Chip, IconButton, Tooltip, Typography, ListingTable, DataGrid} from '@wso2/oxygen-ui';
 import {Eye, Trash2} from '@wso2/oxygen-ui-icons-react';
-import {useCallback, useMemo, useState, type JSX} from 'react';
+import {useCallback, useMemo, useState, type JSX, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import ApplicationDeleteDialog from './ApplicationDeleteDialog';
@@ -26,7 +29,10 @@ import getApplicationErrorMessage from '../utils/getApplicationErrorMessage';
 import getTemplateMetadata from '../utils/getTemplateMetadata';
 import isSystemConsoleClient from '../utils/isSystemConsoleClient';
 
-export default function ApplicationsList(): JSX.Element {
+export default function ApplicationsList({
+  emptyAction = undefined,
+  onEmptyChange = undefined,
+}: EmptyListActionProps): JSX.Element {
   const routes = useApplicationRoutes();
   const navigate = useNavigate();
   const {config} = useConfig();
@@ -34,7 +40,8 @@ export default function ApplicationsList(): JSX.Element {
   const {t} = useTranslation();
   const logger = useLogger('ApplicationsList');
   const dataGridLocaleText = useDataGridLocaleText();
-  const {data, isLoading, error, refetch} = useGetApplications();
+  const {includeAll} = useProjectScope();
+  const {data, isLoading, error, refetch} = useGetApplications({includeAll});
   const consoleClientId = config?.client?.client_id;
   const {isHiddenApplication} = useHiddenResources();
   const rows = useMemo(
@@ -208,6 +215,14 @@ export default function ApplicationsList(): JSX.Element {
     [can, consoleClientId, deploys, handleDeleteClick, handleEditClick, t],
   );
 
+  // An empty list shows what is missing and why it is useful, in place of an empty grid.
+  const isEmpty = !isLoading && !error && rows.length === 0;
+
+  // The page hides its own create action while the empty notice offers it.
+  useEffect(() => {
+    onEmptyChange?.(isEmpty);
+  }, [isEmpty, onEmptyChange]);
+
   if (error) {
     return (
       <QueryErrorNotice
@@ -222,34 +237,45 @@ export default function ApplicationsList(): JSX.Element {
 
   return (
     <Box data-testid="applications-list">
-      <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
-        <ListingTable.Container disablePaper>
-          <ListingTable.DataGrid
-            rows={rows}
-            columns={columns}
-            getRowId={(row): string => (row as BasicApplication).id}
-            onRowClick={(params) => {
-              handleEditClick((params.row as BasicApplication).id);
-            }}
-            initialState={{
-              pagination: {
-                paginationModel: {pageSize: 10},
-              },
-            }}
-            pageSizeOptions={[5, 10, 25, 50]}
-            disableRowSelectionOnClick
-            // Filtering is not wired end to end, so the column filter panel stays hidden.
-            disableColumnFilter
-            localeText={dataGridLocaleText}
-            autoHeight
-            sx={{
-              '& .MuiDataGrid-row': {
-                cursor: 'pointer',
-              },
-            }}
-          />
-        </ListingTable.Container>
-      </ListingTable.Provider>
+      {isEmpty ? (
+        <EmptyListNotice
+          action={emptyAction}
+          title={t('applications:listing.empty.title', 'No applications yet')}
+          description={t(
+            'applications:listing.empty.description',
+            'Create an application to add sign-in to your app or service.',
+          )}
+        />
+      ) : (
+        <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
+          <ListingTable.Container disablePaper>
+            <ListingTable.DataGrid
+              rows={rows}
+              columns={columns}
+              getRowId={(row): string => (row as BasicApplication).id}
+              onRowClick={(params) => {
+                handleEditClick((params.row as BasicApplication).id);
+              }}
+              initialState={{
+                pagination: {
+                  paginationModel: {pageSize: 10},
+                },
+              }}
+              pageSizeOptions={[5, 10, 25, 50]}
+              disableRowSelectionOnClick
+              // Filtering is not wired end to end, so the column filter panel stays hidden.
+              disableColumnFilter
+              localeText={dataGridLocaleText}
+              autoHeight
+              sx={{
+                '& .MuiDataGrid-row': {
+                  cursor: 'pointer',
+                },
+              }}
+            />
+          </ListingTable.Container>
+        </ListingTable.Provider>
+      )}
 
       <ApplicationDeleteDialog
         open={deleteDialogOpen}

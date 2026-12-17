@@ -230,8 +230,8 @@ export default function IdentityAssertionsSection({
                   value={allowedAudiences}
                   disabled={disabled}
                   onChange={(_event, newValue) => handleAudiencesChange(newValue as string[])}
-                  renderTags={(value, getTagProps) =>
-                    value.map((option, index) => <Chip label={option} {...getTagProps({index})} key={option} />)
+                  renderValue={(value, getItemProps) =>
+                    value.map((option, index) => <Chip label={option} {...getItemProps({index})} key={option} />)
                   }
                   renderInput={(params) => (
                     <TextField
@@ -272,20 +272,23 @@ export default function IdentityAssertionsSection({
                       )
                 }
                 onChange={(e) => handleValidityPeriodChange(e.target.value)}
-                inputProps={{min: 1}}
-                InputProps={{
-                  endAdornment: (
-                    <InputAdornment position="end">
-                      {t('applications:edit.advanced.idJag.labels.seconds', 'seconds')}
-                    </InputAdornment>
-                  ),
-                }}
                 sx={{'& .MuiInputBase-root': {maxWidth: 220}}}
+                slotProps={{
+                  input: {
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        {t('applications:edit.advanced.idJag.labels.seconds', 'seconds')}
+                      </InputAdornment>
+                    ),
+                  },
+
+                  htmlInput: {min: 1},
+                }}
               />
             </>
           )}
 
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{color: 'text.secondary'}}>
             {isIssuanceUnavailable
               ? issuanceUnavailableHint
               : t(

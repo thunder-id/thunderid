@@ -4,7 +4,7 @@
 import type {UseQueryResult} from '@tanstack/react-query';
 import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import {useGetLayouts, useGetThemes, type ThemeListResponse} from '@thunderid/design';
 import {describe, it, expect, vi, beforeEach} from 'vitest';
 import type {Application} from '../../../../models/application';
@@ -93,6 +93,16 @@ describe('AppearanceSection', () => {
         data: undefined,
         isLoading: true,
       } as UseQueryResult<ThemeListResponse>);
+
+      render(<AppearanceSection application={mockApplication} editedApp={{}} onFieldChange={mockOnFieldChange} />);
+
+      expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    });
+
+    it('should show loading indicator when layouts are loading', () => {
+      vi.mocked(useGetLayouts).mockReturnValueOnce({data: undefined, isLoading: true} as ReturnType<
+        typeof useGetLayouts
+      >);
 
       render(<AppearanceSection application={mockApplication} editedApp={{}} onFieldChange={mockOnFieldChange} />);
 

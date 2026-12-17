@@ -52,7 +52,7 @@ export class ApplicationsApi {
    * The list endpoint has no filter parameter, so the match is client-side.
    */
   async findByClientId(clientId: string): Promise<ApiApplication | undefined> {
-    const response = await sendOk(this.request, "GET", "/applications");
+    const response = await sendOk(this.request, "GET", "/applications?includeAll=true");
     const body = (await response.json()) as { applications?: ApiApplication[] };
     return body.applications?.find(app => app.clientId === clientId);
   }

@@ -1,13 +1,13 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {DocumentTitle, FullScreenCreationWizardLayout} from '@thunderid/components';
+import {DocumentTitle, FullScreenCreationWizardLayout, QueryErrorNotice} from '@thunderid/components';
 import {
   OrganizationUnitPickerScreen,
   useGetOrganizationUnit,
   useHasMultipleOUs,
 } from '@thunderid/configure-organization-units';
-import {useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {useLogger} from '@thunderid/logger/react';
 import {getErrorMessage} from '@thunderid/utils';
 import {
@@ -31,17 +31,10 @@ import {Navigate, useNavigate} from 'react-router';
 import useCreateVerifiablePresentation from '../api/useCreateVerifiablePresentation';
 import ConfigureName from '../components/create-verifiable-presentation/ConfigureName';
 import ClaimsEditor from '../components/PresentationClaimsEditor';
-import PresentationSignInCard from '../components/PresentationSignInCard';
-import TrustedIssuerCertificates from '../components/TrustedIssuerCertificates';
+import TrustedIssuerPicker from '../components/TrustedIssuerPicker';
 import useVerifiableCredentialRoutes from '../hooks/useVerifiableCredentialRoutes';
-import {
-  claimRowsToRequest,
-  emptyClaimRow,
-  findDuplicateClaimNames,
-  isSignInValid,
-  type ClaimRow,
-} from '../models/presentation-claims';
-import type {TrustedAuthorityInput} from '../models/presentation-requests';
+import {isIssuerError, MAX_TRUSTED_ISSUERS} from '../models/credential-issuer';
+import {claimRowsToRequest, emptyClaimRow, findDuplicateClaimNames, type ClaimRow} from '../models/presentation-claims';
 
 type Step = 'ORGANIZATION_UNIT' | 'NAME' | 'DETAILS' | 'CLAIMS' | 'TRUSTED_ISSUERS';
 
@@ -65,12 +58,19 @@ export default function VerifiablePresentationCreatePage({
   const routes = useVerifiableCredentialRoutes();
   const createVP = useCreateVerifiablePresentation();
 
-  // Inside a project the definition goes to the system organization unit or one of the project's own, picked
-  // on the organization unit step. The step is offered only when the project has organization units; without
-  // any, the API places the definition in the system organization unit.
+  // Inside a project the definition can go to any organization unit, picked on the organization unit step. The
+  // step is offered only when there is more than one; otherwise the API places the definition in the system
+  // organization unit.
   const {projectId} = useProjectScope();
   const isInProject = Boolean(projectId);
-  const {hasMultipleOUs, isLoading: isOuLoading, ouList} = useHasMultipleOUs(projectId);
+  const {
+    hasMultipleOUs,
+    isLoading: isOuLoading,
+    isError: isOuError,
+    error: ouError,
+    refetch: refetchOus,
+    ouList,
+  } = useHasMultipleOUs(projectId);
 
   const [step, setStep] = useState<Step>('ORGANIZATION_UNIT');
   const [name, setName] = useState<string>('');
@@ -80,12 +80,10 @@ export default function VerifiablePresentationCreatePage({
   const [vct, setVct] = useState<string>('');
   const [format, setFormat] = useState<string>('dc+sd-jwt');
   const [claims, setClaims] = useState<ClaimRow[]>([emptyClaimRow()]);
-  const [allowSignIn, setAllowSignIn] = useState<boolean>(false);
-  const [subjectClaim, setSubjectClaim] = useState<string>('');
-  const [trustedAuthorities, setTrustedAuthorities] = useState<TrustedAuthorityInput[]>([]);
+  const [trustedIssuers, setTrustedIssuers] = useState<string[]>([]);
 
   const effectiveOuId: string =
-    ouId !== '' ? ouId : !isInProject && !hasMultipleOUs && ouList.length === 1 ? ouList[0].id : '';
+    ouId !== '' ? ouId : !isInProject && !hasMultipleOUs && !isOuError && ouList.length === 1 ? ouList[0].id : '';
 
   // The organization unit whose name is shown in the Details step's summary chip.
   const {data: resolvedOrganizationUnit, isLoading: isResolvedOuLoading} = useGetOrganizationUnit(
@@ -94,8 +92,10 @@ export default function VerifiablePresentationCreatePage({
   );
 
   // The organization unit is the wizard's first step whenever there's a choice to make. Single-OU
-  // deployments never need it, so once that's known, skip straight past it.
-  const effectiveStep: Step = step === 'ORGANIZATION_UNIT' && !isOuLoading && !hasMultipleOUs ? 'NAME' : step;
+  // deployments never need it, so once that's known, skip straight past it. A failed lookup says
+  // nothing about how many there are, so the step stays and shows the failure instead.
+  const effectiveStep: Step =
+    step === 'ORGANIZATION_UNIT' && !isOuLoading && !isOuError && !hasMultipleOUs ? 'NAME' : step;
 
   const stepOrder = useMemo((): Step[] => {
     const base: Step[] = [];
@@ -118,11 +118,8 @@ export default function VerifiablePresentationCreatePage({
     ORGANIZATION_UNIT: effectiveOuId !== '',
     NAME: name.trim() !== '' && handle.trim() !== '',
     DETAILS: vct.trim() !== '' && (isInProject || effectiveOuId !== ''),
-    CLAIMS:
-      claims.some((c) => c.name.trim() !== '') &&
-      Object.keys(duplicateClaimNames).length === 0 &&
-      isSignInValid(allowSignIn, subjectClaim, claims),
-    TRUSTED_ISSUERS: trustedAuthorities.length > 0,
+    CLAIMS: claims.some((c) => c.name.trim() !== '') && Object.keys(duplicateClaimNames).length === 0,
+    TRUSTED_ISSUERS: trustedIssuers.length > 0 && trustedIssuers.length <= MAX_TRUSTED_ISSUERS,
   };
 
   const stepIndex = stepOrder.indexOf(effectiveStep);
@@ -147,8 +144,7 @@ export default function VerifiablePresentationCreatePage({
         vct: vct.trim(),
         format: format.trim() || undefined,
         ...claimRowsToRequest(claims),
-        subjectClaim: subjectClaim || undefined,
-        trustedAuthorities,
+        trustedIssuers,
       },
       {
         onSuccess: () => {
@@ -203,6 +199,12 @@ export default function VerifiablePresentationCreatePage({
     />
   );
 
+  // A refusal over the issuers shows under the picker; any other failure shows above the step.
+  const issuerError: string | undefined =
+    createVP.error && isIssuerError(createVP.error)
+      ? getErrorMessage(createVP.error, t, 'create.error', 'Failed to create presentation definition')
+      : undefined;
+
   const renderStep = (): JSX.Element => {
     if (effectiveStep === 'NAME') {
       return (
@@ -253,24 +255,20 @@ export default function VerifiablePresentationCreatePage({
     }
     if (effectiveStep === 'TRUSTED_ISSUERS') {
       return (
-        <TrustedIssuerCertificates
-          certificates={trustedAuthorities}
-          onAdd={(entry: TrustedAuthorityInput): void => {
+        <TrustedIssuerPicker
+          value={trustedIssuers}
+          error={issuerError}
+          ouId={effectiveOuId || undefined}
+          onChange={(ids: string[]): void => {
             clearCreateError();
-            setTrustedAuthorities((prev: TrustedAuthorityInput[]) => [...prev, entry]);
-          }}
-          onRemove={(certificateName: string): void => {
-            clearCreateError();
-            setTrustedAuthorities((prev: TrustedAuthorityInput[]) =>
-              prev.filter((entry: TrustedAuthorityInput) => entry.name !== certificateName),
-            );
+            setTrustedIssuers(ids);
           }}
         />
       );
     }
     return (
       <Stack spacing={2}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('create.claims.help')}
         </Typography>
         <ClaimsEditor
@@ -281,31 +279,32 @@ export default function VerifiablePresentationCreatePage({
             setClaims(rows);
           }}
         />
-        <PresentationSignInCard
-          claims={claims}
-          allowSignIn={allowSignIn}
-          subjectClaim={subjectClaim}
-          onAllowSignInChange={(on: boolean): void => {
-            clearCreateError();
-            setAllowSignIn(on);
-            if (!on) setSubjectClaim('');
-          }}
-          onSubjectClaimChange={(claim: string): void => {
-            clearCreateError();
-            setSubjectClaim(claim);
-          }}
-        />
       </Stack>
     );
   };
 
-  const pageTitle = t('create.title', 'New presentation definition');
+  const pageTitle = t('create.title', 'New verification profile');
 
   if (createInProjectsOnly && !isInProject) {
     return <Navigate to={routes.verifiablePresentations.list()} replace />;
   }
 
   if (effectiveStep === 'ORGANIZATION_UNIT') {
+    if (ouError) {
+      return (
+        <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', px: 2}}>
+          <DocumentTitle title={pageTitle} />
+          <QueryErrorNotice
+            error={ouError}
+            t={t}
+            title={t('create.organizationUnitsLoadError', 'The organization units could not be loaded.')}
+            onRetry={refetchOus}
+            action={<Button onClick={close}>{t('common:actions.cancel', 'Cancel')}</Button>}
+          />
+        </Box>
+      );
+    }
+
     if (isOuLoading || !hasMultipleOUs) {
       return (
         <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
@@ -320,10 +319,10 @@ export default function VerifiablePresentationCreatePage({
         <DocumentTitle title={pageTitle} />
         <OrganizationUnitPickerScreen
           icon={<Home size={26} />}
-          title={t('create.organizationUnit.title', 'Where should this verifiable presentation belong?')}
+          title={t('create.organizationUnit.title', 'Where should this verification profile belong?')}
           subtitle={t(
             'create.organizationUnit.subtitle',
-            "Choose the organization unit that will own this verifiable presentation. You can't change this once created.",
+            "Choose the organization unit that will own this verification profile. You can't change this once created.",
           )}
           value={effectiveOuId}
           projectId={projectId}
@@ -356,7 +355,7 @@ export default function VerifiablePresentationCreatePage({
             : undefined,
       }))}
       footer={
-        <Stack direction="row" justifyContent={stepIndex > 0 ? 'space-between' : 'flex-end'} spacing={2}>
+        <Stack direction="row" spacing={2} sx={{justifyContent: stepIndex > 0 ? 'space-between' : 'flex-end'}}>
           {stepIndex > 0 && (
             <Button variant="outlined" onClick={handleBack} sx={{minWidth: 100}} disabled={createVP.isPending}>
               {t('common:actions.back')}
@@ -383,22 +382,19 @@ export default function VerifiablePresentationCreatePage({
           <Typography variant="h4" sx={{mb: 1}}>
             {effectiveStep === 'TRUSTED_ISSUERS'
               ? t('create.trustedIssuers.title', 'Which issuers do you trust?')
-              : t('create.title', 'New presentation definition')}
+              : t('create.title', 'New verification profile')}
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{mb: 4}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', mb: 4}}>
             {effectiveStep === 'TRUSTED_ISSUERS'
-              ? t(
-                  'form.issuerTrust.description',
-                  'Only credentials whose issuer certificate chain leads to one of these certificates are accepted.',
-                )
+              ? t('create.trustedIssuers.subtitle', 'Only credentials from these credential issuers are accepted.')
               : t('create.subtitle', 'Configure the credential type and the claims to request from the wallet.')}
           </Typography>
         </>
       )}
 
-      {createVP.error && (
+      {createVP.error && (!issuerError || effectiveStep !== 'TRUSTED_ISSUERS') && (
         <Alert severity="error" sx={{mb: 3}}>
-          {getErrorMessage(createVP.error, t, 'create.error', 'Failed to create presentation definition')}
+          {getErrorMessage(createVP.error, t, 'create.error', 'Failed to create verification profile')}
         </Alert>
       )}
 

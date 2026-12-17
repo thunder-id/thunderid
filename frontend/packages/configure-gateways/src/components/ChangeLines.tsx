@@ -44,8 +44,7 @@ export default function ChangeLines({lines}: {lines: LineOp[]}): JSX.Element {
             key={`gap-${String(entry.index)}`}
             component="div"
             variant="caption"
-            color="text.secondary"
-            sx={{px: 0.5, fontStyle: 'italic'}}
+            sx={{color: 'text.secondary', px: 0.5, fontStyle: 'italic'}}
           >
             {t('diff.unchangedLines', '{{count}} unchanged lines', {count: entry.gap})}
           </Typography>

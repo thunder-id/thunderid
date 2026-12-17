@@ -106,6 +106,38 @@ func (s *ThemeDeclarativeSuite) TestThemeExporter_GetAllResourceIDs_Success() {
 	s.Equal("theme-003", ids[2])
 }
 
+func (s *ThemeDeclarativeSuite) TestThemeExporter_GetProjectResourceIDs() {
+	mockService := NewThemeMgtServiceInterfaceMock(s.T())
+	mockService.EXPECT().GetThemeListByProject(mock.Anything, "project-1", 100, 0).
+		Return(&ThemeList{Themes: []Theme{{ID: "theme-001"}, {ID: "theme-002"}}, Count: 2}, nil).Once()
+	exporter := &themeExporter{service: mockService}
+
+	ids, svcErr := exporter.GetProjectResourceIDs(context.Background(), "project-1")
+
+	s.Nil(svcErr)
+	s.Equal([]string{"theme-001", "theme-002"}, ids)
+}
+
+func (s *ThemeDeclarativeSuite) TestThemeExporter_GetProjectResourceIDs_ServiceError() {
+	serviceErr := &tidcommon.ServiceError{Error: tidcommon.I18nMessage{DefaultValue: "Database error"}}
+	mockService := NewThemeMgtServiceInterfaceMock(s.T())
+	mockService.EXPECT().GetThemeListByProject(mock.Anything, "project-1", 100, 0).Return(nil, serviceErr).Once()
+	exporter := &themeExporter{service: mockService}
+
+	ids, svcErr := exporter.GetProjectResourceIDs(context.Background(), "project-1")
+
+	s.Nil(ids)
+	s.Equal(serviceErr, svcErr)
+}
+
+func (s *ThemeDeclarativeSuite) TestThemeExporter_GetResourceProjectID() {
+	exporter := &themeExporter{}
+
+	s.Equal("project-1", exporter.GetResourceProjectID(&Theme{ProjectID: "project-1"}))
+	s.Empty(exporter.GetResourceProjectID(&Theme{}))
+	s.Empty(exporter.GetResourceProjectID("not a theme"))
+}
+
 func (s *ThemeDeclarativeSuite) TestThemeExporter_GetAllResourceIDs_ServiceError() {
 	// Arrange
 	serviceErr := &tidcommon.ServiceError{Error: tidcommon.I18nMessage{DefaultValue: "Database error"}}

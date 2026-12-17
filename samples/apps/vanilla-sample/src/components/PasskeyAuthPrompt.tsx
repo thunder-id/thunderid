@@ -88,12 +88,12 @@ const PasskeyAuthPrompt = ({
             }}
         >
             <FingerprintIcon sx={{ fontSize: 64, color: 'primary.main' }} />
-            
-            <Typography variant="h6" textAlign="center">
+
+            <Typography variant="h6" sx={{ textAlign: "center" }}>
                 Authenticate with Passkey
             </Typography>
-            
-            <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ maxWidth: 300 }}>
+
+            <Typography variant="body2" sx={{ color: "text.secondary", textAlign: "center", maxWidth: 300 }}>
                 Use your device's biometric authentication (fingerprint, face, or PIN) to sign in securely.
             </Typography>
 

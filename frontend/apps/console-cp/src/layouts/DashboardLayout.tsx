@@ -7,15 +7,15 @@ import {
   useDeployRoutes,
   usePipeline,
   useProjectChanges,
+  useRuntimeManagement,
   type PipelineStage,
 } from '@thunderid/configure-gateways';
-import {useProjectSelection} from '@thunderid/configure-projects';
-import {ProjectScopeProvider, useCapabilitiesContext, useConfig} from '@thunderid/contexts';
+import {useProjectSelection, ProjectScopeProvider, useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext, useConfig} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {SignOutButton, User, useThunderID} from '@thunderid/react';
 import {
   AppShell,
-  alpha,
   Box,
   Button,
   ColorSchemeImage,
@@ -30,16 +30,18 @@ import {
   UserMenu,
 } from '@wso2/oxygen-ui';
 import {
+  ArrowLeft,
+  Bell,
   Bot,
   Building,
-  Group,
-  ArrowLeft,
   Compass,
+  Folders,
   Globe,
+  Group,
   History,
   Home,
-  KeyRound,
   IdCard,
+  KeyRound,
   Languages,
   Layers,
   LayoutGrid,
@@ -49,23 +51,26 @@ import {
   MessageSquare,
   Network,
   Palette,
+  SlidersHorizontal,
   Rocket,
   Server,
   Settings,
   ShieldCheck,
   SquareArrowRightEnter,
+  SquareUserRound,
   UserRoundCog,
-  UserStar,
   UsersRound,
   Wallet,
   Workflow,
 } from '@wso2/oxygen-ui-icons-react';
 import {useCallback, useEffect, useMemo, useState, type JSX, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Link as NavigateLink, Outlet, useLocation, useNavigate} from 'react-router';
+import {Link as NavigateLink, useLocation, useNavigate} from 'react-router';
 import ContextBreadcrumbs from './components/ContextBreadcrumbs';
 import GatewaySwitcher from './components/GatewaySwitcher';
+import RuntimeSwitcher from './components/RuntimeSwitcher';
 import useOpenGatewayId from './useOpenGatewayId';
+import GatewayScopedOutlet from '../components/GatewayScopedOutlet';
 import PendingDeployBanner from '../components/PendingDeployBanner';
 import SignInOnUnauthorized from '../components/SignInOnUnauthorized';
 import RouteConfig, {projectRouteConfig} from '../configs/RouteConfig';
@@ -101,35 +106,45 @@ interface NavRoute {
   collapsedBadge?: string;
   /** Done as well as going to the entry's page, such as leaving the selected project. */
   onSelect?: () => void;
-  /** A line under the entry's name saying what it holds. */
-  description?: string;
+  /** Left out of the sidebar. The entry still says who may view its page, and the page stays reachable. */
+  hidden?: boolean;
 }
 
 interface NavCategory {
   category?: string;
   routes: NavRoute[];
-  /** Belongs to the organization's resources that every project shares, which sit together below the rest. */
-  shared?: boolean;
   /** Shown above the group's entries, such as the gateway selector on a gateway's pages. */
   before?: ReactNode;
+  /** Shown below the group's entries, such as the runtime switcher or the way to add resource types to a project. */
+  after?: ReactNode;
 }
 
-/** Names the organization's resources every project shares, while the sidebar shows names. */
-function SharedHeading(): ReactNode {
+/**
+ * Below what a project manages: the way to add or remove resource types, when the project scope offers one, and
+ * a note that the rest comes from the organization. Shown while the sidebar shows names, and only when projects are
+ * optional, since otherwise every project manages every type.
+ */
+function ManagedTypesFooter(): ReactNode {
   const {t} = useTranslation();
   const {state} = useAppShell();
-  if (state.sidebarCollapsed) return null;
+  const {projectsRequired} = useCapabilitiesContext();
+  const {onManageTypes} = useProjectScope();
+  if (state.sidebarCollapsed || projectsRequired) return null;
   return (
-    <Box sx={{pl: '22px', pr: 1.5, pb: 1.5}} data-testid="nav-shared-heading">
-      <Typography
-        component="div"
-        sx={{display: 'flex', alignItems: 'center', gap: 1, fontSize: 12, fontWeight: 600, color: 'text.secondary'}}
-      >
-        <Globe size={14} />
-        {t('navigation:categories.shared', 'Shared by all projects')}
-      </Typography>
-      <Typography sx={{fontSize: 12, color: 'text.secondary', opacity: 0.85}}>
-        {t('navigation:categories.sharedHint', 'Deployed with every project')}
+    <Box sx={{pl: 1.5, pr: 1.5, pt: 0.5}} data-testid="nav-managed-footer">
+      {onManageTypes && (
+        <Button
+          variant="text"
+          size="small"
+          startIcon={<SlidersHorizontal size={16} />}
+          onClick={onManageTypes}
+          sx={{justifyContent: 'flex-start', color: 'text.secondary'}}
+        >
+          {t('navigation:actions.manageProjectTypes', 'Add or remove resources')}
+        </Button>
+      )}
+      <Typography variant="caption" component="p" sx={{pl: 1.25, pt: 1, color: 'text.secondary'}}>
+        {t('navigation:hints.inheritedFromOrganization', 'Everything else is inherited from the organization.')}
       </Typography>
     </Box>
   );
@@ -140,6 +155,11 @@ function SidebarFooterButtons(): ReactNode {
   const navigate = useNavigate();
   const {collapsed} = useSidebar();
   const {can, isLoading} = useCapabilitiesContext();
+  // In a project, Import / Export is under its path and works on its own resources.
+  const {selectedProject} = useProjectSelection();
+  const importExportPath = (
+    selectedProject ? projectRouteConfig(selectedProject.handle) : RouteConfig
+  ).importExport.list();
 
   if (!isLoading && !can('import', 'create') && !can('export', 'create')) {
     return null;
@@ -161,7 +181,7 @@ function SidebarFooterButtons(): ReactNode {
         variant="outlined"
         aria-label={t('navigation:pages.importExport', 'Import / Export')}
         startIcon={<SquareArrowRightEnter size={18} />}
-        onClick={() => void navigate(RouteConfig.importExport.list())}
+        onClick={() => void navigate(importExportPath)}
         sx={buttonSx}
       >
         {!collapsed && t('navigation:pages.importExport', 'Import / Export')}
@@ -218,8 +238,10 @@ function SidebarPreference({collapsed}: {collapsed: boolean}): null {
  */
 export default function DashboardLayout({collapseSidebar = false, fitPage = false}: DashboardLayoutProps): ReactNode {
   const {selectedProject} = useProjectSelection();
+  // Keeps the way to change what the project manages that the route's project scope offers.
+  const {onManageTypes} = useProjectScope();
   return (
-    <ProjectScopeProvider project={selectedProject}>
+    <ProjectScopeProvider project={selectedProject} onManageTypes={onManageTypes}>
       <ScopedDashboardLayout collapseSidebar={collapseSidebar} fitPage={fitPage} />
     </ProjectScopeProvider>
   );
@@ -280,13 +302,20 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
     });
   };
 
+  const runtimeManagement = useRuntimeManagement();
+  const {projectsRequired} = useCapabilitiesContext();
   const appRoutes: NavCategory[] = useMemo(() => {
+    // Where the deployment may register more than one runtime, the sidebar has a switcher for the runtime the pages
+    // that work on a runtime's resources run against, below the first entries of the organization's and a project's
+    // navigation.
+    const runtimeSwitcher: ReactNode =
+      runtimeManagement.enabled || runtimeManagement.isError ? <RuntimeSwitcher /> : undefined;
     // In a project, its pages are under its path.
     const paths = project ? projectRouteConfig(project.handle) : RouteConfig;
     const applications: NavRoute = {
       id: 'applications',
       resource: 'app',
-      text: t('navigation:pages.applications'),
+      text: t('navigation:pages.applications', 'Applications'),
       icon: <LayoutGrid />,
       path: paths.applications.list(),
     };
@@ -307,14 +336,14 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
     const roles: NavRoute = {
       id: 'roles',
       resource: 'role',
-      text: t('navigation:pages.roles'),
+      text: t('navigation:pages.roles', 'Roles'),
       icon: <ShieldCheck />,
       path: paths.roles.list(),
     };
     const flows: NavRoute = {
       id: 'flows',
       resource: 'flow',
-      text: t('navigation:pages.flows'),
+      text: t('navigation:pages.flows', 'Flows'),
       icon: <Workflow />,
       path: paths.flows.list(),
     };
@@ -335,23 +364,88 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
     const notifications: NavRoute = {
       id: 'notifications',
       text: t('navigation:pages.notifications', 'Notifications'),
-      icon: <Mail />,
+      icon: <Bell />,
       children: [
-        {
-          id: 'email-templates',
-          resource: 'notificationtemplate',
-          text: t('navigation:pages.emailTemplates', 'Email templates'),
-          icon: <Mail />,
-          path: paths.notificationTemplates.channel('email'),
-        },
         {
           id: 'sms-templates',
           resource: 'notificationtemplate',
-          text: t('navigation:pages.smsTemplates', 'SMS templates'),
+          text: t('navigation:pages.sms', 'SMS'),
           icon: <MessageSquare />,
           path: paths.notificationTemplates.channel('sms'),
         },
+        {
+          id: 'email-templates',
+          resource: 'notificationtemplate',
+          text: t('navigation:pages.email', 'Email'),
+          icon: <Mail />,
+          path: paths.notificationTemplates.channel('email'),
+        },
       ],
+    };
+    const users: NavRoute = {
+      id: 'users',
+      resource: 'user',
+      text: t('navigation:pages.users', 'Users'),
+      icon: <UsersRound />,
+      path: paths.users.list(),
+    };
+    const organizationUnits: NavRoute = {
+      id: 'organization-units',
+      resource: 'ou',
+      text: t('navigation:pages.organizationUnits', 'Organization units'),
+      icon: <Building />,
+      path: paths.organizationUnits.list(),
+    };
+    // Portable proofs of who a user is: the credentials issued (OpenID4VCI) and the ones wallets are asked to show
+    // (OpenID4VP). Collapsed, as most projects use neither.
+    const credentials: NavRoute = {
+      id: 'credentials',
+      resource: 'vc',
+      text: t('navigation:pages.credentials', 'Issuance'),
+      icon: <IdCard />,
+      path: paths.verifiableCredentials.list(),
+    };
+    const presentations: NavRoute = {
+      id: 'presentations',
+      resource: 'vc',
+      text: t('navigation:pages.presentations', 'Verification'),
+      icon: <ShieldCheck />,
+      path: paths.verifiablePresentations.list(),
+    };
+    const verifiableCredentials: NavRoute = {
+      id: 'verifiable-credentials',
+      text: t('navigation:pages.verifiableCredentials', 'Verifiable credentials'),
+      icon: <Wallet />,
+      children: [credentials, presentations],
+    };
+    // The kinds of users and agents the organization defines.
+    const identityTypes: NavRoute = {
+      id: 'identity-types',
+      text: t('navigation:pages.identityTypes', 'Identity types'),
+      icon: <SquareUserRound />,
+      children: [
+        {
+          id: 'user-types',
+          resource: 'usertype',
+          text: t('navigation:pages.userIdentityType', 'User'),
+          icon: <UserRoundCog />,
+          path: RouteConfig.userTypes.list(),
+        },
+        {
+          id: 'agent-types',
+          resource: 'agenttype',
+          text: t('navigation:pages.agentIdentityType', 'Agent'),
+          icon: <BotCogIcon />,
+          path: RouteConfig.agentTypes.list(),
+        },
+      ],
+    };
+    const authorizationIntents: NavRoute = {
+      id: 'authorization-detail-types',
+      resource: 'authzdetail',
+      text: t('navigation:pages.authorizationDetailTypes', 'Authorization intents'),
+      icon: <ListChecks />,
+      path: paths.authorizationDetailTypes.list(),
     };
     const badgeOf = (count: number | undefined): string | undefined =>
       count ? t('navigation:badges.undeployed', '{{count}} undeployed', {count}) : undefined;
@@ -436,201 +530,183 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
         },
       ];
     }
-    // A project's navigation, as its home lays it out: its overview, then what it builds. The way back
-    // to the organization is beside the project in the header.
-    if (project) {
+    // What a project can hold, in the groups the organization's pages use too: what it secures, who exists, what they
+    // may do, and how they sign in. In a project each entry says what is not deployed yet.
+    const secure: NavRoute[] = [
+      {...applications, badge: badgeOf(undeployed.application)},
+      {...resourceServers, badge: badgeOf(undeployed.resource_server)},
+    ];
+    const identities: NavRoute[] = [
+      users,
+      {...agents, badge: badgeOf(undeployed.agent)},
+      groups,
+      {...organizationUnits, badge: badgeOf(undeployed.organization_unit)},
+    ];
+    // Verifiable credentials close the identity group, after identity types where the organization lists them.
+    const credentialsGroup: NavRoute = {
+      ...verifiableCredentials,
+      // While collapsed it stands for its entries' changes; once expanded each entry shows its own.
+      collapsedBadge: badgeOf((undeployed.credential_configuration ?? 0) + (undeployed.presentation_definition ?? 0)),
+      children: [
+        {...credentials, badge: badgeOf(undeployed.credential_configuration)},
+        {...presentations, badge: badgeOf(undeployed.presentation_definition)},
+      ],
+    };
+    // Roles grant permissions, and authorization intents define the fine-grained permissions a client asks a user to
+    // approve.
+    const accessControl: NavRoute[] = [
+      {...roles, badge: badgeOf(undeployed.role)},
+      {...authorizationIntents, badge: badgeOf(undeployed.authorization_detail_type)},
+    ];
+    // The flows that orchestrate sign-in, and what users see while they run.
+    const flowsEntry: NavRoute = {...flows, badge: badgeOf(undeployed.flow)};
+    const experienceTail: NavRoute[] = [
+      {...design, badge: badgeOf((undeployed.layout ?? 0) + (undeployed.theme ?? 0))},
+      {...notifications, badge: badgeOf(undeployed.notification_template)},
+    ];
+    const experience: NavRoute[] = [flowsEntry, ...experienceTail];
+    // A project's first entries: its overview, and the runtime switcher below. The way back to the organization is the
+    // Home crumb in the header.
+    const projectHome: NavCategory | undefined = project && {
+      routes: [
+        {
+          id: 'project-home',
+          resource: 'project',
+          text: t('navigation:pages.projectOverview', 'Project overview'),
+          icon: <Home />,
+          path: RouteConfig.projects.home(project.handle),
+        },
+        {
+          id: 'project-pipeline',
+          resource: 'gateway',
+          text: t('navigation:pages.deploymentPipeline', 'Deployment'),
+          icon: <Rocket />,
+          path: RouteConfig.projects.home(project.handle, '/pipeline'),
+          hidden: true,
+        },
+      ],
+      after: runtimeSwitcher,
+    };
+    // On a deployment that requires projects, a project holds every resource type, in the groups above.
+    if (projectHome && projectsRequired) {
       return [
+        projectHome,
+        {category: t('navigation:categories.secure', 'Secure'), routes: secure},
         {
-          routes: [
-            {
-              id: 'project-home',
-              resource: 'project',
-              text: t('navigation:pages.overview', 'Overview'),
-              icon: <Home />,
-              path: RouteConfig.projects.home(project.handle),
-            },
-            {
-              id: 'project-pipeline',
-              resource: 'gateway',
-              text: t('navigation:pages.deploymentPipeline', 'Deployment pipeline'),
-              icon: <Rocket />,
-              path: RouteConfig.projects.home(project.handle, '/pipeline'),
-            },
-          ],
+          category: t('navigation:categories.identities', 'Identity & credential'),
+          routes: [...identities, credentialsGroup],
         },
+        {category: t('navigation:categories.accessControl', 'Access control'), routes: accessControl},
         {
-          category: t('navigation:categories.build', 'Build'),
-          routes: [
-            {...applications, badge: badgeOf(undeployed.application)},
-            {...agents, badge: badgeOf(undeployed.agent)},
-            {...resourceServers, badge: badgeOf(undeployed.resource_server)},
-            {
-              id: 'authorization-detail-types',
-              resource: 'authzdetail',
-              text: t('navigation:pages.authorizationDetailTypes', 'Intents'),
-              icon: <ListChecks />,
-              path: paths.authorizationDetailTypes.list(),
-              badge: badgeOf(undeployed.authorization_detail_type),
-            },
-            {...roles, badge: badgeOf(undeployed.role)},
-            {...flows, badge: badgeOf(undeployed.flow)},
-            {
-              id: 'verifiable-credentials',
-              text: t('navigation:pages.verifiableCredentials', 'Verifiable credentials'),
-              icon: <Wallet />,
-              // While collapsed it stands for its entries' changes; once expanded each entry shows its own.
-              collapsedBadge: badgeOf(
-                (undeployed.credential_configuration ?? 0) + (undeployed.presentation_definition ?? 0),
-              ),
-              children: [
-                {
-                  id: 'credentials',
-                  resource: 'vc',
-                  text: t('navigation:pages.credentials', 'Templates'),
-                  icon: <IdCard />,
-                  path: paths.verifiableCredentials.list(),
-                  badge: badgeOf(undeployed.credential_configuration),
-                },
-                {
-                  id: 'presentations',
-                  resource: 'vc',
-                  text: t('navigation:pages.presentations', 'Presentations'),
-                  icon: <ShieldCheck />,
-                  path: paths.verifiablePresentations.list(),
-                  badge: badgeOf(undeployed.presentation_definition),
-                },
-              ],
-            },
-          ],
-        },
-        {
-          category: t('navigation:categories.identities', 'Identities'),
-          routes: [
-            {
-              id: 'users',
-              resource: 'user',
-              text: t('navigation:pages.users', 'Users'),
-              icon: <UsersRound />,
-              path: paths.users.list(),
-            },
-            groups,
-            {
-              id: 'organization-units',
-              resource: 'ou',
-              text: t('navigation:pages.organizationUnits', 'Organization units'),
-              icon: <Building />,
-              path: paths.organizationUnits.list(),
-              badge: badgeOf(undeployed.organization_unit),
-            },
-          ],
-        },
-        {
-          category: t('navigation:categories.customize', 'Customize'),
-          routes: [
-            {...design, badge: badgeOf((undeployed.layout ?? 0) + (undeployed.theme ?? 0))},
-            {...notifications, badge: badgeOf(undeployed.notification_template)},
-          ],
+          category: t('navigation:categories.experienceAndOrchestration', 'Orchestration & experience'),
+          routes: experience,
         },
       ];
     }
-    // The organization's navigation, as the organization overview lays it out.
+    // Otherwise a project lists only the resource types it manages; the rest stays with the organization.
+    if (project && projectHome) {
+      const manages = (route: NavRoute): boolean =>
+        [route.resource ?? []]
+          .flat()
+          .some((resource: string) => project.managedTypes.some((type) => type === resource));
+      const managed = [...secure, ...identities, credentialsGroup, ...accessControl, ...experience]
+        .map((route) => (route.children ? {...route, children: route.children.filter(manages)} : route))
+        .filter((route) => (route.children ? route.children.length > 0 : manages(route)));
+      return [
+        projectHome,
+        {
+          category: t('navigation:categories.managedInProject', 'Managed in this project'),
+          routes: managed,
+          after: <ManagedTypesFooter />,
+        },
+      ];
+    }
+    const organizationHome: NavCategory = {
+      routes: [
+        {
+          id: 'home',
+          text: t('navigation:pages.home', 'Home'),
+          icon: <Home />,
+          path: RouteConfig.home.list(),
+        },
+      ],
+      after: runtimeSwitcher,
+    };
+    const connections: NavRoute = {
+      id: 'connections',
+      resource: 'connection',
+      text: t('navigation:pages.connections', 'Connections'),
+      icon: <Layers />,
+      path: RouteConfig.connections.list(),
+    };
+    const translations: NavRoute = {
+      id: 'translations',
+      resource: 'i18n',
+      text: t('navigation:pages.translations', 'Translations'),
+      icon: <Languages />,
+      path: RouteConfig.translations.list(),
+    };
+    const signInResources: NavRoute[] = [connections, translations];
+    // The organization's administration: projects, the runtimes they deploy to, and the platform's settings.
+    const administration: NavCategory = {
+      category: t('navigation:categories.administration', 'Administration'),
+      routes: [
+        {
+          id: 'projects',
+          resource: 'project',
+          text: t('navigation:pages.projects', 'Projects'),
+          icon: <Folders />,
+          path: RouteConfig.projects.list(),
+        },
+        {
+          id: 'gateways',
+          resource: 'gateway',
+          text: t('navigation:pages.gateways', 'Runtimes'),
+          icon: <Network />,
+          path: RouteConfig.gateways.list(),
+          // The runtime switcher below Home is how it is reached. The entry stays to say who may view the page.
+          hidden: true,
+        },
+        {
+          id: 'settings',
+          resource: 'serverconfig',
+          text: t('navigation:pages.platformSettings', 'Platform settings'),
+          icon: <Settings />,
+          path: RouteConfig.settings.list(),
+        },
+      ],
+    };
+    // On a deployment that requires projects, the organization lists only what it holds for every project, in the
+    // project's groups. Applications, agents, flows and the rest belong to a project, so they are listed only inside
+    // one.
+    if (projectsRequired) {
+      return [
+        organizationHome,
+        {category: t('navigation:categories.secure', 'Secure'), routes: [resourceServers]},
+        {category: t('navigation:categories.identities', 'Identity & credential'), routes: [groups, identityTypes]},
+        {category: t('navigation:categories.accessControl', 'Access control'), routes: [roles]},
+        {
+          category: t('navigation:categories.experienceAndOrchestration', 'Orchestration & experience'),
+          routes: signInResources,
+        },
+        administration,
+      ];
+    }
+    // Otherwise every resource that is not in a project is here, in the same groups.
     return [
+      organizationHome,
+      {category: t('navigation:categories.secure', 'Secure'), routes: secure},
       {
-        routes: [
-          {
-            id: 'home',
-            text: t('navigation:pages.overview', 'Overview'),
-            icon: <Home />,
-            path: RouteConfig.home.list(),
-          },
-        ],
+        category: t('navigation:categories.identities', 'Identity & credential'),
+        routes: [...identities, identityTypes, credentialsGroup],
       },
+      {category: t('navigation:categories.accessControl', 'Access control'), routes: accessControl},
       {
-        routes: [
-          {
-            id: 'projects',
-            resource: 'project',
-            text: t('navigation:pages.projects', 'Projects'),
-            description: t('navigation:pages.projectsHint', 'Manage applications, agents, flows etc.'),
-            icon: <LayoutGrid />,
-            path: RouteConfig.projects.list(),
-          },
-          {
-            id: 'gateways',
-            resource: 'gateway',
-            text: t('navigation:pages.gateways', 'Deployment'),
-            icon: <Network />,
-            path: RouteConfig.gateways.list(),
-          },
-        ],
+        category: t('navigation:categories.experienceAndOrchestration', 'Orchestration & experience'),
+        // Connections follow the flows that use them.
+        routes: [flowsEntry, connections, ...experienceTail, translations],
       },
-      {
-        shared: true,
-        category: t('navigation:categories.identitySetup', 'Identity setup'),
-        routes: [
-          groups,
-          {
-            id: 'user-types',
-            resource: 'usertype',
-            text: t('navigation:pages.userTypes'),
-            icon: <UserRoundCog />,
-            path: RouteConfig.userTypes.list(),
-          },
-          {
-            id: 'agent-types',
-            resource: 'agenttype',
-            text: t('navigation:pages.agentTypes', 'Agent types'),
-            icon: <BotCogIcon />,
-            path: RouteConfig.agentTypes.list(),
-          },
-          roles,
-        ],
-      },
-      {
-        shared: true,
-        category: t('navigation:categories.signInExperience', 'Sign-in experience'),
-        routes: [
-          {
-            id: 'connections',
-            resource: 'connection',
-            text: t('navigation:pages.connections'),
-            icon: <Layers />,
-            path: RouteConfig.connections.list(),
-          },
-          {
-            id: 'translations',
-            resource: 'i18n',
-            text: t('navigation:pages.translations'),
-            icon: <Languages />,
-            path: RouteConfig.translations.list(),
-          },
-        ],
-      },
-      {
-        shared: true,
-        category: t('navigation:categories.apisAndCredentials', 'APIs and credentials'),
-        routes: [resourceServers],
-      },
-      {
-        shared: true,
-        category: t('navigation:categories.organization', 'Organization'),
-        routes: [
-          {
-            id: 'administrators',
-            resource: 'user',
-            text: t('navigation:pages.administrators', 'Administrators'),
-            icon: <UserStar />,
-            path: paths.administrators.list(),
-          },
-          {
-            id: 'settings',
-            resource: 'serverconfig',
-            text: t('navigation:pages.settings', 'Configurations'),
-            icon: <Settings />,
-            path: RouteConfig.settings.list(),
-          },
-        ],
-      },
+      administration,
     ];
   }, [
     t,
@@ -650,6 +726,9 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
     gateway,
     gatewayId,
     deployRoutes,
+    runtimeManagement.enabled,
+    runtimeManagement.isError,
+    projectsRequired,
   ]);
 
   const {can, isLoading: isLoadingCapabilities, error: capabilitiesError} = useCapabilitiesContext();
@@ -667,9 +746,9 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
           ...group,
           routes: group.routes
             .map((route) => (route.children ? {...route, children: route.children.filter(isVisible)} : route))
-            .filter((route) => (route.children ? route.children.length > 0 : isVisible(route))),
+            .filter((route) => !route.hidden && (route.children ? route.children.length > 0 : isVisible(route))),
         }))
-        .filter((group) => group.routes.length > 0),
+        .filter((group) => group.routes.length > 0 || group.after !== undefined),
     [appRoutes, isVisible],
   );
 
@@ -797,23 +876,11 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
             link={<NavigateLink to={route.path ?? ''} onClick={route.onSelect} />}
           >
             <Sidebar.ItemIcon>{route.icon}</Sidebar.ItemIcon>
-            {labelOf(
-              route.id,
-              route.description ? (
-                <Box component="span" sx={{display: 'flex', flexDirection: 'column', py: 0.75, whiteSpace: 'normal'}}>
-                  <span>{route.text}</span>
-                  <Typography component="span" sx={{fontSize: 12, lineHeight: 1.35, color: 'text.secondary'}}>
-                    {route.description}
-                  </Typography>
-                </Box>
-              ) : (
-                route.text
-              ),
-              route.badge,
-            )}
+            {labelOf(route.id, route.text, route.badge)}
           </Sidebar.Item>
         ),
       )}
+      {categoryGroup.after}
     </Sidebar.Category>
   );
 
@@ -836,8 +903,7 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
                 alt={{light: 'Logo (Light)', dark: 'Logo (Dark)'}}
                 height={27}
                 width="auto"
-                alignItems="center"
-                marginBottom="3px"
+                sx={{alignItems: 'center', marginBottom: '3px'}}
               />
             </Header.BrandLogo>
             <Header.BrandTitle>Console</Header.BrandTitle>
@@ -883,29 +949,7 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
       <AppShell.Sidebar>
         {/* Wide enough for the longest page names, such as a gateway's deployed configuration, to show whole. */}
         <Sidebar width={272} activeItem={activeItem} expandedMenus={expandedMenus} onToggleExpand={handleToggleExpand}>
-          <Sidebar.Nav>
-            {visibleRoutes.filter((group) => !group.shared).map(renderGroup)}
-            {visibleRoutes.some((group) => group.shared) && (
-              <Box
-                sx={(theme) => ({
-                  // A band of its own to the sidebar's edges and foot, as the design shades it.
-                  flex: '1 0 auto',
-                  mt: 2,
-                  mb: -1,
-                  pt: 3,
-                  pb: 2,
-                  bgcolor: alpha(theme.palette.text.primary, 0.03),
-                  ...theme.applyStyles('dark', {bgcolor: 'rgba(150, 170, 210, 0.06)'}),
-                  // The band starts the shared part on its own, without the divider before it.
-                  'hr:has(+ &)': {display: 'none'},
-                })}
-                data-testid="nav-shared"
-              >
-                <SharedHeading />
-                {visibleRoutes.filter((group) => group.shared).map(renderGroup)}
-              </Box>
-            )}
-          </Sidebar.Nav>
+          <Sidebar.Nav>{visibleRoutes.map(renderGroup)}</Sidebar.Nav>
           <Sidebar.Footer>
             <SidebarFooterButtons />
           </Sidebar.Footer>
@@ -933,7 +977,7 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
           >
             {/* An environment's own pages tell what it lacks themselves. */}
             {!gatewayId && <PendingDeployBanner />}
-            <Outlet />
+            <GatewayScopedOutlet />
           </Box>
         )}
       </AppShell.Main>

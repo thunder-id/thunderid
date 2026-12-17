@@ -378,15 +378,17 @@ function LinkEditor(): ReactElement {
           setLinkText(event.target.value);
         }}
         placeholder={t('flows:core.elements.richText.linkEditor.textPlaceholder')}
-        InputProps={{
-          startAdornment: (
-            <InputAdornment position="start">
-              <AlignLeft size={16} />
-            </InputAdornment>
-          ),
+        slotProps={{
+          input: {
+            startAdornment: (
+              <InputAdornment position="start">
+                <AlignLeft size={16} />
+              </InputAdornment>
+            ),
+          },
         }}
       />
-      <Box display="flex" gap={1} alignItems="center">
+      <Box sx={{display: 'flex', gap: 1, alignItems: 'center'}}>
         <TextField
           inputRef={inputRef}
           fullWidth
@@ -405,26 +407,28 @@ function LinkEditor(): ReactElement {
               handleClose();
             }
           }}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <Link2 size={16} />
-              </InputAdornment>
-            ),
-            endAdornment: (
-              <InputAdornment position="end">
-                <Tooltip title={t('flows:core.elements.textPropertyField.tooltip.configureDynamicValue')}>
-                  <IconButton
-                    ref={setDynamicValueBtnEl}
-                    onClick={() => setIsDynamicValuePopoverOpen((prev) => !prev)}
-                    size="small"
-                    edge="end"
-                  >
-                    <SquareFunction size={16} />
-                  </IconButton>
-                </Tooltip>
-              </InputAdornment>
-            ),
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <Link2 size={16} />
+                </InputAdornment>
+              ),
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Tooltip title={t('flows:core.elements.textPropertyField.tooltip.configureDynamicValue')}>
+                    <IconButton
+                      ref={setDynamicValueBtnEl}
+                      onClick={() => setIsDynamicValuePopoverOpen((prev) => !prev)}
+                      size="small"
+                      edge="end"
+                    >
+                      <SquareFunction size={16} />
+                    </IconButton>
+                  </Tooltip>
+                </InputAdornment>
+              ),
+            },
           }}
         />
         <Button size="small" variant="outlined" onClick={handleApply}>

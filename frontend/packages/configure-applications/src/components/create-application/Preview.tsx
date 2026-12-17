@@ -103,7 +103,7 @@ export default function Preview({appLogo, selectedTheme, integrations}: PreviewP
   const previewPrimary = selectedTheme?.colorSchemes?.[colorMode]?.palette?.primary;
 
   // Buttons in the preview must NOT use variant="contained" / "outlined" with color="primary"
-  // because MUI's .MuiButton-containedPrimary class applies background-color via CSS variables
+  // because MUI's contained primary style applies background-color via CSS variables
   // that reference the outer app's theme and cannot be reliably overridden at class specificity.
   // Instead we omit the variant and apply all visual styles directly through sx.
   const previewPrimaryContainedSx = previewPrimary
@@ -216,7 +216,7 @@ export default function Preview({appLogo, selectedTheme, integrations}: PreviewP
                 <BaseSignIn onError={() => null} onSuccess={() => null}>
                   {() => (
                     <Box sx={{display: 'flex', flexDirection: 'column', gap: 2, p: 4}}>
-                      <Stack alignItems="center" spacing={1} sx={{mb: 2}}>
+                      <Stack spacing={1} sx={{alignItems: 'center', mb: 2}}>
                         <Typography variant="h3" sx={{width: '100%', mb: 2, textAlign: 'center'}}>
                           {t('applications:onboarding.preview.signin')}
                         </Typography>

@@ -332,7 +332,7 @@ export default function OrganizationAccessSettings({
   ): JSX.Element => (
     <Stack spacing={1}>
       <Typography variant="subtitle2">{t('resourceSharing:exceptions.title', 'Except')}</Typography>
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{color: 'text.secondary'}}>
         {hint}
       </Typography>
       <OrganizationUnitChipList
@@ -479,7 +479,7 @@ export default function OrganizationAccessSettings({
             {childMode === 'selected' && (
               <Stack spacing={1.5}>
                 {!locked && (
-                  <Stack direction="row" gap={1} flexWrap="wrap">
+                  <Stack direction="row" sx={{gap: 1, flexWrap: 'wrap'}}>
                     <Button
                       variant="contained"
                       size="small"
@@ -527,7 +527,7 @@ export default function OrganizationAccessSettings({
                               }
                             />
                           ) : (
-                            <Typography variant="caption" color="text.secondary">
+                            <Typography variant="caption" sx={{color: 'text.secondary'}}>
                               {t(
                                 'resourceSharing:mandatedRoles.unitOnlyHint',
                                 'Roles can be mandated only when access is set to Only this OU.',

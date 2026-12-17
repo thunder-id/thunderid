@@ -150,6 +150,12 @@ func (f *fileBasedStore) ListFlowsByProject(ctx context.Context, projectID, ouID
 	return flows[offset:min(offset+limit, total)], total, nil
 }
 
+// ListFlowsOutsideProjects implements flowStoreInterface.
+func (f *fileBasedStore) ListFlowsOutsideProjects(ctx context.Context, limit, offset int, flowType string) (
+	[]BasicFlowDefinition, int, error) {
+	return f.ListFlowsByProject(ctx, "", "", limit, offset, flowType)
+}
+
 // ListFlowsByIDs implements flowStoreInterface.
 func (f *fileBasedStore) ListFlowsByIDs(ctx context.Context, ids []string, flowType string) (
 	[]BasicFlowDefinition, error) {

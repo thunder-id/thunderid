@@ -93,7 +93,7 @@ The timeouts are the `session` server-config section. A change applies without a
 
 Set the section in any of these ways:
 
-- **Console** - in the control plane Console, open the **Sign-in session** tab under **Organization** > **Configurations**. Each timeout shows whether it is the default or a value set here, and **Reset to default** returns a set value to its default. A gateway's Admin Console manages only users, agents, groups, roles and organization units, so it does not show these settings.
+- **Console** - in the control plane Console, open the **Sign-in session** tab under **Organization** > **Configurations**. Each timeout shows whether it is the default or a value set here, and **Reset to default** returns a set value to its default.
 - **Runtime** - send the new value to `PUT /server-config/session` on the control plane. The request replaces the stored value:
   ```http
   PUT /server-config/session
@@ -105,7 +105,7 @@ Set the section in any of these ways:
     "absoluteTimeoutSeconds": 28800
   }
   ```
-  A deploy carries it to the gateways. A gateway refuses this request from any token, so on a gateway without a control plane, import the section with the management API key instead (see [Resources Imported Only With the Management API Key](../declarative-configurations/import-resources.mdx#resources-imported-only-with-the-management-api-key)).
+  A deploy carries it to the gateways. A token with the matching permission writes the section on any gateway. See [Resources That Apply to the Whole Deployment](../declarative-configurations/import-resources.mdx#resources-that-apply-to-the-whole-deployment)).
 - **Declarative** - create the `session` server-config resource, then restart. In a source checkout, use `backend/cmd/server/config/resources/server_configs/session.yaml`; in a packaged distribution, use `<THUNDERID_HOME>/config/resources/server_configs/session.yaml`. A resource that sets either timeout locks the section: runtime writes are rejected with `SCF-1007` until you remove it. With `server_config.store: declarative`, the section is read-only whether or not the resource sets a timeout.
   ```yaml
   name: session

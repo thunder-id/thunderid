@@ -32,9 +32,9 @@ Send the token in the `Authorization` header:
 Authorization: Bearer <access_token>
 ```
 
-### Resources Imported Only With the Management API Key
+### Resources That Apply to the Whole Deployment
 
-On a data plane, including the all-in-one server, no token writes the following resources, whatever its scopes:
+Some resources belong to no organization unit and apply to the whole deployment. A token with the matching permission writes them on any plane, including the all-in-one server and a data plane:
 
 - Root organization units
 - Themes and layouts
@@ -42,7 +42,9 @@ On a data plane, including the all-in-one server, no token writes the following 
 - Server configuration
 - Authorization details types
 
-Import them with the management API key instead. A token can still read them, and a control plane token with the matching scope still writes them. When a token imports one of them, the import reports that item as failed with the code `SSE-4030`.
+Creating a root organization unit needs the root `system` permission, and a token bounded to an organization unit with a narrower permission is refused (`SSE-4030`). When a token imports one of these without the permission, the import reports that item as failed with `SSE-4030`. A resource a managed import deployed is read only on the data plane.
+
+### Management API Key
 
 The key is off by default. To turn it on, set [`server.security.management_api_key_hash`](../../deployment/configuration.mdx) to the SHA-256 digest of the key, then send the key in the `API-Key` header:
 
@@ -50,7 +52,7 @@ The key is off by default. To turn it on, set [`server.security.management_api_k
 API-Key: <management_api_key>
 ```
 
-The key opens the import APIs (`/import`, `/import/managed` and `/import/delete`), the variable store (`/variables`) and the secret store (`/secrets`), and nothing else. Only the managed import marks what it writes as read only. Once the key is set, the variable store and the secret store answer only the key: a token is refused with `VAR-1016`, whatever its permissions.
+The key opens the import APIs (`/import`, `/import/managed` and `/import/delete`), the variable store (`/variables`) and the secret store (`/secrets`), and the export of value references (`POST /export` with `options.valueReferences`), and nothing else. That export reads all of the gateway's configuration, users and their attributes included, as references and never as values, so a control plane can capture a version from its default gateway. The key reaches more than the import and variables [#4281](https://github.com/thunder-id/thunderid/issues/4281) scoped it to. The export answers the key only for value references (`EXP-1008` otherwise), and a token that asks for them is refused (`EXP-1007`). Only the managed import marks what it writes as read only. Once the key is set, the variable store and the secret store answer only the key: a token is refused with `VAR-1016`, whatever its permissions.
 
 ## Managed Import
 
@@ -71,7 +73,7 @@ The refusal answers `403` on update and delete, and on the other writes to the r
 | Group, group member | `GRP-1023`, `GRP-1024` | Theme | `THM-1020` |
 | Language (translations) | `I18N-1009` | User | `USR-1044` |
 | Layout | `LAY-1021` | User type, agent type | `USRS-1023` |
-| Presentation definition | `VP-2021` | SCIM (any of the above) | `SCIM-1042` |
+| Presentation definition | `VP-2021` | | |
 
 A managed import that finds a flow with the same handle that no control plane deployed does not take it over. It reports that item as failed with `IMP-1009`, because the control plane could not later remove a resource it does not know by its own ID. Rename or remove the flow on the data plane first.
 
@@ -603,6 +605,7 @@ content:
 | `self-email-verification` | email | Verify a signed-in user's own email address from a link. |
 | `admin-initiated-email-verification` | email | Verify an email address from a link an administrator asked for. |
 | `admin-user-credential-reset` | email | Reset a credential from a link an administrator asked for. |
+| `agent-owner-verification` | email, sms | Confirm that an email address or mobile number belongs to an agent's external owner, from a link an administrator asked for. |
 
 ## Resource Servers
 
@@ -698,7 +701,7 @@ reuse: false
 
 `{{amount}}` and `{{currency}}` in `consentTemplate` are summary placeholders and are kept as written. `{{.FX_PROCESSOR_TOKEN}}` is a template variable, resolved from `variables` on import.
 
-An intent imported through `POST /import` is stored like one created through the API. On a data plane, import intents with the management API key, and change them later with another import: an import with a `system` token reports the intent as failed with `SSE-4030`. An intent written by `POST /import/managed` is read only, and a plain import that changes or deletes it fails with `RAR-1030`. A processor credential can also be a `sec:` [value reference](./value-references.mdx#where-a-secret-may-stand). To declare read-only intents instead, place one document per file in `config/resources/authorization_detail_types/`. <ProductName /> loads these files at startup when `authorization_detail_type.store` is `declarative` or `composite`, the default. In a file, the processor credential can refer to an environment variable with the same `{{.NAME}}` syntax, read when the server starts. The API returns a file-based intent with `isReadOnly: true` and refuses to change it with `RAR-1013`, and so does an import of a document with the same `id`. See [Declarative Intents](../intents.mdx#declarative-intents).
+An intent imported through `POST /import` is stored like one created through the API. A token with the intent permissions can also change one later through the API or with another import. An intent written by `POST /import/managed` is read only, and a plain import that changes or deletes it fails with `RAR-1030`. A processor credential can also be a `sec:` [value reference](./value-references.mdx#where-a-secret-may-stand). To declare read-only intents instead, place one document per file in `config/resources/authorization_detail_types/`. <ProductName /> loads these files at startup when `authorization_detail_type.store` is `declarative` or `composite`, the default. In a file, the processor credential can refer to an environment variable with the same `{{.NAME}}` syntax, read when the server starts. The API returns a file-based intent with `isReadOnly: true` and refuses to change it with `RAR-1013`, and so does an import of a document with the same `id`. See [Declarative Intents](../intents.mdx#declarative-intents).
 
 ## Delete File-Backed Declarative Resource
 

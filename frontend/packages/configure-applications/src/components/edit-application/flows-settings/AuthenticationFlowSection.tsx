@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {SettingsCard} from '@thunderid/components';
-import {FlowType, useGetFlows} from '@thunderid/configure-flows';
+import {FlowType, useFlowOpensHere, useGetFlows} from '@thunderid/configure-flows';
 import {Box, Typography, TextField, Autocomplete, CircularProgress, Alert} from '@wso2/oxygen-ui';
 import {useTranslation, Trans} from 'react-i18next';
 import {Link} from 'react-router';
@@ -59,9 +59,16 @@ export default function AuthenticationFlowSection({
   const routes = useApplicationRoutes();
   const {t} = useTranslation();
   const selectedFlowId = editedApp.authFlowId ?? application.authFlowId;
-  const {data: authFlowsData, isLoading: loadingAuthFlows} = useGetFlows({flowType: FlowType.AUTHENTICATION});
+  const {data: authFlowsData, isLoading: loadingAuthFlows} = useGetFlows({
+    flowType: FlowType.AUTHENTICATION,
+    limit: 100,
+    fetchAllPages: true,
+    includeAll: true,
+  });
 
   const authFlowOptions = authFlowsData?.flows ?? [];
+  // A flow of another project has no page here, so its name is not a link.
+  const opensHere = useFlowOpensHere(authFlowOptions.find((flow) => flow.id === selectedFlowId));
 
   return (
     <SettingsCard
@@ -77,11 +84,15 @@ export default function AuthenticationFlowSection({
           <Trans
             i18nKey="applications:edit.flows.authFlow.alert"
             components={[
-              <Link
-                key="edit"
-                to={routes.flows.detail(selectedFlowId)}
-                style={{color: 'inherit', fontWeight: 'bold', textDecoration: 'underline'}}
-              />,
+              opensHere ? (
+                <Link
+                  key="edit"
+                  to={routes.flows.detail(selectedFlowId)}
+                  style={{color: 'inherit', fontWeight: 'bold', textDecoration: 'underline'}}
+                />
+              ) : (
+                <span key="edit" />
+              ),
               <Link
                 key="create"
                 to={routes.flows.list()}
@@ -108,14 +119,18 @@ export default function AuthenticationFlowSection({
               'Select the flow that handles user sign-in for this {{entity}}.',
               {entity: entityLabel},
             )}
-            InputProps={{
-              ...params.InputProps,
-              endAdornment: (
-                <>
-                  {loadingAuthFlows ? <CircularProgress color="inherit" size={20} /> : null}
-                  {params.InputProps.endAdornment}
-                </>
-              ),
+            slotProps={{
+              ...params.slotProps,
+
+              input: {
+                ...params.slotProps.input,
+                endAdornment: (
+                  <>
+                    {loadingAuthFlows ? <CircularProgress color="inherit" size={20} /> : null}
+                    {params.slotProps.input.endAdornment}
+                  </>
+                ),
+              },
             }}
           />
         )}
@@ -123,7 +138,7 @@ export default function AuthenticationFlowSection({
           <li {...props} key={option.id}>
             <Box>
               <Typography variant="body1">{option.name}</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{color: 'text.secondary'}}>
                 {option.handle}
               </Typography>
             </Box>

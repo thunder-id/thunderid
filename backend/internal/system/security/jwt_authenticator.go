@@ -36,6 +36,9 @@ const (
 	// so boundary revocations can decide whether it predates the revoked action.
 	claimIssuedAt = "iat"
 
+	// claimExpiry is the expiration time claim (RFC 7519 §4.1.4).
+	claimExpiry = "exp"
+
 	// claimAccessTokenSubject carries the end user behind a token minted for a delegated call. When
 	// present it, not sub, is the subject the deny list is evaluated against.
 	claimAccessTokenSubject = "access_token_sub"
@@ -122,6 +125,12 @@ func (h *jwtAuthenticator) authenticateToken(ctx context.Context, token string,
 	// Step 3: Decode JWT payload to extract attributes
 	attributes, err := jwt.DecodeJWTPayload(token)
 	if err != nil {
+		return nil, errInvalidToken
+	}
+
+	// A self-issued token expires at its exp. The issuer and the validator share one clock, so no
+	// clock-skew leeway applies.
+	if exp, ok := attributes[claimExpiry].(float64); selfIssued && ok && time.Now().Unix() >= int64(exp) {
 		return nil, errInvalidToken
 	}
 

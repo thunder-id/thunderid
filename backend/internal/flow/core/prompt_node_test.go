@@ -3240,9 +3240,9 @@ func (s *PromptOnlyNodeTestSuite) TestSyntheticMeta_EmptyInputType_FallsBackToTe
 func loginOptionsProps() map[string]interface{} {
 	return map[string]interface{}{
 		common.NodePropertyAuthMethodMapping: map[string]interface{}{
-			"urn:thunder:acr:password":       "pwd",
-			"urn:thunder:acr:generated-code": "otp",
-			"urn:thunder:acr:linked-wallet":  "wallet",
+			"urn:thunderid:acr:password":       "pwd",
+			"urn:thunderid:acr:generated-code": "otp",
+			"urn:thunderid:acr:linked-wallet":  "wallet",
 		},
 	}
 }
@@ -3297,7 +3297,7 @@ func (s *PromptOnlyNodeTestSuite) TestLoginOptionsVariant_SingleACRFilter() {
 		ExecutionID: "test-flow",
 		UserInputs:  map[string]string{},
 		RuntimeData: map[string]string{
-			common.RuntimeKeyRequestedAuthClasses: "urn:thunder:acr:generated-code",
+			common.RuntimeKeyRequestedAuthClasses: "urn:thunderid:acr:generated-code",
 		},
 	}
 	resp, err := node.Execute(ctx)
@@ -3308,7 +3308,7 @@ func (s *PromptOnlyNodeTestSuite) TestLoginOptionsVariant_SingleACRFilter() {
 	s.Equal("otp-node", resp.NextNodeID, "must forward to the next node for the auto-selected action")
 	s.Empty(resp.Actions, "chooser actions must not be returned after auto-selection")
 	s.Equal("otp", ctx.CurrentAction, "context must have the auto-selected action")
-	s.Equal("urn:thunder:acr:generated-code", resp.RuntimeData[common.RuntimeKeySelectedAuthClass],
+	s.Equal("urn:thunderid:acr:generated-code", resp.RuntimeData[common.RuntimeKeySelectedAuthClass],
 		"selected_auth_class must be recorded for the auto-selected ACR")
 }
 
@@ -3344,6 +3344,31 @@ func (s *PromptOnlyNodeTestSuite) TestLoginOptionsVariant_ConsumesOnlyTheActionI
 	s.Equal([]string{"username", "password"}, ctx.GetConsumedInputs())
 }
 
+func (s *PromptOnlyNodeTestSuite) TestLoginOptionsVariant_SingleACRFilterFromSharedRuntimeData() {
+	node := newPromptNode("login-chooser", loginOptionsProps(), false, false)
+	pn := node.(PromptNodeInterface)
+	pn.SetVariant(providers.NodeVariantLoginOptions)
+	pn.SetPrompts([]common.Prompt{
+		{Action: &common.Action{Ref: "pwd", NextNode: "pwd-node"}},
+		{Action: &common.Action{Ref: "otp", NextNode: "otp-node"}},
+		{Action: &common.Action{Ref: "wallet", NextNode: "wallet-node"}},
+	})
+
+	ctx := &providers.NodeContext{
+		ExecutionID: "test-flow",
+		UserInputs:  map[string]string{},
+		RuntimeData: map[string]string{},
+		SharedRuntimeData: map[string]string{
+			common.RuntimeKeyRequestedAuthClasses: "urn:thunderid:acr:generated-code",
+		},
+	}
+	resp, err := node.Execute(ctx)
+
+	s.Nil(err)
+	s.Equal(common.NodeStatusComplete, resp.Status)
+	s.Equal("otp-node", resp.NextNodeID)
+}
+
 func (s *PromptOnlyNodeTestSuite) TestLoginOptionsVariant_PreferenceOrder() {
 	node := newPromptNode("login-chooser", loginOptionsProps(), false, false)
 	pn := node.(PromptNodeInterface)
@@ -3359,7 +3384,7 @@ func (s *PromptOnlyNodeTestSuite) TestLoginOptionsVariant_PreferenceOrder() {
 		ExecutionID: "test-flow",
 		UserInputs:  map[string]string{},
 		RuntimeData: map[string]string{
-			common.RuntimeKeyRequestedAuthClasses: "urn:thunder:acr:generated-code urn:thunder:acr:password",
+			common.RuntimeKeyRequestedAuthClasses: "urn:thunderid:acr:generated-code urn:thunderid:acr:password",
 		},
 	}
 	resp, err := node.Execute(ctx)
@@ -3374,7 +3399,7 @@ func (s *PromptOnlyNodeTestSuite) TestLoginOptionsVariant_UntaggedPromptsAlwaysI
 	// authMethodMapping covers only "pwd"; "other" is not gated by ACR and should always appear.
 	node := newPromptNode("login-chooser", map[string]interface{}{
 		common.NodePropertyAuthMethodMapping: map[string]interface{}{
-			"urn:thunder:acr:password": "pwd",
+			"urn:thunderid:acr:password": "pwd",
 		},
 	}, false, false)
 	pn := node.(PromptNodeInterface)
@@ -3390,7 +3415,7 @@ func (s *PromptOnlyNodeTestSuite) TestLoginOptionsVariant_UntaggedPromptsAlwaysI
 		UserInputs:  map[string]string{},
 		RuntimeData: map[string]string{
 			// Only password requested; non-gated prompt should still appear
-			common.RuntimeKeyRequestedAuthClasses: "urn:thunder:acr:password",
+			common.RuntimeKeyRequestedAuthClasses: "urn:thunderid:acr:password",
 		},
 	}
 	resp, err := node.Execute(ctx)
@@ -3416,7 +3441,7 @@ func (s *PromptOnlyNodeTestSuite) TestLoginOptionsVariant_GracefulFallback_NoMat
 		ExecutionID: "test-flow",
 		UserInputs:  map[string]string{},
 		RuntimeData: map[string]string{
-			common.RuntimeKeyRequestedAuthClasses: "urn:thunder:acr:biometrics",
+			common.RuntimeKeyRequestedAuthClasses: "urn:thunderid:acr:biometrics",
 		},
 	}
 	resp, err := node.Execute(ctx)
@@ -3445,7 +3470,7 @@ func (s *PromptOnlyNodeTestSuite) TestLoginOptionsVariant_CompletedACRWritten() 
 	s.Nil(err)
 	s.Equal(common.NodeStatusComplete, resp.Status)
 	s.Equal("pwd-node", resp.NextNodeID)
-	s.Equal("urn:thunder:acr:password", resp.RuntimeData[common.RuntimeKeySelectedAuthClass])
+	s.Equal("urn:thunderid:acr:password", resp.RuntimeData[common.RuntimeKeySelectedAuthClass])
 }
 
 func (s *PromptOnlyNodeTestSuite) TestLoginOptionsVariant_CompletedACRWritten_WithACRFilter() {
@@ -3463,7 +3488,7 @@ func (s *PromptOnlyNodeTestSuite) TestLoginOptionsVariant_CompletedACRWritten_Wi
 		UserInputs:    map[string]string{},
 		CurrentAction: "otp",
 		RuntimeData: map[string]string{
-			common.RuntimeKeyRequestedAuthClasses: "urn:thunder:acr:generated-code",
+			common.RuntimeKeyRequestedAuthClasses: "urn:thunderid:acr:generated-code",
 			common.RuntimeKeyAllowedLoginOptions:  "otp",
 		},
 	}
@@ -3472,7 +3497,7 @@ func (s *PromptOnlyNodeTestSuite) TestLoginOptionsVariant_CompletedACRWritten_Wi
 	s.Nil(err)
 	s.Equal(common.NodeStatusComplete, resp.Status)
 	s.Equal("otp-node", resp.NextNodeID)
-	s.Equal("urn:thunder:acr:generated-code", resp.RuntimeData[common.RuntimeKeySelectedAuthClass])
+	s.Equal("urn:thunderid:acr:generated-code", resp.RuntimeData[common.RuntimeKeySelectedAuthClass])
 }
 
 func (s *PromptOnlyNodeTestSuite) TestLoginOptionsVariant_DisallowedActionRejected() {
@@ -3516,7 +3541,7 @@ func (s *PromptOnlyNodeTestSuite) TestLoginOptionsVariant_AllowedLoginOptionsCap
 		ExecutionID: "test-flow",
 		UserInputs:  map[string]string{},
 		RuntimeData: map[string]string{
-			common.RuntimeKeyRequestedAuthClasses: "urn:thunder:acr:generated-code urn:thunder:acr:password",
+			common.RuntimeKeyRequestedAuthClasses: "urn:thunderid:acr:generated-code urn:thunderid:acr:password",
 		},
 	}
 	resp, err := node.Execute(ctx)
@@ -3540,7 +3565,7 @@ func (s *PromptOnlyNodeTestSuite) TestNonLoginOptionsVariant_UnaffectedByACRValu
 		ExecutionID: "test-flow",
 		UserInputs:  map[string]string{},
 		RuntimeData: map[string]string{
-			common.RuntimeKeyRequestedAuthClasses: "urn:thunder:acr:generated-code",
+			common.RuntimeKeyRequestedAuthClasses: "urn:thunderid:acr:generated-code",
 		},
 	}
 	resp, err := node.Execute(ctx)
@@ -3576,8 +3601,8 @@ func (s *PromptOnlyNodeTestSuite) TestFilteredMeta_ActionComponentsReorderedByAC
 		UserInputs:  map[string]string{},
 		Verbose:     true,
 		RuntimeData: map[string]string{
-			common.RuntimeKeyRequestedAuthClasses: "urn:thunder:acr:generated-code " +
-				"urn:thunder:acr:linked-wallet " + "urn:thunder:acr:password",
+			common.RuntimeKeyRequestedAuthClasses: "urn:thunderid:acr:generated-code " +
+				"urn:thunderid:acr:linked-wallet " + "urn:thunderid:acr:password",
 		},
 	}
 	resp, err := node.Execute(ctx)
@@ -3623,7 +3648,7 @@ func (s *PromptOnlyNodeTestSuite) TestFilteredMeta_NonActionComponentsRetainPosi
 		UserInputs:  map[string]string{},
 		Verbose:     true,
 		RuntimeData: map[string]string{
-			common.RuntimeKeyRequestedAuthClasses: "urn:thunder:acr:generated-code urn:thunder:acr:password",
+			common.RuntimeKeyRequestedAuthClasses: "urn:thunderid:acr:generated-code urn:thunderid:acr:password",
 		},
 	}
 	resp, err := node.Execute(ctx)
@@ -3665,7 +3690,7 @@ func (s *PromptOnlyNodeTestSuite) TestFilteredMeta_FilteredOutActionsDropped() {
 		UserInputs:  map[string]string{},
 		Verbose:     true,
 		RuntimeData: map[string]string{
-			common.RuntimeKeyRequestedAuthClasses: "urn:thunder:acr:generated-code",
+			common.RuntimeKeyRequestedAuthClasses: "urn:thunderid:acr:generated-code",
 		},
 	}
 	resp, err := node.Execute(ctx)

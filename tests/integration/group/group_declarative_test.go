@@ -165,9 +165,22 @@ func (suite *GroupDeclarativeAPITestSuite) TestDeclarativeGroupMemberDisplayReso
 		"a declarative group member should display its declared name")
 }
 
-// TestExportAllGroupsIncludesDeclarativeGroups verifies the wildcard group export enumerates every
-// group the service can list, including the YAML-declared ones.
-func (suite *GroupDeclarativeAPITestSuite) TestExportAllGroupsIncludesDeclarativeGroups() {
+// TestExportAllGroupsExcludesDeclarativeGroups verifies the wildcard group export leaves out the
+// YAML-declared groups, matching the role and user exports, while still exporting database groups.
+func (suite *GroupDeclarativeAPITestSuite) TestExportAllGroupsExcludesDeclarativeGroups() {
+	dbGroupName := "Declarative Export Probe Group"
+	dbGroupID, err := createGroup(CreateGroupRequest{
+		Name:    dbGroupName,
+		OUID:    declGroupOUID,
+		Members: []Member{},
+	})
+	suite.Require().NoError(err)
+	defer func() {
+		if deleteErr := deleteGroup(dbGroupID); deleteErr != nil {
+			suite.T().Logf("Failed to clean up probe group: %v", deleteErr)
+		}
+	}()
+
 	payload, err := json.Marshal(map[string]any{"groups": []string{"*"}})
 	suite.Require().NoError(err)
 
@@ -180,8 +193,25 @@ func (suite *GroupDeclarativeAPITestSuite) TestExportAllGroupsIncludesDeclarativ
 	suite.Require().NoError(err)
 
 	content := string(body)
-	suite.Contains(content, declGroupName, "wildcard export should include the declarative group")
-	suite.Contains(content, declNestedGroupName, "wildcard export should include the nested declarative group")
+	suite.NotContains(content, declGroupName, "wildcard export should exclude the declarative group")
+	suite.NotContains(content, declNestedGroupName, "wildcard export should exclude the nested declarative group")
+	suite.Contains(content, dbGroupName, "wildcard export should include the database group")
+}
+
+// TestExportDeclarativeGroupByID verifies a YAML-declared group is still exported when named by its ID.
+func (suite *GroupDeclarativeAPITestSuite) TestExportDeclarativeGroupByID() {
+	payload, err := json.Marshal(map[string]any{"groups": []string{declGroupID}})
+	suite.Require().NoError(err)
+
+	resp := suite.doDeclarative(http.MethodPost, "/export", payload)
+	defer resp.Body.Close()
+
+	suite.Require().Equal(http.StatusOK, resp.StatusCode)
+
+	body, err := io.ReadAll(resp.Body)
+	suite.Require().NoError(err)
+
+	suite.Contains(string(body), declGroupName, "export by ID should include the declarative group")
 }
 
 // TestUpdateDeclarativeGroupIsRejected verifies a YAML-declared group cannot be updated.

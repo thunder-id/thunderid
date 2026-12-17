@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {screen, waitFor} from '@testing-library/react';
+import {screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {CapabilitiesProvider} from '@thunderid/contexts';
 import {renderWithProviders} from '@thunderid/test-utils';
@@ -226,104 +226,55 @@ describe('EditMembersSettings', () => {
     });
   });
 
-  it('should call removeGroupMember when remove button is clicked', async () => {
+  it('should ask for confirmation before removing a member', async () => {
     const user = userEvent.setup();
     renderWithProviders(<EditMembersSettings group={mockGroup} />);
 
     await user.click(screen.getByTestId('remove-member-btn'));
+
+    expect(screen.getByRole('dialog')).toHaveTextContent('Are you sure you want to remove u1 from this group?');
+    expect(mockRemoveMutate).not.toHaveBeenCalled();
+  });
+
+  it('should remove the member and close the confirmation when it is confirmed', async () => {
+    mockRemoveMutate.mockImplementation((_data: unknown, opts: {onSuccess: () => void}) => {
+      opts.onSuccess();
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(<EditMembersSettings group={mockGroup} />);
+
+    await user.click(screen.getByTestId('remove-member-btn'));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', {name: 'Remove'}));
 
     expect(mockRemoveMutate).toHaveBeenCalledWith(
       {groupId: 'g1', member: {id: 'u1', type: 'user'}},
       expect.objectContaining({onSuccess: expect.any(Function) as unknown, onError: expect.any(Function) as unknown}),
     );
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
   });
 
-  it('should clear the remove error on a successful remove retry', async () => {
-    mockRemoveMutate.mockImplementationOnce((_data: unknown, opts: {onError: (err: Error) => void}) => {
-      opts.onError(new Error('Some error'));
-    });
-
+  it('should keep the member when the confirmation is cancelled', async () => {
     const user = userEvent.setup();
     renderWithProviders(<EditMembersSettings group={mockGroup} />);
 
     await user.click(screen.getByTestId('remove-member-btn'));
-    await waitFor(() => {
-      expect(screen.getByText('Failed to remove member. Please try again.')).toBeInTheDocument();
-    });
-
-    mockRemoveMutate.mockImplementation((_data: unknown, opts: {onSuccess: () => void}) => {
-      opts.onSuccess();
-    });
-
-    await user.click(screen.getByTestId('remove-member-btn'));
+    await user.click(screen.getByRole('button', {name: 'Cancel'}));
 
     await waitFor(() => {
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
+    expect(mockRemoveMutate).not.toHaveBeenCalled();
   });
 
-  it('should not clear an unrelated add error still shown in the open dialog on a successful remove', async () => {
-    mockAddMutate.mockImplementation((_data: unknown, opts: {onError: (err: Error) => void}) => {
-      opts.onError(new Error('Some error'));
-    });
-    mockRemoveMutate.mockImplementation((_data: unknown, opts: {onSuccess: () => void}) => {
-      opts.onSuccess();
-    });
-
+  it('should not open the confirmation when the group is read-only', async () => {
     const user = userEvent.setup();
-    renderWithProviders(<EditMembersSettings group={mockGroup} />);
-
-    await user.click(screen.getByText('Add member'));
-    await waitFor(() => {
-      expect(screen.getByTestId('add-member-dialog')).toBeInTheDocument();
-    });
-    await user.click(screen.getByText('Add'));
-    await waitFor(() => {
-      expect(screen.getByText('Failed to add member. Please try again.')).toBeInTheDocument();
-    });
+    renderWithProviders(<EditMembersSettings group={{...mockGroup, isReadOnly: true}} />);
 
     await user.click(screen.getByTestId('remove-member-btn'));
 
-    await waitFor(() => {
-      expect(mockRemoveMutate).toHaveBeenCalled();
-    });
-    // The add dialog's own error is unrelated to the remove action and stays visible.
-    expect(screen.getByText('Failed to add member. Please try again.')).toBeInTheDocument();
-  });
-
-  it('should show error when remove fails', async () => {
-    mockRemoveMutate.mockImplementation((_data: unknown, opts: {onError: (err: Error) => void}) => {
-      opts.onError(new Error('Remove failed'));
-    });
-
-    const user = userEvent.setup();
-    renderWithProviders(<EditMembersSettings group={mockGroup} />);
-
-    await user.click(screen.getByTestId('remove-member-btn'));
-
-    await waitFor(() => {
-      expect(screen.getByText('Failed to remove member. Please try again.')).toBeInTheDocument();
-    });
-  });
-
-  it('should close error alert when dismiss is clicked', async () => {
-    mockRemoveMutate.mockImplementation((_data: unknown, opts: {onError: (err: Error) => void}) => {
-      opts.onError(new Error('Remove failed'));
-    });
-
-    const user = userEvent.setup();
-    renderWithProviders(<EditMembersSettings group={mockGroup} />);
-
-    await user.click(screen.getByTestId('remove-member-btn'));
-    await waitFor(() => {
-      expect(screen.getByText('Failed to remove member. Please try again.')).toBeInTheDocument();
-    });
-
-    const closeAlertButton = screen.getByRole('button', {name: /close/i});
-    await user.click(closeAlertButton);
-
-    await waitFor(() => {
-      expect(screen.queryByText('Failed to remove member. Please try again.')).not.toBeInTheDocument();
-    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

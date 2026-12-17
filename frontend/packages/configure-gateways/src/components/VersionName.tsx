@@ -23,7 +23,7 @@ export default function VersionName({
   const {t} = useTranslation('deploy');
   const name = number !== undefined ? `v${number}` : shortHash(hash);
   const label = (
-    <Typography component="span" variant={variant} fontWeight={600} sx={{whiteSpace: 'nowrap'}}>
+    <Typography component="span" variant={variant} sx={{fontWeight: 600, whiteSpace: 'nowrap'}}>
       {name}
     </Typography>
   );

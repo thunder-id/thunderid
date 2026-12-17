@@ -35,8 +35,11 @@ type applicationExporter struct {
 	service        ApplicationServiceInterface
 	entityService  entity.EntityServiceInterface
 	sharingService sharing.SharingServiceInterface
+	inboundClient  inboundclient.InboundClientServiceInterface
 	logger         *log.Logger
 }
+
+var _ declarativeresource.ProjectScopedExporter = (*applicationExporter)(nil)
 
 // newApplicationExporter creates a new application exporter. The entity service tells whether an
 // application holds a Flow Secret, and the sharing service supplies the policies an exported
@@ -74,14 +77,38 @@ func (e *applicationExporter) GetAllResourceIDs(ctx context.Context) ([]string, 
 	if err != nil {
 		return nil, &tidcommon.InternalServerError
 	}
+	return mutableApplicationIDs(apps), nil
+}
+
+// GetProjectResourceIDs returns the IDs of the project's applications, leaving out declarative ones as
+// GetAllResourceIDs does.
+func (e *applicationExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	apps, err := e.service.GetApplicationListByProject(ctx, projectID, nil)
+	if err != nil {
+		return nil, &tidcommon.InternalServerError
+	}
+	return mutableApplicationIDs(apps), nil
+}
+
+// GetResourceProjectID returns the project an exported application belongs to.
+func (e *applicationExporter) GetResourceProjectID(resource interface{}) string {
+	app, ok := applicationOf(resource)
+	if !ok {
+		return ""
+	}
+	return app.ProjectID
+}
+
+// mutableApplicationIDs returns the IDs of the database-backed applications in a list.
+func mutableApplicationIDs(apps *model.ApplicationListResponse) []string {
 	ids := make([]string, 0, len(apps.Applications))
 	for _, app := range apps.Applications {
-		// Only include mutable (database-backed) applications
 		if !app.IsReadOnly {
 			ids = append(ids, app.ID)
 		}
 	}
-	return ids, nil
+	return ids
 }
 
 // applicationDeclarativeResource is an application as an export writes it, with the sharing
@@ -141,12 +168,21 @@ func (e *applicationExporter) GetResourceByID(ctx context.Context, id string) (
 	if svcErr != nil {
 		return nil, "", svcErr
 	}
+	e.dropDeletedDesign(ctx, app)
 
 	exported := &applicationDeclarativeResource{Application: *app, holdsFlowSecret: holdsFlowSecret}
 	if len(policies) > 0 {
 		exported.SharingPolicies = policies
 	}
 	return exported, app.Name, nil
+}
+
+// dropDeletedDesign leaves out a theme or layout deleted since the application chose it, which a read falls back
+// to the default for and an import would refuse.
+func (e *applicationExporter) dropDeletedDesign(ctx context.Context, app *providers.Application) {
+	if e.inboundClient != nil {
+		app.ThemeID, app.LayoutID = e.inboundClient.DropDeletedDesign(ctx, app.ThemeID, app.LayoutID)
+	}
 }
 
 // holdsFlowSecret reports whether an application holds a Flow Secret its export must refer to. An
@@ -274,6 +310,8 @@ func parseToApplicationDTO(data []byte) (*model.ApplicationDTO, error) {
 			AuthFlowHandle:            appRequest.AuthFlowHandle,
 			DeviceGrantFlowID:         appRequest.DeviceGrantFlowID,
 			DeviceGrantFlowHandle:     appRequest.DeviceGrantFlowHandle,
+			CIBAFlowID:                appRequest.CIBAFlowID,
+			CIBAFlowHandle:            appRequest.CIBAFlowHandle,
 			RegistrationFlowID:        appRequest.RegistrationFlowID,
 			RegistrationFlowHandle:    appRequest.RegistrationFlowHandle,
 			IsRegistrationFlowEnabled: appRequest.IsRegistrationFlowEnabled,
@@ -366,7 +404,8 @@ func (e *applicationExporter) GetResourceRules() *declarativeresource.ResourceRu
 // the ClientSecret variable is excluded from their export to avoid injecting an empty or invalid
 // placeholder into the YAML template. The FlowSecret variable is included only for a document that
 // refers to a Flow Secret, as a field a rule names is written even when it is empty.
-func (e *applicationExporter) GetResourceRulesForResource(resource interface{}) *declarativeresource.ResourceRules {
+func (e *applicationExporter) GetResourceRulesForResource(ctx context.Context,
+	resource interface{}) *declarativeresource.ResourceRules {
 	rules := e.GetResourceRules()
 	app, ok := applicationOf(resource)
 	if !ok {

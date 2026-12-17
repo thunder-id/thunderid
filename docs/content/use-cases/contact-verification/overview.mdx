@@ -1,0 +1,66 @@
+---
+title: Confirm Users Control Their Email Address and Mobile Number
+sidebar_label: Understand It
+docType: use-case
+sidebar_position: 1
+description: Record proof that a user controls their email address or mobile number, clear it when the contact changes, and share it with every application.
+---
+
+# Confirm Users Control Their Email Address and Mobile Number
+
+A customer of a travel-booking service updates the email address on their profile and mistypes one letter. Their next booking confirmation goes to a stranger's inbox, and so does the receipt after it. The service sent each message to the address it had stored, and nothing on the account said whether the customer had ever received anything there.
+
+## The Problem
+
+A stored email address or mobile number says where to send a message. It does not say whether the user receives what arrives there. Closing that gap brings its own challenges:
+
+- **A typed value proves nothing.** A customer, an administrator, or an import can store any address, including a mistyped one or someone else's.
+- **Proof belongs to one value.** A check made last month says nothing about the address saved today, so a changed contact has to lose its verified status at once.
+- **The code has to reach the stored contact.** A code sent to an address taken from the request proves control of that address instead.
+- **Every application asks the same question.** When each application runs its own confirmation and keeps its own flag, the answers drift apart, and a token cannot carry one trusted answer.
+
+## How It Works
+
+Solving this moves verification out of each application and into the **identity layer** that already holds the user's account. An application asks the identity layer to verify one contact. The identity layer sends a code to the value stored on the account, checks the code the user enters, and records the result on the account, where every application reads it.
+
+The customer from the travel-booking service verifies their corrected email address:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Customer
+    participant A as Booking application
+    participant IL as Identity layer
+    participant O as Other applications
+    C->>A: Asks to verify their email address
+    A->>IL: Starts verification for the signed-in customer
+    IL->>C: Sends a code to the stored email address
+    C->>A: Enters the code
+    A->>IL: Submits the code
+    IL->>IL: Records verification on the account
+    O->>IL: Read the status in tokens or from the account
+```
+
+The identity layer takes the customer from their access token, so one customer cannot start verification for another. It sends the code to the stored value, never to a value the application supplies, and records verification only if that value is still stored when the code is accepted. Other applications read the result in tokens, as of the customer's next sign-in, or from the account itself.
+
+:::tip Not Your Pattern?
+- If you need to stop repeated sign-in attempts or contain a compromised account, see [Account Protection](../../../guides/account-protection/overview).
+- If you are building sign-up, sign-in, and recovery for a consumer application from the start, see [Secure Consumer Access to Your Application](../../b2c/).
+:::
+
+## Keep Verification Current
+
+A month later, the customer moves to a new email address. The moment the new value is saved, the identity layer clears the old address's verification in the same write. Every way of changing the contact has to do this: the customer's own profile update, an administrator's update, and a sign-in journey that asks for missing details.
+
+Switching back to the earlier address does not restore its status, because the record belongs to one verification of one value. Removing a contact clears its verification too.
+
+Verification shows that the user received a message at that address at a point in time. [Design Decisions & Alternatives](../architecture-decisions#decide-what-an-unverified-contact-may-do) covers what it leaves to your application.
+
+## Read Verification in Your Applications
+
+Applications read the record in tokens, as the OpenID Connect `email_verified` claim, or from the user record through the identity layer's user API. Tokens cost no extra call but hold the value from sign-in, so [Choose Where Applications Read the Status](../architecture-decisions#choose-where-applications-read-the-status) covers when to read the current record instead.
+
+## Next Steps
+
+- [Design Decisions & Alternatives](../architecture-decisions) explains where verification belongs in a journey, which proof to use, where applications read the status, and what to plan for in production.
+- To set this up in <ProductName />, see [Build a Flow](../../../guides/flows/build-a-flow#go-further) for the verification flows, [Users](../../../guides/users/manage-users#email-address-and-mobile-number-verification) for verification status on user records, and [Claims & Scopes](../../../guides/protocols/oauth-oidc/claims-and-scopes#verified-contact-claims) for releasing `email_verified` to an application.

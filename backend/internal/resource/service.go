@@ -123,6 +123,10 @@ type ResourceServiceInterface interface {
 	// ValidateDeleteAction reports whether the action may be deleted and returns the scope it retires.
 	ValidateDeleteAction(ctx context.Context, resourceServerID string, resourceID *string,
 		id string) (*revocation.AccessRevocationTarget, *tidcommon.ServiceError)
+	// GetUnshareRevocationTarget returns the audience whose tokens an organization unit losing the resource server
+	// loses with it.
+	GetUnshareRevocationTarget(ctx context.Context, resourceServerID string) (
+		*revocation.AccessRevocationTarget, *tidcommon.ServiceError)
 	ValidatePermissions(
 		ctx context.Context, resourceServerID string, permissions []string,
 	) ([]string, *tidcommon.ServiceError)
@@ -186,9 +190,10 @@ type resourceService struct {
 	managed managedresource.StoreInterface
 }
 
-// projectOUValidator checks that the organization unit of a resource scoped to a project belongs to it.
+// projectOUValidator checks the project of a resource scoped to a project, and that its organization unit exists.
 type projectOUValidator interface {
-	ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError
+	ValidateProjectOU(ctx context.Context, projectID, ouID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
 // systemFlowProvider runs a system flow to completion. The flow engine implements it.
@@ -440,7 +445,7 @@ func (rs *resourceService) createResourceServer(
 		resourceServer.OUID); svcErr != nil {
 		return nil, svcErr
 	}
-	// A project checks that the resource server's organization unit belongs to it.
+	// A project checks that the resource server's organization unit exists.
 	if resourceServer.ProjectID != "" {
 		if svcErr := rs.validateProjectOU(ctx, resourceServer.ProjectID, resourceServer.OUID); svcErr != nil {
 			return nil, svcErr
@@ -643,12 +648,12 @@ func (rs *resourceService) GetResourceServerList(
 	return rs.listResourceServers(ctx, limit, offset, false, "")
 }
 
-// GetOrganizationResourceServerList retrieves the organization-view paginated list of resource servers. On a
-// deployment that serves projects, it leaves out the resource servers of a project unless includeAll is set.
+// GetOrganizationResourceServerList retrieves the organization-view paginated list of resource servers. It
+// leaves out the resource servers of a project unless includeAll is set.
 func (rs *resourceService) GetOrganizationResourceServerList(
 	ctx context.Context, limit, offset int, includeAll bool,
 ) (*ResourceServerList, *tidcommon.ServiceError) {
-	return rs.listResourceServers(ctx, limit, offset, !includeAll && rs.projectValidator != nil,
+	return rs.listResourceServers(ctx, limit, offset, !includeAll,
 		utils.IncludeAllQueryParam(includeAll))
 }
 
@@ -891,9 +896,10 @@ func (rs *resourceService) ProjectHasResourceServers(ctx context.Context, projec
 	return count > 0, nil
 }
 
-// validateProjectOU checks that a resource server's organization unit belongs to its project. It returns
-// ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization unit is
-// outside the project.
+// validateProjectOU checks a resource server's project and that its organization unit exists, which may be any
+// organization unit. It returns ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the
+// organization unit does not exist.
+// A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the
 // project ID and organization unit as given so that imported configuration retains them.
@@ -901,7 +907,7 @@ func (rs *resourceService) validateProjectOU(ctx context.Context, projectID, ouI
 	if rs.projectValidator == nil {
 		return nil
 	}
-	svcErr := rs.projectValidator.ValidateProjectOU(ctx, projectID, ouID)
+	svcErr := rs.projectValidator.ValidateProjectOU(ctx, projectID, ouID, security.ResourceTypeResourceServer)
 	switch {
 	case svcErr == nil:
 		return nil
@@ -909,6 +915,8 @@ func (rs *resourceService) validateProjectOU(ctx context.Context, projectID, ouI
 		return &ErrorInvalidProject
 	case svcErr.Code == projectscope.OUNotInProjectErrorCode:
 		return &ErrorOUNotInProject
+	case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+		return svcErr
 	default:
 		return &tidcommon.InternalServerError
 	}
@@ -1983,6 +1991,17 @@ func (rs *resourceService) publishEvent(ctx context.Context, name, targetType st
 		eventbus.NewEvent(ctx, name).With(audit.ChangePayload(ctx, target, action, svcErr)))
 }
 
+// GetUnshareRevocationTarget returns the resource server's identifier to revoke, read without an access check.
+func (rs *resourceService) GetUnshareRevocationTarget(
+	ctx context.Context, resourceServerID string,
+) (*revocation.AccessRevocationTarget, *tidcommon.ServiceError) {
+	resourceServer, svcErr := rs.getResourceServer(ctx, resourceServerID)
+	if svcErr != nil {
+		return nil, svcErr
+	}
+	return &revocation.AccessRevocationTarget{Audiences: []string{resourceServer.Identifier}}, nil
+}
+
 // ValidateDeleteAction runs DeleteAction's checks and returns the action's scope, revoked deployment-wide.
 func (rs *resourceService) ValidateDeleteAction(
 	ctx context.Context,
@@ -2452,9 +2471,10 @@ func (rs *resourceService) resolveUpdateOU(ctx context.Context, existingOUID str
 }
 
 // translateSharingError maps a sharing framework error into this service's own codes, except a refusal this
-// package's sharing hooks raise.
+// package's sharing hooks raise and the revocation an unshare runs refusing a change that needs too many entries.
 func translateSharingError(svcErr *tidcommon.ServiceError) *tidcommon.ServiceError {
-	if svcErr != nil && slices.Contains(sharingHookRefusals, svcErr.Code) {
+	if svcErr != nil && (slices.Contains(sharingHookRefusals, svcErr.Code) ||
+		svcErr.Code == revocation.ErrorEntryLimitExceeded.Code) {
 		return svcErr
 	}
 	return sharingErrors.Translate(svcErr)

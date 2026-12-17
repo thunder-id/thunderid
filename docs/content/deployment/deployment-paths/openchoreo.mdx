@@ -87,8 +87,10 @@ openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
 openssl ecparam -name prime256v1 -genkey -noout -out ecdsa-signing.key
 openssl req -new -x509 -nodes -days 3650 -key ecdsa-signing.key \
   -out ecdsa-signing.cert \
-  -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+  -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1,URI:<SERVER_PUBLIC_URL>"
 ```
+
+Replace `<SERVER_PUBLIC_URL>` with the server's public URL, including any port or path. Credentials the server issues carry that URL as their issuer, and a credential issuer connection trusts them only when the URI SAN of the ECDSA certificate names it.
 
 ## Store the Environment Values
 

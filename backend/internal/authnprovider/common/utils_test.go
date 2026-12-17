@@ -50,3 +50,21 @@ func (s *UtilsTestSuite) TestValidUntilOf() {
 		})
 	}
 }
+
+func (s *UtilsTestSuite) TestIsFederatedCredential() {
+	cases := map[string]struct {
+		credentials map[string]interface{}
+		want        bool
+	}{
+		"federated":        {map[string]interface{}{CredentialTypeFederated: "code"}, true},
+		"presentation":     {map[string]interface{}{CredentialTypeOpenID4VP: "vp"}, true},
+		"password":         {map[string]interface{}{"password": "secret"}, false},
+		"provisioned user": {map[string]interface{}{CredentialTypeProvisionedEntityID: "u1"}, false},
+		"none":             {nil, false},
+	}
+	for name, c := range cases {
+		s.Run(name, func() {
+			s.Equal(c.want, IsFederatedCredential(c.credentials))
+		})
+	}
+}

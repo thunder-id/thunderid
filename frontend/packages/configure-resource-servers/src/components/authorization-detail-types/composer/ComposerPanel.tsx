@@ -58,7 +58,7 @@ export default function ComposerPanel({
             {title}
           </Typography>
           {subtitle && (
-            <Typography variant="caption" color="text.secondary" component="div" noWrap>
+            <Typography variant="caption" component="div" noWrap sx={{color: 'text.secondary'}}>
               {subtitle}
             </Typography>
           )}

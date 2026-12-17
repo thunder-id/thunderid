@@ -49,7 +49,7 @@ beforeEach(() => {
 });
 
 describe('ValueEditDialog', () => {
-  it('sets a value the gateway does not hold, and closes once it is saved', async () => {
+  it('sets a value the runtime does not hold, and closes once it is saved', async () => {
     open('variable', {name: 'CLIENT_ID', references: [reference('CLIENT_ID', 'variable')], current: []});
 
     const dialog = await screen.findByRole('dialog');
@@ -63,7 +63,7 @@ describe('ValueEditDialog', () => {
     expect(puts()).toEqual([['/gateways/gw-dev/variables/CLIENT_ID', {value: 'orders', description: undefined}]]);
   });
 
-  it('edits a variable from what the gateway holds, keeping its description, and saves it unchanged as it was', async () => {
+  it('edits a variable from what the runtime holds, keeping its description, and saves it unchanged as it was', async () => {
     const stored = '["alpha","beta"]';
     open('variable', {
       name: 'CLIENT_ID',

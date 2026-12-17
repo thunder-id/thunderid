@@ -37,6 +37,9 @@ func (ts *ControlPlaneTestSuite) statusOf(gatewayID, projectID string) projectSt
 // defaultProjectID is the project the bootstrap creates, which holds the default flows and the Console.
 const defaultProjectID = "01900000-0000-7000-8000-000000000002"
 
+// defaultOUID is the organization unit the bootstrap creates, which a data plane places resources in.
+const defaultOUID = "01900000-0000-7000-8000-000000000001"
+
 // consoleAppID is the Console application the bootstrap creates in the default project.
 const consoleAppID = "01900000-0000-7000-8000-000000000060"
 
@@ -46,16 +49,15 @@ const consoleAppID = "01900000-0000-7000-8000-000000000060"
 // Console's export refers to.
 func (ts *ControlPlaneTestSuite) deployDefaultProject(gatewayID string) {
 	ts.T().Helper()
-	status, raw := ts.toDataPlane(http.MethodPut, "/variables/"+variableName("APPLICATION", consoleAppID, "CLIENT_ID"),
+	status, raw := ts.toTarget(http.MethodPut, "/variables/"+variableName("APPLICATION", consoleAppID, "CLIENT_ID"),
 		map[string]any{"value": "CONSOLE"})
 	ts.Require().Less(status, http.StatusBadRequest, string(raw))
-	status, raw = ts.toDataPlane(http.MethodPut,
+	status, raw = ts.toTarget(http.MethodPut,
 		"/variables/"+variableName("APPLICATION", consoleAppID, "REDIRECT_URIS"),
-		map[string]any{"value": `["` + testutils.DataPlaneURL + `/console"]`})
+		map[string]any{"value": `["` + testutils.TargetDataPlaneURL + `/console"]`})
 	ts.Require().Less(status, http.StatusBadRequest, string(raw))
-	code, raw := ts.call(http.MethodPost, "/configuration-versions", map[string]any{"note": "the default flows"}, nil)
-	ts.Require().Contains([]int{http.StatusCreated, http.StatusOK}, code, string(raw))
-	code, raw = ts.call(http.MethodPost, "/gateways/"+gatewayID+"/apply", map[string]any{"project": defaultProjectID}, nil)
+	ts.captureVersion("the default flows", nil)
+	code, raw := ts.applyToTarget(gatewayID, map[string]any{"project": defaultProjectID}, nil)
 	ts.Require().Equal(http.StatusOK, code, string(raw))
 }
 
@@ -63,13 +65,12 @@ func (ts *ControlPlaneTestSuite) deployDefaultProject(gatewayID string) {
 func (ts *ControlPlaneTestSuite) addProjectApp(gatewayID, projectID string) string {
 	ts.T().Helper()
 	var app struct{ ID string }
-	code, raw := ts.call(http.MethodPost, "/applications", map[string]any{"name": unique("Rollback App"),
-		"projectId": projectID, "type": "m2m"}, &app)
+	code, raw := ts.callAtSource(http.MethodPost, "/applications", map[string]any{"name": unique("Rollback App"),
+		"projectId": projectID, "type": "m2m", "ouId": defaultOUID}, &app)
 	ts.Require().Equal(http.StatusCreated, code, string(raw))
-	ts.T().Cleanup(func() { ts.call(http.MethodDelete, "/applications/"+app.ID, nil, nil) })
-	code, raw = ts.call(http.MethodPost, "/configuration-versions", map[string]any{"note": "a project app"}, nil)
-	ts.Require().Contains([]int{http.StatusCreated, http.StatusOK}, code, string(raw))
-	code, raw = ts.call(http.MethodPost, "/gateways/"+gatewayID+"/apply", map[string]any{"project": projectID}, nil)
+	ts.T().Cleanup(func() { ts.callAtSource(http.MethodDelete, "/applications/"+app.ID, nil, nil) })
+	ts.captureVersion("a project app", nil)
+	code, raw = ts.applyToTarget(gatewayID, map[string]any{"project": projectID}, nil)
 	ts.Require().Equal(http.StatusOK, code, string(raw))
 	return app.ID
 }
@@ -78,7 +79,8 @@ func (ts *ControlPlaneTestSuite) addProjectApp(gatewayID, projectID string) stri
 // stands, can be rolled back once to its last deploy's earlier state, and reports that rollback as its
 // last write; its rollback point outlives the bound on kept masters.
 func (ts *ControlPlaneTestSuite) TestAProjectIsDeployedReportedAndRolledBack() {
-	gatewayID := ts.registerDataPlane()
+	ts.registerSource()
+	gatewayID := ts.registerTarget()
 	ts.deployDefaultProject(gatewayID)
 	var created struct{ ID string }
 	handle := unique("rollback")

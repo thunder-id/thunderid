@@ -1,0 +1,447 @@
+---
+title: Register Personal Agents
+docType: guide
+sidebar_position: 10
+persona: iam
+description: Register personal agents in {{ProductName}} through a registration flow started by the user or the agent, or register one for a user as an administrator.
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Register Personal Agents
+
+Register a personal agent through the registration flow of one of your applications. The flow collects the agent's details, signs the user in, and creates the agent with that user as its owner. Either side can start it: the user from your application, or the agent itself through the Flow Execution API. The user signs in either way.
+
+The example below is for an online shop whose customers register their own agents. The agent starts the registration and hands its customer a link, and the customer finishes the registration in their browser. An administrator can also register a personal agent for a user, through the agent management API or a declarative file.
+
+## Prerequisites
+
+- <ProductName /> is running. See [Get Started](../../../../getting-started/get-thunderid).
+- An application registered in <ProductName />. Personal agents are registered through this application's registration flow. See [Manage Applications](../../../applications/manage-applications).
+
+## How registration works
+
+A personal agent is registered through the application's `REGISTRATION` flow.
+
+- **Who starts it.** The user can start it from your application, such as a customer portal they already sign in to. The agent can start it through the Flow Execution API, with the application's `applicationId` and `flowType: REGISTRATION`. Registration flows need no Flow Secret or administrative permission. See the [Flow Execution API Reference](../../../../apis#tag/flow-execution).
+- **How the user signs in.** Add a sign-in step, a `CALL` node to the application's own sign-in flow, or let your application send the token of a user already signed in to it. See [Decide who becomes the owner](#decide-who-becomes-the-owner).
+- **When the agent starts it.** The flow hands the rest of the registration to the user. It returns an invite link to the agent, the agent gives the link to the user, and the flow continues in the user's browser, where the user signs in.
+- **What it collects.** You decide which of the agent's details the flow asks for. It must collect at least one redirect URI (`redirectUris`), which the authorization code grant needs.
+- **What it creates.** A registration flow creates only personal agents, so it never creates an agent that acts on its own authority.
+
+### Decide who becomes the owner
+
+<ProductName /> needs to know the owner by the time the flow creates the agent, and takes them from one of two places, in this order:
+
+1. **A user who signed in during the flow.** When the flow has a sign-in step, the user who signs in there becomes the owner, whoever runs the remaining steps. Add the step before the agent is created, as a `CALL` node to the application's sign-in flow. The step works whoever starts the flow, and it is the only option when the agent starts it, since an agent has no user token to send.
+2. **The caller's access token.** When the flow has no sign-in step, the caller of the request that creates the agent becomes the owner. Your application sends the signed-in user's access token in the `Authorization` header of each flow request. <ProductName /> accepts the token only when it is the user's own token, issued to the application whose registration flow is running. A delegated token, such as an agent's token for its owner, does not count.
+
+If neither supplies a user, the flow fails and creates nothing.
+
+## Example: an agent registers itself
+
+In the shop's registration, the agent starts the flow and the customer finishes it in <ProductName />'s sign-in pages:
+
+1. The agent starts the application's `REGISTRATION` flow and submits its name, redirect URI, and public key.
+2. The flow returns an invite link to the agent. The agent shows the link to the customer and opens it in their browser, and the agent's part ends there.
+3. The customer opens the link. <ProductName />'s sign-in pages continue the same flow in the customer's browser and ask the customer to sign in.
+4. The customer approves the agent. <ProductName /> creates it with the customer as its owner and shows its client ID.
+5. The customer passes the client ID to the agent, which then gets tokens as described in [Personal Agent Sign-In and Tokens](../sign-in-and-tokens).
+
+The agent never sees the customer's password or holds a token of the customer's. Registering it grants it nothing: the first time it needs access, the customer signs in again and approves what it asks for.
+
+The link only continues the flow. It proves nothing about who opened it, so the flow signs the customer in before they approve, and whoever signs in becomes the owner. The agent gives the link only to the customer it acts for.
+
+### Build the sign-in flow
+
+The registration flow signs the customer in by calling an `AUTHENTICATION` flow. This one asks for a username and password:
+
+```json
+{
+  "name": "Personal Agent Registration Sign-In",
+  "handle": "personal-agent-registration-sign-in-flow",
+  "flowType": "AUTHENTICATION",
+  "ouId": "<organization-unit-id>",
+  "nodes": [
+    { "id": "start", "type": "START", "onSuccess": "prompt_credentials" },
+    {
+      "id": "prompt_credentials",
+      "type": "PROMPT",
+      "meta": {
+        "components": [
+          { "type": "TEXT", "id": "text_sign_in_heading", "label": "Sign in to approve your agent", "variant": "HEADING_1" },
+          {
+            "type": "BLOCK",
+            "id": "block_credentials",
+            "components": [
+              { "id": "input_username", "ref": "username", "type": "TEXT_INPUT", "label": "Username", "required": true },
+              { "id": "input_password", "ref": "password", "type": "PASSWORD_INPUT", "label": "Password", "required": true },
+              { "type": "ACTION", "id": "action_sign_in", "label": "Sign in", "variant": "PRIMARY", "eventType": "SUBMIT" }
+            ]
+          }
+        ]
+      },
+      "prompts": [
+        {
+          "inputs": [
+            { "ref": "input_username", "identifier": "username", "type": "TEXT_INPUT", "required": true },
+            { "ref": "input_password", "identifier": "password", "type": "PASSWORD_INPUT", "required": true }
+          ],
+          "action": { "ref": "action_sign_in", "nextNode": "credentials_auth" }
+        }
+      ]
+    },
+    {
+      "id": "credentials_auth",
+      "type": "TASK_EXECUTION",
+      "executor": { "name": "CredentialsAuthExecutor" },
+      "onSuccess": "auth_assert",
+      "onIncomplete": "prompt_credentials"
+    },
+    {
+      "id": "auth_assert",
+      "type": "TASK_EXECUTION",
+      "executor": { "name": "AuthAssertExecutor" },
+      "onSuccess": "end"
+    },
+    { "id": "end", "type": "END" }
+  ]
+}
+```
+
+Replace `<organization-unit-id>` with the ID of the organization unit the flow belongs to. Create the flow with the [Flow Management API](../../../../apis#tag/flow-management) and note its ID. A wrong username or password asks again. To sign the customer in another way, such as with a passkey, use a flow with that method instead.
+
+### Build the registration flow
+
+The registration flow collects the agent's details, returns the invite link, calls the sign-in flow, asks the customer to approve, and creates the agent:
+
+```json
+{
+  "name": "Personal Agent Self Registration",
+  "handle": "personal-agent-self-registration-flow",
+  "flowType": "REGISTRATION",
+  "ouId": "<organization-unit-id>",
+  "nodes": [
+    { "id": "start", "type": "START", "onSuccess": "prompt_agent_details" },
+    {
+      "id": "prompt_agent_details",
+      "type": "PROMPT",
+      "prompts": [
+        {
+          "inputs": [
+            { "ref": "input_name", "identifier": "name", "type": "TEXT_INPUT", "required": true },
+            { "ref": "input_redirect_uris", "identifier": "redirectUris", "type": "TEXT_INPUT", "required": true },
+            { "ref": "input_public_key", "identifier": "publicKey", "type": "TEXT_INPUT", "required": true }
+          ],
+          "action": { "ref": "action_agent_details", "nextNode": "generate_invite" }
+        }
+      ]
+    },
+    {
+      "id": "generate_invite",
+      "type": "TASK_EXECUTION",
+      "properties": { "exposeInviteLink": true },
+      "executor": { "name": "InviteExecutor", "mode": "generate" },
+      "onSuccess": "verify_invite"
+    },
+    {
+      "id": "verify_invite",
+      "type": "TASK_EXECUTION",
+      "executor": {
+        "name": "InviteExecutor",
+        "mode": "verify",
+        "inputs": [{ "identifier": "inviteToken", "type": "HIDDEN", "required": true }]
+      },
+      "onSuccess": "call_owner_sign_in"
+    },
+    {
+      "id": "call_owner_sign_in",
+      "type": "CALL",
+      "flow": { "ref": "<sign-in-flow-id>" },
+      "onSuccess": "prompt_approve"
+    },
+    {
+      "id": "prompt_approve",
+      "type": "PROMPT",
+      "meta": {
+        "components": [
+          { "type": "TEXT", "id": "text_approve_heading", "label": "Approve your agent", "variant": "HEADING_1" },
+          {
+            "type": "TEXT",
+            "id": "text_approve_message",
+            "label": "An agent asked to be registered as yours. Approve only if you asked it to.",
+            "variant": "BODY_1"
+          },
+          {
+            "type": "BLOCK",
+            "id": "block_approve",
+            "components": [
+              { "type": "ACTION", "id": "action_approve", "label": "Approve", "variant": "PRIMARY", "eventType": "SUBMIT" },
+              { "type": "ACTION", "id": "action_decline", "label": "Decline", "variant": "OUTLINED", "eventType": "SUBMIT" }
+            ]
+          }
+        ]
+      },
+      "prompts": [
+        { "inputs": [], "action": { "ref": "action_approve", "nextNode": "agent_type_resolution" } },
+        { "inputs": [], "action": { "ref": "action_decline", "nextNode": "registration_declined" } }
+      ]
+    },
+    {
+      "id": "agent_type_resolution",
+      "type": "TASK_EXECUTION",
+      "properties": { "allowedAgentTypes": ["default"] },
+      "executor": { "name": "AgentTypeResolver" },
+      "onSuccess": "agent_attribute_uniqueness"
+    },
+    {
+      "id": "agent_attribute_uniqueness",
+      "type": "TASK_EXECUTION",
+      "executor": { "name": "AttributeUniquenessValidator" },
+      "onSuccess": "agent_provisioning",
+      "onIncomplete": "fix_agent_details"
+    },
+    {
+      "id": "agent_provisioning",
+      "type": "TASK_EXECUTION",
+      "executor": {
+        "name": "ProvisioningExecutor",
+        "inputs": [
+          { "identifier": "kind", "type": "TEXT_INPUT", "required": true, "defaultValue": "personal-assistant", "constant": true },
+          {
+            "identifier": "authFlowHandle",
+            "type": "TEXT_INPUT",
+            "required": true,
+            "defaultValue": "default-personal-agent-auth-flow",
+            "constant": true
+          },
+          {
+            "identifier": "alwaysPromptConsent",
+            "type": "TEXT_INPUT",
+            "required": true,
+            "defaultValue": "true",
+            "constant": true
+          }
+        ]
+      },
+      "onSuccess": "agent_registered"
+    },
+    {
+      "id": "fix_agent_details",
+      "type": "PROMPT",
+      "meta": {
+        "components": [
+          { "type": "TEXT", "id": "text_fix_heading", "label": "Check your agent's details", "variant": "HEADING_1" },
+          {
+            "type": "BLOCK",
+            "id": "block_fix",
+            "components": [
+              { "type": "DYNAMIC_INPUT_PLACEHOLDER", "id": "dynamic_agent_inputs" },
+              { "type": "ACTION", "id": "action_fix", "label": "Register agent", "variant": "PRIMARY", "eventType": "SUBMIT" }
+            ]
+          }
+        ]
+      },
+      "prompts": [{ "inputs": [], "action": { "ref": "action_fix", "nextNode": "agent_attribute_uniqueness" } }]
+    },
+    {
+      "id": "agent_registered",
+      "type": "PROMPT",
+      "meta": {
+        "components": [
+          { "type": "TEXT", "id": "text_registered_heading", "label": "Your agent is registered", "variant": "HEADING_1" },
+          {
+            "type": "TEXT",
+            "id": "text_registered_message",
+            "label": "Copy the client ID and give it to your agent.",
+            "variant": "BODY_1"
+          },
+          { "type": "COPYABLE_TEXT", "id": "copy_client_id", "label": "Client ID", "source": "clientId" }
+        ]
+      },
+      "message": "Agent registered",
+      "next": "registration_finished"
+    },
+    {
+      "id": "registration_declined",
+      "type": "PROMPT",
+      "meta": {
+        "components": [
+          { "type": "TEXT", "id": "text_declined_heading", "label": "Registration declined", "variant": "HEADING_1" }
+        ]
+      },
+      "message": "Registration declined",
+      "next": "registration_finished"
+    },
+    {
+      "id": "registration_finished",
+      "type": "PROMPT",
+      "meta": {
+        "components": [
+          { "type": "TEXT", "id": "text_finished_heading", "label": "You can close this page", "variant": "HEADING_1" }
+        ]
+      },
+      "message": "Registration finished",
+      "next": "end"
+    },
+    { "id": "end", "type": "END" }
+  ]
+}
+```
+
+Replace `<organization-unit-id>` with the ID of the organization unit the flow belongs to, and `<sign-in-flow-id>` with the ID of the sign-in flow. Create the flow with the Flow Management API. Then, on the application, select the sign-in flow as its sign-in flow and this flow as its registration flow, and turn registration on. The `CALL` node must call the application's own sign-in flow, so everyone who signs in to the application goes through it, including its "Sign in to approve your agent" heading. Use an application dedicated to agent registration, or have the `CALL` node call the application's existing sign-in flow instead. See [Configure Sign-In, Registration, Recovery, and Device Authorization Flows](../../../applications/application-settings#configure-sign-in-registration-recovery-and-device-authorization-flows).
+
+The `agent_provisioning` node creates the agent. See [Fixed values](#fixed-values) for its constant inputs. A few other nodes need care when you adapt this flow:
+
+- **`prompt_agent_details`** takes the details the agent submits through the Flow Execution API. It carries no `meta`, since the agent reads the returned inputs instead of a rendered page. The prompts after the invite link carry `meta`, because they run in the customer's browser.
+- **`generate_invite`** sets `exposeInviteLink`, so the flow response carries the invite link in `additionalData.inviteLink` and no email or SMS step is needed. In the flow builder, this is **Include the invite link in the flow response** on the **Generate Invite** step. See **Generate Invite** in [Invitations and User Onboarding](../../../flows/advanced-configurations#invitations-and-user-onboarding).
+- **`verify_invite`** waits for the link's token, which <ProductName />'s invite page submits when the customer opens the link. From here on, the flow runs in the customer's browser.
+- **`call_owner_sign_in`** runs the sign-in flow. The customer who signs in there becomes the owner.
+- **`agent_type_resolution`** resolves the agent's type. A registration flow needs a type resolver on every route to provisioning, and this flow registers only agents, so it needs no `UserTypeResolver`.
+- **`agent_attribute_uniqueness`** checks the agent's unique attributes, such as its name, before the agent is created.
+- **`fix_agent_details`** asks the customer again for a value another agent already has. Its `DYNAMIC_INPUT_PLACEHOLDER` shows only that value.
+- **`registration_finished`** keeps the client ID on screen. A page that leads straight to the end completes the flow, and the sign-in pages then leave it at once, so `agent_registered` and `registration_declined` lead here instead.
+
+Any other refusal ends the flow, such as a public key or redirect URI that fails validation. The agent then starts a new registration with corrected details.
+
+### Run the registration as the agent
+
+The agent starts the flow with the application's ID and sets `verbose` to `true`. The agent itself reads only the returned inputs. The customer's sign-in pages, however, draw each later prompt from its `meta` components, and the flow returns those only when it was started with `verbose` set to `true`.
+
+```bash
+curl -X POST https://localhost:8090/flow/execute \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "applicationId": "<application-id>",
+    "flowType": "REGISTRATION",
+    "verbose": true
+  }'
+```
+
+The response asks for the agent's details. The agent answers with the `executionId` and `challengeToken` from the previous response. It sends its public key as a JWKS document in a string:
+
+```bash
+curl -X POST https://localhost:8090/flow/execute \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "executionId": "<execution-id>",
+    "challengeToken": "<challenge-token>",
+    "action": "action_agent_details",
+    "inputs": {
+      "name": "Spending Assistant",
+      "redirectUris": "https://assistant.example.com/callback",
+      "publicKey": "{\"keys\":[{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"<x>\",\"y\":\"<y>\",\"kid\":\"<key-id>\"}]}"
+    }
+  }'
+```
+
+The next response asks for `inviteToken` and carries the link in `data.additionalData.inviteLink`. The agent shows the link to the customer and opens it in their browser. Its part of the registration is done.
+
+## Fixed values
+
+Some values belong to your organization, not to whoever runs the flow. Set them on the `ProvisioningExecutor` node as constant inputs, as in the example. <ProductName /> applies a constant each time the node runs and ignores a submitted value for it. See [Default and Constant Input Values](../../../flows/advanced-configurations#default-and-constant-input-values).
+
+| Input | Value | Why fix it |
+|---|---|---|
+| `kind` | `personal-assistant` | A registration flow creates only personal agents. |
+| `authFlowHandle` | The handle of an authentication flow | Sets the sign-in flow the agent's authorizations run. Without it or `authFlowId`, the agent gets the shipped `default-personal-agent-auth-flow`. See [The sign-in flow](../sign-in-and-tokens#the-sign-in-flow). |
+| `authFlowId` | The ID of an authentication flow | Sets the sign-in flow by its ID instead of its handle. When both are given, `authFlowId` is used. |
+| `alwaysPromptConsent` | `true` or `false` | Whether the owner is asked for consent on every authorization. A personal agent gets `true` when no value is given. |
+| `validUntil` | An RFC 3339 date and time | Sets the agent's lifespan. Without it, the agent does not expire. Collect it with an input instead when each owner picks the end date. See [Set an Agent's Lifespan](../../agent-lifespan). |
+
+A constant holds for every agent the flow registers, and a change to it applies only to agents registered afterward.
+
+## Choose the agent's credential
+
+The agent's credential follows from what the flow collects.
+
+| The flow collects | The agent authenticates with |
+|---|---|
+| A `jwksUri`, a public HTTPS URL that serves the agent's keys, or a `publicKey`, an inline JWKS document | `private_key_jwt`, verified against the registered keys (recommended) |
+| Neither | `client_secret_basic`, with a client secret <ProductName /> creates |
+
+When both `jwksUri` and `publicKey` are collected, the JWKS URI is used.
+
+Prefer a key pair, as the example does by requiring `publicKey`. The agent generates the key pair itself and registers only the public key, so no secret is created, shown on a screen, or passed through the flow. An inline `publicKey` keeps the key with the agent's registration, so <ProductName /> never fetches it from the agent's machine. Collect a `jwksUri` instead when the agent publishes its keys at a public URL and rotates them on its own schedule. A client secret is returned once, in the response to whoever runs the step that creates the agent, which here is the owner's browser. See [Use a private key JWT](../../authentication#use-a-private-key-jwt) for how the agent signs its assertion.
+
+## What the agent gets
+
+A personal agent registered through a flow, either a registration flow or an administration flow, gets the setup below. An administrator who creates one through the API or a declarative file can choose its grant types, sign-in flow, and consent at creation instead.
+
+- **Grant types.** A personal agent may hold only the authorization code, CIBA (`urn:openid:params:grant-type:ciba`), Device Code (`urn:ietf:params:oauth:grant-type:device_code`), and refresh token grants. It never gets the client credentials, token exchange, or JWT bearer grants, so it cannot act on its own authority. A flow gives it the authorization code grant only, and the owner adds the others later. See [Owner Self-Service](../owner-self-service). Through the API or a declarative file, `grantTypes` can hold any of the four, and the authorization code grant is used when it is empty. Device Code also needs a Device Grant flow (`deviceGrantFlowId`), or creation fails with `AGT-1065`.
+- **PKCE.** With the authorization code grant, the agent gets response type `code` and PKCE is required. An agent created without that grant, such as one with CIBA alone, has neither.
+- **Client authentication.** `private_key_jwt` when the agent has a public key or JWKS URI, and a client secret otherwise. See [Choose the agent's credential](#choose-the-agents-credential).
+- **Sign-in flow.** The `authFlowHandle` or `authFlowId` the flow or the request gives, or `default-personal-agent-auth-flow` when neither is given.
+- **Consent.** Asked on every authorization by default. A flow turns it off by setting `alwaysPromptConsent` to `false`, the API or a declarative file by setting `loginConsent.alwaysPrompt` to `false`, and an administrator can turn it off later.
+
+## Register a personal agent for a user
+
+Only an administrator can register a personal agent for another user. The owner must be a user, and their account must not be suspended.
+
+<Tabs groupId="agent-config">
+<TabItem value="flow" label="Administration flow" default>
+
+Registering for another user takes an `ADMINISTRATION` flow. Add an `OwnerResolver` node, so the administrator selects the owner, and fix `kind` to `personal-assistant` on the provisioning node (see [Fixed values](#fixed-values)). Also add a `redirectUris` input to the agent details step, since the authorization code grant needs a redirect URI and the onboarding flow does not ask for one. The shipped `default-agent-onboarding-flow` shows the steps around them: `PermissionValidator`, which requires the `system:agent:create` or `org:agent:create` permission, then `AgentTypeResolver`, `OUResolverExecutor`, `OwnerResolver`, and provisioning.
+
+A registration flow cannot do this. It always registers the agent for the user who signs in during the flow, or whose access token runs it, and ignores any owner selected in it.
+
+</TabItem>
+<TabItem value="api" label="API">
+
+Create the agent with `kind` set to `personal-assistant` and `owner` set to the user's ID:
+
+```bash
+curl -X POST https://localhost:8090/agents \
+  -H 'Authorization: Bearer <ADMIN_TOKEN>' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "ouId": "<organization-unit-id>",
+    "type": "default",
+    "kind": "personal-assistant",
+    "owner": { "id": "<owner-user-id>" },
+    "attributes": { "name": "Spending Assistant" },
+    "inboundAuthConfig": [
+      {
+        "type": "oauth2",
+        "config": {
+          "grantTypes": ["authorization_code"],
+          "responseTypes": ["code"],
+          "redirectUris": ["https://assistant.example.com/callback"],
+          "pkceRequired": true
+        }
+      }
+    ]
+  }'
+```
+
+`owner` is required when `kind` is `personal-assistant`. The control plane also requires `projectId`. To have the agent authenticate with `private_key_jwt`, set `certificate` in the OAuth configuration. Use `{ "type": "JWKS", "value": "<JWKS document>" }`, the API's form of `publicKey`, or `{ "type": "JWKS_URI", "value": "<JWKS URI>" }`, the API's form of `jwksUri`. Without it, the agent gets a client secret. Unlike a flow, the API lets you set the agent's grant types, sign-in flow, and consent at creation. See [What the agent gets](#what-the-agent-gets) and the [Agents API Reference](../../../../apis#tag/agents).
+
+</TabItem>
+<TabItem value="declarative" label="Declarative file">
+
+Set `kind: personal-assistant` and `owner` in the agent's declarative file. `owner` is an object with the user's `id`, not the ID as a string:
+
+```yaml
+kind: personal-assistant
+owner:
+  id: "<owner-user-id>"
+```
+
+A declarative personal agent cannot be changed or deleted at runtime, by the owner or by an administrator. See [Import Resources](../../../declarative-configurations/import-resources).
+
+</TabItem>
+</Tabs>
+
+## Troubleshooting
+
+| Error | Likely cause |
+|---|---|
+| User is not authenticated | No user signed in during the flow, and the request carried no usable access token. The token may be a delegated token, or one issued to a different application. |
+| Self-registration is not supported for agents | The flow tried to create an agent that is not a personal agent. Set `kind` to `personal-assistant` as a fixed value. |
+| The response has no invite link | The **Generate Invite** step does not set `exposeInviteLink`, the flow is not a registration flow, or a **Prepare Verification** step pinned an email address or mobile number. |
+| Invalid invite token | The link's token does not match the one this registration generated, for example because the link was changed. The agent starts a new registration. |
+| Invalid JWKS URI | The JWKS URI is not an HTTPS URL, or it points to a loopback, link-local, or private address. |
+| Invalid public key | The public key is not a JWKS document with at least one key. |
+| Owner suspended | The owner's account is suspended, so no personal agent can be created for them. |
+| Grant type not allowed | A grant other than the authorization code, CIBA, Device Code, and refresh token grants was requested for a personal agent. |

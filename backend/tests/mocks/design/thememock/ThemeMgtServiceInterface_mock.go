@@ -178,6 +178,88 @@ func (_c *ThemeMgtServiceInterfaceMock_DeleteTheme_Call) RunAndReturn(run func(c
 	return _c
 }
 
+// GetOrganizationThemeList provides a mock function for the type ThemeMgtServiceInterfaceMock
+func (_mock *ThemeMgtServiceInterfaceMock) GetOrganizationThemeList(ctx context.Context, limit int, offset int, includeAll bool) (*thememgt.ThemeList, *common.ServiceError) {
+	ret := _mock.Called(ctx, limit, offset, includeAll)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetOrganizationThemeList")
+	}
+
+	var r0 *thememgt.ThemeList
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int, bool) (*thememgt.ThemeList, *common.ServiceError)); ok {
+		return returnFunc(ctx, limit, offset, includeAll)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int, bool) *thememgt.ThemeList); ok {
+		r0 = returnFunc(ctx, limit, offset, includeAll)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*thememgt.ThemeList)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int, int, bool) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, limit, offset, includeAll)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// ThemeMgtServiceInterfaceMock_GetOrganizationThemeList_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOrganizationThemeList'
+type ThemeMgtServiceInterfaceMock_GetOrganizationThemeList_Call struct {
+	*mock.Call
+}
+
+// GetOrganizationThemeList is a helper method to define mock.On call
+//   - ctx context.Context
+//   - limit int
+//   - offset int
+//   - includeAll bool
+func (_e *ThemeMgtServiceInterfaceMock_Expecter) GetOrganizationThemeList(ctx any, limit any, offset any, includeAll any) *ThemeMgtServiceInterfaceMock_GetOrganizationThemeList_Call {
+	return &ThemeMgtServiceInterfaceMock_GetOrganizationThemeList_Call{Call: _e.mock.On("GetOrganizationThemeList", ctx, limit, offset, includeAll)}
+}
+
+func (_c *ThemeMgtServiceInterfaceMock_GetOrganizationThemeList_Call) Run(run func(ctx context.Context, limit int, offset int, includeAll bool)) *ThemeMgtServiceInterfaceMock_GetOrganizationThemeList_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		var arg3 bool
+		if args[3] != nil {
+			arg3 = args[3].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *ThemeMgtServiceInterfaceMock_GetOrganizationThemeList_Call) Return(themeList *thememgt.ThemeList, serviceError *common.ServiceError) *ThemeMgtServiceInterfaceMock_GetOrganizationThemeList_Call {
+	_c.Call.Return(themeList, serviceError)
+	return _c
+}
+
+func (_c *ThemeMgtServiceInterfaceMock_GetOrganizationThemeList_Call) RunAndReturn(run func(ctx context.Context, limit int, offset int, includeAll bool) (*thememgt.ThemeList, *common.ServiceError)) *ThemeMgtServiceInterfaceMock_GetOrganizationThemeList_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetTheme provides a mock function for the type ThemeMgtServiceInterfaceMock
 func (_mock *ThemeMgtServiceInterfaceMock) GetTheme(ctx context.Context, id string) (*thememgt.Theme, *common.ServiceError) {
 	ret := _mock.Called(ctx, id)

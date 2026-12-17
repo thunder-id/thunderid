@@ -40,3 +40,10 @@ type ResolvedAuthorizationMapping struct {
 type DirectTargetResolver func(ctx context.Context, idp *providers.IDPDTO,
 	claims map[string]interface{}) ([]providers.AuthorizationTarget, []providers.AuthorizationTarget,
 	*tidcommon.ServiceError)
+
+// TrustedCertificate is a named X.509 certificate a credential issuer connection trusts to sign the
+// credentials it issues.
+type TrustedCertificate struct {
+	Name        string `json:"name" yaml:"name"`
+	Certificate string `json:"certificate" yaml:"certificate"`
+}

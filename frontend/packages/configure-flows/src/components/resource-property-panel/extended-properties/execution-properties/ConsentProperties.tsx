@@ -32,8 +32,8 @@ function ConsentProperties({resource, onChange}: CommonResourcePropertiesPropsIn
   const promptValidityPeriodChecked = !!properties.promptValidityPeriod;
 
   return (
-    <Stack gap={2}>
-      <Typography variant="body2" color="text.secondary">
+    <Stack sx={{gap: 2}}>
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t('flows:core.executions.consent.description')}
       </Typography>
 
@@ -58,7 +58,7 @@ function ConsentProperties({resource, onChange}: CommonResourcePropertiesPropsIn
             fullWidth
             size="small"
             type="number"
-            inputProps={{min: 0}}
+            slotProps={{htmlInput: {min: 0}}}
           />
         )}
       </VariableBinding>

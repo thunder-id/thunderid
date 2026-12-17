@@ -427,7 +427,7 @@ export default function SimulationStepPreview({node, simulation}: SimulationStep
       paperSx={{overflow: 'hidden'}}
       header={
         <Box sx={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%'}}>
-          <Stack direction="row" spacing={1} alignItems="center" sx={{minWidth: 0}}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', minWidth: 0}}>
             <Typography variant="h6" noWrap>
               {t('flows:core.simulation.preview.title', 'End-user preview')}
             </Typography>
@@ -510,9 +510,9 @@ export default function SimulationStepPreview({node, simulation}: SimulationStep
               <Stack
                 direction="row"
                 spacing={1.25}
-                alignItems="flex-start"
                 data-testid="simulation-background-step"
                 sx={{
+                  alignItems: 'flex-start',
                   mx: 0.5,
                   px: 1.5,
                   py: 1.25,
@@ -525,7 +525,7 @@ export default function SimulationStepPreview({node, simulation}: SimulationStep
                   <Workflow size={16} />
                 </Box>
                 <Box>
-                  <Typography variant="body2" color="text.primary">
+                  <Typography variant="body2" sx={{color: 'text.primary'}}>
                     {backgroundStepLabel ??
                       t('flows:core.simulation.preview.noScreen', 'No screen is shown for this step')}
                   </Typography>
@@ -550,9 +550,7 @@ export default function SimulationStepPreview({node, simulation}: SimulationStep
         {hasScreen && (
           <Stack
             direction="row"
-            alignItems="center"
-            justifyContent="space-between"
-            sx={{px: 0.5, py: 1, flexShrink: 0}}
+            sx={{alignItems: 'center', justifyContent: 'space-between', px: 0.5, py: 1, flexShrink: 0}}
           >
             <Stack direction="row" spacing={0.25}>
               {PREVIEW_DEVICES.map((previewDevice: PreviewDevice) => (

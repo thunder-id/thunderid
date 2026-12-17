@@ -1538,6 +1538,8 @@ func TestHandleSelfUserMetadataGetRequest_Success(t *testing.T) {
 		Schema: json.RawMessage(`{"email":{"type":"string"}}`),
 	}
 	mockSvc.On("GetUserMetadata", mock.Anything, userID).Return(expectedSchema, nil)
+	mockSvc.On("GetSelfFlows", mock.Anything).
+		Return(SelfFlows{AttributeVerification: &SelfFlow{Handle: "acme-self-attribute-verification"}}).Once()
 
 	handler := newUserHandler(mockSvc)
 	req := httptest.NewRequest(http.MethodGet, "/users/me/meta", nil)
@@ -1549,9 +1551,13 @@ func TestHandleSelfUserMetadataGetRequest_Success(t *testing.T) {
 	require.Equal(t, http.StatusOK, rr.Code)
 	require.Contains(t, rr.Header().Get("Content-Type"), "application/json")
 
-	var res map[string]interface{}
+	var res struct {
+		Schema json.RawMessage `json:"schema"`
+		Flows  json.RawMessage `json:"flows"`
+	}
 	require.NoError(t, json.NewDecoder(rr.Body).Decode(&res))
-	require.NotNil(t, res["schema"])
+	require.JSONEq(t, `{"email":{"type":"string"}}`, string(res.Schema))
+	require.JSONEq(t, `{"attributeVerification":{"handle":"acme-self-attribute-verification"}}`, string(res.Flows))
 }
 
 func TestHandleSelfUserMetadataGetRequest_Unauthorized(t *testing.T) {

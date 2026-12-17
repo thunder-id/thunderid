@@ -29,6 +29,27 @@ func newDefinitionHandler(service PresentationDefinitionServiceInterface) *defin
 	return &definitionHandler{service: service}
 }
 
+// detail builds the response of a presentation definition, with whether it can sign users in.
+func (h *definitionHandler) detail(ctx context.Context, dto *PresentationDefinitionDTO) (
+	presentationDefinitionResponse, *tidcommon.ServiceError) {
+	resolved, svcErr := h.service.ResolveIssuers(ctx, dto)
+	if svcErr != nil {
+		return presentationDefinitionResponse{}, svcErr
+	}
+	return toResponse(*dto, resolved.CanSignIn), nil
+}
+
+// writtenDetail builds the response of a presentation definition that was just created or updated. The write has
+// already succeeded, so a failed issuer lookup reports canSignIn false rather than an error that reads as a failed
+// write. A read reports the failure.
+func (h *definitionHandler) writtenDetail(ctx context.Context,
+	dto *PresentationDefinitionDTO) presentationDefinitionResponse {
+	if response, svcErr := h.detail(ctx, dto); svcErr == nil {
+		return response
+	}
+	return toResponse(*dto, false)
+}
+
 // HandleCreate creates a presentation definition.
 func (h *definitionHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 	req, err := sysutils.DecodeJSONBody[presentationDefinitionRequest](r)
@@ -41,11 +62,11 @@ func (h *definitionHandler) HandleCreate(w http.ResponseWriter, r *http.Request)
 		writeDefinitionError(r.Context(), w, svcErr)
 		return
 	}
-	sysutils.WriteSuccessResponse(r.Context(), w, http.StatusCreated, toResponse(*created))
+	sysutils.WriteSuccessResponse(r.Context(), w, http.StatusCreated, h.writtenDetail(r.Context(), created))
 }
 
-// HandleList returns a minimal summary of all presentation definitions, or of a project's when the projectId
-// query parameter names one.
+// HandleList returns a minimal summary of the presentation definitions for the organization view, or of a
+// project's when the projectId query parameter names one.
 func (h *definitionHandler) HandleList(w http.ResponseWriter, r *http.Request) {
 	var summaries []PresentationDefinitionList
 	var svcErr *tidcommon.ServiceError
@@ -53,7 +74,12 @@ func (h *definitionHandler) HandleList(w http.ResponseWriter, r *http.Request) {
 		summaries, svcErr = h.service.ListPresentationDefinitionSummariesByProject(r.Context(),
 			sysutils.SanitizeString(query.Get(projectIDQueryParam)))
 	} else {
-		summaries, svcErr = h.service.ListPresentationDefinitionSummaries(r.Context())
+		includeAll, parseErr := sysutils.ParseIncludeAllQueryParam(query)
+		if parseErr != nil {
+			writeDefinitionError(r.Context(), w, &ErrorInvalidIncludeAll)
+			return
+		}
+		summaries, svcErr = h.service.ListOrganizationPresentationDefinitionSummaries(r.Context(), includeAll)
 	}
 	if svcErr != nil {
 		writeDefinitionError(r.Context(), w, svcErr)
@@ -74,7 +100,12 @@ func (h *definitionHandler) HandleGet(w http.ResponseWriter, r *http.Request) {
 		writeDefinitionError(r.Context(), w, svcErr)
 		return
 	}
-	sysutils.WriteSuccessResponse(r.Context(), w, http.StatusOK, toResponse(*dto))
+	response, svcErr := h.detail(r.Context(), dto)
+	if svcErr != nil {
+		writeDefinitionError(r.Context(), w, svcErr)
+		return
+	}
+	sysutils.WriteSuccessResponse(r.Context(), w, http.StatusOK, response)
 }
 
 // HandleUpdate updates a presentation definition.
@@ -94,7 +125,7 @@ func (h *definitionHandler) HandleUpdate(w http.ResponseWriter, r *http.Request)
 		writeDefinitionError(r.Context(), w, svcErr)
 		return
 	}
-	sysutils.WriteSuccessResponse(r.Context(), w, http.StatusOK, toResponse(*updated))
+	sysutils.WriteSuccessResponse(r.Context(), w, http.StatusOK, h.writtenDetail(r.Context(), updated))
 }
 
 // HandleDelete deletes a presentation definition.
@@ -114,35 +145,19 @@ func (h *definitionHandler) HandleDelete(w http.ResponseWriter, r *http.Request)
 // requestToDTO maps and sanitizes an API request to a managed DTO.
 func requestToDTO(req *presentationDefinitionRequest) *PresentationDefinitionDTO {
 	return &PresentationDefinitionDTO{
-		Handle:             sysutils.SanitizeString(req.Handle),
-		OUID:               sysutils.SanitizeString(req.OUID),
-		ProjectID:          sysutils.SanitizeString(req.ProjectID),
-		Name:               sysutils.SanitizeString(req.Name),
-		Description:        sysutils.SanitizeString(req.Description),
-		VCT:                sysutils.SanitizeString(req.VCT),
-		Format:             sysutils.SanitizeString(req.Format),
-		RequestedClaims:    sanitizeStrings(req.RequestedClaims),
-		MandatoryClaims:    sanitizeStrings(req.MandatoryClaims),
-		OptionalClaims:     sanitizeStrings(req.OptionalClaims),
-		ClaimValues:        sanitizeClaimValues(req.ClaimValues),
-		TrustedAuthorities: sanitizeTrustedAuthorities(req.TrustedAuthorities),
-		SubjectClaim:       sysutils.SanitizeString(req.SubjectClaim),
+		Handle:          sysutils.SanitizeString(req.Handle),
+		OUID:            sysutils.SanitizeString(req.OUID),
+		ProjectID:       sysutils.SanitizeString(req.ProjectID),
+		Name:            sysutils.SanitizeString(req.Name),
+		Description:     sysutils.SanitizeString(req.Description),
+		VCT:             sysutils.SanitizeString(req.VCT),
+		Format:          sysutils.SanitizeString(req.Format),
+		RequestedClaims: sanitizeStrings(req.RequestedClaims),
+		MandatoryClaims: sanitizeStrings(req.MandatoryClaims),
+		OptionalClaims:  sanitizeStrings(req.OptionalClaims),
+		ClaimValues:     sanitizeClaimValues(req.ClaimValues),
+		TrustedIssuers:  sanitizeStrings(req.TrustedIssuers),
 	}
-}
-
-// sanitizeTrustedAuthorities returns a new slice with each trusted authority's name and certificate sanitized.
-func sanitizeTrustedAuthorities(in []TrustedAuthority) []TrustedAuthority {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]TrustedAuthority, 0, len(in))
-	for _, a := range in {
-		out = append(out, TrustedAuthority{
-			Name:        sysutils.SanitizeString(a.Name),
-			Certificate: sysutils.SanitizeString(a.Certificate),
-		})
-	}
-	return out
 }
 
 // sanitizeStrings returns a new slice with each input string sanitized.

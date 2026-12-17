@@ -78,7 +78,15 @@ function ResourceDisplayImage({
   const icon = icons?.get(image);
 
   return icon ? (
-    <Box display="inline-flex" alignItems="center" justifyContent="center" sx={{color: 'text.primary', flexShrink: 0}}>
+    <Box
+      sx={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        color: 'text.primary',
+        flexShrink: 0,
+      }}
+    >
       <OxygenIcon icon={icon} size={size} />
     </Box>
   ) : null;

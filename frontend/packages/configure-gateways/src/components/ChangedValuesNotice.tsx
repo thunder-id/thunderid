@@ -61,8 +61,7 @@ export default function ChangedValuesNotice({changed}: ChangedValuesNoticeProps)
       </Typography>
       <Typography
         variant="body2"
-        color="text.secondary"
-        sx={{px: 1.5, py: 1, borderRadius: 1.5, bgcolor: 'action.hover'}}
+        sx={{color: 'text.secondary', px: 1.5, py: 1, borderRadius: 1.5, bgcolor: 'action.hover'}}
       >
         {t('changed.hint', 'These values take effect with this deploy, though no version carries them.')}
       </Typography>
@@ -75,7 +74,7 @@ export default function ChangedValuesNotice({changed}: ChangedValuesNoticeProps)
             data-testid={`changed-value-${entry.name}`}
             sx={{border: 1, borderColor: 'divider', borderRadius: 2, px: 1.5, py: 1}}
           >
-            <Stack direction="row" alignItems="center" spacing={1.5}>
+            <Stack direction="row" spacing={1.5} sx={{alignItems: 'center'}}>
               <Chip
                 size="small"
                 variant="outlined"
@@ -83,24 +82,23 @@ export default function ChangedValuesNotice({changed}: ChangedValuesNoticeProps)
                 sx={{height: 20, fontSize: 11, minWidth: 72, flexShrink: 0}}
               />
               <Box sx={{flex: 1, minWidth: 0}}>
-                <Typography variant="body2" fontWeight={500} noWrap title={label}>
+                <Typography variant="body2" noWrap title={label} sx={{fontWeight: 500}}>
                   {label}
                 </Typography>
                 {label !== entry.name && (
                   <Typography
                     variant="caption"
-                    color="text.secondary"
                     component="div"
                     noWrap
                     title={entry.name}
                     data-testid="changed-value-name"
-                    sx={{fontFamily: 'monospace'}}
+                    sx={{color: 'text.secondary', fontFamily: 'monospace'}}
                   >
                     {entry.name}
                   </Typography>
                 )}
                 {others && (
-                  <Typography variant="caption" color="text.secondary" component="div" noWrap>
+                  <Typography variant="caption" component="div" noWrap sx={{color: 'text.secondary'}}>
                     {t('changed.usedBy', 'used by {{names}}', {names: others})}
                   </Typography>
                 )}

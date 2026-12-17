@@ -257,28 +257,19 @@ function ResourcePanel({
                 id={`panel-${section.id}-header`}
                 sx={{
                   minHeight: 48,
-                  '&.Mui-expanded': {
-                    minHeight: 48,
-                  },
-                  '& .MuiAccordionSummary-content': {
-                    margin: '12px 0',
-                    gap: 1,
-                  },
+                  '&.Mui-expanded': {minHeight: 48},
+                  '& .MuiAccordionSummary-content': {margin: '12px 0', gap: 1},
                 }}
-                slotProps={{
-                  content: {
-                    sx: {alignItems: 'center'},
-                  },
-                }}
+                slotProps={{content: {sx: {alignItems: 'center'}}}}
               >
-                <Box component="span" display="inline-flex" alignItems="center" sx={{flexShrink: 0}}>
+                <Box component="span" sx={{display: 'inline-flex', alignItems: 'center', flexShrink: 0}}>
                   {section.icon}
                 </Box>
                 <Stack direction="column">
-                  <Typography variant="subtitle2" fontWeight={600}>
+                  <Typography variant="subtitle2" sx={{fontWeight: 600}}>
                     {t(section.titleKey, section.titleFallback)}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary" sx={{lineHeight: 1.3}}>
+                  <Typography variant="caption" sx={{color: 'text.secondary', lineHeight: 1.3}}>
                     {t(section.descriptionKey, section.descriptionFallback)}
                   </Typography>
                 </Stack>
@@ -294,12 +285,12 @@ function ResourcePanel({
           ))}
 
           {isSearching && visibleSections.length === 0 && (
-            <Stack alignItems="center" spacing={1} sx={{px: 2, py: 4, color: 'text.secondary'}}>
+            <Stack spacing={1} sx={{alignItems: 'center', px: 2, py: 4, color: 'text.secondary'}}>
               <SearchXIcon size={24} />
               <Typography variant="body2">
                 {t('flows:core.resourcePanel.search.noResults', 'No matching resources')}
               </Typography>
-              <Typography variant="caption" color="text.secondary" textAlign="center">
+              <Typography variant="caption" sx={{color: 'text.secondary', textAlign: 'center'}}>
                 {t(
                   'flows:core.resourcePanel.search.noResultsHint',
                   'Try a different keyword, such as "OTP", "Google", or "passkey"',

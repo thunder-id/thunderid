@@ -633,6 +633,26 @@ func (suite *ValidateTestSuite) TestAuthorizationDetailsConfig_Validate() {
 	}
 }
 
+func (suite *ValidateTestSuite) TestValidateProtectedResources() {
+	assert.NoError(suite.T(), ValidateProtectedResources(nil))
+	assert.NoError(suite.T(), ValidateProtectedResources([]string{
+		"https://shop.example.com", "https://mcp.example.com:8443/mcp", "https://api.example.com/v1?tenant=a",
+	}))
+	for _, resource := range []string{
+		"http://shop.example.com",
+		"https://shop.example.com#fragment",
+		"https://shop.example.com#",
+		"https:///path",
+		"shop.example.com",
+		"/relative",
+		"",
+		"https://shop.example.com/%zz",
+	} {
+		err := ValidateProtectedResources([]string{"https://ok.example.com", resource})
+		assert.ErrorContains(suite.T(), err, "oauth.protected_resources[1]", resource)
+	}
+}
+
 func (suite *ValidateTestSuite) TestAuthorizationDetailsConfig_IsTypeMetadataEnabled() {
 	enabled, disabled := true, false
 	assert.True(suite.T(), AuthorizationDetailsConfig{TypeMetadataEnabled: &enabled}.IsTypeMetadataEnabled())

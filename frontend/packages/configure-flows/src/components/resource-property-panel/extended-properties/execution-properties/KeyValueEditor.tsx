@@ -158,7 +158,7 @@ function KeyValueEditor({
   };
 
   return (
-    <Stack gap={1}>
+    <Stack sx={{gap: 1}}>
       {/* One grid for the headings and every row, so each caption sits over the field it names. */}
       <Box
         sx={{
@@ -172,10 +172,10 @@ function KeyValueEditor({
         {/* Headed once rather than per row: the fields repeat, so labelling each would too. */}
         {entries.length > 0 && (
           <Fragment>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{color: 'text.secondary'}}>
               {keyLabel}
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{color: 'text.secondary'}}>
               {valueLabel}
             </Typography>
             <Box />

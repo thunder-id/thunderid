@@ -1,0 +1,35 @@
+{
+  "id": "019a1f40-6a1c-7000-8000-5e5713d00016",
+  "handle": "system-resource-server-unshare-pre",
+  "name": "Resource server unshare, before the change",
+  "flowType": "SYSTEM",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "START",
+      "onSuccess": "pre_resource_server_unshare"
+    },
+    {
+      "id": "pre_resource_server_unshare",
+      "type": "TASK_EXECUTION",
+      "executor": {
+        "name": "AccessChangeValidator",
+        "mode": "resource_server_unshare"
+      },
+      "onSuccess": "revoke_tokens"
+    },
+    {
+      "id": "revoke_tokens",
+      "type": "TASK_EXECUTION",
+      "executor": {
+        "name": "CriteriaRevocationExecutor",
+        "mode": "revoke"
+      },
+      "onSuccess": "end"
+    },
+    {
+      "id": "end",
+      "type": "END"
+    }
+  ]
+}

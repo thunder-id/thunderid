@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import {fireEvent, render, screen, waitFor, userEvent, within} from '@thunderid/test-utils';
 import type {JSX} from 'react';
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
@@ -9,7 +9,6 @@ import UserAddFormPage from '../UserAddFormPage';
 
 const mockNavigate = vi.fn();
 const mockHttpRequest = vi.fn<(config: RecordedRequest) => Promise<{data: unknown}>>();
-const mockUseGetOrganizationUnits = vi.fn<(params: {placement?: boolean}, enabled: boolean) => unknown>();
 
 // Translations are shared across the suite, so keys are asserted rather than English copy.
 vi.mock('react-i18next', async (importOriginal) => {
@@ -39,44 +38,27 @@ vi.mock('@thunderid/react', async (importOriginal) => {
 });
 
 vi.mock('@thunderid/configure-organization-units', () => ({
-  useGetOrganizationUnits: (params: {placement?: boolean}, enabled: boolean) =>
-    mockUseGetOrganizationUnits(params, enabled),
   OrganizationUnitTreePicker: ({
     value,
     onChange,
     rootOuId = undefined,
     projectId = undefined,
-    withinOuId = undefined,
   }: {
     value: string;
     onChange: (ouId: string) => void;
     rootOuId?: string;
     projectId?: string;
-    withinOuId?: string;
   }) => (
-    <>
-      <button
-        type="button"
-        data-testid="ou-picker"
-        data-root={rootOuId}
-        data-project-id={projectId}
-        data-within={withinOuId}
-        data-value={value}
-        onClick={() => onChange('ou-child')}
-      >
-        pick ou
-      </button>
-      {projectId && (
-        <button type="button" data-testid="ou-picker-system" onClick={() => onChange('system-ou')}>
-          pick system ou
-        </button>
-      )}
-      {projectId && withinOuId && (
-        <button type="button" data-testid="ou-picker-within" onClick={() => onChange(withinOuId)}>
-          pick the type organization unit
-        </button>
-      )}
-    </>
+    <button
+      type="button"
+      data-testid="ou-picker"
+      data-root={rootOuId}
+      data-project-id={projectId}
+      data-value={value}
+      onClick={() => onChange('ou-child')}
+    >
+      pick ou
+    </button>
   ),
 }));
 
@@ -116,7 +98,6 @@ function requests(): RecordedRequest[] {
 describe('UserAddFormPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseGetOrganizationUnits.mockReturnValue({data: undefined, isLoading: false});
     mockHttpRequest.mockImplementation((config: RecordedRequest) => {
       if (config.method === 'POST' && config.url.endsWith('/users')) {
         return Promise.resolve({data: {id: 'user-1'}});
@@ -234,12 +215,16 @@ describe('UserAddFormPage', () => {
     expect(requests().filter((request) => request.method === 'POST')).toEqual([]);
   });
 
-  it('does not look up project organization units outside a project', () => {
+  it("offers the type's subtree without a project outside a project", async () => {
+    const user = userEvent.setup();
     render(<UserAddFormPage />);
 
-    expect(mockUseGetOrganizationUnits).toHaveBeenCalledWith({limit: 1, offset: 0, projectId: undefined}, false);
-    expect(mockUseGetOrganizationUnits).toHaveBeenCalledWith(expect.objectContaining({placement: true}), false);
-    expect(mockUseGetOrganizationUnits).not.toHaveBeenCalledWith(expect.anything(), true);
+    await user.click(await screen.findByRole('combobox'));
+    await user.click(within(await screen.findByRole('listbox')).getByText('Customer'));
+
+    const picker = await screen.findByTestId('ou-picker');
+    expect(picker).toHaveAttribute('data-root', 'ou-root');
+    expect(picker).not.toHaveAttribute('data-project-id');
   });
 
   describe('an administrator, added outside any project', () => {
@@ -370,11 +355,6 @@ describe('UserAddFormPage', () => {
     });
 
     it('gives no role in a project', async () => {
-      mockUseGetOrganizationUnits.mockImplementation((params: {placement?: boolean}) =>
-        params.placement
-          ? {data: {totalResults: 1}, isLoading: false}
-          : {data: {totalResults: 0, organizationUnits: []}, isLoading: false},
-      );
       giveAdministrators(['admins']);
       const user = userEvent.setup();
       await create(
@@ -390,10 +370,6 @@ describe('UserAddFormPage', () => {
   });
 
   describe('inside a project', () => {
-    afterEach(() => {
-      userTypes.types[0].ouId = 'ou-root';
-    });
-
     async function fillInProject(user: ReturnType<typeof userEvent.setup>): Promise<void> {
       render(
         <ProjectScopeProvider project={{id: 'project-1'}}>
@@ -404,15 +380,6 @@ describe('UserAddFormPage', () => {
       await user.click(await screen.findByRole('combobox'));
       await user.click(within(await screen.findByRole('listbox')).getByText('Customer'));
       await user.type(await screen.findByRole('textbox', {name: /username/i}), 'dave');
-    }
-
-    // The project's own organization units, and the placements the selected type allows in the project.
-    function mockLookups(projectOus: number, placements: number, placementsLoading = false): void {
-      mockUseGetOrganizationUnits.mockImplementation((params: {placement?: boolean}) =>
-        params.placement
-          ? {data: placementsLoading ? undefined : {totalResults: placements}, isLoading: placementsLoading}
-          : {data: {totalResults: projectOus, organizationUnits: []}, isLoading: false},
-      );
     }
 
     async function posted(user: ReturnType<typeof userEvent.setup>): Promise<unknown> {
@@ -455,7 +422,6 @@ describe('UserAddFormPage', () => {
       }
 
       it("offers the project's roles and gives the user the picked ones once created", async () => {
-        mockLookups(0, 1);
         serveRoles();
         const user = userEvent.setup();
         await fillInProject(user);
@@ -476,7 +442,6 @@ describe('UserAddFormPage', () => {
       });
 
       it('creates the user with no role when none is picked', async () => {
-        mockLookups(0, 1);
         serveRoles();
         const user = userEvent.setup();
         await fillInProject(user);
@@ -489,7 +454,6 @@ describe('UserAddFormPage', () => {
       });
 
       it('names the roles it could not give, stays, and cannot create the user again', async () => {
-        mockLookups(0, 1);
         serveRoles(['role-viewer']);
         const user = userEvent.setup();
         await fillInProject(user);
@@ -507,7 +471,6 @@ describe('UserAddFormPage', () => {
     });
 
     it('offers no roles when the project has none', async () => {
-      mockLookups(0, 1);
       const user = userEvent.setup();
       await fillInProject(user);
 
@@ -519,7 +482,6 @@ describe('UserAddFormPage', () => {
     });
 
     it("says so when the project's roles cannot be loaded, still lets the user be created, and retries the read", async () => {
-      mockLookups(0, 1);
       const respond = mockHttpRequest.getMockImplementation()!;
       mockHttpRequest.mockImplementation((config: RecordedRequest) =>
         config.url.includes('/roles?') ? Promise.reject(new Error('unavailable')) : respond(config),
@@ -558,59 +520,24 @@ describe('UserAddFormPage', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
-    it('creates the user in the selected project, without an organization unit to pick when the project has none', async () => {
-      mockLookups(0, 1);
+    it("offers the type's subtree, project roots included, and creates the user in the type's organization unit", async () => {
       const user = userEvent.setup();
       await fillInProject(user);
 
-      expect(mockUseGetOrganizationUnits).toHaveBeenCalledWith({limit: 1, offset: 0, projectId: 'project-1'}, true);
-      expect(screen.queryByTestId('ou-picker')).not.toBeInTheDocument();
-      expect(await posted(user)).toEqual({projectId: 'project-1', type: 'customer', attributes: {username: 'dave'}});
-    });
-
-    it('offers the placements of a type in the system organization unit and creates the user where the picker selects', async () => {
-      mockLookups(1, 2);
-      const user = userEvent.setup();
-      await fillInProject(user);
-
-      expect(mockUseGetOrganizationUnits).toHaveBeenCalledWith(
-        {limit: 1, offset: 0, projectId: 'project-1', placement: true, within: 'ou-root'},
-        true,
-      );
       const picker = screen.getByTestId('ou-picker');
+      expect(picker).toHaveAttribute('data-root', 'ou-root');
       expect(picker).toHaveAttribute('data-project-id', 'project-1');
-      expect(picker).toHaveAttribute('data-within', 'ou-root');
-      expect(picker).toHaveAttribute('data-value', '');
-      expect(picker).not.toHaveAttribute('data-root');
-      await user.click(screen.getByTestId('ou-picker-system'));
+      expect(picker).toHaveAttribute('data-value', 'ou-root');
 
       expect(await posted(user)).toEqual({
         projectId: 'project-1',
-        ouId: 'system-ou',
+        ouId: 'ou-root',
         type: 'customer',
         attributes: {username: 'dave'},
       });
     });
 
-    it('offers only the subtree of a type in a project organization unit and creates the user in it', async () => {
-      userTypes.types[0].ouId = 'ou-shop';
-      mockLookups(1, 1);
-      const user = userEvent.setup();
-      await fillInProject(user);
-
-      expect(screen.getByTestId('ou-picker')).toHaveAttribute('data-within', 'ou-shop');
-      await user.click(screen.getByTestId('ou-picker-within'));
-
-      expect(await posted(user)).toEqual({
-        projectId: 'project-1',
-        ouId: 'ou-shop',
-        type: 'customer',
-        attributes: {username: 'dave'},
-      });
-    });
-
-    it('creates the user in the picked project organization unit', async () => {
-      mockLookups(1, 2);
+    it('creates the user in the picked organization unit', async () => {
       const user = userEvent.setup();
       await fillInProject(user);
 
@@ -623,87 +550,6 @@ describe('UserAddFormPage', () => {
         attributes: {username: 'dave'},
       });
     });
-
-    it('says the type cannot be used in the project when it allows no placement there, and keeps submit disabled', async () => {
-      mockLookups(1, 0);
-      const user = userEvent.setup();
-      await fillInProject(user);
-
-      expect(screen.getByText('users:addForm.typeOutsideProject')).toBeInTheDocument();
-      expect(screen.queryByTestId('ou-picker')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'users:addForm.submit'})).toBeDisabled();
-    });
-
-    it('says the type cannot be used in a project without organization units when it is outside the system organization unit', async () => {
-      userTypes.types[0].ouId = 'ou-elsewhere';
-      mockLookups(0, 0);
-      const user = userEvent.setup();
-      await fillInProject(user);
-
-      expect(mockUseGetOrganizationUnits).toHaveBeenCalledWith(
-        {limit: 1, offset: 0, projectId: 'project-1', placement: true, within: 'ou-elsewhere'},
-        true,
-      );
-      expect(screen.getByText('users:addForm.typeOutsideProject')).toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'users:addForm.submit'})).toBeDisabled();
-    });
-
-    it('keeps submit disabled while the project organization units are loading', async () => {
-      mockUseGetOrganizationUnits.mockImplementation((params: {placement?: boolean}) =>
-        params.placement ? {data: {totalResults: 1}, isLoading: false} : {data: undefined, isLoading: true},
-      );
-      const user = userEvent.setup();
-      await fillInProject(user);
-
-      expect(screen.getByRole('button', {name: 'users:addForm.submit'})).toBeDisabled();
-    });
-
-    it("keeps submit disabled while the type's placements are loading", async () => {
-      mockLookups(0, 0, true);
-      const user = userEvent.setup();
-      await fillInProject(user);
-
-      expect(screen.queryByText('users:addForm.typeOutsideProject')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'users:addForm.submit'})).toBeDisabled();
-    });
-
-    it('keeps submit disabled until the picker selects an organization unit', async () => {
-      mockLookups(1, 2);
-      const user = userEvent.setup();
-      await fillInProject(user);
-
-      expect(screen.getByRole('button', {name: 'users:addForm.submit'})).toBeDisabled();
-      await user.click(screen.getByTestId('ou-picker'));
-      expect(screen.getByRole('button', {name: 'users:addForm.submit'})).toBeEnabled();
-    });
-
-    it.each([true, false])(
-      'says so when a placement read fails (the placements: %s), keeps submit disabled, and retries the failed read',
-      async (placementsFail) => {
-        const refetchProjectOus = vi.fn();
-        const refetchPlacements = vi.fn();
-        const failure = new Error('network down');
-        mockUseGetOrganizationUnits.mockImplementation((params: {placement?: boolean}) =>
-          params.placement
-            ? placementsFail
-              ? {data: undefined, isLoading: false, error: failure, refetch: refetchPlacements}
-              : {data: {totalResults: 1}, isLoading: false, error: null, refetch: refetchPlacements}
-            : placementsFail
-              ? {data: {totalResults: 1}, isLoading: false, error: null, refetch: refetchProjectOus}
-              : {data: undefined, isLoading: false, error: failure, refetch: refetchProjectOus},
-        );
-        const user = userEvent.setup();
-        await fillInProject(user);
-
-        expect(screen.queryByTestId('ou-picker')).not.toBeInTheDocument();
-        expect(screen.queryByText('users:addForm.typeOutsideProject')).not.toBeInTheDocument();
-        expect(screen.getByRole('button', {name: 'users:addForm.submit'})).toBeDisabled();
-
-        await user.click(screen.getByRole('button', {name: 'common:actions.refresh'}));
-        expect(refetchPlacements).toHaveBeenCalledTimes(placementsFail ? 1 : 0);
-        expect(refetchProjectOus).toHaveBeenCalledTimes(placementsFail ? 0 : 1);
-      },
-    );
   });
 
   it("preselects the chosen type's organization unit and posts it when no other is picked", async () => {
@@ -803,12 +649,7 @@ describe('UserAddFormPage', () => {
       });
     });
 
-    it('uses it inside a project, where the picker chooses the placement', async () => {
-      mockUseGetOrganizationUnits.mockImplementation((params: {placement?: boolean}) =>
-        params.placement
-          ? {data: {totalResults: 2}, isLoading: false}
-          : {data: {totalResults: 1, organizationUnits: []}, isLoading: false},
-      );
+    it('uses it inside a project, with its organization unit preselected', async () => {
       const user = userEvent.setup();
       render(
         <ProjectScopeProvider project={{id: 'project-1'}}>
@@ -817,18 +658,16 @@ describe('UserAddFormPage', () => {
       );
 
       const picker = await screen.findByTestId('ou-picker');
-      expect(picker).toHaveAttribute('data-value', '');
+      expect(picker).toHaveAttribute('data-value', 'ou-root');
+      expect(picker).toHaveAttribute('data-project-id', 'project-1');
       expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
       await user.type(await screen.findByRole('textbox', {name: /username/i}), 'frank');
-      expect(screen.getByRole('button', {name: 'users:addForm.submit'})).toBeDisabled();
-
-      await user.click(picker);
       await user.click(screen.getByRole('button', {name: 'users:addForm.submit'}));
 
       await waitFor(() => {
         expect(requests().find((request) => request.method === 'POST')?.data).toEqual({
           projectId: 'project-1',
-          ouId: 'ou-child',
+          ouId: 'ou-root',
           type: 'customer',
           attributes: {username: 'frank'},
         });

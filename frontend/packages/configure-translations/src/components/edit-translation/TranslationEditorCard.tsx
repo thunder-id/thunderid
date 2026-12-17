@@ -99,7 +99,7 @@ export default function TranslationEditorCard({
         {isLoading && (
           <Box sx={{flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1.5}}>
             <CircularProgress size={20} />
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {t('editor.loading')}
             </Typography>
           </Box>
@@ -114,12 +114,14 @@ export default function TranslationEditorCard({
                 placeholder={t('editor.searchPlaceholder')}
                 value={search}
                 onChange={(e) => onSearchChange(e.target.value)}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <Search size={14} />
-                    </InputAdornment>
-                  ),
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Search size={14} />
+                      </InputAdornment>
+                    ),
+                  },
                 }}
               />
             </Box>

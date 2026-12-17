@@ -2,19 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {QueryErrorNotice, SettingsCard} from '@thunderid/components';
-import {useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useDataGridLocaleText} from '@thunderid/hooks';
-import {Alert, Avatar, Box, Button, DataGrid, IconButton, Stack, Tooltip} from '@wso2/oxygen-ui';
+import {Avatar, Box, Button, DataGrid, IconButton, Stack, Tooltip} from '@wso2/oxygen-ui';
 import {Eye, Plus, ShieldCheck, Trash2} from '@wso2/oxygen-ui-icons-react';
 import {useCallback, useMemo, useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import AddUserRolesDialog from './AddUserRolesDialog';
+import RemoveUserRoleDialog from './RemoveUserRoleDialog';
 import useAddUserToRoles from '../../api/useAddUserToRoles';
 import useGetAssignableRoles from '../../api/useGetAssignableRoles';
 import useGetUserRoles from '../../api/useGetUserRoles';
-import useRemoveUserFromRole from '../../api/useRemoveUserFromRole';
 import type {UserRole} from '../../models/users';
-import getUserErrorMessage from '../../utils/getUserErrorMessage';
 
 interface UserRolesSectionProps {
   userId: string;
@@ -44,8 +44,13 @@ export default function UserRolesSection({userId}: UserRolesSectionProps): JSX.E
     refetch: refetchAssigned,
   } = useGetUserRoles(userId, assignable?.roles);
   const addToRoles = useAddUserToRoles();
-  const removeFromRole = useRemoveUserFromRole();
   const [addDialogOpen, setAddDialogOpen] = useState(false);
+  // The pending removal keeps the user it was opened on, so it never applies to another user.
+  const [pendingRemoval, setPendingRemoval] = useState<{userId: string; role: UserRole} | null>(null);
+  // Moving to another user drops the pending removal, so it never reopens on the way back.
+  if (pendingRemoval && pendingRemoval.userId !== userId) {
+    setPendingRemoval(null);
+  }
   const [paginationModel, setPaginationModel] = useState<DataGrid.GridPaginationModel>({pageSize: 10, page: 0});
 
   const error = assignableError ?? assignedError;
@@ -121,10 +126,9 @@ export default function UserRolesSection({userId}: UserRolesSectionProps): JSX.E
                     aria-label={t('users:manageUser.sections.roles.remove', 'Remove {{role}}', {
                       role: params.row.name,
                     })}
-                    disabled={removeFromRole.isPending}
                     onClick={(event) => {
                       event.stopPropagation();
-                      removeFromRole.mutate({userId, roleId: params.row.id, ouId: params.row.assignmentOuId});
+                      setPendingRemoval({userId, role: params.row});
                     }}
                   >
                     <Trash2 size={14} />
@@ -134,22 +138,11 @@ export default function UserRolesSection({userId}: UserRolesSectionProps): JSX.E
           ]
         : []),
     ],
-    [t, canEdit, removeFromRole, userId],
+    [t, canEdit, userId],
   );
 
   return (
     <Stack spacing={3}>
-      {removeFromRole.isError && (
-        <Alert severity="error" onClose={() => removeFromRole.reset()}>
-          {getUserErrorMessage(
-            removeFromRole.error,
-            tForErrors,
-            'manageUser.sections.roles.removeError',
-            'Failed to remove the role. Please try again.',
-          )}
-        </Alert>
-      )}
-
       <SettingsCard
         title={t('users:manageUser.sections.roles.title', 'Assigned roles')}
         description={t(
@@ -223,6 +216,10 @@ export default function UserRolesSection({userId}: UserRolesSectionProps): JSX.E
           }}
           isSubmitting={addToRoles.isPending}
         />
+      )}
+
+      {pendingRemoval?.userId === userId && canEdit && (
+        <RemoveUserRoleDialog userId={userId} role={pendingRemoval.role} onClose={() => setPendingRemoval(null)} />
       )}
     </Stack>
   );

@@ -6,7 +6,7 @@ description: Editable SwiftUI profile form that loads and saves the authenticate
 
 # `UserProfile`
 
-The `UserProfile` component renders an editable profile form. It loads the user's current profile from `/scim2/Me` when it appears, presents editable fields for `displayName` and `phoneNumbers`, and saves changes via `ThunderIDClient.updateUserProfile`.
+The `UserProfile` component renders an editable profile form. It loads the user's current profile from `/users/me` when it appears, presents editable fields for `displayName` and `phoneNumbers`, and saves changes via `ThunderIDClient.updateUserProfile`.
 
 `UserProfile` requires `.thunderIDProvider(config:)` in its ancestor view hierarchy.
 
@@ -100,7 +100,7 @@ The content closure receives:
 
 | Parameter | Type | Description |
 | :--- | :--- | :--- |
-| `profile` | `UserProfile?` | The loaded profile from `/scim2/Me`. `nil` before the first load completes. |
+| `profile` | `UserProfile?` | The loaded profile from `/users/me`. `nil` before the first load completes. |
 | `fields` | `[String: Binding<String>]` | Bindings for the editable fields: `"displayName"` and `"phoneNumbers"`. |
 | `isLoading` | `Bool` | `true` while a load or save operation is in progress. |
 | `error` | `String?` | Error message from the last failed operation. `nil` on success. |

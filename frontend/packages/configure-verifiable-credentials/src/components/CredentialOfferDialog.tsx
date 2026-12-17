@@ -93,7 +93,7 @@ export default function CredentialOfferDialog({open, handle, onClose}: Credentia
           </Alert>
         )}
         {!isPending && deepLink && (
-          <Stack spacing={3} alignItems="center">
+          <Stack spacing={3} sx={{alignItems: 'center'}}>
             <Box sx={{p: 2, bgcolor: 'common.white', borderRadius: 2}}>
               <QrCode value={deepLink} size={240} />
             </Box>
@@ -103,25 +103,27 @@ export default function CredentialOfferDialog({open, handle, onClose}: Credentia
             <TextField
               fullWidth
               value={deepLink}
-              InputProps={{
-                readOnly: true,
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <Tooltip title={copied ? t('common:actions.copied') : t('offer.copy')}>
-                      <IconButton
-                        aria-label={t('offer.copy')}
-                        edge="end"
-                        onClick={(): void => {
-                          handleCopy(deepLink).catch(() => null);
-                        }}
-                      >
-                        {copied ? <Check size={16} /> : <Copy size={16} />}
-                      </IconButton>
-                    </Tooltip>
-                  </InputAdornment>
-                ),
-              }}
               sx={{'& input': {fontFamily: 'monospace', fontSize: '0.75rem'}}}
+              slotProps={{
+                input: {
+                  readOnly: true,
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <Tooltip title={copied ? t('common:actions.copied') : t('offer.copy')}>
+                        <IconButton
+                          aria-label={t('offer.copy')}
+                          edge="end"
+                          onClick={(): void => {
+                            handleCopy(deepLink).catch(() => null);
+                          }}
+                        >
+                          {copied ? <Check size={16} /> : <Copy size={16} />}
+                        </IconButton>
+                      </Tooltip>
+                    </InputAdornment>
+                  ),
+                },
+              }}
             />
           </Stack>
         )}

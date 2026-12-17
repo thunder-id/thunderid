@@ -248,15 +248,25 @@ paths:
                       key: "error.groupservice.invalid_project_description"
                       defaultValue: "No project exists with the given project ID"
                 ou-not-in-project:
-                  summary: The organization unit is outside the project
+                  summary: The organization unit does not exist
                   value:
                     code: "GRP-1022"
                     message:
                       key: "error.groupservice.ou_not_in_project"
-                      defaultValue: "Organization unit not in project"
+                      defaultValue: "Organization unit not found"
                     description:
                       key: "error.groupservice.ou_not_in_project_description"
-                      defaultValue: "A group in a project must be in the system organization unit or in an organization unit of the project"
+                      defaultValue: "The organization unit does not exist"
+                type-not-managed:
+                  summary: The project does not manage groups
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
         "409":
           description: Conflict
           content:
@@ -425,15 +435,25 @@ paths:
                       key: "error.groupservice.invalid_project_description"
                       defaultValue: "No project exists with the given project ID"
                 ou-not-in-project:
-                  summary: The organization unit is outside the project
+                  summary: The organization unit does not exist
                   value:
                     code: "GRP-1022"
                     message:
                       key: "error.groupservice.ou_not_in_project"
-                      defaultValue: "Organization unit not in project"
+                      defaultValue: "Organization unit not found"
                     description:
                       key: "error.groupservice.ou_not_in_project_description"
-                      defaultValue: "A group in a project must be in the system organization unit or in an organization unit of the project"
+                      defaultValue: "The organization unit does not exist"
+                type-not-managed:
+                  summary: The project does not manage groups
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 group-ou-change-not-allowed:
                   summary: Group has members, belongs to other groups, or is assigned roles
                   value:
@@ -1221,11 +1241,10 @@ components:
       name: includeAll
       required: false
       description: |
-        Without `projectId`, a Control Plane lists only the groups that belong to no project when the caller
+        Without `projectId`, a deployment lists only the groups that belong to no project when the caller
         can list the groups of every organization unit. An `ouId` filter, or a caller limited to some
         organization units, lists the groups of those units, project groups included. Set to `true` to list
-        the groups of every project as well. A Data Plane always lists every one, so it ignores this
-        parameter.
+        the groups of every project as well.
       schema:
         type: boolean
         default: false
@@ -1344,7 +1363,7 @@ components:
           description: "Required unless projectId is given, which places the group in the system organization unit when ouId is left out."
         projectId:
           type: string
-          description: "ID of the project the group belongs to. Leave it out for a group of the organization. A group in a project must be in the system organization unit or in an organization unit of the project."
+          description: "ID of the project the group belongs to. Leave it out for a group of the organization. A group in a project can be in any organization unit. On a Control Plane, the project must manage groups (`PRJ-1017`)."
         members:
           type: array
           description: "Members of the group. Every member must be owned by the organization unit given in `ouId` or shared with it."
@@ -1364,7 +1383,7 @@ components:
           format: uuid
         projectId:
           type: string
-          description: "ID of the project the group belongs to. An update that leaves it out keeps the group's project."
+          description: "ID of the project the group belongs to. An update that leaves it out keeps the group's project. On a Control Plane, the project must manage groups (`PRJ-1017`)."
 
     GroupListResponse:
       type: object

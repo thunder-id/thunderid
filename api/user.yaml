@@ -277,15 +277,25 @@ paths:
                       key: "error.userservice.invalid_project_description"
                       defaultValue: "No project exists with the given project ID"
                 ou-not-in-project:
-                  summary: The organization unit is outside the project
+                  summary: The organization unit does not exist
                   value:
                     code: "USR-1043"
                     message:
                       key: "error.userservice.ou_not_in_project"
-                      defaultValue: "Organization unit not in project"
+                      defaultValue: "Organization unit not found"
                     description:
                       key: "error.userservice.ou_not_in_project_description"
-                      defaultValue: "A user in a project must be in the system organization unit or in an organization unit of the project"
+                      defaultValue: "The organization unit does not exist"
+                type-not-managed:
+                  summary: The project does not manage users
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 invalid-credential:
                   summary: Invalid credential fields
                   value:
@@ -529,15 +539,25 @@ paths:
                       key: "error.userservice.invalid_project_description"
                       defaultValue: "No project exists with the given project ID"
                 ou-not-in-project:
-                  summary: The organization unit is outside the project
+                  summary: The organization unit does not exist
                   value:
                     code: "USR-1043"
                     message:
                       key: "error.userservice.ou_not_in_project"
-                      defaultValue: "Organization unit not in project"
+                      defaultValue: "Organization unit not found"
                     description:
                       key: "error.userservice.ou_not_in_project_description"
-                      defaultValue: "A user in a project must be in the system organization unit or in an organization unit of the project"
+                      defaultValue: "The organization unit does not exist"
+                type-not-managed:
+                  summary: The project does not manage users
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 invalid-credential:
                   summary: Invalid credential fields
                   value:
@@ -650,7 +670,7 @@ paths:
       description: |
         Sets new credential values (such as passwords) for a user. Only credential
         fields defined in the user type schema can be updated. System-managed
-        credentials (e.g. passkeys) are rejected.
+        credentials (e.g. passkeys and authenticator apps) are rejected.
 
         You do not need to provide all credential fields; only the fields present
         in the request body are updated.
@@ -1970,19 +1990,32 @@ paths:
       tags:
         - Self
       summary: Get self user schema metadata
+      description: |
+        Returns the schema of the caller's user type and the `SELF` flow an application starts for each
+        self-service task. Needs only the signed-in user's access token.
       security:
         - OAuth2: []
       responses:
         "200":
-          description: Schema metadata for the caller's user type
+          description: Schema metadata for the caller's user type and the self-service flows
           content:
             application/json:
               schema:
                 type: object
-                required: [schema]
+                required: [schema, flows]
                 properties:
                   schema:
                     $ref: '#/components/schemas/UserType/properties/schema'
+                  flows:
+                    $ref: '#/components/schemas/SelfFlows'
+              example:
+                schema:
+                  email:
+                    type: email
+                    required: true
+                flows:
+                  attributeVerification:
+                    handle: default-self-attribute-verification-flow
         "400":
           description: User type schema missing or not found
           content:
@@ -2375,8 +2408,8 @@ paths:
         Grant types must be a subset of `authorization_code`, `urn:openid:params:grant-type:ciba`,
         `urn:ietf:params:oauth:grant-type:device_code` and `refresh_token`. The device code grant needs the Device
         Grant flow an administrator assigned, so it is refused on an agent that has none (`AGT-1065`), and removing
-        the grant removes the flow. An empty list removes every grant, so the agent gets no tokens until one is
-        added.
+        the grant removes the flow. The CIBA grant works the same way with the CIBA flow an administrator assigned
+        (`AGT-1071`). An empty list removes every grant, so the agent gets no tokens until one is added.
         With `authorization_code`, the agent uses response type `code` and PKCE, and needs at least one redirect
         URI; without it, both are removed. A grant the owner removes is refused from then on, including for
         outstanding refresh tokens.
@@ -2838,7 +2871,7 @@ paths:
       summary: Update a self user credential
       description: |
         Sets one of the signed-in user's credentials that the user type's schema declares, such as a password.
-        Passkeys have their own registration and are refused here.
+        Passkeys and authenticator apps have their own registration and are refused here.
 
         - When the user holds the credential, `currentValue` must match it. A wrong value is not counted for
           account lockout, and a lock does not refuse the change, so limit request volume on this route with
@@ -2867,8 +2900,8 @@ paths:
         "400":
           description: >
             Bad request. The body has no `name` or `newValue` (`USR-1049`), names a credential the user type does not
-            declare or a passkey, or gives a value its schema refuses; or the user holds the credential and
-            `currentValue` is missing (`USR-1047`).
+            declare, a passkey or an authenticator app, or gives a value its schema refuses; or the user holds the
+            credential and `currentValue` is missing (`USR-1047`).
           content:
             application/json:
               schema:
@@ -3072,7 +3105,8 @@ paths:
       summary: Create a new user type schema
       description: |
         Creates a new user type schema that defines the structure and attributes
-        for a specific user type.
+        for a specific user type. A credential attribute named `totp` is refused: an authenticator app is
+        stored as a system-managed credential of that name.
       requestBody:
         required: true
         content:
@@ -3319,7 +3353,8 @@ paths:
       summary: Update a user type schema by ID
       description: |
         Updates an existing user type schema with new attribute definitions.
-        This operation replaces the entire schema definition.
+        This operation replaces the entire schema definition. A credential attribute named `totp` is refused, as
+        on create.
         The handle is optional. When provided, it must match the existing handle of the user type.
         The display name can be changed at any time.
       parameters:
@@ -3537,10 +3572,10 @@ components:
       name: includeAll
       required: false
       description: |
-        Without `projectId`, a Control Plane lists only the users that belong to no project when the caller
+        Without `projectId`, a deployment lists only the users that belong to no project when the caller
         can list the users of every organization unit. An `ouId` filter, or a caller limited to some
         organization units, lists the users of those units, project users included. Set to `true` to list the
-        users of every project as well. A Data Plane always lists every one, so it ignores this parameter.
+        users of every project as well.
       schema:
         type: boolean
         default: false
@@ -3638,6 +3673,16 @@ components:
                 description:
                   key: "error.userservice.cannot_modify_declarative_resource_description"
                   defaultValue: "The user is declarative and cannot be modified or deleted"
+            deployedUser:
+              summary: The owner's policy of a user a Control Plane deployed, on a Data Plane
+              value:
+                code: "USR-1044"
+                message:
+                  key: "error.userservice.managed_user"
+                  defaultValue: "Cannot modify a user deployed by the control plane"
+                description:
+                  key: "error.userservice.managed_user_description"
+                  defaultValue: "The user was deployed by the control plane and can only be changed there"
             noSection:
               summary: No section stated
               value:
@@ -3839,11 +3884,32 @@ components:
                 description:
                   key: "error.userservice.sharing_policy_declared_description"
                   defaultValue: "The sharing policy is declared in a resource file and cannot be changed through the API"
+            declarativeStore:
+              summary: An edit while users are in the declarative store mode
+              value:
+                code: "USR-1025"
+                message:
+                  key: "error.userservice.cannot_modify_declarative_resource"
+                  defaultValue: "Cannot modify declarative resource"
+                description:
+                  key: "error.userservice.cannot_modify_declarative_resource_description"
+                  defaultValue: "The user is declarative and cannot be modified or deleted"
+            deployedUser:
+              summary: An edit of the owner's policy of a user a Control Plane deployed, on a Data Plane
+              value:
+                code: "USR-1044"
+                message:
+                  key: "error.userservice.managed_user"
+                  defaultValue: "Cannot modify a user deployed by the control plane"
+                description:
+                  key: "error.userservice.managed_user_description"
+                  defaultValue: "The user was deployed by the control plane and can only be changed there"
 
     UserSharingPolicyDeleteBadRequest:
       description: |
-        The policy exists but is not this endpoint's to remove. A policy that is simply absent
-        answers 204, because a delete says what the state should be afterwards.
+        The policy exists but cannot be removed here: a resource file or a Control Plane owns it, the
+        store is declarative, or revoking its tokens needs more criteria than one change may record. A
+        policy that is simply absent answers 204, because a delete says what the state should be afterwards.
       content:
         application/json:
           schema:
@@ -3859,6 +3925,36 @@ components:
                 description:
                   key: "error.userservice.sharing_policy_declared_description"
                   defaultValue: "The sharing policy is declared in a resource file and cannot be changed through the API"
+            declarativeStore:
+              summary: A delete while users are in the declarative store mode
+              value:
+                code: "USR-1025"
+                message:
+                  key: "error.userservice.cannot_modify_declarative_resource"
+                  defaultValue: "Cannot modify declarative resource"
+                description:
+                  key: "error.userservice.cannot_modify_declarative_resource_description"
+                  defaultValue: "The user is declarative and cannot be modified or deleted"
+            deployedUser:
+              summary: A delete of the owner's policy of a user a Control Plane deployed, on a Data Plane
+              value:
+                code: "USR-1044"
+                message:
+                  key: "error.userservice.managed_user"
+                  defaultValue: "Cannot modify a user deployed by the control plane"
+                description:
+                  key: "error.userservice.managed_user_description"
+                  defaultValue: "The user was deployed by the control plane and can only be changed there"
+            entryLimit:
+              summary: A delete whose token revocation would need more criteria than one change may record
+              value:
+                code: "USR-1029"
+                message:
+                  key: "error.userservice.invalid_sharing_policy"
+                  defaultValue: "Invalid sharing policy"
+                description:
+                  key: "error.revocationservice.entry_limit_exceeded_description"
+                  defaultValue: "The change would record 10001 revocation entries, more than the 10000 allowed for one change"
 
     UserOverlayRulesBadRequest:
       description: The request does not say which organization unit to resolve for.
@@ -4265,6 +4361,29 @@ components:
                       recovery or the unlock flow clears it.
                     example: "2026-09-08T10:15:00Z"
 
+    SelfFlows:
+      type: object
+      description: |
+        The `SELF` flow an application starts for each self-service task, keyed by the task. A task with no
+        configured flow is left out, and the application starts its own default.
+        Each entry is an object so that released iOS SDKs, which read every top-level member of this response
+        as a map of attribute schema objects, can still read the response.
+      properties:
+        attributeVerification:
+          description: |
+            The flow that verifies one of the signed-in user's attributes, from
+            `selfAttributeVerificationFlow.defaultHandle` in the `flow` server configuration section.
+          allOf:
+            - $ref: '#/components/schemas/SelfFlow'
+    SelfFlow:
+      type: object
+      required: [handle]
+      description: "A `SELF` flow. Start it with `POST /flow/execute`, `flowType: SELF` and its `handle`."
+      properties:
+        handle:
+          type: string
+          description: Handle of the flow.
+          example: default-self-attribute-verification-flow
     AccessibleOrganizationUnit:
       type: object
       required: [id, handle, name]
@@ -4618,8 +4737,9 @@ components:
           description: |
             For a personal agent, a subset of `authorization_code`, `urn:openid:params:grant-type:ciba`,
             `urn:ietf:params:oauth:grant-type:device_code` and `refresh_token`. The device code grant needs the Device
-            Grant flow an administrator assigned, so it is refused on an agent that has none, and removing the grant
-            removes the flow. An empty list removes every grant, so the agent gets no tokens until one is added.
+            Grant flow an administrator assigned, and the CIBA grant needs the CIBA flow an administrator assigned, so
+            each is refused on an agent that has none, and removing a grant removes its flow. An empty list removes
+            every grant, so the agent gets no tokens until one is added.
         redirectUris:
           type: array
           items:
@@ -4864,7 +4984,7 @@ components:
           description: "The organization unit ID where the user will be created. Required unless projectId is given, which places the user in the system organization unit when ouId is left out."
         projectId:
           type: string
-          description: "ID of the project the user belongs to. Leave it out for a user of the organization. A user in a project must be in the system organization unit or in an organization unit of the project."
+          description: "ID of the project the user belongs to. Leave it out for a user of the organization. A user in a project can be in any organization unit. On a Control Plane, the project must manage users (`PRJ-1017`)."
         type:
           type: string
           description: "The handle of the user type"
@@ -4883,7 +5003,7 @@ components:
           description: "The organization unit ID where the user belongs"
         projectId:
           type: string
-          description: "ID of the project the user belongs to. An update that leaves it out keeps the user's project."
+          description: "ID of the project the user belongs to. An update that leaves it out keeps the user's project. On a Control Plane, the project must manage users (`PRJ-1017`)."
         type:
           type: string
           description: "The handle of the user type"

@@ -87,8 +87,8 @@ curl -X POST https://localhost:8095/resource-servers/01900000-0000-7000-8000-000
 
 Send it to the same place you import the file in the next step, with a token that holds `system` from an administrator of the Default organization unit. The request above goes to the Control Plane at `https://localhost:8095`, where the Control Plane console imports the file. If you import straight into the Data Plane instead, send it to the Data Plane at `https://localhost:8090`.
 
-:::note Deploy the share to the Data Plane
-The System resource server belongs to no project and is already on the Data Plane from its setup, so a project deploy brings its new sharing policy only when you tick **System**. If **Auto deploy** is off, open the project's **Deployment pipeline**, tick **System** under **What they need** or **Shared resources**, and choose **Deploy**.
+:::note The share takes effect on the Data Plane
+The resource pages run against the Data Plane, the default gateway, so the sharing policy applies there at once and nothing is deployed. The System resource server belongs to the Default project in a new deployment. A deployment set up before that keeps it outside any project.
 :::
 
 ### Create the Backend Client

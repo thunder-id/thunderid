@@ -375,7 +375,7 @@ func (s *RoleToolsTestSuite) TestCreateRole() {
 		s.roles.On("CreateRole", mock.Anything, mock.Anything).Return(
 			(*RoleWithPermissionsAndAssignments)(nil), &ErrorOUNotInProject).Once()
 		s.Contains(s.errorText(s.call("create_role", map[string]any{"name": "Team", "projectId": "p-1",
-			"ouId": "ou-9"})), "must be in the system organization unit or in an organization unit of the project")
+			"ouId": "ou-9"})), "The organization unit does not exist")
 	})
 
 	s.Run("no system organization unit", func() {

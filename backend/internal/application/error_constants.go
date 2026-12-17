@@ -838,18 +838,18 @@ var (
 			DefaultValue: "No project exists with the given project ID",
 		},
 	}
-	// ErrorOUNotInProject is returned when an application names an organization unit outside the project
-	// it names.
+	// ErrorOUNotInProject is returned when an application in a project names an organization unit that does
+	// not exist.
 	ErrorOUNotInProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "APP-1064",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.applicationservice.ou_not_in_project",
-			DefaultValue: "Organization unit not in project",
+			DefaultValue: "Organization unit not found",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.applicationservice.ou_not_in_project_description",
-			DefaultValue: "The organization unit must belong to the project",
+			DefaultValue: "The organization unit does not exist",
 		},
 	}
 	// ErrorDeviceGrantFlowRequired is returned when Device Code is enabled without an assigned flow.
@@ -931,6 +931,47 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.applicationservice.shared_application_read_only_description",
 			DefaultValue: "Only the organization unit that owns the application can change or delete it",
+		},
+	}
+	// ErrorInvalidIncludeAll is returned when an application listing carries an includeAll value that is not a
+	// boolean.
+	ErrorInvalidIncludeAll = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "APP-1071",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.applicationservice.invalid_include_all_parameter",
+			DefaultValue: "Invalid includeAll parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.applicationservice.invalid_include_all_parameter_description",
+			DefaultValue: "The includeAll parameter must be true or false",
+		},
+	}
+	// errCIBAFlowRequired is returned when the CIBA grant is enabled without an assigned flow.
+	errCIBAFlowRequired = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "APP-1072",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.applicationservice.ciba_flow_required",
+			DefaultValue: "CIBA flow is required",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.applicationservice.ciba_flow_required_description",
+			DefaultValue: "Assign a CIBA flow before enabling the CIBA grant type",
+		},
+	}
+	// errInvalidCIBAFlowID is returned when an invalid CIBA flow is assigned.
+	errInvalidCIBAFlowID = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "APP-1073",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.applicationservice.invalid_ciba_flow_id",
+			DefaultValue: "Invalid CIBA flow ID",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.applicationservice.invalid_ciba_flow_id_description",
+			DefaultValue: "The assigned flow must be a valid CIBA flow that calls this application's " +
+				"Authentication flow",
 		},
 	}
 )

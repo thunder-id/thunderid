@@ -14,7 +14,11 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-const report = (value: string, details?: Record<string, unknown>): never => ({details, value}) as never;
+const report = (value: string, details?: Record<string, unknown>): never =>
+  ({
+    details,
+    value,
+  }) as never;
 
 describe('AccessStatusBanner', () => {
   it('renders nothing for an active, absent or unknown status', () => {

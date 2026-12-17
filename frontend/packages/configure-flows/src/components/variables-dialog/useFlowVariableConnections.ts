@@ -42,5 +42,8 @@ export default function useFlowVariableConnections(ownerOuId: string | undefined
     limit: CONNECTIONS_LIMIT,
   });
 
-  return {connections: data?.connections ?? [], error, refetch: () => void refetch()};
+  // Only identity providers are listed, so none has a type the SDK does not know, such as a credential issuer.
+  const connections = (data?.connections ?? []) as FlowVariableConnections['connections'];
+
+  return {connections, error, refetch: () => void refetch()};
 }

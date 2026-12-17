@@ -2,30 +2,35 @@
 title: Apply Configuration Versions to Gateways
 docType: guide
 sidebar_position: 6
-description: Capture the control plane's configuration as versions, compare them with what a gateway holds, and apply, select or revert them.
+description: Capture the default gateway's configuration as versions, compare them with what a gateway holds, and apply, select or revert them.
 ---
 
 # Apply Configuration Versions to Gateways
 
-A control plane keeps the configuration you author and applies it to the gateways it administers, the
-<ProductName /> deployments that serve your users. You capture the configuration as a version, compare
-the version with what a gateway holds, and apply it. Each gateway records the version it holds, so you
+You author configuration on the default gateway, the <ProductName /> deployment that serves your users
+and where you build applications, flows, users and the rest. A control plane captures what you choose
+from it as a version, on request, and applies the version to the other gateways it administers. You
+compare the version with what a gateway holds, and apply it. The default gateway is the source of
+every version and is never deployed to. Each gateway records the version it holds, so you
 can revert it to the one it held before.
 
 ## Prerequisites
 
 - <ProductName /> running locally. See [Get <ProductName />](../../getting-started/get-thunderid.mdx).
-- A gateway registered on the control plane through `POST /gateways`.
+- A default gateway and at least one other gateway registered on the control plane through `POST /gateways`. The control plane's `gateway.max_gateways` counts the default gateway, so it must be 2 or more.
+- The management API key set on the default gateway (`server.security.management_api_key_hash`), registered with the gateway, so the control plane can read its configuration.
 - An access token with the root system permission (the `system` scope by default). Every route on this
   page requires it.
 
 ## Capture a Version
 
-`POST /configuration-versions` exports the configuration as it stands and keeps it as a version. Users
-and groups are included. The body is optional and takes a `name` and a `note`.
+`POST /configuration-versions` asks the default gateway for an export of value references and keeps it
+as a version. Without a `selection`, everything is captured, users and groups included. The body is
+optional and takes a `name`, a `note`, a `selection` and `dryRun`. Any other field is refused with
+`400` (`GTW-1007`), so no version is added.
 
 ```bash
-curl -X POST https://localhost:8090/configuration-versions \
+curl -X POST https://localhost:8095/configuration-versions \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -d '{"name": "Spring release", "note": "Added the payments application"}'
@@ -36,6 +41,19 @@ placeholders, not the values those stand for. Values differ from one gateway to 
 to a value alone is not a new version. Any prefix of at least seven characters that no other version
 shares also names it, and so does `latest`.
 
+- **A selection captures part of the configuration.** `selection` names resources in the shape of an
+  [export request](../resource-export.mdx), each a list of IDs or `["*"]`, such as
+  `{"applications": ["*"], "roles": ["550e8400-e29b-41d4-a716-446655440000"]}`. What the selected
+  resources name is captured with them. A capture that would leave nothing is refused. With `"dryRun": true`
+  the answer is `200` with what the capture would hold, its `references` included, and nothing is kept.
+- **Nothing is captured on its own.** A change on the default gateway adds no version until you ask.
+  A version captured from a selection is never applied automatically, and an apply of `latest` does not
+  take it. Auto apply and auto sync deploy only a capture of everything.
+- **The default gateway must answer.** A capture is refused with `400` when no default gateway is
+  registered (`GTW-1046`), the default gateway refuses the export with `401` or `403` (`GTW-1047`), the
+  export is larger than a version may hold (`GTW-1048`), the capture would leave nothing (`GTW-1049`) or
+  the gateway does not accept the selection (`GTW-1050`), and with `502` when it cannot be reached or
+  fails.
 - **Capturing unchanged configuration keeps nothing new.** When the configuration matches the latest
   version, the answer is `200` with that version, marked `unchanged`, instead of `201`.
 - **Going back is a new version.** When the configuration goes back to what an older version holds, for
@@ -47,15 +65,6 @@ shares also names it, and so does `latest`.
 - **A version holds references, not values.** A client secret or a user's password appears as a
   [value reference](./value-references.mdx) such as `sec:APPLICATION__0198F3A17C2E7B109A445D3E8F21C6B7__CLIENT_SECRET`. The gateway
   fills it in from its own store when the version is applied.
-- **The current version is kept up to date in place.** A control plane captures the configuration on
-  its own shortly after each change to it: it waits about two seconds after the last of a run of
-  changes, then captures them together, and tries again later if that capture fails. Until that
-  capture has run, `latest` is still the version before the change, so check that `latest` has the
-  hash you expect before applying it. That capture replaces the current version instead of adding one,
-  until it is applied to a gateway. From the moment an apply sends it that version is kept, and it stays the
-  current one until the next change, which starts a new current version. A listing marks the current
-  version `current`. A capture with `"current": true` in the body does the same on request; one without
-  it always adds a version.
 - **A secret may stand only in a credential field.** A configuration that refers to a secret from any
   other field, such as a description or a redirect URI, is refused with `400` (`GTW-1026`), naming each
   place the secret stands, because every gateway would refuse that resource on import. See
@@ -66,7 +75,6 @@ shares also names it, and so does `latest`.
   when `server.security.trusted_issuer.user_lookup` is configured and the issuer knows the user: the id
   alone is an identifier of the issuer's that says nothing to a viewer, so otherwise the field is left
   out. The id is recorded either way, so a lookup configured later names the versions already captured.
-  A capture after a change names the user who made the last change before it.
 - **Only `gateway.max_versions` versions are kept.** The oldest goes first, except a version some gateway
   holds or can revert to, or that a resource a gateway holds, or held in a master it keeps, was deployed
   from. Those are kept even when that leaves more versions than the number. See
@@ -88,16 +96,16 @@ refers to a variable or a secret:
 | `field` | The field the reference stands in, or the list's field for a list item. |
 | `list` | Set when the reference is a list's item. The value then holds the list's items as a JSON list of strings. |
 
-To read the configuration as it stands without capturing it, use `current` as the version:
+To read the default gateway's configuration as it stands without capturing it, use `current` as the version. It takes no selection and reads everything. To preview what a capture of a selection would hold, send the capture with `dryRun`.
 
 ```bash
-curl https://localhost:8090/configuration-versions/current \
+curl https://localhost:8095/configuration-versions/current \
   -H "Authorization: Bearer <access_token>"
 ```
 
 The answer has the `references`, `resources` and `skipped` a capture would keep, and the `version` hash
 a capture would give it, which equals the latest version's when nothing has changed since. It has no
-`name` or `note`. Each read runs a full export, so read it when you need it rather than polling it.
+`name` or `note`. Each read runs a full export, so read it when you need it rather than polling it. It answers `400` for no default gateway or a refused export, and `502` when the default gateway cannot be reached.
 
 ## Compare a Version With a Gateway
 
@@ -126,7 +134,7 @@ run reports the same under `diff.misplacedSecrets`.
 `POST /gateways/{id}/apply` sends the version to the gateway's import API with the gateway's key.
 
 ```bash
-curl -X POST https://localhost:8090/gateways/<gateway_id>/apply \
+curl -X POST https://localhost:8095/gateways/<gateway_id>/apply \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -d '{"version": "latest"}'
@@ -165,8 +173,7 @@ gateway is upgraded. These removals do not count toward `gateway.removal_confirm
   build a `selection`. A resource a `selection` leaves out is recorded as still owed the new value:
   the next apply offers it again, and only it, since a resource already sent runs with the new value.
   The time the gateway's store gives for each value is compared with the time it gave at the last
-  apply, so the control plane's clock plays no part. A value the control plane sent itself, such as a secret captured from a
-  resource, is reported too, since it also takes effect outside any version.
+  apply, so the control plane's clock plays no part.
 - **One apply at a time per gateway, and the latest version is never lost.** Applies and reverts to the
   same gateway run one at a time across every control plane node. While one runs, an apply that asks
   for `latest` with nothing selected and nothing confirmed is not run or refused but queued: the answer
@@ -347,9 +354,20 @@ selecting it replaces it for every resource on the gateway that uses it. Such a 
 names those other projects in `usedBy`.
 
 Without a selection, an apply scoped to a project sends its defaults. A selection may add needed and
-shared changes, and is never widened. It is refused with `400` when it names another project's own
-resources (`GTW-1039`) or leaves out a required change (`GTW-1040`). An unknown project is refused with
-`404` (`GTW-1038`).
+shared changes. Nothing is added for what they need, so the selection, or the defaults, is refused
+before anything is sent with:
+
+- `400` (`GTW-1039`) when it names another project's own resources, or selects a shared change that
+  needs another project's resource the gateway lacks or refused. Deploy that project first, or leave out
+  the shared change.
+- `400` (`GTW-1040`) when it leaves out a change that the gateway lacks or refused and a selected change
+  needs. A change the gateway holds back is not in the defaults, so select it when something needs it.
+- `404` (`GTW-1038`) when the project is unknown.
+
+A promotion scoped to a project sends only what the source runs. When it leaves out a change that the
+target lacks or refused and a selected change needs, it is refused with `400` as above (`GTW-1039` or
+`GTW-1040`) if the source runs that change, and with `409` (`GTW-1042`) if it does not: deploy the
+version to the source first.
 
 `GET /gateways/{id}/project-status?project=<id>` reports where the project stands on the gateway: the
 versions its own resources there were deployed from, when they were last written and by whom, whether
@@ -361,7 +379,7 @@ it compares against what promoting that gateway would send.
 Each project can also be synced on its own after every capture. Set `projects` in the `gateway` server
 configuration section, by project id, with `autoSync` and the `firstGateway` its pipeline starts
 at. Set one project's entry with `PUT /projects/{projectId}/auto-sync`, which keeps every
-other project's entry even when two are set at once, and remove it with `DELETE` on the same path. A capture then deploys, for each project whose `autoSync` is on
+other project's entry even when two are set at once, and remove it with `DELETE` on the same path. A capture of everything then deploys, for each project whose `autoSync` is on
 (or inherits `autoApply`), the changes it made to the project's own resources, what they need that the
 gateway lacks, and every shared change it made. A project with `autoSync` off keeps its changes pending
 for a deliberate deploy. `autoSync` in the project's status says whether it is on and how the last sync
@@ -522,7 +540,7 @@ and returns the gateway's answer unchanged.
 As on the gateway, a secret's value is never returned, only its name and whether it is set.
 
 ```bash
-curl -X PUT https://localhost:8090/gateways/<gateway_id>/secrets/APPLICATION__0198F3A17C2E7B109A445D3E8F21C6B7__CLIENT_SECRET \
+curl -X PUT https://localhost:8095/gateways/<gateway_id>/secrets/APPLICATION__0198F3A17C2E7B109A445D3E8F21C6B7__CLIENT_SECRET \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -d '{"value": "<client_secret>"}'
@@ -581,8 +599,8 @@ schedule, and a node that restarts starts afresh. Set
 The console does all of the above from one full-screen page. The **Deploy** button in the console's
 header opens it: the captured versions on the left, newest first, each marked with the gateways that
 run it, and a card for every registered gateway with the version it runs and when and by whom it was
-deployed. The newest version is marked **Latest**. The control plane keeps it up to date as the
-configuration changes, so nothing has to be captured by hand.
+deployed. The newest version is marked **Latest**. **Create version** captures one from the default
+gateway, from everything or from the resources you choose.
 
 **Deploy** on a version's row opens a dialog for one gateway. It lists the resources the write would
 add, change, or remove, each with a checkbox to leave it out this time, and an input for every value

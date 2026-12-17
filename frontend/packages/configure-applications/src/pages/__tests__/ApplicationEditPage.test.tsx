@@ -4,7 +4,8 @@
 import type {UseQueryResult, UseMutationResult} from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import {useGetFlows} from '@thunderid/configure-flows';
-import {CapabilitiesProvider, HiddenResourcesProvider, ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
+import {CapabilitiesProvider, HiddenResourcesProvider} from '@thunderid/contexts';
 import {render, screen, waitFor, fireEvent, within} from '@thunderid/test-utils';
 import {useState} from 'react';
 import {useNavigate} from 'react-router';
@@ -513,7 +514,7 @@ describe('ApplicationEditPage', () => {
       } as UseQueryResult<Application>);
 
       render(
-        <HiddenResourcesProvider hidden={{applicationClientIds: ['ADMIN_CONSOLE']}}>
+        <HiddenResourcesProvider hidden={{applicationClientIds: ['HIDDEN_APP']}}>
           <ApplicationEditPage />
         </HiddenResourcesProvider>,
       );

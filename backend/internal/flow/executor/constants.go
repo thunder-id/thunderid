@@ -19,6 +19,7 @@ const (
 	ExecutorNameMagicLink       = executormeta.ExecutorNameMagicLink
 	// nolint:gosec // G101: This is an executor name, not a credential
 	ExecutorNamePasskeyAuth                  = executormeta.ExecutorNamePasskeyAuth
+	ExecutorNameTOTPAuth                     = executormeta.ExecutorNameTOTPAuth
 	ExecutorNameOAuth                        = executormeta.ExecutorNameOAuth
 	ExecutorNameOIDCAuth                     = executormeta.ExecutorNameOIDCAuth
 	ExecutorNameGitHubAuth                   = executormeta.ExecutorNameGitHubAuth
@@ -70,6 +71,8 @@ const (
 	ExecutorModeIdentify   = executormeta.ExecutorModeIdentify
 	ExecutorModeResolve    = executormeta.ExecutorModeResolve
 	ExecutorModeCheckState = executormeta.ExecutorModeCheckState
+	ExecutorModeChallenge  = executormeta.ExecutorModeChallenge
+	ExecutorModeRegister   = executormeta.ExecutorModeRegister
 
 	ExecutorModeRoleAssignmentRemoval  = executormeta.ExecutorModeRoleAssignmentRemoval
 	ExecutorModeRoleDeletion           = executormeta.ExecutorModeRoleDeletion
@@ -91,6 +94,8 @@ const (
 	ExecutorModeEntityUnshare        = executormeta.ExecutorModeEntityUnshare
 	ExecutorModeRoleUnshare          = executormeta.ExecutorModeRoleUnshare
 	ExecutorModeMandateRemoval       = executormeta.ExecutorModeMandateRemoval
+
+	ExecutorModeResourceServerUnshare = executormeta.ExecutorModeResourceServerUnshare
 
 	ExecutorModeUnlock    = executormeta.ExecutorModeUnlock
 	ExecutorModeSuspend   = executormeta.ExecutorModeSuspend
@@ -135,6 +140,7 @@ const (
 	userInputInviteToken       = "inviteToken"
 	userInputRoles             = "roles"
 	userInputOTP               = "otp"
+	userInputTOTP              = "totp"
 	userInputMagicLinkToken    = "token"
 	userInputConsentDecisions  = "consent_decisions"
 	userInputLoginHint         = "login_hint"

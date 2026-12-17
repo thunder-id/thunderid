@@ -19,7 +19,7 @@ import {useTranslation} from 'react-i18next';
 import {FEDERATED_EXECUTORS, PROVISIONING_OU_RESOLVED, PROVISIONING_OU_USER_TYPE} from './constants';
 import DraftTextField from './DraftTextField';
 import type {CommonResourcePropertiesPropsInterface} from './types';
-import {clampToInteger, parseCommaSeparated} from './utils';
+import {clampToInteger, parseCommaSeparated, toOptions} from './utils';
 import VariableBinding from './VariableBinding';
 import {BOOLEAN_VARIABLES, NUMBER_VARIABLES, TEXT_VARIABLES} from './variableBindingTypes';
 import useGetAllGroups from '../../../../api/useGetAllGroups';
@@ -45,23 +45,6 @@ export function selectHasFederatedExecutor(state: ReactFlowState): boolean {
       ((node.data as Partial<ExecutionStackData>)?.members ?? []).some((member) => isFederatedStep(member.data)),
   );
 }
-
-/**
- * Turns groups or roles into picker options. Names are unique only within an organization unit, so a name that more than
- * one resource has is shown with the handle of its organization unit to tell them apart.
- *
- * @param resources - The groups or roles to offer.
- * @returns The options, stored by ID and shown by name.
- */
-const toOptions = (resources: {id: string; name: string; ouHandle?: string}[] = []): IdMultiSelectOption[] => {
-  const nameCounts = new Map<string, number>();
-  resources.forEach(({name}) => nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1));
-
-  return resources.map(({id, name, ouHandle}) => ({
-    id,
-    name: (nameCounts.get(name) ?? 0) > 1 && ouHandle ? `${name} (${ouHandle})` : name,
-  }));
-};
 
 /**
  * Properties of a Provisioning step: where the new user is created, which attributes it is prompted for, and the
@@ -107,8 +90,8 @@ function ProvisioningProperties({resource, onChange}: CommonResourcePropertiesPr
   }, [rawMaxPerPrompt]);
 
   return (
-    <Stack gap={2}>
-      <Typography variant="body2" color="text.secondary">
+    <Stack sx={{gap: 2}}>
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t('flows:core.executions.provisioning.description')}
       </Typography>
 

@@ -45,8 +45,8 @@ describe('resourceEditOf', () => {
   });
 });
 
-describe('gateway, project and administrator routes', () => {
-  it("places a gateway's sections under it, within a project when given", () => {
+describe('runtime, project and administrator routes', () => {
+  it("places a runtime's sections under it, within a project when given", () => {
     expect(gatewaySectionOf(defaultDeployRoutePaths, 'gw 1', undefined, 'overview')).toBe('/deploy/gateways/gw%201');
     expect(gatewaySectionOf(defaultDeployRoutePaths, 'gw-1', 'p-1', 'values')).toBe(
       '/projects/p-1/deploy/gateways/gw-1/values',

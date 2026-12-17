@@ -7,7 +7,8 @@ import {
   ThemeThumbnail,
   type LayoutPresetVariant,
 } from '@thunderid/configure-design';
-import {useConfig, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useConfig} from '@thunderid/contexts';
 import {
   useGetThemes,
   useGetTheme,
@@ -213,18 +214,13 @@ export default function ConfigureDesign({
       <Stack
         direction="column"
         spacing={2}
-        alignItems="center"
-        sx={{
-          p: 4,
-          borderRadius: '12px',
-          border: `1px dashed ${theme.vars?.palette.divider}`,
-        }}
+        sx={{alignItems: 'center', p: 4, borderRadius: '12px', border: `1px dashed ${theme.vars?.palette.divider}`}}
       >
         <Palette size={32} color={theme.vars?.palette.text.secondary} />
-        <Typography variant="body1" color="text.secondary" textAlign="center">
+        <Typography variant="body1" sx={{color: 'text.secondary', textAlign: 'center'}}>
           {t('applications:onboarding.configure.design.theme.emptyState')}
         </Typography>
-        <Typography variant="caption" color="text.secondary" textAlign="center">
+        <Typography variant="caption" sx={{color: 'text.secondary', textAlign: 'center'}}>
           {t('applications:onboarding.configure.design.theme.emptyStateHint')}
         </Typography>
       </Stack>
@@ -245,12 +241,14 @@ export default function ConfigureDesign({
             {...params}
             placeholder={t('applications:onboarding.configure.design.theme.title')}
             slotProps={{
+              ...params.slotProps,
+
               input: {
-                ...params.InputProps,
+                ...params.slotProps.input,
                 endAdornment: (
                   <>
                     {loadingThemes ? <CircularProgress color="inherit" size={20} /> : null}
-                    {params.InputProps.endAdornment}
+                    {params.slotProps.input.endAdornment}
                   </>
                 ),
               },
@@ -379,9 +377,9 @@ export default function ConfigureDesign({
           <Typography variant="h1" gutterBottom>
             {t('applications:onboarding.configure.approach.title')}
           </Typography>
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
             <Lightbulb size={20} color={theme.vars?.palette.warning.main} />
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {t('applications:onboarding.configure.approach.subtitle')}
             </Typography>
           </Stack>
@@ -421,7 +419,7 @@ export default function ConfigureDesign({
                 }}
               >
                 <CardContent sx={{p: 3}}>
-                  <Stack direction="row" spacing={2} alignItems="flex-start">
+                  <Stack direction="row" spacing={2} sx={{alignItems: 'flex-start'}}>
                     <FormControlLabel
                       value={ApplicationCreateFlowSignInApproach.REDIRECT_BASED}
                       control={<Radio />}
@@ -430,7 +428,7 @@ export default function ConfigureDesign({
                       onClick={(e) => e.stopPropagation()}
                     />
                     <Box sx={{flex: 1}}>
-                      <Stack direction="row" spacing={1} alignItems="center" sx={{mb: 1}}>
+                      <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
                         <ExternalLink size={20} />
                         <Typography variant="h6">
                           {t('applications:onboarding.configure.approach.inbuilt.title', {
@@ -438,10 +436,8 @@ export default function ConfigureDesign({
                           })}
                         </Typography>
                       </Stack>
-                      <Typography variant="body2" color="text.secondary" sx={{mb: 2.5}}>
-                        {t('applications:onboarding.configure.approach.inbuilt.description', {
-                          product: productName,
-                        })}
+                      <Typography variant="body2" sx={{color: 'text.secondary', mb: 2.5}}>
+                        {t('applications:onboarding.configure.approach.inbuilt.description', {product: productName})}
                       </Typography>
 
                       {/* Illustrative preview of the hosted sign-in page, not a live render. */}
@@ -541,7 +537,7 @@ export default function ConfigureDesign({
                 }}
               >
                 <CardContent sx={{p: 3}}>
-                  <Stack direction="row" spacing={2} alignItems="flex-start">
+                  <Stack direction="row" spacing={2} sx={{alignItems: 'flex-start'}}>
                     <FormControlLabel
                       value={ApplicationCreateFlowSignInApproach.EMBEDDED}
                       control={<Radio />}
@@ -550,16 +546,14 @@ export default function ConfigureDesign({
                       onClick={(e) => e.stopPropagation()}
                     />
                     <Box sx={{flex: 1}}>
-                      <Stack direction="row" spacing={1} alignItems="center" sx={{mb: 1}}>
+                      <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
                         <Code size={20} />
                         <Typography variant="h6">
                           {t('applications:onboarding.configure.approach.native.title')}
                         </Typography>
                       </Stack>
-                      <Typography variant="body2" color="text.secondary">
-                        {t('applications:onboarding.configure.approach.native.description', {
-                          product: productName,
-                        })}
+                      <Typography variant="body2" sx={{color: 'text.secondary'}}>
+                        {t('applications:onboarding.configure.approach.native.description', {product: productName})}
                       </Typography>
                     </Box>
                   </Stack>
@@ -586,7 +580,7 @@ export default function ConfigureDesign({
       {/* Theme Selection */}
       {showTheme && (
         <Stack direction="column" spacing={3}>
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
             <Palette size={14} />
             <Typography variant="h6">{t('applications:onboarding.configure.design.theme.title')}</Typography>
           </Stack>
@@ -598,7 +592,7 @@ export default function ConfigureDesign({
       {/* Layout Selection — only shown when there's an actual choice between multiple layouts */}
       {layoutSelectionContent && (
         <Stack direction="column" spacing={3}>
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
             <LayoutTemplate size={14} />
             <Typography variant="h6">{t('applications:onboarding.configure.design.layout.title')}</Typography>
           </Stack>

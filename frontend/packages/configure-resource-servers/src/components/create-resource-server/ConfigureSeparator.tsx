@@ -55,7 +55,7 @@ export default function ConfigureSeparator({
         <Typography variant="h1" gutterBottom>
           {t('resourceServers:create.separator.title', 'Configure permission settings')}
         </Typography>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" sx={{color: 'text.secondary'}}>
           {t(
             'resourceServers:create.separator.subtitle',
             'Choose how permissions are matched and separated. Both settings are fixed after creation.',
@@ -98,16 +98,8 @@ export default function ConfigureSeparator({
         )}
       </FormControl>
 
-      <Box
-        sx={{
-          p: 1.5,
-          bgcolor: 'action.hover',
-          borderRadius: 1,
-          border: '1px solid',
-          borderColor: 'divider',
-        }}
-      >
-        <Typography variant="caption" color="text.secondary" display="block" sx={{mb: 0.5}}>
+      <Box sx={{p: 1.5, bgcolor: 'action.hover', borderRadius: 1, border: '1px solid', borderColor: 'divider'}}>
+        <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 0.5}}>
           {t('resourceServers:create.separator.previewLabel', 'Example permission')}
         </Typography>
         <Typography variant="body2" sx={{fontFamily: 'monospace'}}>
@@ -122,12 +114,12 @@ export default function ConfigureSeparator({
               id="resource-server-hierarchy-input"
               checked={hierarchicalPermissions}
               onChange={(event) => onHierarchicalPermissionsChange(event.target.checked)}
-              inputProps={{'aria-describedby': 'resource-server-hierarchy-hint'}}
+              slotProps={{input: {'aria-describedby': 'resource-server-hierarchy-hint'}}}
             />
           }
           label={t('resourceServers:create.separator.hierarchyLabel', 'Use hierarchy-aware matching')}
         />
-        <Typography id="resource-server-hierarchy-hint" variant="body2" color="text.secondary">
+        <Typography id="resource-server-hierarchy-hint" variant="body2" sx={{color: 'text.secondary'}}>
           {t(
             'resourceServers:create.separator.hierarchyHint',
             'When enabled, granting a permission also grants its descendants, including permissions added later.',
