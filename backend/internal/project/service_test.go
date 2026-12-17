@@ -609,6 +609,25 @@ func (suite *ProjectServiceTestSuite) TestUpdateProject() {
 
 		suite.Nil(svcErr)
 	})
+	suite.Run("refuses to remove an entity type a resource check still finds entities of", func() {
+		suite.SetupTest()
+		existing := suite.project()
+		existing.ManagedTypes = []string{"app", "user"}
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(existing, nil)
+		suite.mockEntities.On("GetEntityListCountByProject", mock.Anything, providers.EntityCategoryUser,
+			testProjectID, []string(nil)).Return(0, nil)
+		suite.service.AddResourceCheck(security.ResourceTypeUser,
+			func(_ context.Context, projectID string) (bool, *tidcommon.ServiceError) {
+				return projectID == testProjectID, nil
+			})
+
+		_, svcErr := suite.service.UpdateProject(context.Background(), testProjectID,
+			ProjectRequest{DisplayName: "Shop", ManagedTypes: []string{"app"}})
+
+		suite.Equal(ErrorManagedTypeNotEmpty.Code, svcErr.Code)
+		suite.Equal(map[string]string{"type": "user"}, svcErr.ErrorDescription.Params)
+		suite.mockStore.AssertNotCalled(suite.T(), "UpdateProject", mock.Anything, mock.Anything)
+	})
 	suite.Run("counting the entities of a removed type fails", func() {
 		suite.SetupTest()
 		existing := suite.project()
@@ -637,6 +656,45 @@ func (suite *ProjectServiceTestSuite) TestUpdateProject() {
 			ProjectRequest{DisplayName: "Shop", ManagedTypes: []string{}})
 
 		suite.Equal(tidcommon.InternalServerError, *svcErr)
+	})
+	suite.Run("a check of a removed entity type fails after a zero count", func() {
+		suite.SetupTest()
+		existing := suite.project()
+		existing.ManagedTypes = []string{"app", "user"}
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(existing, nil)
+		suite.mockEntities.On("GetEntityListCountByProject", mock.Anything, providers.EntityCategoryUser,
+			testProjectID, []string(nil)).Return(0, nil)
+		unreachable := tidcommon.ServiceError{Type: tidcommon.ServerErrorType, Code: "GTW-5001"}
+		suite.service.AddResourceTypesCheck(func(context.Context, string, []security.ResourceType) (bool,
+			*tidcommon.ServiceError) {
+			return false, &unreachable
+		})
+
+		_, svcErr := suite.service.UpdateProject(context.Background(), testProjectID,
+			ProjectRequest{DisplayName: "Shop", ManagedTypes: []string{"app"}})
+
+		suite.Equal(unreachable, *svcErr, "the check's own error is returned")
+		suite.mockStore.AssertNotCalled(suite.T(), "UpdateProject", mock.Anything, mock.Anything)
+	})
+	suite.Run("a check that covers several types reads only the removed type", func() {
+		suite.SetupTest()
+		existing := suite.project()
+		existing.ManagedTypes = []string{"app", "flow"}
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(existing, nil)
+		var asked []security.ResourceType
+		suite.service.AddResourceTypesCheck(func(_ context.Context, projectID string,
+			resourceTypes []security.ResourceType) (bool, *tidcommon.ServiceError) {
+			asked = resourceTypes
+			return projectID == testProjectID, nil
+		})
+
+		_, svcErr := suite.service.UpdateProject(context.Background(), testProjectID,
+			ProjectRequest{DisplayName: "Shop", ManagedTypes: []string{"app"}})
+
+		suite.Equal(ErrorManagedTypeNotEmpty.Code, svcErr.Code)
+		suite.Equal(map[string]string{"type": "flow"}, svcErr.ErrorDescription.Params)
+		suite.Equal([]security.ResourceType{security.ResourceTypeFlow}, asked)
+		suite.mockStore.AssertNotCalled(suite.T(), "UpdateProject", mock.Anything, mock.Anything)
 	})
 	suite.Run("refuses a type a project cannot manage", func() {
 		suite.SetupTest()
@@ -702,6 +760,7 @@ func (suite *ProjectServiceTestSuite) TestDeleteProject() {
 	})
 	suite.Run("refused while a resource check finds resources", func() {
 		suite.SetupTest()
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
 		suite.service.AddResourceCheck(security.ResourceTypeFlow,
 			func(context.Context, string) (bool, *tidcommon.ServiceError) {
 				return false, nil
@@ -717,6 +776,7 @@ func (suite *ProjectServiceTestSuite) TestDeleteProject() {
 	})
 	suite.Run("deletes once no resource check finds resources", func() {
 		suite.SetupTest()
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
 		suite.service.AddResourceCheck(security.ResourceTypeFlow,
 			func(context.Context, string) (bool, *tidcommon.ServiceError) {
 				return false, nil
@@ -728,6 +788,7 @@ func (suite *ProjectServiceTestSuite) TestDeleteProject() {
 	})
 	suite.Run("a registered resource check fails", func() {
 		suite.SetupTest()
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
 		suite.service.AddResourceCheck(security.ResourceTypeFlow,
 			func(context.Context, string) (bool, *tidcommon.ServiceError) {
 				return false, &tidcommon.InternalServerError
@@ -735,6 +796,99 @@ func (suite *ProjectServiceTestSuite) TestDeleteProject() {
 
 		suite.Equal(tidcommon.InternalServerError, *suite.service.DeleteProject(context.Background(), testProjectID))
 		suite.mockStore.AssertNotCalled(suite.T(), "DeleteProject", mock.Anything, mock.Anything)
+	})
+	suite.Run("reports the error a resource check refuses with", func() {
+		suite.SetupTest()
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
+		unreachable := tidcommon.ServiceError{Type: tidcommon.ServerErrorType, Code: "GTW-5001"}
+		suite.service.AddResourceCheck(security.ResourceTypeFlow,
+			func(context.Context, string) (bool, *tidcommon.ServiceError) {
+				return false, &unreachable
+			})
+
+		suite.Equal(unreachable, *suite.service.DeleteProject(context.Background(), testProjectID))
+		suite.mockStore.AssertNotCalled(suite.T(), "DeleteProject", mock.Anything, mock.Anything)
+	})
+	suite.Run("a project that does not exist is not checked", func() {
+		suite.SetupTest()
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(Project{}, errProjectNotFound)
+		suite.service.AddResourceCheck(security.ResourceTypeFlow,
+			func(context.Context, string) (bool, *tidcommon.ServiceError) {
+				suite.Fail("the resource check ran for a project that does not exist")
+				return false, &tidcommon.InternalServerError
+			})
+
+		suite.Nil(suite.service.DeleteProject(context.Background(), testProjectID))
+		suite.mockStore.AssertNotCalled(suite.T(), "DeleteProject", mock.Anything, mock.Anything)
+	})
+	suite.Run("reading the project before the resource checks fails", func() {
+		suite.SetupTest()
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(Project{}, errors.New("db"))
+		suite.service.AddResourceCheck(security.ResourceTypeFlow,
+			func(context.Context, string) (bool, *tidcommon.ServiceError) {
+				return false, nil
+			})
+
+		suite.Equal(tidcommon.InternalServerError, *suite.service.DeleteProject(context.Background(), testProjectID))
+		suite.mockStore.AssertNotCalled(suite.T(), "DeleteProject", mock.Anything, mock.Anything)
+	})
+	suite.Run("a check that covers several types reads the types the project manages", func() {
+		suite.SetupTest()
+		existing := suite.project()
+		existing.ManagedTypes = []string{"app", "ou"}
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(existing, nil)
+		var asked []security.ResourceType
+		calls := 0
+		suite.service.AddResourceTypesCheck(func(_ context.Context, _ string,
+			resourceTypes []security.ResourceType) (bool, *tidcommon.ServiceError) {
+			calls++
+			asked = resourceTypes
+			return false, nil
+		})
+		suite.mockEntities.On("ProjectHasEntities", mock.Anything, testProjectID).Return(false, nil)
+		suite.mockStore.On("DeleteProject", mock.Anything, testProjectID).Return(nil)
+
+		suite.Nil(suite.service.DeleteProject(context.Background(), testProjectID))
+		suite.Equal(1, calls, "the check runs once for the delete")
+		suite.Equal([]security.ResourceType{security.ResourceTypeApplication, security.ResourceTypeOU}, asked)
+	})
+	suite.Run("refused while a check that covers several types finds resources", func() {
+		suite.SetupTest()
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
+		suite.service.AddResourceTypesCheck(func(context.Context, string, []security.ResourceType) (bool,
+			*tidcommon.ServiceError) {
+			return true, nil
+		})
+
+		suite.Equal(ErrorProjectNotEmpty, *suite.service.DeleteProject(context.Background(), testProjectID))
+		suite.mockStore.AssertNotCalled(suite.T(), "DeleteProject", mock.Anything, mock.Anything)
+	})
+	suite.Run("a check that covers several types fails", func() {
+		suite.SetupTest()
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
+		denied := tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "GTW-1053"}
+		suite.service.AddResourceTypesCheck(func(context.Context, string, []security.ResourceType) (bool,
+			*tidcommon.ServiceError) {
+			return false, &denied
+		})
+
+		suite.Equal(denied, *suite.service.DeleteProject(context.Background(), testProjectID))
+		suite.mockStore.AssertNotCalled(suite.T(), "DeleteProject", mock.Anything, mock.Anything)
+	})
+	suite.Run("a project that manages no type is not read by a check that covers several types", func() {
+		suite.SetupTest()
+		existing := suite.project()
+		existing.ManagedTypes = nil
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(existing, nil)
+		suite.service.AddResourceTypesCheck(func(context.Context, string, []security.ResourceType) (bool,
+			*tidcommon.ServiceError) {
+			suite.Fail("the check ran for a project that manages no type")
+			return false, nil
+		})
+		suite.mockEntities.On("ProjectHasEntities", mock.Anything, testProjectID).Return(false, nil)
+		suite.mockStore.On("DeleteProject", mock.Anything, testProjectID).Return(nil)
+
+		suite.Nil(suite.service.DeleteProject(context.Background(), testProjectID))
 	})
 	suite.Run("delete fails", func() {
 		suite.SetupTest()
@@ -753,6 +907,20 @@ func (suite *ProjectServiceTestSuite) TestCheckProjectDeletion() {
 
 		suite.Nil(suite.service.CheckProjectDeletion(context.Background(), testProjectID))
 		suite.mockStore.AssertNotCalled(suite.T(), "DeleteProject", mock.Anything, mock.Anything)
+	})
+	suite.Run("refused while a check that covers several types finds resources", func() {
+		suite.SetupTest()
+		suite.service.projectsRequired = true
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
+		var asked []security.ResourceType
+		suite.service.AddResourceTypesCheck(func(_ context.Context, _ string,
+			resourceTypes []security.ResourceType) (bool, *tidcommon.ServiceError) {
+			asked = resourceTypes
+			return true, nil
+		})
+
+		suite.Equal(ErrorProjectNotEmpty, *suite.service.CheckProjectDeletion(context.Background(), testProjectID))
+		suite.Len(asked, len(managedTypeOrder), "where projects are required, a project manages every type")
 	})
 	suite.Run("refused while applications or agents are in the project", func() {
 		suite.SetupTest()

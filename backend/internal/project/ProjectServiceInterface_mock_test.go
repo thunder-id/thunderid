@@ -94,6 +94,46 @@ func (_c *ProjectServiceInterfaceMock_AddResourceCheck_Call) RunAndReturn(run fu
 	return _c
 }
 
+// AddResourceTypesCheck provides a mock function for the type ProjectServiceInterfaceMock
+func (_mock *ProjectServiceInterfaceMock) AddResourceTypesCheck(check ResourceTypesCheck) {
+	_mock.Called(check)
+	return
+}
+
+// ProjectServiceInterfaceMock_AddResourceTypesCheck_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AddResourceTypesCheck'
+type ProjectServiceInterfaceMock_AddResourceTypesCheck_Call struct {
+	*mock.Call
+}
+
+// AddResourceTypesCheck is a helper method to define mock.On call
+//   - check ResourceTypesCheck
+func (_e *ProjectServiceInterfaceMock_Expecter) AddResourceTypesCheck(check any) *ProjectServiceInterfaceMock_AddResourceTypesCheck_Call {
+	return &ProjectServiceInterfaceMock_AddResourceTypesCheck_Call{Call: _e.mock.On("AddResourceTypesCheck", check)}
+}
+
+func (_c *ProjectServiceInterfaceMock_AddResourceTypesCheck_Call) Run(run func(check ResourceTypesCheck)) *ProjectServiceInterfaceMock_AddResourceTypesCheck_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 ResourceTypesCheck
+		if args[0] != nil {
+			arg0 = args[0].(ResourceTypesCheck)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *ProjectServiceInterfaceMock_AddResourceTypesCheck_Call) Return() *ProjectServiceInterfaceMock_AddResourceTypesCheck_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *ProjectServiceInterfaceMock_AddResourceTypesCheck_Call) RunAndReturn(run func(check ResourceTypesCheck)) *ProjectServiceInterfaceMock_AddResourceTypesCheck_Call {
+	_c.Run(run)
+	return _c
+}
+
 // CheckProjectDeletion provides a mock function for the type ProjectServiceInterfaceMock
 func (_mock *ProjectServiceInterfaceMock) CheckProjectDeletion(ctx context.Context, id string) *common.ServiceError {
 	ret := _mock.Called(ctx, id)

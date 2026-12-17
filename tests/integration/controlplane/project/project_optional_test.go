@@ -176,6 +176,47 @@ func (ts *ProjectAPITestSuite) TestOptionalProjects() {
 		ts.Equal([]string{"app"}, updated.ManagedTypes)
 	})
 
+	ts.Run("a management API key import removes a type the project has no resources of", func() {
+		// The import carries no operator token. With no default gateway registered, the check that lists the
+		// project's resources there finds nothing, rather than failing for the missing token.
+		projectID := "019a0000-0000-7000-8000-0000000002b4"
+		ts.do(http.MethodDelete, "/projects/"+projectID, "")
+		document := func(types []string) map[string]any {
+			return map[string]any{"id": projectID, "handle": ts.handle("opt-key-remove"), "displayName": "Key",
+				"managedTypes": types}
+		}
+		_, err := testutils.ImportResource("project", document([]string{"app", "user"}), true)
+		ts.Require().NoError(err)
+		ts.projects = append(ts.projects, projectID)
+
+		_, err = testutils.ImportResource("project", document([]string{"app"}), true)
+		ts.Require().NoError(err)
+		var updated managedProject
+		ts.Require().Equal(http.StatusOK, ts.getJSON("/projects/"+projectID, &updated))
+		ts.Equal([]string{"app"}, updated.ManagedTypes)
+	})
+
+	ts.Run("a type is not removed while the default gateway cannot be reached", func() {
+		project := ts.createManaged(fmt.Sprintf(
+			`{"handle":%q,"displayName":"Unreached","managedTypes":["app","flow"]}`, ts.handle("opt-unreached")))
+		status, resp := ts.do(http.MethodPost, "/gateways", fmt.Sprintf(
+			`{"name":%q,"baseUrl":"https://127.0.0.1:2","isDefault":true}`, ts.handle("opt-unreached")))
+		ts.Require().Equal(http.StatusCreated, status, resp)
+		var gateway struct {
+			ID string `json:"id"`
+		}
+		ts.Require().NoError(json.Unmarshal([]byte(resp), &gateway))
+		defer ts.do(http.MethodDelete, "/gateways/"+gateway.ID, "")
+
+		status, resp = ts.do(http.MethodPut, "/projects/"+project.ID,
+			`{"displayName":"Unreached","managedTypes":["app"]}`)
+		ts.Equal(http.StatusInternalServerError, status, resp)
+		ts.Equal("GTW-5001", codeOf(ts.T(), resp))
+		var unchanged managedProject
+		ts.Require().Equal(http.StatusOK, ts.getJSON("/projects/"+project.ID, &unchanged))
+		ts.Equal([]string{"app", "flow"}, unchanged.ManagedTypes, "a refused update changes no type")
+	})
+
 	ts.Run("a project created without managed types manages none", func() {
 		project := ts.createManaged(fmt.Sprintf(`{"handle":%q,"displayName":"Empty"}`, ts.handle("opt-empty")))
 		ts.Empty(project.ManagedTypes)

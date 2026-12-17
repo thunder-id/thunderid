@@ -47,6 +47,84 @@ func (_m *defaultGatewayClientInterfaceMock) EXPECT() *defaultGatewayClientInter
 	return &defaultGatewayClientInterfaceMock_Expecter{mock: &_m.Mock}
 }
 
+// CountAs provides a mock function for the type defaultGatewayClientInterfaceMock
+func (_mock *defaultGatewayClientInterfaceMock) CountAs(ctx context.Context, gw *Gateway, token string, path string) (int, error) {
+	ret := _mock.Called(ctx, gw, token, path)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CountAs")
+	}
+
+	var r0 int
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *Gateway, string, string) (int, error)); ok {
+		return returnFunc(ctx, gw, token, path)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *Gateway, string, string) int); ok {
+		r0 = returnFunc(ctx, gw, token, path)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *Gateway, string, string) error); ok {
+		r1 = returnFunc(ctx, gw, token, path)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// defaultGatewayClientInterfaceMock_CountAs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CountAs'
+type defaultGatewayClientInterfaceMock_CountAs_Call struct {
+	*mock.Call
+}
+
+// CountAs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - gw *Gateway
+//   - token string
+//   - path string
+func (_e *defaultGatewayClientInterfaceMock_Expecter) CountAs(ctx any, gw any, token any, path any) *defaultGatewayClientInterfaceMock_CountAs_Call {
+	return &defaultGatewayClientInterfaceMock_CountAs_Call{Call: _e.mock.On("CountAs", ctx, gw, token, path)}
+}
+
+func (_c *defaultGatewayClientInterfaceMock_CountAs_Call) Run(run func(ctx context.Context, gw *Gateway, token string, path string)) *defaultGatewayClientInterfaceMock_CountAs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *Gateway
+		if args[1] != nil {
+			arg1 = args[1].(*Gateway)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *defaultGatewayClientInterfaceMock_CountAs_Call) Return(n int, err error) *defaultGatewayClientInterfaceMock_CountAs_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *defaultGatewayClientInterfaceMock_CountAs_Call) RunAndReturn(run func(ctx context.Context, gw *Gateway, token string, path string) (int, error)) *defaultGatewayClientInterfaceMock_CountAs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ExportAs provides a mock function for the type defaultGatewayClientInterfaceMock
 func (_mock *defaultGatewayClientInterfaceMock) ExportAs(ctx context.Context, gw *Gateway, token string, req *export.ExportRequest) (*export.JSONExportResponse, error) {
 	ret := _mock.Called(ctx, gw, token, req)

@@ -225,11 +225,20 @@ func (c *gatewayClient) send(ctx context.Context, gw *Gateway, key, path string,
 // named header. An answer that could not be read to the end still reports its status beside the error.
 func (c *gatewayClient) sendWith(ctx context.Context, gw *Gateway, header, value, path string, body []byte,
 	timeout time.Duration, maxAnswer int64) ([]byte, int, error) {
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, gw.BaseURL+path, bytes.NewReader(body))
+	return c.callWith(ctx, gw, http.MethodPost, header, value, path, body, timeout, maxAnswer)
+}
+
+// callWith makes a request with a method to a path of the gateway, as sendWith does. A request without a
+// body carries no content type.
+func (c *gatewayClient) callWith(ctx context.Context, gw *Gateway, method, header, value, path string,
+	body []byte, timeout time.Duration, maxAnswer int64) ([]byte, int, error) {
+	httpReq, err := http.NewRequestWithContext(ctx, method, gw.BaseURL+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to build the request: %w", err)
 	}
-	httpReq.Header.Set(constants.ContentTypeHeaderName, constants.ContentTypeJSON)
+	if body != nil {
+		httpReq.Header.Set(constants.ContentTypeHeaderName, constants.ContentTypeJSON)
+	}
 	httpReq.Header.Set(header, value)
 
 	client, err := c.httpClientFor(gw, timeout)
@@ -399,6 +408,46 @@ func (c *gatewayClient) ImportAs(ctx context.Context, gw *Gateway, token string,
 	}
 	return answer, nil
 }
+
+// CountAs reads how many resources a list of the gateway's management API holds, presenting the caller's
+// own bearer token. The path carries the list's query. A list answers either with a page that counts its
+// resources in totalResults or with every resource in an array. Any other answer, such as null or an object
+// without totalResults, is an error, so a gateway, or a proxy before it, that answers in another shape is not
+// read as holding nothing.
+func (c *gatewayClient) CountAs(ctx context.Context, gw *Gateway, token, path string) (int, error) {
+	answer, status, err := c.callWith(ctx, gw, http.MethodGet, constants.AuthorizationHeaderName,
+		bearerPrefix+token, path, nil, storeTimeout, maxListAnswer)
+	if err != nil {
+		return 0, unreadRefusal(status, err)
+	}
+	if len(answer) > maxListAnswer {
+		return 0, fmt.Errorf("%w: the answer is too large", errGatewayRefused)
+	}
+	if status != http.StatusOK {
+		return 0, readRefusal(status, answer)
+	}
+	if trimmed := bytes.TrimSpace(answer); len(trimmed) > 0 && trimmed[0] == '[' {
+		var resources []json.RawMessage
+		if err := json.Unmarshal(trimmed, &resources); err != nil {
+			return 0, fmt.Errorf("failed to read the gateway's list: %w", err)
+		}
+		return len(resources), nil
+	}
+	var page struct {
+		TotalResults *int `json:"totalResults"`
+	}
+	if err := json.Unmarshal(answer, &page); err != nil {
+		return 0, fmt.Errorf("failed to read the gateway's list: %w", err)
+	}
+	if page.TotalResults == nil {
+		return 0, errors.New("the gateway's list answered without totalResults")
+	}
+	return *page.TotalResults, nil
+}
+
+// maxListAnswer bounds how much of a gateway's list is read. A list is read for its count, so a page of
+// one resource is asked for.
+const maxListAnswer = 1 << 20
 
 // bearerPrefix is the scheme a bearer token is presented with.
 const bearerPrefix = "Bearer "
