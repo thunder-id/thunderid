@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {render, screen, waitFor} from '@testing-library/react';
+import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 import type {OAuth2Config} from '../../../../models/oauth';
@@ -238,6 +238,242 @@ describe('OAuth2ConfigSection', () => {
       render(<OAuth2ConfigSection oauth2Config={oauth2Config} />);
 
       expect(screen.getByText('applications:edit.advanced.labels.publicClient')).toBeInTheDocument();
+    });
+
+    it('should disable the public client switch and explain why when the CIBA grant is selected', () => {
+      const oauth2Config: OAuth2Config = {
+        grantTypes: ['authorization_code', 'urn:openid:params:grant-type:ciba'],
+        responseTypes: ['code'],
+        pkceRequired: false,
+        publicClient: false,
+      };
+
+      render(<OAuth2ConfigSection oauth2Config={oauth2Config} onOAuth2ConfigChange={vi.fn()} />);
+
+      expect(screen.getByLabelText('applications:edit.advanced.labels.publicClient')).toBeDisabled();
+      expect(screen.getByText('applications:edit.advanced.publicClient.incompatibleWithCiba')).toBeInTheDocument();
+    });
+
+    it('should keep the public client switch available with the authorization code grant only', () => {
+      const oauth2Config: OAuth2Config = {
+        grantTypes: ['authorization_code'],
+        responseTypes: ['code'],
+        pkceRequired: false,
+        publicClient: false,
+      };
+
+      render(<OAuth2ConfigSection oauth2Config={oauth2Config} onOAuth2ConfigChange={vi.fn()} />);
+
+      expect(screen.getByLabelText('applications:edit.advanced.labels.publicClient')).toBeEnabled();
+    });
+  });
+
+  describe('Confidential-only grants while the client is public', () => {
+    const cibaLabel = /applications:edit\.advanced\.grantTypes\.labels\.ciba/;
+    const base = {responseTypes: ['code'], pkceRequired: true};
+
+    it('should not offer the CIBA grant to a public client, and say how to get it', async () => {
+      const user = userEvent.setup();
+      const onOAuth2ConfigChange = vi.fn();
+      const oauth2Config: OAuth2Config = {
+        ...base,
+        grantTypes: ['authorization_code'],
+        publicClient: true,
+        tokenEndpointAuthMethod: 'none',
+      };
+
+      render(<OAuth2ConfigSection oauth2Config={oauth2Config} onOAuth2ConfigChange={onOAuth2ConfigChange} />);
+
+      await user.click(document.getElementById('grant_types')!);
+
+      const cibaOption = screen.getByRole('option', {name: cibaLabel});
+      expect(cibaOption).toHaveAttribute('aria-disabled', 'true');
+      expect(
+        within(cibaOption).getByText('applications:edit.advanced.grantTypes.cibaUnavailableForPublicClient'),
+      ).toBeInTheDocument();
+      expect(onOAuth2ConfigChange).not.toHaveBeenCalled();
+    });
+
+    it('should not offer the client credentials grant to a public client', async () => {
+      const user = userEvent.setup();
+      const oauth2Config: OAuth2Config = {
+        ...base,
+        grantTypes: ['authorization_code'],
+        publicClient: true,
+        tokenEndpointAuthMethod: 'none',
+      };
+
+      render(<OAuth2ConfigSection oauth2Config={oauth2Config} onOAuth2ConfigChange={vi.fn()} />);
+
+      await user.click(document.getElementById('grant_types')!);
+
+      const option = screen.getByRole('option', {name: /client_credentials/});
+      expect(option).toHaveAttribute('aria-disabled', 'true');
+      expect(
+        within(option).getByText('applications:edit.advanced.grantTypes.clientCredentialsUnavailableForPublicClient'),
+      ).toBeInTheDocument();
+    });
+
+    it('should offer the CIBA grant once the client is confidential', async () => {
+      const user = userEvent.setup();
+      const oauth2Config: OAuth2Config = {
+        ...base,
+        grantTypes: ['authorization_code'],
+        publicClient: false,
+        tokenEndpointAuthMethod: 'client_secret_basic',
+      };
+
+      render(<OAuth2ConfigSection oauth2Config={oauth2Config} onOAuth2ConfigChange={vi.fn()} />);
+
+      await user.click(document.getElementById('grant_types')!);
+
+      expect(screen.getByRole('option', {name: cibaLabel})).not.toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('should keep a CIBA grant a stored public client already holds removable', async () => {
+      const user = userEvent.setup();
+      const oauth2Config: OAuth2Config = {
+        ...base,
+        grantTypes: ['authorization_code', 'urn:openid:params:grant-type:ciba'],
+        publicClient: true,
+        tokenEndpointAuthMethod: 'none',
+      };
+
+      render(<OAuth2ConfigSection oauth2Config={oauth2Config} onOAuth2ConfigChange={vi.fn()} />);
+
+      await user.click(document.getElementById('grant_types')!);
+
+      expect(screen.getByRole('option', {name: cibaLabel})).not.toHaveAttribute('aria-disabled', 'true');
+    });
+  });
+
+  describe('Confidential-only grants on a public client template', () => {
+    const cibaLabel = /applications:edit\.advanced\.grantTypes\.labels\.ciba/;
+    const publicTemplateConstraints = {publicClient: {readOnly: true, value: true}};
+
+    it('should not offer the CIBA grant, and say why, when the template fixes the client as public', async () => {
+      const user = userEvent.setup();
+      const oauth2Config: OAuth2Config = {
+        grantTypes: ['authorization_code'],
+        responseTypes: ['code'],
+        pkceRequired: true,
+        publicClient: true,
+        tokenEndpointAuthMethod: 'none',
+      };
+
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={oauth2Config}
+          oauth2Constraints={publicTemplateConstraints}
+          onOAuth2ConfigChange={vi.fn()}
+        />,
+      );
+
+      await user.click(document.getElementById('grant_types')!);
+
+      const cibaOption = screen.getByRole('option', {name: cibaLabel});
+      expect(cibaOption).toHaveAttribute('aria-disabled', 'true');
+      expect(
+        within(cibaOption).getByText('applications:edit.advanced.grantTypes.cibaUnavailableForPublicTemplate'),
+      ).toBeInTheDocument();
+    });
+
+    it('should not offer the client credentials grant when the template fixes the client as public', async () => {
+      const user = userEvent.setup();
+      const oauth2Config: OAuth2Config = {
+        grantTypes: ['authorization_code'],
+        responseTypes: ['code'],
+        pkceRequired: true,
+        publicClient: true,
+        tokenEndpointAuthMethod: 'none',
+      };
+
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={oauth2Config}
+          oauth2Constraints={publicTemplateConstraints}
+          onOAuth2ConfigChange={vi.fn()}
+        />,
+      );
+
+      await user.click(document.getElementById('grant_types')!);
+
+      const clientCredentialsOption = screen.getByRole('option', {name: /client_credentials/});
+      expect(clientCredentialsOption).toHaveAttribute('aria-disabled', 'true');
+      expect(
+        within(clientCredentialsOption).getByText(
+          'applications:edit.advanced.grantTypes.clientCredentialsUnavailableForPublicTemplate',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('should offer the CIBA grant when the template does not fix the client as public', async () => {
+      const user = userEvent.setup();
+      const oauth2Config: OAuth2Config = {
+        grantTypes: ['authorization_code'],
+        responseTypes: ['code'],
+        pkceRequired: true,
+        publicClient: false,
+        tokenEndpointAuthMethod: 'client_secret_basic',
+      };
+
+      render(<OAuth2ConfigSection oauth2Config={oauth2Config} onOAuth2ConfigChange={vi.fn()} />);
+
+      await user.click(document.getElementById('grant_types')!);
+
+      expect(screen.getByRole('option', {name: cibaLabel})).not.toHaveAttribute('aria-disabled', 'true');
+      expect(
+        screen.queryByText('applications:edit.advanced.grantTypes.cibaUnavailableForPublicTemplate'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('should offer the CIBA grant to a confidential client, even when the template pins the client as public', async () => {
+      const user = userEvent.setup();
+      const oauth2Config: OAuth2Config = {
+        grantTypes: ['authorization_code'],
+        responseTypes: ['code'],
+        pkceRequired: true,
+        publicClient: false,
+        tokenEndpointAuthMethod: 'client_secret_basic',
+      };
+
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={oauth2Config}
+          oauth2Constraints={publicTemplateConstraints}
+          onOAuth2ConfigChange={vi.fn()}
+        />,
+      );
+
+      await user.click(document.getElementById('grant_types')!);
+
+      expect(screen.getByRole('option', {name: cibaLabel})).not.toHaveAttribute('aria-disabled', 'true');
+      expect(
+        screen.queryByText('applications:edit.advanced.grantTypes.cibaUnavailableForPublicTemplate'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('should keep a CIBA grant the client already holds removable', async () => {
+      const user = userEvent.setup();
+      const oauth2Config: OAuth2Config = {
+        grantTypes: ['authorization_code', 'urn:openid:params:grant-type:ciba'],
+        responseTypes: ['code'],
+        pkceRequired: true,
+        publicClient: true,
+        tokenEndpointAuthMethod: 'none',
+      };
+
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={oauth2Config}
+          oauth2Constraints={publicTemplateConstraints}
+          onOAuth2ConfigChange={vi.fn()}
+        />,
+      );
+
+      await user.click(document.getElementById('grant_types')!);
+
+      expect(screen.getByRole('option', {name: cibaLabel})).not.toHaveAttribute('aria-disabled', 'true');
     });
   });
 
@@ -484,7 +720,7 @@ describe('OAuth2ConfigSection', () => {
 
       await user.click(document.getElementById('token_endpoint_auth_method')!);
 
-      expect(screen.getByRole('option', {name: 'none'})).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('option', {name: /^none/})).toHaveAttribute('aria-disabled', 'true');
     });
 
     it('should disable the none auth method when the JWT bearer grant is selected', async () => {
@@ -501,10 +737,10 @@ describe('OAuth2ConfigSection', () => {
 
       await user.click(document.getElementById('token_endpoint_auth_method')!);
 
-      expect(screen.getByRole('option', {name: 'none'})).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('option', {name: /^none/})).toHaveAttribute('aria-disabled', 'true');
     });
 
-    it('should turn a public client confidential when the JWT bearer grant is selected', async () => {
+    it('should not offer the JWT bearer grant while the client is public, instead of switching it', async () => {
       const user = userEvent.setup();
       const onOAuth2ConfigChange = vi.fn();
       const oauth2Config: OAuth2Config = {
@@ -518,15 +754,13 @@ describe('OAuth2ConfigSection', () => {
       render(<OAuth2ConfigSection oauth2Config={oauth2Config} onOAuth2ConfigChange={onOAuth2ConfigChange} />);
 
       await user.click(document.getElementById('grant_types')!);
-      await user.click(screen.getByText('applications:edit.advanced.grantTypes.labels.jwtBearer'));
 
-      expect(onOAuth2ConfigChange).toHaveBeenCalledWith(
-        expect.objectContaining({
-          grantTypes: ['authorization_code', jwtBearer],
-          publicClient: false,
-          tokenEndpointAuthMethod: 'client_secret_basic',
-        }),
-      );
+      const jwtBearerOption = screen.getByRole('option', {name: /grantTypes\.labels\.jwtBearer/});
+      expect(jwtBearerOption).toHaveAttribute('aria-disabled', 'true');
+      expect(
+        within(jwtBearerOption).getByText('applications:edit.advanced.grantTypes.jwtBearerUnavailableForPublicClient'),
+      ).toBeInTheDocument();
+      expect(onOAuth2ConfigChange).not.toHaveBeenCalled();
     });
   });
 
@@ -579,6 +813,101 @@ describe('OAuth2ConfigSection', () => {
       await user.click(screen.getByText('client_secret_post'));
 
       expect(onOAuth2ConfigChange).toHaveBeenCalled();
+    });
+  });
+
+  describe('Reasons and display', () => {
+    it('should say why none is unavailable while the CIBA grant is selected', async () => {
+      const user = userEvent.setup();
+      const oauth2Config: OAuth2Config = {
+        grantTypes: ['authorization_code', 'urn:openid:params:grant-type:ciba'],
+        responseTypes: ['code'],
+        pkceRequired: false,
+        publicClient: false,
+        tokenEndpointAuthMethod: 'client_secret_basic',
+      };
+
+      render(<OAuth2ConfigSection oauth2Config={oauth2Config} onOAuth2ConfigChange={vi.fn()} />);
+
+      await user.click(document.getElementById('token_endpoint_auth_method')!);
+
+      const noneOption = screen.getByRole('option', {name: /^none/});
+      expect(noneOption).toHaveAttribute('aria-disabled', 'true');
+      expect(
+        within(noneOption).getByText('applications:edit.advanced.publicClient.incompatibleWithCiba'),
+      ).toBeInTheDocument();
+    });
+
+    it('should not add a reason to the none option when it can be picked', async () => {
+      const user = userEvent.setup();
+      const oauth2Config: OAuth2Config = {
+        grantTypes: ['authorization_code'],
+        responseTypes: ['code'],
+        pkceRequired: false,
+        publicClient: false,
+        tokenEndpointAuthMethod: 'client_secret_basic',
+      };
+
+      render(<OAuth2ConfigSection oauth2Config={oauth2Config} onOAuth2ConfigChange={vi.fn()} />);
+
+      await user.click(document.getElementById('token_endpoint_auth_method')!);
+
+      expect(screen.getByRole('option', {name: 'none'})).not.toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('should say why refresh token is unavailable without a grant that issues one', async () => {
+      const user = userEvent.setup();
+      const oauth2Config: OAuth2Config = {
+        grantTypes: ['client_credentials'],
+        responseTypes: [],
+        pkceRequired: false,
+        publicClient: false,
+        tokenEndpointAuthMethod: 'client_secret_basic',
+      };
+
+      render(<OAuth2ConfigSection oauth2Config={oauth2Config} onOAuth2ConfigChange={vi.fn()} />);
+
+      await user.click(document.getElementById('grant_types')!);
+
+      const refreshOption = screen.getByRole('option', {name: /refresh_token/});
+      expect(refreshOption).toHaveAttribute('aria-disabled', 'true');
+      expect(
+        within(refreshOption).getByText('applications:edit.advanced.grantTypes.requiresTokenIssuingGrant'),
+      ).toBeInTheDocument();
+    });
+
+    const publicTemplate = {
+      publicClient: {readOnly: true, value: true},
+      tokenEndpointAuthMethod: {readOnly: true, value: 'none'},
+    };
+
+    it('should show the template method while the client is still the kind the template fixes', () => {
+      const oauth2Config: OAuth2Config = {
+        grantTypes: ['authorization_code'],
+        responseTypes: ['code'],
+        pkceRequired: true,
+        publicClient: true,
+        tokenEndpointAuthMethod: 'none',
+      };
+
+      render(<OAuth2ConfigSection oauth2Config={oauth2Config} oauth2Constraints={publicTemplate} />);
+
+      expect(screen.getByText('none')).toBeInTheDocument();
+    });
+
+    it('should show the stored method when the client no longer matches what the template fixes', () => {
+      const oauth2Config: OAuth2Config = {
+        grantTypes: ['authorization_code'],
+        responseTypes: ['code'],
+        pkceRequired: true,
+        publicClient: false,
+        tokenEndpointAuthMethod: 'client_secret_basic',
+      };
+
+      render(<OAuth2ConfigSection oauth2Config={oauth2Config} oauth2Constraints={publicTemplate} />);
+
+      expect(screen.getByText('client_secret_basic')).toBeInTheDocument();
+      expect(screen.queryByText('none')).not.toBeInTheDocument();
     });
   });
 

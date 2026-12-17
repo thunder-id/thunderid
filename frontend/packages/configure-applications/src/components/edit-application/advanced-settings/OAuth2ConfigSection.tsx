@@ -43,6 +43,7 @@ import {
   getCimdGrantRestriction,
   getPkceCaption,
   getPublicClientCaption,
+  getPublicClientGrantRestriction,
   hasUserAccess,
   isGrantItemDisabled,
   isGrantLockedByIdJag,
@@ -323,9 +324,14 @@ export default function OAuth2ConfigSection({
   const lockedTooltip = isCimdClient
     ? t('applications:edit.advanced.lockedByMetadataDocument', "Set by the client's metadata document")
     : t('applications:edit.advanced.lockedByTemplate', 'Set by template');
+  // The template's method is shown while the client is still the kind the template fixes. A client stored
+  // differently shows what is stored.
+  const pinnedPublicClient = constraint('publicClient')?.value;
+  const followsTemplateClientType =
+    pinnedPublicClient === undefined || oauth2Config.publicClient === pinnedPublicClient;
   const effectiveTokenMethod = isCimdClient
     ? (oauth2Config.tokenEndpointAuthMethod ?? '')
-    : (tokenMethodConstraint?.value ??
+    : ((followsTemplateClientType ? tokenMethodConstraint?.value : undefined) ??
       (oauth2Config.publicClient ? 'none' : (oauth2Config.tokenEndpointAuthMethod ?? '')));
 
   const grantTypes = oauth2Config.grantTypes ?? [];
@@ -399,6 +405,11 @@ export default function OAuth2ConfigSection({
           >
             {availableGrantTypes.map((grant) => {
               const cimdRestriction = getCimdGrantRestriction(grant, oauth2Config);
+              const publicClientRestriction = getPublicClientGrantRestriction(
+                grant,
+                oauth2Config,
+                constraint('publicClient'),
+              );
               let reason: string | undefined;
               if (isGrantLockedByIdJag(grant, grantTypes, idJagEnabled)) {
                 reason = t(
@@ -407,12 +418,23 @@ export default function OAuth2ConfigSection({
                 );
               } else if (cimdRestriction) {
                 reason = t(...cimdRestriction);
+              } else if (publicClientRestriction) {
+                reason = t(...publicClientRestriction);
+              } else if (grant === OAuth2GrantTypes.REFRESH_TOKEN && isGrantItemDisabled(grant, grantTypes)) {
+                reason = t(
+                  'applications:edit.advanced.grantTypes.requiresTokenIssuingGrant',
+                  'Needs the authorization code or CIBA grant',
+                );
               }
               return (
                 <MenuItem
                   key={grant}
                   value={grant}
-                  disabled={isGrantItemDisabled(grant, grantTypes, idJagEnabled) || cimdRestriction !== undefined}
+                  disabled={
+                    isGrantItemDisabled(grant, grantTypes, idJagEnabled) ||
+                    cimdRestriction !== undefined ||
+                    publicClientRestriction !== undefined
+                  }
                 >
                   <Checkbox checked={grantTypes.includes(grant)} size="small" />
                   <ListItemText primary={getGrantTypeLabel(grant, t)} secondary={reason} />
@@ -635,15 +657,18 @@ export default function OAuth2ConfigSection({
               )
             }
           >
-            {availableTokenEndpointAuthMethods.map((method) => (
-              <MenuItem
-                key={method}
-                value={method}
-                disabled={method === TokenEndpointAuthMethods.NONE && isPublicClientDisallowed}
-              >
-                {method}
-              </MenuItem>
-            ))}
+            {availableTokenEndpointAuthMethods.map((method) => {
+              const isNoneBlocked = method === TokenEndpointAuthMethods.NONE && isPublicClientDisallowed;
+              return (
+                <MenuItem key={method} value={method} disabled={isNoneBlocked}>
+                  {isNoneBlocked ? (
+                    <ListItemText primary={method} secondary={t(...getPublicClientCaption(flags, oauth2Config))} />
+                  ) : (
+                    method
+                  )}
+                </MenuItem>
+              );
+            })}
           </Select>
           <Typography variant="caption" sx={{color: 'text.secondary', mt: 0.5}}>
             {tokenMethodCaption}

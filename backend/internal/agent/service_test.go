@@ -944,6 +944,49 @@ func (suite *AgentServiceTestSuite) TestCreateAgent_InboundCreationFails_Compens
 	mockEntity.AssertCalled(suite.T(), "DeleteEntity", mock.Anything, mock.Anything)
 }
 
+func (suite *AgentServiceTestSuite) TestCreateAgent_PublicClientWithCIBA_Refused() {
+	svc, mockEntity, mockInbound, _, _ := suite.setupService()
+
+	createdEntity := buildAgentEntityFixture(testAgentName, "", "", "")
+	clearMockCalls(mockEntity, "CreateEntity")
+	mockEntity.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(createdEntity, nil)
+
+	clearMockCalls(mockInbound, "CreateInboundClient")
+	mockInbound.On("CreateInboundClient",
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(inboundclient.ErrOAuthClientCIBACannotUseNoneAuth)
+
+	clearMockCalls(mockEntity, "DeleteEntity")
+	mockEntity.On("DeleteEntity", mock.Anything, mock.Anything).Return(nil)
+
+	req := &providers.Agent{
+		Type:               testAgentType,
+		OUID:               testOUID,
+		InboundAuthProfile: providers.InboundAuthProfile{AuthFlowID: "flow-1"},
+		InboundAuthConfig: []providers.InboundAuthConfigWithSecret{
+			{
+				Type: providers.OAuthInboundAuthType,
+				OAuthConfig: &providers.OAuthConfigWithSecret{
+					GrantTypes: []providers.GrantType{
+						providers.GrantTypeAuthorizationCode, providers.GrantTypeCIBA,
+					},
+					ResponseTypes:           []providers.ResponseType{providers.ResponseTypeCode},
+					PublicClient:            true,
+					PKCERequired:            true,
+					TokenEndpointAuthMethod: providers.TokenEndpointAuthMethodNone,
+				},
+			},
+		},
+	}
+	resp, svcErr := svc.CreateAgent(context.Background(), req)
+	assert.Nil(suite.T(), resp)
+	suite.Require().NotNil(svcErr)
+	assert.Equal(suite.T(), ErrorInvalidOAuthConfiguration.Code, svcErr.Code)
+	assert.Equal(suite.T(), "error.agentservice.ciba_cannot_use_none_auth_description", svcErr.ErrorDescription.Key)
+	mockEntity.AssertCalled(suite.T(), "DeleteEntity", mock.Anything, mock.Anything)
+}
+
 // --- GetAgent ---
 
 func (suite *AgentServiceTestSuite) TestGetAgent_EmptyID() {
@@ -1520,6 +1563,45 @@ func (suite *AgentServiceTestSuite) TestUpdateAgent_FlowIDResolvedToDefault() {
 	suite.Require().NotNil(resp)
 	assert.Equal(suite.T(), "default-flow-id", resp.AuthFlowID)
 	assert.Equal(suite.T(), "default-reg-flow-id", resp.RegistrationFlowID)
+}
+
+func (suite *AgentServiceTestSuite) TestUpdateAgent_PublicClientWithCIBA_Refused() {
+	svc, mockEntity, mockInbound, _, _ := suite.setupService()
+
+	agentEntity := buildAgentEntityFixture("old-name", "", "", "")
+	clearMockCalls(mockEntity, "GetEntityProfile")
+	mockEntity.On("GetEntityProfile", mock.Anything, testAgentID).Return(agentEntity, nil)
+
+	clearMockCalls(mockInbound, "GetInboundClientByEntityID")
+	mockInbound.On("GetInboundClientByEntityID", mock.Anything, mock.Anything).
+		Return(&inboundmodel.InboundClient{}, nil)
+
+	clearMockCalls(mockInbound, "UpdateInboundClient")
+	mockInbound.On("UpdateInboundClient",
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(inboundclient.ErrOAuthClientCIBACannotUseNoneAuth)
+
+	resp, svcErr := svc.UpdateAgent(context.Background(), testAgentID, &model.UpdateAgentRequest{
+		Type: testAgentType,
+		InboundAuthConfig: []providers.InboundAuthConfigWithSecret{
+			{
+				Type: providers.OAuthInboundAuthType,
+				OAuthConfig: &providers.OAuthConfigWithSecret{
+					GrantTypes: []providers.GrantType{
+						providers.GrantTypeAuthorizationCode, providers.GrantTypeCIBA,
+					},
+					ResponseTypes:           []providers.ResponseType{providers.ResponseTypeCode},
+					PublicClient:            true,
+					PKCERequired:            true,
+					TokenEndpointAuthMethod: providers.TokenEndpointAuthMethodNone,
+				},
+			},
+		},
+	})
+	assert.Nil(suite.T(), resp)
+	suite.Require().NotNil(svcErr)
+	assert.Equal(suite.T(), ErrorInvalidOAuthConfiguration.Code, svcErr.Code)
+	assert.Equal(suite.T(), "error.agentservice.ciba_cannot_use_none_auth_description", svcErr.ErrorDescription.Key)
 }
 
 func (suite *AgentServiceTestSuite) TestUpdateAgent_ResolvesAuthFlowHandle() {
@@ -2635,6 +2717,9 @@ func (suite *AgentServiceTestSuite) TestTranslateOAuthValidationError() {
 		{"JWTBearerCannotUseNoneAuth", inboundclient.ErrOAuthClientJWTBearerCannotUseNoneAuth,
 			ErrorInvalidOAuthConfiguration.Code,
 			"error.agentservice.jwt_bearer_cannot_use_none_auth_description"},
+		{"CIBACannotUseNoneAuth", inboundclient.ErrOAuthClientCIBACannotUseNoneAuth,
+			ErrorInvalidOAuthConfiguration.Code,
+			"error.agentservice.ciba_cannot_use_none_auth_description"},
 		{"IDJAGCannotUseNoneAuth", inboundclient.ErrOAuthClientIDJAGCannotUseNoneAuth,
 			ErrorInvalidOAuthConfiguration.Code,
 			"error.agentservice.idjag_cannot_use_none_auth_description"},

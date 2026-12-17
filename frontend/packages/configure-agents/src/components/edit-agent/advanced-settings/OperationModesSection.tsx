@@ -100,7 +100,7 @@ export default function OperationModesSection({
 
   const wellKnown = (discovery as {wellKnown?: OidcDiscovery} | undefined)?.wellKnown;
   const availableTokenEndpointAuthMethods: string[] = wellKnown?.token_endpoint_auth_methods_supported ?? [];
-  const isTokenMethodLocked = oauth2Config.publicClient === true;
+  const isPublicClient = oauth2Config.publicClient === true;
   const effectiveTokenMethod = oauth2Config.publicClient ? 'none' : (oauth2Config.tokenEndpointAuthMethod ?? '');
 
   const isPkceForced = flags.isPkceForcedByPublicClient;
@@ -221,7 +221,7 @@ export default function OperationModesSection({
           <Select
             id="agent_token_endpoint_auth_method"
             displayEmpty
-            disabled={!isEditable || isTokenMethodLocked}
+            disabled={!isEditable}
             value={effectiveTokenMethod}
             onChange={(e) => onOAuth2ConfigChange?.(applyTokenEndpointAuthMethodChange(oauth2Config, e.target.value))}
             renderValue={(selected) =>
@@ -234,29 +234,21 @@ export default function OperationModesSection({
               )
             }
           >
-            {availableTokenEndpointAuthMethods.map((method) => (
-              <MenuItem
-                key={method}
-                value={method}
-                disabled={
-                  method === TokenEndpointAuthMethods.NONE &&
-                  (flags.isPublicClientDisabledByGrants || flags.isPublicClientDisabledByIdJag)
-                }
-              >
-                {method}
-              </MenuItem>
-            ))}
+            {/* The Console does not make an agent a public client. An agent made public through the API keeps
+                its none method in the list, so it shows as it is stored and can be moved to another method. */}
+            {availableTokenEndpointAuthMethods
+              .filter((method) => method !== TokenEndpointAuthMethods.NONE || isPublicClient)
+              .map((method) => (
+                <MenuItem key={method} value={method}>
+                  {method}
+                </MenuItem>
+              ))}
           </Select>
           <Typography variant="caption" sx={{color: 'text.secondary', mt: 0.5}}>
-            {isTokenMethodLocked
-              ? t(
-                  'agents:edit.credentials.tokenEndpointAuthMethod.lockedHint',
-                  'Set to "none" because this agent is a public client.',
-                )
-              : t(
-                  'agents:edit.credentials.tokenEndpointAuthMethod.hint',
-                  'How this agent proves its identity at protected endpoints.',
-                )}
+            {t(
+              'agents:edit.credentials.tokenEndpointAuthMethod.hint',
+              'How this agent proves its identity at protected endpoints.',
+            )}
           </Typography>
         </FormControl>
 

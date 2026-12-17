@@ -347,7 +347,8 @@ describe('OperationModesSection', () => {
 
         await user.click(document.getElementById('agent_token_endpoint_auth_method')!);
 
-        expect(screen.getByRole('option', {name: 'none'})).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByRole('option', {name: 'client_secret_basic'})).toBeInTheDocument();
+        expect(screen.queryByRole('option', {name: 'none'})).not.toBeInTheDocument();
       });
     });
 
@@ -459,11 +460,49 @@ describe('OperationModesSection', () => {
       expect(screen.getByText('Select an auth method')).toBeInTheDocument();
     });
 
-    it('locks the token method when the client is public', () => {
-      render(<OperationModesSection oauth2Config={{...autonomousOnlyConfig, publicClient: true}} />);
+    it('does not offer none to a confidential agent', async () => {
+      const user = userEvent.setup();
+      render(
+        <OperationModesSection
+          oauth2Config={{...autonomousOnlyConfig, tokenEndpointAuthMethod: 'client_secret_basic'}}
+          onOAuth2ConfigChange={vi.fn()}
+        />,
+      );
 
-      expect(screen.getByText('Set to "none" because this agent is a public client.')).toBeInTheDocument();
-      expect(document.getElementById('agent_token_endpoint_auth_method')).toHaveClass('Mui-disabled');
+      await user.click(document.getElementById('agent_token_endpoint_auth_method')!);
+
+      expect(screen.queryByRole('option', {name: 'none'})).not.toBeInTheDocument();
+    });
+
+    it('shows none for an agent made public through the API and lets it move to a confidential method', async () => {
+      const user = userEvent.setup();
+      const onOAuth2ConfigChange = vi.fn();
+      render(
+        <OperationModesSection
+          oauth2Config={{
+            grantTypes: ['authorization_code'],
+            responseTypes: ['code'],
+            redirectUris: ['https://example.com/cb'],
+            publicClient: true,
+            tokenEndpointAuthMethod: 'none',
+          }}
+          onOAuth2ConfigChange={onOAuth2ConfigChange}
+        />,
+      );
+
+      const select = document.getElementById('agent_token_endpoint_auth_method')!;
+      expect(select).not.toHaveClass('Mui-disabled');
+      expect(select).toHaveTextContent('none');
+
+      await user.click(select);
+      await user.click(screen.getByRole('option', {name: 'client_secret_basic'}));
+
+      expect(onOAuth2ConfigChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tokenEndpointAuthMethod: 'client_secret_basic',
+          publicClient: false,
+        }) as Partial<OAuth2Config>,
+      );
     });
 
     it('renders the currently selected method', () => {

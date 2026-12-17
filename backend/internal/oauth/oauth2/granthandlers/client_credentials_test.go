@@ -218,6 +218,22 @@ func (suite *ClientCredentialsGrantHandlerTestSuite) TestValidateGrant_WrongGran
 	assert.Equal(suite.T(), "Unsupported grant type", result.ErrorDescription)
 }
 
+func (suite *ClientCredentialsGrantHandlerTestSuite) TestValidateGrant_PublicClientRefused() {
+	app := *suite.oauthApp
+	app.PublicClient = true
+	app.TokenEndpointAuthMethod = providers.TokenEndpointAuthMethodNone
+	tokenRequest := &model.TokenRequest{
+		GrantType: "client_credentials",
+		ClientID:  testClientID,
+		Scope:     "read",
+	}
+
+	result := suite.handler.ValidateGrant(context.Background(), tokenRequest, &app)
+	assert.NotNil(suite.T(), result)
+	assert.Equal(suite.T(), constants.ErrorInvalidClient, result.Error)
+	assert.Equal(suite.T(), "The client_credentials grant requires a confidential client", result.ErrorDescription)
+}
+
 func (suite *ClientCredentialsGrantHandlerTestSuite) TestHandleGrant_Success() {
 	testCases := []struct {
 		name              string

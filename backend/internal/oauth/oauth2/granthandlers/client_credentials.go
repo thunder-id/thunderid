@@ -63,6 +63,14 @@ func (h *clientCredentialsGrantHandler) ValidateGrant(ctx context.Context, token
 		}
 	}
 
+	// The client is its own resource owner here, so it must authenticate itself, which a public client cannot.
+	if oauthApp.TokenEndpointAuthMethod == providers.TokenEndpointAuthMethodNone {
+		return &model.ErrorResponse{
+			Error:            constants.ErrorInvalidClient,
+			ErrorDescription: "The client_credentials grant requires a confidential client",
+		}
+	}
+
 	if errResp := resourceindicators.ValidateResourceURIs(tokenRequest.Resources); errResp != nil {
 		return errResp
 	}

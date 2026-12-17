@@ -97,6 +97,8 @@ export {
   isIdJagEnabled,
 } from './utils/oauth2Rules';
 export type {OAuth2Flags} from './utils/oauth2Rules';
+export {getOAuth2ConfigIssues} from './utils/oauth2Issues';
+export type {OAuth2ConfigIssue} from './utils/oauth2Issues';
 export {default as validateBackchannelLogoutUri} from './utils/validateBackchannelLogoutUri';
 export {default as getBackchannelLogoutUriServerError} from './utils/getBackchannelLogoutUriServerError';
 

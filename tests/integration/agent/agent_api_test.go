@@ -845,6 +845,52 @@ func (ts *AgentAPITestSuite) TestCreateAgent_CIBAFlowIDMustBeValid() {
 	ts.Assert().Equal("AGT-1072", code, "an authentication flow is not a CIBA flow")
 }
 
+func (ts *AgentAPITestSuite) TestCreateAgent_PublicClientWithCIBAIsRejected() {
+	agent := delegatedAgent("ciba-public-client", "authorization_code", cibaGrantType)
+	cfg := agent.InboundAuthConfig[0].Config
+	cfg.ResponseTypes = []string{"code"}
+	cfg.TokenEndpointAuthMethod = "none"
+	cfg.PublicClient = true
+	cfg.PKCERequired = true
+	agent.CIBAFlowID = cibaFlowID
+
+	resp, err := doPost(testServerURL+agentBasePath, agent)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+	ts.Assert().Equal(http.StatusBadRequest, resp.StatusCode)
+	body := readBody(resp)
+	ts.Assert().Contains(body, "AGT-1021")
+	ts.Assert().Contains(body, "requires a confidential client")
+}
+
+// An agent cannot be made a public client while it holds the CIBA grant, on an update as on a create. The first
+// update differs from the second only in the client type, so the refusal is down to it.
+func (ts *AgentAPITestSuite) TestUpdateAgent_PublicClientWithCIBAIsRejected() {
+	agentID, err := createAgent(Agent{OUID: testOUID, Type: "default",
+		Attributes: agentAttrs("ciba-public-update", nil)})
+	ts.Require().NoError(err)
+	defer func() { _ = deleteAgent(agentID) }()
+
+	cibaAgent := func(public bool) Agent {
+		agent := delegatedAgent("ciba-public-update", "authorization_code", cibaGrantType)
+		cfg := agent.InboundAuthConfig[0].Config
+		cfg.ResponseTypes = []string{"code"}
+		cfg.PKCERequired = true
+		cfg.PublicClient = public
+		cfg.TokenEndpointAuthMethod = "client_secret_basic"
+		if public {
+			cfg.TokenEndpointAuthMethod = "none"
+		}
+		agent.CIBAFlowID = cibaFlowID
+		return agent
+	}
+
+	ts.updateAgentWithStatus(agentID, cibaAgent(false), http.StatusOK)
+
+	_, code := ts.updateAgentWithStatus(agentID, cibaAgent(true), http.StatusBadRequest)
+	ts.Assert().Equal("AGT-1021", code)
+}
+
 func (ts *AgentAPITestSuite) TestCreateAgent_CIBAFlowMustCallConfiguredAuthenticationFlow() {
 	agent := delegatedAgent("ciba-flow-mismatch", cibaGrantType)
 	agent.InboundAuthConfig[0].Config.RedirectURIs = nil

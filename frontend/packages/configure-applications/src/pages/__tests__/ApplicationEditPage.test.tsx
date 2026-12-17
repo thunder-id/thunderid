@@ -1386,6 +1386,101 @@ describe('ApplicationEditPage', () => {
       expect(screen.getByRole('button', {name: /save changes/i})).toBeDisabled();
     });
 
+    it('disables save with a named issue when a stored public client holds the CIBA grant', async () => {
+      const user = userEvent.setup();
+      mockUseGetApplication.mockReturnValue({
+        data: {
+          ...mockApplication,
+          cibaFlowId: 'ciba-flow-1',
+          inboundAuthConfig: [
+            {
+              type: 'oauth2',
+              config: {
+                grantTypes: ['authorization_code', 'urn:openid:params:grant-type:ciba'],
+                responseTypes: ['code'],
+                redirectUris: ['https://app.example.com/cb'],
+                publicClient: true,
+              },
+            },
+          ],
+        },
+        isLoading: false,
+        isError: false,
+        error: null,
+      } as unknown as UseQueryResult<Application>);
+      renderComponent();
+
+      const nameSection = screen.getByText('Test Application').closest('div');
+      const editButton = nameSection?.querySelector('button');
+      await user.click(editButton!);
+      const nameInput = screen.getByRole('textbox');
+      await user.clear(nameInput);
+      await user.type(nameInput, 'Updated Application{Enter}');
+
+      await waitFor(() => {
+        expect(screen.getByText(/A public client cannot use the CIBA grant\./)).toBeInTheDocument();
+      });
+      expect(screen.getByRole('button', {name: /save changes/i})).toBeDisabled();
+    });
+
+    const renameApplication = async (user: ReturnType<typeof userEvent.setup>) => {
+      const nameSection = screen.getByText('Test Application').closest('div');
+      const editButton = nameSection?.querySelector('button');
+      await user.click(editButton!);
+      const nameInput = screen.getByRole('textbox');
+      await user.clear(nameInput);
+      await user.type(nameInput, 'Updated Application{Enter}');
+    };
+
+    const cibaApplication = (extra: Record<string, unknown> = {}) =>
+      ({
+        data: {
+          ...mockApplication,
+          ...extra,
+          inboundAuthConfig: [
+            {
+              type: 'oauth2',
+              config: {
+                grantTypes: ['authorization_code', 'urn:openid:params:grant-type:ciba'],
+                responseTypes: ['code'],
+                redirectUris: ['https://app.example.com/cb'],
+                publicClient: false,
+                tokenEndpointAuthMethod: 'client_secret_basic',
+              },
+            },
+          ],
+        },
+        isLoading: false,
+        isError: false,
+        error: null,
+      }) as unknown as UseQueryResult<Application>;
+
+    it('blocks save and points to the Flows tab when the CIBA grant has no CIBA flow', async () => {
+      const user = userEvent.setup();
+      mockUseGetApplication.mockReturnValue(cibaApplication());
+      renderComponent();
+
+      await renameApplication(user);
+
+      await waitFor(() => {
+        expect(screen.getByText('Select a CIBA flow in the Flows tab before saving.')).toBeInTheDocument();
+      });
+      expect(screen.getByRole('button', {name: /save changes/i})).toBeDisabled();
+    });
+
+    it('lets the change be saved once a CIBA flow is selected', async () => {
+      const user = userEvent.setup();
+      mockUseGetApplication.mockReturnValue(cibaApplication({cibaFlowId: 'ciba-flow-1'}));
+      renderComponent();
+
+      await renameApplication(user);
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', {name: /save changes/i})).toBeEnabled();
+      });
+      expect(screen.queryByText('Select a CIBA flow in the Flows tab before saving.')).not.toBeInTheDocument();
+    });
+
     it('freezes the flows tab when no user-facing grant is granted', async () => {
       const user = userEvent.setup();
       mockUseGetApplication.mockReturnValue({
