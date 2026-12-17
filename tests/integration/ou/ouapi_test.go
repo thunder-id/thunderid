@@ -356,6 +356,48 @@ func (suite *OUAPITestSuite) TestDeleteOrganizationUnit() {
 	suite.Equal(http.StatusNotFound, getResp.StatusCode)
 }
 
+// TestExportLeavesOutADeletedThemeAndLayout tests that an organization unit keeps a theme and layout deleted
+// while it used them, and that an export leaves them out.
+func (suite *OUAPITestSuite) TestExportLeavesOutADeletedThemeAndLayout() {
+	themeID, err := testutils.ImportResource("theme", map[string]any{
+		"handle": "ou-export-deleted-theme", "displayName": "OU Export Deleted Theme",
+		"theme": json.RawMessage(`{"activeColorScheme": "light"}`),
+	}, false)
+	suite.Require().NoError(err)
+	defer func() { _ = testutils.DeleteImportedResource("theme", themeID) }()
+	layoutID, err := testutils.ImportResource("layout", map[string]any{
+		"handle": "ou-export-deleted-layout", "displayName": "OU Export Deleted Layout",
+		"layout": json.RawMessage(`{"structure": "grid"}`),
+	}, false)
+	suite.Require().NoError(err)
+	defer func() { _ = testutils.DeleteImportedResource("layout", layoutID) }()
+
+	ouID, err := createOU(suite, CreateOURequest{
+		Handle: "ou-export-deleted-design", Name: "OU Export Deleted Design", ThemeID: themeID, LayoutID: layoutID,
+	})
+	suite.Require().NoError(err)
+	defer func() { _ = testutils.DeleteOrganizationUnit(ouID) }()
+
+	suite.Require().NoError(testutils.DeleteImportedResource("theme", themeID))
+	suite.Require().NoError(testutils.DeleteImportedResource("layout", layoutID))
+
+	body, err := json.Marshal(map[string][]string{"organizationUnits": {ouID}})
+	suite.Require().NoError(err)
+	resp, err := testutils.GetHTTPClient().Post(testServerURL+"/export", "application/json", bytes.NewReader(body))
+	suite.Require().NoError(err)
+	defer resp.Body.Close()
+	respBody, err := io.ReadAll(resp.Body)
+	suite.Require().NoError(err)
+	suite.Require().Equal(http.StatusOK, resp.StatusCode, "body: %s", respBody)
+	var exported struct {
+		Resources string `json:"resources"`
+	}
+	suite.Require().NoError(json.Unmarshal(respBody, &exported))
+	suite.Contains(exported.Resources, ouID)
+	suite.NotContains(exported.Resources, themeID)
+	suite.NotContains(exported.Resources, layoutID)
+}
+
 func (suite *OUAPITestSuite) TestGetNonExistentOrganizationUnit() {
 	client := testutils.GetHTTPClient()
 

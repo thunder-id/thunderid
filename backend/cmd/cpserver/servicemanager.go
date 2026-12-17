@@ -402,6 +402,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		themeMgtService, layoutMgtService, flowMgtService, entityTypeService, runtimeCryptoSvc, jweService,
 		cimdService, nil, nil, inboundclientconfig.FromServerRuntime(), inboundclient.KeepingValueReferences())
 	fatalOnError(ctx, logger, err, "Failed to initialize InboundClientService")
+	fatalOnError(ctx, logger, ou.SetExporterDesignChecker(ouExporter, inboundClientService),
+		"Failed to inject the design checker into the organization unit exporter")
 
 	// TODO: Remove entityService dependency after finalizing declarative resource loading pattern
 	// The artifact lifetime resolver is nil: it only bounds how long a revoked token stays on the
