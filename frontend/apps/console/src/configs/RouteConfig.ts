@@ -18,6 +18,7 @@ import type {TranslationRoutePaths} from '@thunderid/configure-translations';
 import type {UserTypeRoutePaths} from '@thunderid/configure-user-types';
 import type {UserRoutePaths} from '@thunderid/configure-users';
 import type {VerifiableCredentialRoutePaths} from '@thunderid/configure-verifiable-credentials';
+import type {WebhookRoutePaths} from '@thunderid/configure-webhooks';
 
 /**
  * Route paths for the domains Console implements itself, rather than through a
@@ -64,6 +65,7 @@ export type RouteConfig = OrganizationUnitRoutePaths &
   GroupRoutePaths &
   RoleRoutePaths &
   SettingsRoutePaths &
+  WebhookRoutePaths &
   ConsoleRoutePaths;
 
 /**
@@ -87,6 +89,7 @@ export const ROUTE_SEGMENTS = {
   authorizationDetailTypes: 'authorization-detail-types',
   translations: 'translations',
   notificationTemplates: 'notification-templates',
+  webhooks: 'webhooks',
   home: 'home',
   applications: 'applications',
   groups: 'groups',
@@ -211,6 +214,11 @@ const RouteConfig: RouteConfig = {
   },
   settings: {
     list: () => `/${ROUTE_SEGMENTS.settings}`,
+  },
+  webhooks: {
+    list: () => `/${ROUTE_SEGMENTS.webhooks}`,
+    create: () => `/${ROUTE_SEGMENTS.webhooks}/create`,
+    detail: (id) => `/${ROUTE_SEGMENTS.webhooks}/${encodeURIComponent(id)}`,
   },
 };
 

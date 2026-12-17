@@ -34,4 +34,10 @@ var (
 	errPointerPayload = errors.New("payload is a pointer")
 	// errPayloadPanicked is returned when a payload panics while reporting its category.
 	errPayloadPanicked = errors.New("payload panicked")
+	// errUnknownGuarantee is returned when a category is given a guarantee the bus does not offer.
+	errUnknownGuarantee = errors.New("unknown delivery guarantee")
+	// errNoDeliveryStore is returned when a category is made at-least-once on a bus without a delivery store.
+	errNoDeliveryStore = errors.New("event bus has no delivery store for at-least-once delivery")
+	// errGuaranteeAfterRegister is returned when a category's guarantee is set after a subscriber registered.
+	errGuaranteeAfterRegister = errors.New("guarantee set after a subscriber of the category registered")
 )

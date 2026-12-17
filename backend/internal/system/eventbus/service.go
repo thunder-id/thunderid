@@ -24,24 +24,36 @@ type eventBusService struct {
 	cancel context.CancelFunc
 	// flushWait is how long stop lets the queues drain.
 	flushWait time.Duration
+	// stopping is closed by stop, so idle at-least-once workers return.
+	stopping chan struct{}
+	// store holds at-least-once deliveries, and workerID names this node's claims in it.
+	store    DeliveryStore
+	workerID string
 
 	mu         sync.RWMutex
 	closed     bool
 	subs       map[string]*subscription
 	byCategory map[Category][]*subscription
+	guarantees map[Category]Guarantee
 	wg         sync.WaitGroup
 }
 
-// newEventBusService returns a bus with its registry and stopper.
-func newEventBusService() (EventBusInterface, RegistryInterface, StopperInterface) {
+// newEventBusService returns a bus with its registry and stopper. A bus with no store offers only BestEffort.
+func newEventBusService(store DeliveryStore) (EventBusInterface, RegistryInterface, StopperInterface) {
 	ctx, cancel := context.WithCancel(context.Background())
+	// A node without a worker ID cannot claim rows, but best-effort delivery still works.
+	workerID, _ := utils.GenerateUUIDv7()
 	bus := &eventBusService{
 		logger:     log.GetLogger().With(log.String(log.LoggerKeyComponentName, loggerComponentName)),
 		ctx:        ctx,
 		cancel:     cancel,
 		flushWait:  flushWait,
+		stopping:   make(chan struct{}),
+		store:      store,
+		workerID:   workerID,
 		subs:       make(map[string]*subscription),
 		byCategory: make(map[Category][]*subscription),
+		guarantees: make(map[Category]Guarantee),
 	}
 	return bus, &registrar{bus: bus}, &stopper{bus: bus}
 }
@@ -53,24 +65,33 @@ func (s *eventBusService) Publish(ctx context.Context, evt *Event) error {
 		return err
 	}
 
-	full, err := s.enqueue(evt)
+	full, durable, err := s.enqueue(evt)
 	// Logged after the lock is released, so a slow log sink cannot hold up stop, register or publish.
 	for _, sub := range full {
 		sub.noteDrop(ctx)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	// Written after the lock is released, so a slow database cannot hold up stop, register or publish.
+	if len(durable) > 0 {
+		return s.record(ctx, durable)
+	}
+	return nil
 }
 
-// enqueue offers evt to the queue of each of its subscribers and returns those whose queue was full.
-func (s *eventBusService) enqueue(evt *Event) ([]*subscription, error) {
+// enqueue offers evt to the queue of each of its best-effort subscribers and returns those whose queue was
+// full, with the deliveries to record for its at-least-once subscribers.
+func (s *eventBusService) enqueue(evt *Event) ([]*subscription, []durableDelivery, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.closed {
-		return nil, errBusClosed
+		return nil, nil, errBusClosed
 	}
 
 	var env Envelope
 	var full []*subscription
+	var durable []durableDelivery
 	stamped := false
 	for category, payload := range evt.payloads {
 		subscribers := s.byCategory[category]
@@ -80,12 +101,16 @@ func (s *eventBusService) enqueue(evt *Event) ([]*subscription, error) {
 		if !stamped {
 			var err error
 			if env, err = stamp(evt); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			stamped = true
 		}
 		env.Category = category
 		for _, sub := range subscribers {
+			if sub.queue == nil {
+				durable = append(durable, durableDelivery{sub: sub, env: env, payload: payload})
+				continue
+			}
 			select {
 			case sub.queue <- delivery{env: env, payload: payload}:
 			default:
@@ -93,7 +118,7 @@ func (s *eventBusService) enqueue(evt *Event) ([]*subscription, error) {
 			}
 		}
 	}
-	return full, nil
+	return full, durable, nil
 }
 
 // register adds a subscriber of a category and starts its worker.
@@ -115,13 +140,39 @@ func (s *eventBusService) register(category Category, id string, fn DeliveryFunc
 	}
 
 	sub := &subscription{
+		id:      id,
 		deliver: fn,
-		queue:   make(chan delivery, queueSize),
 		logger:  s.logger.With(log.String("subscriberID", id), log.String("category", string(category))),
 	}
 	s.subs[id] = sub
 	s.byCategory[category] = append(s.byCategory[category], sub)
+	if s.guarantees[category] == AtLeastOnce {
+		sub.woken = make(chan struct{}, 1)
+		s.wg.Go(func() { sub.runDurable(s) })
+		return nil
+	}
+	sub.queue = make(chan delivery, queueSize)
 	s.wg.Go(func() { sub.run(s) })
+	return nil
+}
+
+// setGuarantee sets a category's guarantee before any of its subscribers registers.
+func (s *eventBusService) setGuarantee(category Category, guarantee Guarantee) error {
+	if guarantee != BestEffort && guarantee != AtLeastOnce {
+		return errUnknownGuarantee
+	}
+	if guarantee == AtLeastOnce && s.store == nil {
+		return errNoDeliveryStore
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return errBusClosed
+	}
+	if len(s.byCategory[category]) > 0 {
+		return errGuaranteeAfterRegister
+	}
+	s.guarantees[category] = guarantee
 	return nil
 }
 
@@ -134,8 +185,11 @@ func (s *eventBusService) stop() {
 		return
 	}
 	s.closed = true
+	close(s.stopping)
 	for sub := range maps.Values(s.subs) {
-		close(sub.queue)
+		if sub.queue != nil {
+			close(sub.queue)
+		}
 	}
 	s.mu.Unlock()
 
@@ -174,6 +228,11 @@ type registrar struct {
 // Register implements RegistryInterface.
 func (r *registrar) Register(category Category, id string, fn DeliveryFunc) error {
 	return r.bus.register(category, id, fn)
+}
+
+// SetGuarantee implements RegistryInterface.
+func (r *registrar) SetGuarantee(category Category, guarantee Guarantee) error {
+	return r.bus.setGuarantee(category, guarantee)
 }
 
 // stopper is the StopperInterface of a bus, kept apart so that a holder of the bus cannot stop it.

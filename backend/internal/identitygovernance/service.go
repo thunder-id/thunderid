@@ -14,6 +14,7 @@ import (
 	syscontext "github.com/thunder-id/thunderid/internal/system/context"
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
 	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/webhookevent"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/observability/event"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
@@ -829,7 +830,7 @@ func (s *identityGovernanceService) audit(ctx context.Context, record *lifecycle
 			}
 			payload = payload.WithActor(actor)
 		}
-		eventbus.TryPublish(ctx, s.bus, eventbus.NewEvent(ctx, name).With(payload))
+		eventbus.TryPublish(ctx, s.bus, webhookevent.Attach(eventbus.NewEvent(ctx, name).With(payload), name, payload))
 	}
 
 	eventType, status := record.succeeded, providers.StatusSuccess
@@ -896,10 +897,10 @@ func (s *identityGovernanceService) auditLockFormed(ctx context.Context, entity 
 	method providers.AuthenticationMethod, episode LockEpisode) {
 	if name, ok := auditEventNames[entity.Category][audit.ActionLock]; ok {
 		target := audit.PrincipalRef(ctx, string(entity.Category), entity.ID)
-		eventbus.TryPublish(ctx, s.bus, eventbus.NewEvent(ctx, name).
-			With(audit.NewPayload(ctx, target, audit.ActionLock, audit.OutcomeSucceeded).WithSubject(target).
-				WithActor(audit.Actor{Type: audit.ActorTypeAnonymous}).
-				WithDetails(map[string]string{audit.DetailAuthenticationMethod: string(method)})))
+		payload := audit.NewPayload(ctx, target, audit.ActionLock, audit.OutcomeSucceeded).WithSubject(target).
+			WithActor(audit.Actor{Type: audit.ActorTypeAnonymous}).
+			WithDetails(map[string]string{audit.DetailAuthenticationMethod: string(method)})
+		eventbus.TryPublish(ctx, s.bus, webhookevent.Attach(eventbus.NewEvent(ctx, name).With(payload), name, payload))
 	}
 
 	permanent := episode.UnlockAt == permanentUnlockAt

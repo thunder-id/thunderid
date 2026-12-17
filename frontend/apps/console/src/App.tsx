@@ -74,6 +74,9 @@ const NotificationTemplateEditPage = lazy(
 const NotificationTemplateCreatePage = lazy(
   () => import('@thunderid/configure-notification-templates/pages/NotificationTemplateCreatePage'),
 );
+const WebhooksListPage = lazy(() => import('@thunderid/configure-webhooks/pages/WebhooksListPage'));
+const WebhookEditPage = lazy(() => import('@thunderid/configure-webhooks/pages/WebhookEditPage'));
+const WebhookCreatePage = lazy(() => import('@thunderid/configure-webhooks/pages/WebhookCreatePage'));
 const UserAddPage = lazy(() => import('@thunderid/configure-users/pages/UserAddRoute'));
 const UserEditPage = lazy(() => import('@thunderid/configure-users/pages/UserEditPage'));
 const UsersListPage = lazy(() => import('@thunderid/configure-users/pages/UsersListPage'));
@@ -738,6 +741,34 @@ export default function App(): JSX.Element {
                   element={
                     <CapabilityGuard resource="notificationtemplate" action="create">
                       <NotificationTemplateCreatePage />
+                    </CapabilityGuard>
+                  }
+                />
+              </Route>
+              <Route
+                path={RouteConfig.webhooks.list()}
+                element={
+                  <ProtectedRoute>
+                    <DashboardLayout />
+                  </ProtectedRoute>
+                }
+              >
+                <Route index element={<WebhooksListPage />} />
+                <Route path=":webhookId" element={<WebhookEditPage />} />
+              </Route>
+              <Route
+                path={RouteConfig.webhooks.create()}
+                element={
+                  <ProtectedRoute>
+                    <FullScreenLayout />
+                  </ProtectedRoute>
+                }
+              >
+                <Route
+                  index
+                  element={
+                    <CapabilityGuard resource="webhook" action="create">
+                      <WebhookCreatePage />
                     </CapabilityGuard>
                   }
                 />

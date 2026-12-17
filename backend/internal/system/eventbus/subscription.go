@@ -11,11 +11,15 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/log"
 )
 
-// subscription is one subscriber with its queue.
+// subscription is one subscriber with its queue, or, for an at-least-once category, its worker's wake signal.
 type subscription struct {
+	id      string
 	deliver DeliveryFunc
-	queue   chan delivery
-	logger  *log.Logger
+	// queue holds best-effort deliveries. It is nil for an at-least-once subscriber.
+	queue chan delivery
+	// woken tells an at-least-once subscriber's worker that a row was just recorded.
+	woken  chan struct{}
+	logger *log.Logger
 	// dropWarned keeps a full queue to one warning until the worker empties it, so a slow subscriber
 	// cannot flood the log.
 	dropWarned atomic.Bool

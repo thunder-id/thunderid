@@ -82,6 +82,7 @@
     "@thunderid/configure-resource-servers": "workspace:^",
     "@thunderid/configure-settings": "workspace:^",
     "@thunderid/configure-verifiable-credentials": "workspace:^",
+    "@thunderid/configure-webhooks": "workspace:^",
     "@thunderid/utils": "workspace:^",
     "@wso2/oxygen-ui": "catalog:",
     "@wso2/oxygen-ui-icons-react": "catalog:",

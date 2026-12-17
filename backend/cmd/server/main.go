@@ -32,6 +32,8 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/database/provider"
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
 	"github.com/thunder-id/thunderid/internal/system/eventbus/defaultaudit"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/deliverystore"
+	httpservice "github.com/thunder-id/thunderid/internal/system/http"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/internal/system/kmprovider/common"
 	"github.com/thunder-id/thunderid/internal/system/log"
@@ -39,6 +41,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/middleware"
 	"github.com/thunder-id/thunderid/internal/system/revocationcache"
 	"github.com/thunder-id/thunderid/internal/system/security"
+	"github.com/thunder-id/thunderid/internal/webhook"
 )
 
 // shutdownTimeout defines the timeout duration for graceful shutdown.
@@ -76,21 +79,21 @@ func main() {
 		logger.Fatal(ctx, "Failed to configure log output", log.Error(err))
 	}
 
+	// Create a new HTTP multiplexer.
+	mux := http.NewServeMux()
+	if mux == nil {
+		logger.Fatal(ctx, "Failed to initialize multiplexer")
+	}
+
 	// Build the event bus and its subscribers before any service, so nothing that publishes can start
 	// without them.
-	eventBus, busStopper := initEventBus(ctx, logger, cfg)
+	eventBus, busStopper, webhookStopper := initEventBus(ctx, logger, cfg, mux)
 
 	// Initialize the cache manager.
 	cacheManager := cache.Initialize(cfg.Cache, cfg.Server.Identifier)
 
 	// Initialize system permission strings before any service or middleware uses them.
 	initSystemPermissions(cfg)
-
-	// Create a new HTTP multiplexer.
-	mux := http.NewServeMux()
-	if mux == nil {
-		logger.Fatal(ctx, "Failed to initialize multiplexer")
-	}
 
 	// Register the services.
 	jwtService, runtimeCryptoSvc, importService, mcpServer, backchannelDispatcher, lockNotifier, gatewayStopper :=
@@ -102,6 +105,7 @@ func main() {
 		err := runBootstrap(ctx, logger, serverHome, importService, cacheManager)
 		// The bootstrap creates audited resources, whose events must be written before the process exits.
 		busStopper.Stop()
+		webhookStopper.Stop()
 		if err != nil {
 			logger.Error(ctx, "In-process bootstrap failed; exiting", log.Error(err))
 			os.Exit(1)
@@ -164,7 +168,7 @@ func main() {
 	<-sigChan
 	logger.Info(ctx, "Shutting down server...")
 	gracefulShutdown(ctx, logger, server, cacheManager, revocationSyncer, backchannelDispatcher, lockNotifier,
-		gatewayStopper, busStopper)
+		gatewayStopper, busStopper, webhookStopper)
 }
 
 // initSystemPermissions activates the Data Plane's permissions: the deployment-wide system root and the org
@@ -173,18 +177,26 @@ func initSystemPermissions(cfg *config.Config) {
 	security.InitDataPlanePermissions(cfg.Server.SecurityConfig.SystemPermissionPrefix)
 }
 
-// initEventBus builds the event bus and subscribes the default audit sink to it. The registry stays
-// here, so only this composition root decides who receives events. A failure stops startup, so the
-// server never runs with audit silently missing.
-func initEventBus(ctx context.Context, logger *log.Logger,
-	cfg *config.Config) (eventbus.EventBusInterface, eventbus.StopperInterface) {
-	bus, registry, stopper := eventbus.Initialize()
+// initEventBus builds the event bus and subscribes the default audit sink and the webhook fan-out to it.
+// The registry stays here, so only this composition root decides who receives events. A failure stops
+// startup, so the server never runs with audit silently missing.
+func initEventBus(ctx context.Context, logger *log.Logger, cfg *config.Config, mux *http.ServeMux) (
+	eventbus.EventBusInterface, eventbus.StopperInterface, webhook.StopperInterface) {
+	bus, registry, stopper := eventbus.InitializeWithStore(deliverystore.New())
 	if err := defaultaudit.Initialize(cfg.Audit, registry); err != nil {
 		stopper.Stop()
 		logger.Fatal(ctx, "Failed to initialize audit", log.Error(err))
 	}
 	logger.Info(ctx, "Audit events", log.Bool("enabled", cfg.Audit.IsEnabled()))
-	return bus, stopper
+
+	_, webhookStopper, err := webhook.Initialize(mux, registry,
+		httpservice.Initialize(cfg.Server.AllowPrivateAddresses),
+		webhook.Config{AllowPrivateAddresses: cfg.Server.AllowPrivateAddresses})
+	if err != nil {
+		stopper.Stop()
+		logger.Fatal(ctx, "Failed to initialize webhooks", log.Error(err))
+	}
+	return bus, stopper, webhookStopper
 }
 
 // initRevocationCache builds the Resource Server token-revocation enforcer and its background syncer
@@ -364,6 +376,7 @@ func gracefulShutdown(
 	lockNotifier identitygovernance.LockNotifierInterface,
 	gatewayStopper gateway.StopperInterface,
 	busStopper eventbus.StopperInterface,
+	webhookStopper webhook.StopperInterface,
 ) {
 	ctx, cancel := context.WithTimeout(ctx, shutdownTimeout)
 	defer cancel()
@@ -392,6 +405,7 @@ func gracefulShutdown(
 	// Stop the event bus once the HTTP server and the background workers have stopped, so their last
 	// events are still delivered.
 	busStopper.Stop()
+	webhookStopper.Stop()
 
 	// Shutdown services
 	unregisterServices()

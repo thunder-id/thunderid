@@ -32,6 +32,7 @@ import (
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
 	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/webhookevent"
 	"github.com/thunder-id/thunderid/internal/system/filter"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
@@ -1233,7 +1234,8 @@ func (us *userService) publishCredentialUpdate(ctx context.Context, userID strin
 		}
 		payload = payload.WithActor(actor)
 	}
-	eventbus.TryPublish(ctx, us.bus, eventbus.NewEvent(ctx, audit.EventUserCredentialUpdate).With(payload))
+	name := audit.EventUserCredentialUpdate
+	eventbus.TryPublish(ctx, us.bus, webhookevent.Attach(eventbus.NewEvent(ctx, name).With(payload), name, payload))
 }
 
 // updateUserCredentials updates schema-defined credentials for a user without publishing its audit event,
@@ -1448,7 +1450,8 @@ func (us *userService) RemoveUserCredential(ctx context.Context, userID,
 	target := audit.Ref{Type: audit.TargetTypeUser, ID: userID}
 	payload := audit.ChangePayload(ctx, target, audit.ActionUpdate, auditErr).
 		WithDetails(map[string]string{audit.DetailCredentialType: credentialType})
-	eventbus.TryPublish(ctx, us.bus, eventbus.NewEvent(ctx, audit.EventUserCredentialInvalidate).With(payload))
+	name := audit.EventUserCredentialInvalidate
+	eventbus.TryPublish(ctx, us.bus, webhookevent.Attach(eventbus.NewEvent(ctx, name).With(payload), name, payload))
 	return marker, svcErr
 }
 
@@ -1673,8 +1676,8 @@ func (us *userService) publishUserEvent(ctx context.Context, name string, action
 	// A failed attempt keeps the ID the caller asked for, even one that matches no user, as forensic
 	// evidence of what was probed; the payload caps it and the sink escapes it.
 	target := audit.Ref{Type: audit.TargetTypeUser, ID: userID}
-	eventbus.TryPublish(ctx, us.bus,
-		eventbus.NewEvent(ctx, name).With(audit.ChangePayload(ctx, target, action, svcErr)))
+	payload := audit.ChangePayload(ctx, target, action, svcErr)
+	eventbus.TryPublish(ctx, us.bus, webhookevent.Attach(eventbus.NewEvent(ctx, name).With(payload), name, payload))
 }
 
 // ensureNoBlockingDependencies refuses deletion when other resources depend on the user in a way

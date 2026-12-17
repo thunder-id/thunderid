@@ -39,6 +39,7 @@ import {
   UserRoundCog,
   UsersRound,
   Wallet,
+  Webhook,
   Workflow,
 } from '@wso2/oxygen-ui-icons-react';
 import {useEffect, useMemo, useState, type JSX, type ReactNode} from 'react';
@@ -375,6 +376,13 @@ export default function DashboardLayout({collapseSidebar = false}: DashboardLayo
             text: t('navigation:pages.settings'),
             icon: <Settings />,
             path: RouteConfig.settings.list(),
+          },
+          {
+            id: 'webhooks',
+            resource: 'webhook',
+            text: t('navigation:pages.webhooks', 'Webhooks'),
+            icon: <Webhook />,
+            path: RouteConfig.webhooks.list(),
           },
         ],
       },

@@ -13,6 +13,7 @@ const CATALOG_RESOURCES: Record<ManagedResource, string> = {
   groups: 'group',
   roles: 'role',
   users: 'user',
+  webhooks: 'webhook',
 };
 
 /**

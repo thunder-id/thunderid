@@ -785,8 +785,9 @@ func TestCreateHTTPServer_AuditsTheEventAServicePublishes(t *testing.T) {
 			require.NoError(t, err)
 
 			read := auditLines(t)
-			bus, stopper := initEventBus(context.Background(), log.GetLogger(), cfg)
 			mux := http.NewServeMux()
+			bus, stopper, webhookStopper := initEventBus(context.Background(), log.GetLogger(), cfg, mux)
+			t.Cleanup(webhookStopper.Stop)
 			mux.HandleFunc("POST /import/managed", func(w http.ResponseWriter, r *http.Request) {
 				ctx := r.Context()
 				for _, p := range published {

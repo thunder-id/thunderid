@@ -16,6 +16,9 @@ type EventBusInterface interface {
 type RegistryInterface interface {
 	// Register adds a subscriber of a category under a stable id. Prefer Subscribe, which is typed.
 	Register(category Category, id string, fn DeliveryFunc) error
+	// SetGuarantee sets how a category's events reach its subscribers. The feature that owns the category
+	// calls it before any subscriber of the category registers. A category with none set is BestEffort.
+	SetGuarantee(category Category, guarantee Guarantee) error
 }
 
 // StopperInterface stops the event bus. Only the composition root holds it.
@@ -36,6 +39,7 @@ type Payload interface {
 // Subscriber receives the events of the category of P.
 type Subscriber[P Payload] interface {
 	// Handle processes one event and returns an error when delivery failed. Its ctx is canceled when
-	// Stop gives up waiting.
+	// Stop gives up waiting. A subscriber of an AtLeastOnce category may receive an event more than once
+	// and must ignore a repeat of an event ID it has handled. Wrap an error in Permanent to stop retries.
 	Handle(ctx context.Context, env Envelope, payload P) error
 }

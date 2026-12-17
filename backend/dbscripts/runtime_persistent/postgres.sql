@@ -165,3 +165,27 @@ CREATE TABLE "ENTITY_RUNTIME_DATA" (
     PRIMARY KEY (DEPLOYMENT_ID, ENTITY_ID),
     CHECK (jsonb_typeof(RUNTIME_ATTRIBUTES) = 'object')
 );
+
+-- Table to store at-least-once event deliveries: one row for each event and each subscriber of an
+-- at_least_once category of the event bus, shared by every such subscriber. A delivered row is deleted;
+-- a permanently failed row stays. Part of the database.runtime_persistent classification: an event
+-- recorded here must survive a restart until its subscriber accepts it.
+CREATE TABLE "EVENT_DELIVERY" (
+    DEPLOYMENT_ID    VARCHAR(255) NOT NULL,
+    ID               VARCHAR(36) NOT NULL PRIMARY KEY,
+    EVENT_ID         VARCHAR(36) NOT NULL,
+    SUBSCRIBER_ID    VARCHAR(100) NOT NULL,
+    ENVELOPE         TEXT NOT NULL,
+    PAYLOAD          TEXT NOT NULL,
+    STATUS           VARCHAR(10) NOT NULL CHECK (STATUS IN ('pending', 'failed')),
+    ATTEMPTS         INTEGER NOT NULL DEFAULT 0,
+    NEXT_ATTEMPT_AT  TIMESTAMPTZ NOT NULL,
+    CLAIMED_BY       VARCHAR(36),
+    CLAIM_EXPIRES_AT TIMESTAMPTZ,
+    LAST_ERROR       VARCHAR(1024),
+    CREATED_AT       TIMESTAMPTZ NOT NULL
+);
+
+-- Index backing each worker's claim query.
+CREATE INDEX idx_event_delivery_due
+    ON "EVENT_DELIVERY" (DEPLOYMENT_ID, SUBSCRIBER_ID, STATUS, NEXT_ATTEMPT_AT);

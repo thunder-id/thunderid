@@ -17,6 +17,7 @@ const (
 	resourceGatewayVariable security.ResourceType = "gatewayvariable"
 	resourceGatewaySecret   security.ResourceType = "gatewaysecret"
 	resourceSession         security.ResourceType = "session"
+	resourceWebhook         security.ResourceType = "webhook"
 )
 
 // requiredActions maps each catalog resource and action to the system actions a caller needs, all of
@@ -187,5 +188,11 @@ var requiredRoutes = map[security.ResourceType]map[string][]string{
 	resourceSession: {
 		"view":   {"GET /sessions"},
 		"delete": {"DELETE /sessions", "DELETE /sessions/**"},
+	},
+	resourceWebhook: {
+		"view":   {"GET /webhook-subscriptions", "GET /webhook-subscriptions/**", "GET /webhook-event-types"},
+		"create": {"POST /webhook-subscriptions"},
+		"update": {"PUT /webhook-subscriptions/**", "POST /webhook-subscriptions/**"},
+		"delete": {"DELETE /webhook-subscriptions/**"},
 	},
 }

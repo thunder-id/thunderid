@@ -25,6 +25,9 @@ const SessionsPanel = lazy(() => import('@thunderid/configure-sessions/component
 const UserAddPage = lazy(() => import('@thunderid/configure-users/pages/UserAddRoute'));
 const UserEditPage = lazy(() => import('@thunderid/configure-users/pages/UserEditPage'));
 const UsersListPage = lazy(() => import('@thunderid/configure-users/pages/UsersListPage'));
+const WebhookCreatePage = lazy(() => import('@thunderid/configure-webhooks/pages/WebhookCreatePage'));
+const WebhookEditPage = lazy(() => import('@thunderid/configure-webhooks/pages/WebhookEditPage'));
+const WebhooksListPage = lazy(() => import('@thunderid/configure-webhooks/pages/WebhooksListPage'));
 
 export default function App(): JSX.Element {
   return (
@@ -73,6 +76,8 @@ export default function App(): JSX.Element {
                 <Route path={`${ROUTE_SEGMENTS.groups}/:groupId`} element={<GroupEditPage />} />
                 <Route path={ROUTE_SEGMENTS.roles} element={<RolesListPage />} />
                 <Route path={`${ROUTE_SEGMENTS.roles}/:roleId`} element={<RoleEditPage />} />
+                <Route path={ROUTE_SEGMENTS.webhooks} element={<WebhooksListPage />} />
+                <Route path={`${ROUTE_SEGMENTS.webhooks}/:webhookId`} element={<WebhookEditPage />} />
               </Route>
               <Route
                 path={RouteConfig.users.add()}
@@ -142,6 +147,23 @@ export default function App(): JSX.Element {
                   element={
                     <CapabilityGuard resource="role" action="create">
                       <CreateRolePage />
+                    </CapabilityGuard>
+                  }
+                />
+              </Route>
+              <Route
+                path={RouteConfig.webhooks.create()}
+                element={
+                  <ProtectedRoute>
+                    <FullScreenLayout />
+                  </ProtectedRoute>
+                }
+              >
+                <Route
+                  index
+                  element={
+                    <CapabilityGuard resource="webhook" action="create">
+                      <WebhookCreatePage />
                     </CapabilityGuard>
                   }
                 />

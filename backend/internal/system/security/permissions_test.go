@@ -1436,6 +1436,10 @@ func TestRouteTableUsesCatalogPermissions(t *testing.T) {
 		"PUT /gateways/*/variables/**": true, "DELETE /gateways/*/variables/**": true,
 		"GET /gateways/*/secrets/**": true, "POST /gateways/*/secrets/**": true,
 		"PUT /gateways/*/secrets/**": true, "DELETE /gateways/*/secrets/**": true,
+		// Webhook subscriptions send user data to any endpoint.
+		"GET /webhook-event-types": true, "GET /webhook-subscriptions": true, "POST /webhook-subscriptions": true,
+		"GET /webhook-subscriptions/**": true, "POST /webhook-subscriptions/**": true,
+		"PUT /webhook-subscriptions/**": true, "DELETE /webhook-subscriptions/**": true,
 	}
 
 	for _, entry := range apiPermissionEntries {

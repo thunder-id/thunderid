@@ -5,7 +5,7 @@ import {useConfig} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {SignOutButton, User, useThunderID} from '@thunderid/react';
 import {AppShell, Box, ColorSchemeImage, ColorSchemeToggle, Footer, Header, Sidebar, UserMenu} from '@wso2/oxygen-ui';
-import {Bot, Building2, Group, LogOut, ShieldCheck, UsersRound} from '@wso2/oxygen-ui-icons-react';
+import {Bot, Building2, Group, LogOut, ShieldCheck, UsersRound, Webhook} from '@wso2/oxygen-ui-icons-react';
 import {useMemo, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Link as NavigateLink, Outlet, useLocation} from 'react-router';
@@ -18,6 +18,7 @@ const RESOURCE_LABELS: Record<ManagedResource, string> = {
   groups: 'Groups',
   roles: 'Roles',
   users: 'Users',
+  webhooks: 'Webhooks',
 };
 
 const RESOURCE_ICONS: Record<ManagedResource, JSX.Element> = {
@@ -25,6 +26,7 @@ const RESOURCE_ICONS: Record<ManagedResource, JSX.Element> = {
   groups: <Group />,
   roles: <ShieldCheck />,
   users: <UsersRound />,
+  webhooks: <Webhook />,
 };
 
 /**

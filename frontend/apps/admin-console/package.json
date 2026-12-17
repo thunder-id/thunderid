@@ -50,6 +50,7 @@
     "@thunderid/configure-roles": "workspace:^",
     "@thunderid/configure-sessions": "workspace:^",
     "@thunderid/configure-users": "workspace:^",
+    "@thunderid/configure-webhooks": "workspace:^",
     "@thunderid/contexts": "workspace:^",
     "@thunderid/logger": "workspace:^",
     "@thunderid/design": "workspace:^",

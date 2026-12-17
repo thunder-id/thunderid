@@ -5,6 +5,8 @@ package eventbus
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"reflect"
 
 	"github.com/thunder-id/thunderid/internal/system/log"
@@ -35,9 +37,16 @@ func Subscribe[P Payload](registry RegistryInterface, id string, sub Subscriber[
 	}
 	return registry.Register(category, id, func(ctx context.Context, env Envelope, payload Payload) error {
 		typed, ok := payload.(P)
-		// A payload of another type that reports the same category fails here, per event, and is logged.
 		if !ok {
-			return errPayloadType
+			// A payload read back from an at-least-once row is decoded into the subscriber's own type.
+			stored, isStored := payload.(storedPayload)
+			// A payload of another type that reports the same category fails here, per event, and is logged.
+			if !isStored {
+				return errPayloadType
+			}
+			if err := json.Unmarshal(stored.data, &typed); err != nil {
+				return Permanent(fmt.Errorf("failed to decode a stored payload: %w", err))
+			}
 		}
 		return sub.Handle(ctx, env, typed)
 	})

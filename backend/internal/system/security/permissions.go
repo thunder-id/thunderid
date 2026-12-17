@@ -864,6 +864,15 @@ func activatePermissions(p *SystemPermissions) {
 		{"PUT /secrets/**", p.Root},
 		{"DELETE /secrets/**", p.Root},
 
+		// Webhook APIs. Subscriptions send user data to any endpoint, so the whole surface requires root.
+		{"GET /webhook-event-types", p.Root},
+		{"GET /webhook-subscriptions", p.Root},
+		{"POST /webhook-subscriptions", p.Root},
+		{"GET /webhook-subscriptions/**", p.Root},
+		{"POST /webhook-subscriptions/**", p.Root},
+		{"PUT /webhook-subscriptions/**", p.Root},
+		{"DELETE /webhook-subscriptions/**", p.Root},
+
 		// Notification template APIs. The {channel} segment is matched by "*"; item sub-paths by "**".
 		// Collection rules are listed before the "**" rules so first-match-wins picks them for the list.
 		{"GET /notification-templates/*/templates", p.NotificationTemplateView},

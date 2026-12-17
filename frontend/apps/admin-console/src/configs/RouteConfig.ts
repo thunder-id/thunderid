@@ -5,6 +5,7 @@ import type {AgentRoutePaths} from '@thunderid/configure-agents';
 import type {GroupRoutePaths} from '@thunderid/configure-groups';
 import type {RoleRoutePaths} from '@thunderid/configure-roles';
 import type {UserRoutePaths} from '@thunderid/configure-users';
+import type {WebhookRoutePaths} from '@thunderid/configure-webhooks';
 
 /**
  * Route configuration for the Admin Console app: the domains it exposes via `@thunderid/configure-*`
@@ -16,14 +17,14 @@ import type {UserRoutePaths} from '@thunderid/configure-users';
  *
  * @public
  */
-export type RouteConfig = UserRoutePaths & AgentRoutePaths & GroupRoutePaths & RoleRoutePaths;
+export type RouteConfig = UserRoutePaths & AgentRoutePaths & GroupRoutePaths & RoleRoutePaths & WebhookRoutePaths;
 
 /**
  * The resources the Admin Console manages, in navigation order.
  */
-export type ManagedResource = 'agents' | 'groups' | 'roles' | 'users';
+export type ManagedResource = 'agents' | 'groups' | 'roles' | 'users' | 'webhooks';
 
-export const MANAGED_RESOURCES: ManagedResource[] = ['users', 'agents', 'groups', 'roles'];
+export const MANAGED_RESOURCES: ManagedResource[] = ['users', 'agents', 'groups', 'roles', 'webhooks'];
 
 /**
  * Static path segment for each domain, with no leading slash.
@@ -38,6 +39,7 @@ export const ROUTE_SEGMENTS = {
   agents: 'agents',
   groups: 'groups',
   roles: 'roles',
+  webhooks: 'webhooks',
 } as const;
 
 const RouteConfig: RouteConfig = {
@@ -60,6 +62,11 @@ const RouteConfig: RouteConfig = {
     list: () => `/${ROUTE_SEGMENTS.roles}`,
     detail: (id) => `/${ROUTE_SEGMENTS.roles}/${id}`,
     create: () => `/${ROUTE_SEGMENTS.roles}/create`,
+  },
+  webhooks: {
+    list: () => `/${ROUTE_SEGMENTS.webhooks}`,
+    detail: (id) => `/${ROUTE_SEGMENTS.webhooks}/${encodeURIComponent(id)}`,
+    create: () => `/${ROUTE_SEGMENTS.webhooks}/create`,
   },
 };
 

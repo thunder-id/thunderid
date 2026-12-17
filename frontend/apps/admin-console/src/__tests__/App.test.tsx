@@ -106,6 +106,18 @@ vi.mock('@thunderid/configure-roles/pages/CreateRolePage', () => ({
   default: () => <div data-testid="create-role-page">CreateRolePage</div>,
 }));
 
+vi.mock('@thunderid/configure-webhooks/pages/WebhooksListPage', () => ({
+  default: () => <div data-testid="webhooks-list-page">WebhooksListPage</div>,
+}));
+
+vi.mock('@thunderid/configure-webhooks/pages/WebhookEditPage', () => ({
+  default: () => <div data-testid="webhook-edit-page">WebhookEditPage</div>,
+}));
+
+vi.mock('@thunderid/configure-webhooks/pages/WebhookCreatePage', () => ({
+  default: () => <div data-testid="webhook-create-page">WebhookCreatePage</div>,
+}));
+
 vi.mock('../layouts/FullScreenLayout', async () => {
   const {Outlet} = await import('react-router');
   return {default: () => <Outlet />};
@@ -243,6 +255,18 @@ describe('App', () => {
     render(<App />);
     await waitFor(() => {
       expect(screen.getByTestId('create-role-page')).toBeInTheDocument();
+    });
+  });
+
+  it.each([
+    ['/webhooks', 'webhooks-list-page'],
+    ['/webhooks/w-1', 'webhook-edit-page'],
+    ['/webhooks/create', 'webhook-create-page'],
+  ])('loads the webhooks page lazily at %s', async (path, testId) => {
+    window.history.pushState({}, '', path);
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId(testId)).toBeInTheDocument();
     });
   });
 });

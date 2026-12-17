@@ -107,3 +107,60 @@ func (_c *RegistryInterfaceMock_Register_Call) RunAndReturn(run func(category ev
 	_c.Call.Return(run)
 	return _c
 }
+
+// SetGuarantee provides a mock function for the type RegistryInterfaceMock
+func (_mock *RegistryInterfaceMock) SetGuarantee(category eventbus.Category, guarantee eventbus.Guarantee) error {
+	ret := _mock.Called(category, guarantee)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetGuarantee")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(eventbus.Category, eventbus.Guarantee) error); ok {
+		r0 = returnFunc(category, guarantee)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// RegistryInterfaceMock_SetGuarantee_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetGuarantee'
+type RegistryInterfaceMock_SetGuarantee_Call struct {
+	*mock.Call
+}
+
+// SetGuarantee is a helper method to define mock.On call
+//   - category eventbus.Category
+//   - guarantee eventbus.Guarantee
+func (_e *RegistryInterfaceMock_Expecter) SetGuarantee(category any, guarantee any) *RegistryInterfaceMock_SetGuarantee_Call {
+	return &RegistryInterfaceMock_SetGuarantee_Call{Call: _e.mock.On("SetGuarantee", category, guarantee)}
+}
+
+func (_c *RegistryInterfaceMock_SetGuarantee_Call) Run(run func(category eventbus.Category, guarantee eventbus.Guarantee)) *RegistryInterfaceMock_SetGuarantee_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 eventbus.Category
+		if args[0] != nil {
+			arg0 = args[0].(eventbus.Category)
+		}
+		var arg1 eventbus.Guarantee
+		if args[1] != nil {
+			arg1 = args[1].(eventbus.Guarantee)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *RegistryInterfaceMock_SetGuarantee_Call) Return(err error) *RegistryInterfaceMock_SetGuarantee_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *RegistryInterfaceMock_SetGuarantee_Call) RunAndReturn(run func(category eventbus.Category, guarantee eventbus.Guarantee) error) *RegistryInterfaceMock_SetGuarantee_Call {
+	_c.Call.Return(run)
+	return _c
+}
