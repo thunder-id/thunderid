@@ -3,7 +3,8 @@
 
 import { NextResponse } from 'next/server';
 import { decodeAssertion } from '@/lib/server/jwt';
-import { clearSessionCookie, getSessionAssertion } from '@/lib/server/session';
+import { revokeAccessToken } from '@/lib/server/thunderid';
+import { clearSessionCookie, getSessionAccessToken, getSessionAssertion } from '@/lib/server/session';
 
 /**
  * Reports whether the browser has an active session, and hands back the decoded (non-secret)
@@ -12,7 +13,13 @@ import { clearSessionCookie, getSessionAssertion } from '@/lib/server/session';
  */
 export async function GET() {
     const assertion = await getSessionAssertion();
-    if (!assertion) {
+    const accessToken = await getSessionAccessToken();
+    if (!assertion || !accessToken) {
+        // A session needs both cookies. One alone, such as a session from before this sample exchanged
+        // the assertion for an access token, cannot call the users API, so it is cleared.
+        if (assertion || accessToken) {
+            await clearSessionCookie();
+        }
         return NextResponse.json({ authenticated: false });
     }
 
@@ -23,9 +30,18 @@ export async function GET() {
 }
 
 /**
- * Logs the current session out by clearing the session cookie.
+ * Logs the current session out: revokes its access token, so it stops working before it expires,
+ * and clears the session cookies. The cookies are cleared even if the revocation fails.
  */
 export async function DELETE() {
+    const accessToken = await getSessionAccessToken();
+    if (accessToken) {
+        try {
+            await revokeAccessToken(accessToken);
+        } catch (error) {
+            console.error('Failed to revoke the access token:', error);
+        }
+    }
     await clearSessionCookie();
     return NextResponse.json({ authenticated: false });
 }

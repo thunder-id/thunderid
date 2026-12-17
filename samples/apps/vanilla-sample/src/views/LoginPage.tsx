@@ -37,7 +37,9 @@ import {
     initiateNativeAuthFlow,
     initiateNativeAuthFlowWithData,
     submitNativeAuth,
-    submitAuthDecision
+    submitAuthDecision,
+    readSignInNotice,
+    clearSignInNotice
 } from '../services/authService';
 import type { PasskeyCredentialResponse, PasskeyAssertionResponse } from '../services/authService';
 import useAuth from '../hooks/useAuth';
@@ -114,6 +116,12 @@ const LoginPage = () => {
     const initRef = useRef<((mode?: boolean) => void) | null>(null);
     const initRecoveryRef = useRef<((resetErrorState?: boolean) => void) | null>(null);
     const { completeAuthentication, resetAuthState } = useAuth();
+
+    // A message left by the page that signed the user out, such as after a password change. Shown once.
+    const [signInNotice] = useState<string>(readSignInNotice);
+    useEffect(() => {
+        clearSignInNotice();
+    }, []);
 
     const [showRememberMe] = useState<boolean>(false);
     const [isRecoveryMode, setIsRecoveryMode] = useState<boolean>(false);
@@ -1706,6 +1714,12 @@ const LoginPage = () => {
                                         retryCount={retryCount}
                                         onRetryCountIncrement={() => setRetryCount(prev => prev + 1)}
                                     />
+                                )}
+
+                                {signInNotice && !error && !connectionError && (
+                                    <Alert severity="info" sx={{ my: 2 }}>
+                                        {signInNotice}
+                                    </Alert>
                                 )}
 
                                 {error && !connectionError && (

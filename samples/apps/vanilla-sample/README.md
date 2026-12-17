@@ -2,7 +2,7 @@
 
 A sample Next.js application that demonstrates app-native flow orchestration with ThunderID, covering login, registration, and basic profile management, using a backend-for-frontend (BFF) architecture.
 
-App-native sign-in requires the initiating client to authenticate itself to the Flow Execution API with a **Flow Secret**. Browser single-page applications cannot hold that secret safely, so this sample keeps it server-side: every call to `POST /flow/execute` is proxied through a Next.js server route ([`src/app/api/flow/route.ts`](src/app/api/flow/route.ts)), which attaches the secret and stores the resulting auth assertion in an httpOnly cookie. The browser never sees the secret or the assertion; see [docs/REFERENCE.md](docs/REFERENCE.md) for the full architecture.
+App-native sign-in requires the initiating client to authenticate itself to the Flow Execution API with a **Flow Secret**. Browser single-page applications cannot hold that secret safely, so this sample keeps it server-side: every call to `POST /flow/execute` is proxied through a Next.js server route ([`src/app/api/flow/route.ts`](src/app/api/flow/route.ts)), which attaches the secret, exchanges the resulting auth assertion for an access token, and keeps both in httpOnly cookies. The browser never sees the secret, the assertion, or the token; see [docs/REFERENCE.md](docs/REFERENCE.md) for the full architecture.
 
 ## Prerequisites
 
@@ -24,14 +24,16 @@ Two ready-to-use configurations are provided under `thunderid-config/`:
 
 Open the `.env` file in your chosen folder and fill in your values:
 
-**`basic/thunderid.env`** only needs one value:
+**`basic/thunderid.env`** only needs two values:
 ```dotenv
 SAMPLE_APP_FLOW_SECRET=sample-app-flow-secret
+SAMPLE_APP_CLIENT_SECRET=sample-app-client-secret
 ```
 
 **`multi-auth/thunderid.env`** also requires social IdP and SMS credentials:
 ```dotenv
 SAMPLE_APP_FLOW_SECRET=sample-app-flow-secret
+SAMPLE_APP_CLIENT_SECRET=sample-app-client-secret
 SAMPLE_APP_GOOGLE_CLIENT_ID=
 SAMPLE_APP_GOOGLE_CLIENT_SECRET=
 SAMPLE_APP_GOOGLE_REDIRECT_URI=https://localhost:3000/
@@ -47,11 +49,11 @@ Then import via the ThunderID Console (`https://localhost:8095/console` if you s
 - **First time**: a welcome screen appears with an **Open** button to upload the YAML.
 - **Later**: access the same screen from the user profile menu (top-right).
 
-This creates the `Customer` user type and the `Sample App` application (ID: `019e3a5c-0500-7f3e-a66e-66fc7918c3a7`) in the default organization unit. Note the value you set for `SAMPLE_APP_FLOW_SECRET`; you'll need it in the next step.
+This creates the `Customer` user type and the `Sample App` application (ID: `019e3a5c-0500-7f3e-a66e-66fc7918c3a7`) in the default organization unit, with an OAuth client (`VANILLA_SAMPLE`) that this sample uses to exchange the auth assertion for an access token. Note the values you set for `SAMPLE_APP_FLOW_SECRET` and `SAMPLE_APP_CLIENT_SECRET`; you'll need them in the next step.
 
 ### 3. Configure the Application
 
-Copy `.env.example` to `.env.local` and fill in the application ID and the Flow Secret you set above:
+Copy `.env.example` to `.env.local` and fill in the application ID, the Flow Secret, and the client secret you set above:
 
 ```bash
 cp .env.example .env.local
@@ -61,6 +63,8 @@ cp .env.example .env.local
 THUNDERID_SERVER_URL=https://localhost:8090
 THUNDERID_APPLICATION_ID=019e3a5c-0500-7f3e-a66e-66fc7918c3a7
 THUNDERID_FLOW_SECRET=sample-app-flow-secret
+THUNDERID_CLIENT_ID=VANILLA_SAMPLE
+THUNDERID_CLIENT_SECRET=sample-app-client-secret
 ```
 
 These are only read on the server (see [`src/lib/server/thunderid.ts`](src/lib/server/thunderid.ts)) and are never bundled into client-side JavaScript.
@@ -99,7 +103,7 @@ npm run dev
 ## Further Reading
 
 See [docs/REFERENCE.md](docs/REFERENCE.md) for:
-- The BFF architecture and where the Flow Secret and auth assertion live
+- The BFF architecture and where the Flow Secret, auth assertion, and access token live
 - Detailed config reference (env vars, Passkey, Invite flows)
 - UI rendering and action `ref` conventions
 - Available scripts

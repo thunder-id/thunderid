@@ -1324,6 +1324,7 @@ jobs:
           variables-json: |
             {
               "SAMPLE_APP_FLOW_SECRET": "sample-app-flow-secret",
+              "SAMPLE_APP_CLIENT_SECRET": "sample-app-client-secret",
               "SAMPLE_APP_GOOGLE_CLIENT_ID": "test-google-client-id",
               "SAMPLE_APP_GOOGLE_CLIENT_SECRET": "test-google-client-secret",
               "SAMPLE_APP_GOOGLE_REDIRECT_URI": "https://localhost:3000/",
@@ -1491,11 +1492,40 @@ jobs:
           
           echo "Sample App started successfully!"
 
-      # Scoped to the E2E package: it has no workspace dependencies, so installing
-      # the whole monorepo here only added time and dragged in native builds from
-      # unrelated sample apps.
+      # Scoped to the E2E package and the vanilla sample it runs from source: neither has
+      # workspace dependencies, so installing the whole monorepo here only added time and
+      # dragged in native builds from unrelated sample apps.
       - name: 📦 Install E2E Dependencies
-        run: pnpm install --frozen-lockfile --filter @thunderid/e2e
+        run: pnpm install --frozen-lockfile --filter @thunderid/e2e --filter @thunderid/vanilla-sample
+
+      - name: 📱 Start Vanilla Sample
+        # For the vanilla sample's Profile spec. Runs from source on the dev server, the only one of its
+        # servers that does HTTPS: WebKit drops its Secure session cookies over plain HTTP. It serves with
+        # the server's own certificate, also named as the CA so its server-side calls trust the server.
+        run: |
+          CERTS="$GITHUB_WORKSPACE/tests/e2e/server/dp/config/certs"
+          cd samples/apps/vanilla-sample
+          cp .env.example .env.local
+          # See "Start the Server" step for why setsid is needed inside container jobs.
+          setsid pnpm exec next dev -p 3001 --experimental-https \
+            --experimental-https-key "$CERTS/server.key" --experimental-https-cert "$CERTS/server.cert" \
+            --experimental-https-ca "$CERTS/server.cert" > "$GITHUB_WORKSPACE/vanilla-sample.log" 2>&1 < /dev/null &
+          disown $! 2>/dev/null || true
+
+          echo "Waiting for the vanilla sample to be ready on https://localhost:3001..."
+          for i in {1..60}; do
+            if curl -s -k https://localhost:3001 > /dev/null 2>&1; then
+              echo "Vanilla sample is UP!"
+              break
+            fi
+            echo "Still waiting ($i/60)..."
+            sleep 2
+          done
+          if ! curl -s -k https://localhost:3001 > /dev/null 2>&1; then
+            echo "Vanilla sample failed to start within 2 minutes"
+            cat "$GITHUB_WORKSPACE/vanilla-sample.log" || true
+            exit 1
+          fi
 
       # Pull requests run the Chromium project only, and the merge queue runs all
       # three browsers, so nothing reaches main without the full matrix. On a pull
@@ -1532,6 +1562,7 @@ jobs:
           DEBUG_AUTH: ${{ vars.PLAYWRIGHT_DEBUG_AUTH || env.DEFAULT_DEBUG_AUTH }}
           # MFA Test Configuration
           SAMPLE_APP_URL: ${{ env.DEFAULT_SAMPLE_APP_URL }}
+          VANILLA_SAMPLE_APP_URL: ${{ env.DEFAULT_VANILLA_SAMPLE_APP_URL }}
           SERVER_URL: ${{ env.DEFAULT_SERVER_URL }}
           AUTO_SETUP_MFA: ${{ vars.AUTO_SETUP_MFA || env.DEFAULT_AUTO_SETUP_MFA }}
           MOCK_SMS_SERVER_PORT: ${{ vars.MOCK_SMS_SERVER_PORT || env.DEFAULT_MOCK_SMS_SERVER_PORT }}
