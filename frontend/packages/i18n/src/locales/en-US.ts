@@ -1578,7 +1578,7 @@ const translations = {
     'edit.overview.quickstart.checks.roles.readyDetail': 'Its token carries the permissions its roles grant.',
     'edit.overview.quickstart.checks.roles.missing': 'No role assigned to this agent',
     'edit.overview.quickstart.checks.roles.missingDetail': 'Its token carries a permission only once a role grants it.',
-    'edit.overview.quickstart.checks.roles.action': 'Assign in Access',
+    'edit.overview.quickstart.checks.roles.action': 'View in Access',
     'edit.overview.quickstart.checks.delegated.ready': 'Delegated mode is on',
     'edit.overview.quickstart.checks.delegated.readyDetail': 'This agent can act for a user.',
     'edit.overview.quickstart.checks.delegated.missing': 'Delegated mode is off',

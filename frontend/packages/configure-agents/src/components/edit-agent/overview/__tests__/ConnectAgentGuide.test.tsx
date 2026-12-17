@@ -187,7 +187,7 @@ describe('ConnectAgentGuide', () => {
       expect(within(roles).getByRole('img', {name: 'Needs attention'})).toBeInTheDocument();
       expect(mockUseGetAgentRoles).toHaveBeenCalledWith('agent-123', {limit: 100, offset: 0});
 
-      await user.click(within(roles).getByRole('button', {name: 'Assign in Access'}));
+      await user.click(within(roles).getByRole('button', {name: 'View in Access'}));
       expect(onGoToAccess).toHaveBeenCalledTimes(1);
     });
 
@@ -196,7 +196,7 @@ describe('ConnectAgentGuide', () => {
       renderGuide({oauth2Config: ownConfig});
 
       expect(within(check('A role is assigned to this agent')).getByRole('img', {name: 'Ready'})).toBeInTheDocument();
-      expect(screen.queryByRole('button', {name: 'Assign in Access'})).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'View in Access'})).not.toBeInTheDocument();
     });
 
     it('says when the agent may not act on its own', async () => {
@@ -270,7 +270,7 @@ describe('ConnectAgentGuide', () => {
     it('offers no way to a tab the page does not have', async () => {
       const user = userEvent.setup();
       renderGuide({oauth2Config: ownConfig, hasTabs: false});
-      expect(screen.queryByRole('button', {name: 'Assign in Access'})).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'View in Access'})).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', {name: 'On behalf of a user'}));
 
