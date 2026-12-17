@@ -886,3 +886,10 @@ func resolveSignedInUserID(ctx *providers.NodeContext, execResp *providers.Execu
 	}
 	return entityRef.EntityID, nil
 }
+
+// setIdentifiedUser records the user a step selected for later nodes and clears the user an OTP step identified
+// from its own inputs, so a later OTP generate trusts this selection.
+func setIdentifiedUser(execResp *providers.ExecutorResponse, userID string) {
+	execResp.RuntimeData[userAttributeUserID] = userID
+	execResp.RuntimeData[common.RuntimeKeyOTPIdentifiedUserID] = ""
+}

@@ -310,7 +310,7 @@ func (e *credentialSetter) validateReset(ctx *providers.NodeContext,
 	// Both administrator inputs are forgotten, so the set step cannot read either as the credential's new value.
 	delete(ctx.UserInputs, revocationInputSubject)
 	delete(ctx.UserInputs, input.Identifier)
-	execResp.RuntimeData[userAttributeUserID] = subject
+	setIdentifiedUser(execResp, subject)
 	execResp.RuntimeData[common.RuntimeKeyResetCredential] = credentialType
 	execResp.RuntimeData[common.RuntimeKeyStoredInviteToken] = ""
 	execResp.RuntimeData[common.RuntimeKeyInviteLink] = ""

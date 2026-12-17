@@ -224,7 +224,7 @@ func (p *provisioningExecutor) Execute(ctx *providers.NodeContext) (*providers.E
 		return execResp, nil
 	}
 	if category == entitytype.TypeCategoryUser {
-		execResp.RuntimeData[userAttributeUserID] = entityID
+		setIdentifiedUser(execResp, entityID)
 	}
 
 	return p.completeProvisioning(ctx, category, entityID, execResp, logger), nil

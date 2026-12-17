@@ -320,24 +320,38 @@ func (e *otpExecutor) failedVerifyCount(ctx *providers.NodeContext) (int, error)
 // Otherwise all declared node inputs are collected and used to search the entity store.
 func (e *otpExecutor) resolveUserID(ctx *providers.NodeContext,
 	execResp *providers.ExecutorResponse) (string, error) {
-	if userID := ctx.RuntimeData[userAttributeUserID]; userID != "" {
-		return userID, nil
+	cachedUserID := ctx.RuntimeData[userAttributeUserID]
+	// A user set by an earlier step is trusted. One this executor identified from its own inputs is identified
+	// again, so a retry with a corrected input reaches the user that input names.
+	selfIdentified := cachedUserID != "" && cachedUserID == ctx.RuntimeData[common.RuntimeKeyOTPIdentifiedUserID]
+	if cachedUserID != "" && !selfIdentified {
+		return cachedUserID, nil
 	}
 
 	if e.authnProvider != nil && ctx.AuthUser.IsAuthenticated() {
 		authUser, entityRef, err := e.authnProvider.GetEntityReference(ctx.Context, ctx.AuthUser)
 		execResp.AuthUser = authUser
 		if err == nil && entityRef != nil && entityRef.EntityID != "" {
-			execResp.RuntimeData[userAttributeUserID] = entityRef.EntityID
+			setIdentifiedUser(execResp, entityRef.EntityID)
 			return entityRef.EntityID, nil
 		}
 	}
 
 	searchAttrs := e.buildSearchAttributes(ctx)
 	if len(searchAttrs) == 0 {
+		if selfIdentified {
+			return cachedUserID, nil
+		}
 		execResp.Status = providers.ExecUserInputRequired
 		execResp.Inputs = e.getGenerateInputs(ctx)
 		return "", nil
+	}
+	if selfIdentified {
+		// The earlier match and the code generated for it no longer describe the input, so neither survives a
+		// lookup that finds no user.
+		execResp.RuntimeData[userAttributeUserID] = ""
+		execResp.RuntimeData[common.RuntimeKeyOTPIdentifiedUserID] = ""
+		execResp.RuntimeData[common.RuntimeKeyOTPSessionToken] = ""
 	}
 
 	identifiedUserID, providerErr := e.entityProvider.IdentifyEntity(ctx.Context, searchAttrs)
@@ -356,6 +370,7 @@ func (e *otpExecutor) resolveUserID(ctx *providers.NodeContext,
 	}
 
 	execResp.RuntimeData[userAttributeUserID] = *identifiedUserID
+	execResp.RuntimeData[common.RuntimeKeyOTPIdentifiedUserID] = *identifiedUserID
 	return *identifiedUserID, nil
 }
 
