@@ -1,7 +1,7 @@
 # SSO Session Management Specification
 
 - **Status:** Draft
-- **Version:** 0.20
+- **Version:** 0.21
 - **Related documents:** [Feature issue #3400: Self-service and admin session management](https://github.com/thunder-id/thunderid/issues/3400), [Design discussion #4130: Session visibility](https://github.com/thunder-id/thunderid/discussions/4130), [Revised design: session visibility and revocation](https://github.com/thunder-id/thunderid/discussions/4130#discussioncomment-18580774), [Client IP design](https://github.com/thunder-id/thunderid/discussions/4130#discussioncomment-18771408), [Design discussion #6322: Session tracking, token lifecycle and session management](https://github.com/thunder-id/thunderid/discussions/6322), [OIDC back-channel logout specification](../back-channel-logout/spec.md)
 
 ## Summary
@@ -24,7 +24,7 @@ Three decisions govern the rest:
 Out of scope:
 
 - Approximate location from the IP, which needs a GeoIP dependency. It can be added later as a new key in `PROPERTIES`.
-- Revoking an application's earlier grants in a session, and tracking access token use, which belong to the session and token policy in #3403.
+- Tracking access token use, which belongs to the session and token policy in #3403.
 - The SDK components that call the self-service API. They follow the [SDK development specification](../sdk-development/spec.md).
 - Self-service for an agent's owner under `/users/me/agents/{id}/sessions`, which a later version specifies, as the session tracking specification (#6931) sets out. Until then only an administrator lists and revokes an agent's sessions.
 - A Console view of the sessions an agent joined for users. They are listed through the administrator API, by `appId`.
@@ -138,7 +138,7 @@ A participant that joins after the session was read is among the rows the delete
 
 | Field | Values | Meaning |
 |---|---|---|
-| `credentials` | `revoked`, `none_held` | The participant's token family was revoked and its tokens are refused, or it held none, or token revocation is turned off: the family is still revoked, but its tokens stay valid until they expire or token revocation is turned back on |
+| `credentials` | `revoked`, `none_held` | The participant's token family was revoked and its tokens are refused, or it held none, or token revocation is turned off: the family is still revoked, but its access tokens stay valid until they expire or token revocation is turned back on. A refresh token from the session is refused in every case, since the session is gone |
 | `notification` | `requested`, `not_supported`, `failed` | A sign-out request was queued for the application, it takes none, or the application no longer exists or the request couldn't be queued |
 | `channel` | `backchannel_logout` | The mechanism the application is asked through, given with `requested` and with `failed`, also when the queue refused the request, and left out for `not_supported` |
 
@@ -340,7 +340,7 @@ The key is also exposed through the Helm chart as `configuration.server.trustedP
 **Acceptance criteria:**
 
 - **AC7.1:** Given a signed-in user with sessions on two devices, when they call `GET /users/me/sessions`, then the response holds both sessions and no session of another user.
-- **AC7.2:** Given the access token was issued in the latest grant of one of those sessions, when the user lists their sessions, then that session has `isCurrent: true` and the others `false`.
+- **AC7.2:** Given the access token was issued in one of those sessions, when the user lists their sessions, then that session has `isCurrent: true` and the others `false`.
 - **AC7.3:** Given a user signed in to an application shared into two organization units, under both, when they call `GET /users/me/sessions` with the token of one of those sign-ins, then the session is listed with only the participant of that unit, whether or not the token carries an `ouId` claim.
 - **AC7.4:** Given an access token whose token family no participant of the caller's sessions holds, such as one from a sign-in with session tracking off, when the caller calls `GET /users/me/sessions`, then the response holds no sessions.
 - **AC7.5:** Given a user signed in through a flow without a session step, when they call `GET /users/me/sessions` with that sign-in's token, then their sessions are listed, each with its `type`, and the direct session has `isCurrent: true`.
@@ -380,15 +380,15 @@ The key is also exposed through the Helm chart as `configuration.server.trustedP
 
 ### R10. A revoked session is over everywhere
 
-**Requirement:** As a user or an administrator, I want a revoked session to stop backing SSO, stop keeping the tokens of each application's latest grant in it alive, and its applications to be told, so that revoking means signed out.
+**Requirement:** As a user or an administrator, I want a revoked session to stop backing SSO, stop keeping the tokens its applications received in it alive, and its applications to be told, so that revoking means signed out.
 
 **Acceptance criteria:**
 
-- **AC10.1:** Given a session revoked while token revocation is on, when one of its applications refreshes a token from its latest grant in that session, then the refresh fails.
+- **AC10.1:** Given a session revoked while token revocation is on, when one of its applications refreshes a token it received in that session, then the refresh fails.
 - **AC10.2:** Given a participating application that registered a back-channel logout endpoint, when the session is revoked, then the application receives a logout token for that session.
 - **AC10.3:** Given token revocation turned on and a session with two applications that each hold a token family, one that registered a back-channel logout endpoint and one that didn't, when it is revoked, then the response reports `credentials: revoked` for both, `notification: requested` with `channel: backchannel_logout` for the first when the queue took its delivery, or `notification: failed` with that channel when the queue refused it, and `notification: not_supported` for the second.
 - **AC10.4:** Given back-channel logout turned off, when a session is revoked, then every participant reports `notification: not_supported`.
-- **AC10.5:** Given token revocation turned off, when a session is revoked, then it is deleted and its token families are revoked, but every participant reports `credentials: none_held`, since its tokens stay valid until they expire or token revocation is turned back on.
+- **AC10.5:** Given token revocation turned off, when a session is revoked, then it is deleted and its token families are revoked, but every participant reports `credentials: none_held`, since its access tokens stay valid until they expire or token revocation is turned back on.
 
 ### R11. Manage sessions from the Console
 
@@ -412,8 +412,6 @@ The key is also exposed through the Helm chart as `configuration.server.trustedP
 
 ## Known limitations
 
-- A revocation revokes only each application's latest grant in the session. Tokens from an earlier grant of the same application stay valid until they expire. Tracked in #3403.
-- An access token from an earlier grant matches no session, so no session is marked current and `excludeCurrent=true` returns `SSM-1006` without revoking anything. Tracked in #3403.
 - Access token use doesn't move `lastActiveAt`, so a session whose application only calls APIs with an unexpired access token looks idle until its next refresh or sign-in.
 - Expired sessions stay in the database until they are cleaned up. On PostgreSQL, the cleanup procedure removes sessions past their absolute deadline when the operator schedules it.
 
@@ -443,3 +441,4 @@ The key is also exposed through the Helm chart as `configuration.server.trustedP
 | 0.18 | 2026-12-07 | The Console shows no Sessions tab on an application's page, since the panel's list of session cards doesn't suit an application with many users. An application's sessions are listed through the API. AC11.2, AC11.3 and AC11.14 are out of scope, and AC11.16 checks the tab is absent. |
 | 0.19 | 2026-12-08 | An application that revokes its own grant's token family leaves its session. A direct session it was the last grant of ends, audited as `session.participant.remove` and a `session.terminate` that names none. An SSO session continues, and a sign-out of it no longer tells the application, until it signs in through the session again. Revoking only the one token, or failing to leave the session, leaves it as it is. A sign-in records its participant under the session row's lock, which removes the known limitation of a participant recorded after a revocation's delete, and records none in a session that expired while it waited for that lock. |
 | 0.20 | 2026-12-14 | The Data Plane Admin Console is removed, so the Sessions panel is shown by the Console. |
+| 0.21 | 2026-12-15 | An application keeps its token family through its later sign-ins in a session, as built in #6786, so a revocation reaches every grant it received there and a token from an earlier sign-in finds its session. The two limitations that said otherwise are removed, and with token revocation off a revoked session's refresh tokens are described as refused too. |
