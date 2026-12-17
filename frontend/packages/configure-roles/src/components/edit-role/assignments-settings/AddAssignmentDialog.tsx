@@ -107,7 +107,12 @@ export default function AddAssignmentDialog({
     [agentPaginationModel],
   );
 
-  const {data: usersData, isLoading: usersLoading, error: usersError} = useGetUsers(usersParams);
+  const {
+    data: usersData,
+    isLoading: usersLoading,
+    isPlaceholderData: usersPlaceholderData,
+    error: usersError,
+  } = useGetUsers(usersParams);
   const {data: groupsData, isLoading: groupsLoading, error: groupsError} = useGetGroups(groupsParams);
   const {data: applicationsData, isLoading: appsLoading, error: appsError} = useGetApplications(applicationsParams);
   const {data: agentsData, isLoading: agentsLoading, error: agentsError} = useGetAgents(agentsParams);
@@ -447,7 +452,7 @@ export default function AddAssignmentDialog({
               <DataGrid.DataGrid
                 rows={filteredUsers}
                 columns={userColumns}
-                loading={usersLoading}
+                loading={usersLoading || usersPlaceholderData}
                 getRowId={(row): string => row.id}
                 checkboxSelection
                 rowSelectionModel={userSelectionModel}

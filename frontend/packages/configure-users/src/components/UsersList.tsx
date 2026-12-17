@@ -22,7 +22,16 @@ export default function UsersList() {
   const dataGridLocaleText = useDataGridLocaleText();
   const routes = useUserRoutes();
 
-  const {data: userData, isLoading, error, refetch} = useGetUsers();
+  const [paginationModel, setPaginationModel] = useState<DataGrid.GridPaginationModel>({pageSize: 10, page: 0});
+
+  const usersParams = useMemo(
+    () => ({
+      limit: paginationModel.pageSize,
+      offset: paginationModel.page * paginationModel.pageSize,
+    }),
+    [paginationModel],
+  );
+  const {data: userData, isLoading, isPlaceholderData, error, refetch} = useGetUsers(usersParams);
 
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -162,7 +171,7 @@ export default function UsersList() {
 
   return (
     <>
-      <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
+      <ListingTable.Provider variant="data-grid-card" loading={isLoading || isPlaceholderData}>
         <ListingTable.Container disablePaper>
           <ListingTable.DataGrid
             rows={userData?.users ?? []}
@@ -171,11 +180,10 @@ export default function UsersList() {
             onRowClick={(params) => {
               handleEditClick((params.row as UserWithDetails).id);
             }}
-            initialState={{
-              pagination: {
-                paginationModel: {pageSize: 10},
-              },
-            }}
+            paginationMode="server"
+            rowCount={userData?.totalResults ?? 0}
+            paginationModel={paginationModel}
+            onPaginationModelChange={setPaginationModel}
             pageSizeOptions={[5, 10, 25, 50]}
             disableRowSelectionOnClick
             // Filtering is not wired end to end, so the column filter panel stays hidden.

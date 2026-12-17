@@ -261,6 +261,81 @@ describe('useGetUsers', () => {
     expect(mockHttpRequest).toHaveBeenCalledTimes(2);
   });
 
+  it('should keep the previous page data while fetching a new page', async () => {
+    const nextPageData: UserListResponse = {
+      totalResults: 12,
+      startIndex: 11,
+      count: 2,
+      users: [
+        {id: 'user-11', ouId: 'ou-1', type: 'Employee', attributes: {username: 'kim'}},
+        {id: 'user-12', ouId: 'ou-1', type: 'Employee', attributes: {username: 'lee'}},
+      ],
+    };
+    let resolveNextPage: ((value: {data: UserListResponse}) => void) | undefined;
+    mockHttpRequest.mockImplementation((request: {url: string}) => {
+      if (request.url.includes('offset=0')) {
+        return Promise.resolve({data: mockUserListResponse});
+      }
+
+      return new Promise((resolve) => {
+        resolveNextPage = resolve;
+      });
+    });
+
+    const {result, rerender} = renderHook(({offset}: {offset: number}) => useGetUsers({limit: 10, offset}), {
+      initialProps: {offset: 0},
+    });
+
+    await waitFor(() => {
+      expect(result.current.data).toEqual(mockUserListResponse);
+    });
+
+    rerender({offset: 10});
+
+    expect(result.current.data).toEqual(mockUserListResponse);
+    expect(result.current.isFetching).toBe(true);
+    await waitFor(() => {
+      expect(mockHttpRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'https://api.test.com/users?limit=10&offset=10&include=display',
+        }),
+      );
+      expect(resolveNextPage).toBeDefined();
+    });
+
+    if (!resolveNextPage) {
+      throw new Error('The next-page request was not captured');
+    }
+    resolveNextPage({data: nextPageData});
+
+    await waitFor(() => {
+      expect(result.current.isFetching).toBe(false);
+      expect(result.current.data).toEqual(nextPageData);
+    });
+  });
+
+  it('should not show the users of one filter while fetching another filter', async () => {
+    mockHttpRequest.mockImplementation((request: {url: string}) => {
+      if (request.url.includes('john')) {
+        return Promise.resolve({data: mockUserListResponse});
+      }
+
+      return new Promise(() => null);
+    });
+
+    const {result, rerender} = renderHook(({filter}: {filter: string}) => useGetUsers({filter}), {
+      initialProps: {filter: 'username eq "john"'},
+    });
+
+    await waitFor(() => {
+      expect(result.current.data).toEqual(mockUserListResponse);
+    });
+
+    rerender({filter: 'username eq "jane"'});
+
+    expect(result.current.data).toBeUndefined();
+  });
+
   it('should support refetching data', async () => {
     mockHttpRequest.mockResolvedValue({
       data: mockUserListResponse,

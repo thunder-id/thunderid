@@ -32,6 +32,7 @@ vi.mock('@wso2/oxygen-ui', async (importOriginal) => {
         checkboxSelection = false,
         onRowSelectionModelChange = undefined,
         getRowId = undefined,
+        loading = false,
       }: {
         rows: Record<string, unknown>[];
         columns: {
@@ -42,8 +43,9 @@ vi.mock('@wso2/oxygen-ui', async (importOriginal) => {
         checkboxSelection?: boolean;
         onRowSelectionModelChange?: (model: {type: string; ids: Set<string>}) => void;
         getRowId?: (row: Record<string, unknown>) => string;
+        loading?: boolean;
       }) => (
-        <div role="grid" data-testid="data-grid">
+        <div role="grid" data-testid="data-grid" data-loading={String(loading)}>
           {rows.map((row) => {
             const rowId = getRowId ? getRowId(row) : (row.id as string);
             return (
@@ -345,6 +347,32 @@ describe('AddAssignmentDialog', () => {
       await user.click(screen.getByText('Apps'));
 
       expect(screen.getByText('Failed to load data. Please try again.')).toBeInTheDocument();
+    });
+
+    it('should show the users grid as loading while the previous page is kept on screen', () => {
+      vi.mocked(useGetUsers).mockReturnValue({
+        data: mockUsersData,
+        isLoading: false,
+        isPlaceholderData: true,
+        error: null,
+      } as unknown as ReturnType<typeof useGetUsers>);
+
+      renderComponent();
+
+      expect(screen.getByTestId('data-grid')).toHaveAttribute('data-loading', 'true');
+    });
+
+    it('should not show the users grid as loading once the requested page has arrived', () => {
+      vi.mocked(useGetUsers).mockReturnValue({
+        data: mockUsersData,
+        isLoading: false,
+        isPlaceholderData: false,
+        error: null,
+      } as unknown as ReturnType<typeof useGetUsers>);
+
+      renderComponent();
+
+      expect(screen.getByTestId('data-grid')).toHaveAttribute('data-loading', 'false');
     });
 
     it('should not show error alert while loading', () => {
