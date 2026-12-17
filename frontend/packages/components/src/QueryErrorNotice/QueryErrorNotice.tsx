@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {getErrorMessage} from '@thunderid/utils';
-import {Alert, Button, ListingTable, Stack} from '@wso2/oxygen-ui';
-import {AlertCircle} from '@wso2/oxygen-ui-icons-react';
+import {Alert, Button, Stack} from '@wso2/oxygen-ui';
 import type {JSX, ReactNode} from 'react';
+import StatusNotice from '../StatusNotice/StatusNotice';
 
 /**
  * The subset of the i18next TFunction interface {@link QueryErrorNotice} needs from its caller.
@@ -63,7 +63,7 @@ export interface QueryErrorNoticeProps {
   /** A second action stacked below the retry button, e.g. an edit page's "Back to X" link. */
   action?: ReactNode;
 
-  /** Custom illustration for `variant="block"`. Defaults to an `AlertCircle` icon. */
+  /** Custom illustration for `variant="block"`. Defaults to Oxygen's `failed` status illustration. */
   illustration?: ReactNode;
 }
 
@@ -114,8 +114,9 @@ export default function QueryErrorNotice({
   }
 
   return (
-    <ListingTable.EmptyState
-      illustration={illustration ?? <AlertCircle size={40} />}
+    <StatusNotice
+      status="failed"
+      illustration={illustration}
       title={title}
       description={message}
       action={resolvedAction}

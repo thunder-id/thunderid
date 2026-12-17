@@ -66,7 +66,7 @@ type deployInput struct {
 	Version string `json:"version,omitempty" jsonschema:"The version's hash or a prefix of it, or latest. Defaults to latest"`
 	DryRun  bool   `json:"dryRun,omitempty" jsonschema:"Report what the deploy would do, changing nothing"`
 	//nolint:lll
-	Selection *[]string `json:"selection,omitempty" jsonschema:"The keys, from a dry run's changes, of the changes to deploy in this deploy only, with what they need. Omit to deploy every change"`
+	Selection *[]string `json:"selection,omitempty" jsonschema:"The keys, from a dry run's changes, of the changes to deploy in this deploy only, with what they need. With a project the selection is not widened: it must name what its changes need that the gateway lacks or refused, except a change in the other section, which its own project deploys first (GTW-1039). Omit to deploy every change"`
 	//nolint:lll
 	ConfirmRemovals bool `json:"confirmRemovals,omitempty" jsonschema:"Allow a deploy that removes more resources than the deployment's threshold. Set it only after a dry run showed the removals and the user agreed"`
 	//nolint:lll
@@ -209,7 +209,10 @@ how values changed on the gateway take effect.`,
 			`the target with a resource naming one it does not hold, because the source does not run it as the ` +
 			`version has it, is refused (GTW-1042): deploy the version to the source first. Where versions are ` +
 			`captured from the default gateway, as on a control plane, that gateway is the capture source: it is ` +
-			`never deployed to and runs no version to promote.
+			`never deployed to and runs no version to promote. With a project, a ` +
+			`selection, or the defaults, that leaves out a change the source runs, the target lacks and a selected ` +
+			`change needs is refused: GTW-1039 when it is another project's own resource, which that project ` +
+			`promotes first, and GTW-1040 otherwise.
 
 Run it with dryRun first and show the user what it would change on the target.`,
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &destructive},

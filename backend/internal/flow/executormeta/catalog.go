@@ -169,6 +169,10 @@ var catalog = map[string]providers.ExecutorMeta{
 			{Property: "allowAuthenticationWithoutLocalUser"},
 		},
 	},
+	ExecutorNameTOTPAuth: {
+		SupportedModes:     []string{"challenge", "verify", "register"},
+		SupportedFlowTypes: []providers.FlowType{"AUTHENTICATION"},
+	},
 	ExecutorNamePasskeyAuth: {
 		SupportedModes: []string{"challenge", "verify", "register_start", "register_finish"},
 		SupportedProperties: []providers.ExecutorSupportedProperties{

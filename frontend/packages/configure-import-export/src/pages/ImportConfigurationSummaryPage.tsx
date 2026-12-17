@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {BotCogIcon, DocumentTitle} from '@thunderid/components';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {useToast, useConfig} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {getErrorMessage} from '@thunderid/utils';
@@ -21,7 +22,8 @@ import {
 } from '@wso2/oxygen-ui';
 import {
   Bot,
-  BoxIcon,
+  Folder,
+  Folders,
   Building,
   Group,
   IdCard,
@@ -30,6 +32,7 @@ import {
   Layout as LayoutIcon,
   Layers,
   ListChecks,
+  Mail,
   Palette,
   Server,
   Settings,
@@ -151,6 +154,7 @@ interface ResourceItem {
   allow_self_registration?: boolean;
   displayName?: string;
   vct?: string;
+  channel?: string;
   display?: {name?: string};
   attributes?: {username?: string; email?: string; name?: string; [key: string]: unknown};
   inbound_auth_config?: {type?: string; config?: {client_id?: string}}[];
@@ -160,6 +164,8 @@ interface ResourceView {
   type: string;
   id: string;
   icon: ComponentType<{size?: number}>;
+  /** The section's icon, when the type has a plural form of its item icon. Defaults to `icon`. */
+  sectionIcon?: ComponentType<{size?: number}>;
   getLabel: (t: TFunction) => string;
   getKey: (item: ResourceItem, idx: number) => string;
   getName: (
@@ -271,7 +277,8 @@ const RESOURCE_VIEWS: ResourceView[] = [
   {
     type: 'project',
     id: 'projects',
-    icon: BoxIcon,
+    icon: Folder,
+    sectionIcon: Folders,
     getLabel: (t) => t('configureExport.labels.projects'),
     getKey: (item, idx) => item.handle ?? item.displayName ?? `project-${idx}`,
     getName: (item, t) => item.displayName ?? item.handle ?? t('configureExport.fallback.unnamedProject'),
@@ -459,6 +466,16 @@ const RESOURCE_VIEWS: ResourceView[] = [
     renderDetails: (item) => (item.description ? detailLine(item.description) : null),
   },
   {
+    type: 'notification_template',
+    id: 'notification-templates',
+    icon: Mail,
+    getLabel: (t) => t('configureExport.labels.notificationTemplates'),
+    getKey: (item, idx) => `${item.channel ?? ''}:${item.handle ?? item.id ?? `notification-template-${idx}`}`,
+    getName: (item, t) => item.displayName ?? item.handle ?? t('configureExport.fallback.unnamedNotificationTemplate'),
+    renderChip: (item) => (item.channel ? smallChip(item.channel) : null),
+    renderDetails: (item) => (item.handle && item.displayName !== item.handle ? detailLine(item.handle, true) : null),
+  },
+  {
     type: 'server_config',
     id: 'server-configs',
     icon: Settings,
@@ -473,6 +490,7 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
   const routes = useImportExportRoutes();
+  const {projectId} = useProjectScope();
   const logger = useLogger('ImportConfigurationSummaryPage');
   const {showToast} = useToast();
   const {config} = useConfig();
@@ -614,12 +632,14 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
       setLastDryRunSignature(dryRunSignature);
       const response = await dryRunMutation.mutateAsync({
         content: configContent,
+        ...(projectId ? {projectId} : {}),
         variables: envVariablesObject,
         dryRun: true,
         options: {
           upsert: true,
           continueOnError: true,
           target: 'runtime',
+          throughDefaultGateway: true,
         },
       });
 
@@ -653,7 +673,16 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
       );
       logger.error('Dry-run import failed', {error});
     }
-  }, [configContent, dryRunMutation, dryRunSignature, envVariablesObject, logger, missingEnvVariables.length, t]);
+  }, [
+    configContent,
+    dryRunMutation,
+    dryRunSignature,
+    envVariablesObject,
+    logger,
+    missingEnvVariables.length,
+    projectId,
+    t,
+  ]);
 
   const handleRunDryRun = (): void => {
     void runDryRun();
@@ -692,10 +721,11 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
     const displayed = isExpanded ? items : items.slice(0, 5);
     const remainingCount = items.length - 5;
     const Icon = view.icon;
+    const SectionIcon = view.sectionIcon ?? view.icon;
 
     return {
       id: view.id,
-      icon: <Icon size={16} />,
+      icon: <SectionIcon size={16} />,
       label: view.getLabel(t),
       value: items.length,
       content: (
@@ -758,12 +788,14 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
 
       const response = await importMutation.mutateAsync({
         content: configContent,
+        ...(projectId ? {projectId} : {}),
         variables: envVariablesObject,
         dryRun: false,
         options: {
           upsert: true,
           continueOnError: false,
           target: 'runtime',
+          throughDefaultGateway: true,
         },
       });
 

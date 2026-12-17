@@ -124,7 +124,7 @@ If the first flow fails, the credential stays as it was. If the second fails, th
 
 ### Account Suspension
 
-The suspend flow revokes tokens for the target subject and ends its sessions before placing the suspension. For an application or an agent with an OAuth client, it also revokes tokens issued through that client ID, including user tokens.
+The suspend flow revokes tokens for the target subject and ends its sessions before placing the suspension. For an application or an agent with an OAuth client, it also revokes tokens issued through that client ID, including user tokens. Suspending an application or an agent also takes it out of every session it took part in. Each session continues for the user's other applications, and a session it was the only application in ends.
 
 The revocation cutoff is the time **Validate and Plan Suspension** runs, plus `jwt.leeway`. Matching tokens issued at or before that cutoff are rejected. Unsuspending does not remove these revocation records. See [Suspend an Account](../../../account-protection/suspend-and-restore-accounts#suspend-an-account) for the administration steps.
 

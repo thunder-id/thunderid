@@ -9,6 +9,7 @@ import (
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 
+	"github.com/thunder-id/thunderid/internal/gateway"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/error/apierror"
 	"github.com/thunder-id/thunderid/internal/system/log"
@@ -98,7 +99,10 @@ func (ih *importHandler) HandleDeleteImportRequest(w http.ResponseWriter, r *htt
 
 func (ih *importHandler) handleError(ctx context.Context, w http.ResponseWriter, svcErr *tidcommon.ServiceError) {
 	statusCode := http.StatusInternalServerError
-	if svcErr.Type == tidcommon.ClientErrorType {
+	switch {
+	case svcErr.Code == gateway.ErrorDefaultGatewayDeniedImport.Code:
+		statusCode = http.StatusForbidden
+	case svcErr.Type == tidcommon.ClientErrorType:
 		statusCode = http.StatusBadRequest
 	}
 

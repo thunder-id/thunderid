@@ -898,11 +898,17 @@ func (s *ConfigurationServiceTestSuite) TestListOrganizationSummariesIncludeAllL
 	s.Len(summaries, 2)
 }
 
-// A deployment that serves no projects lists every configuration.
-func (s *ConfigurationServiceTestSuite) TestListOrganizationSummariesWithoutProjectsListsEveryConfiguration() {
+// A deployment without a project validator also leaves project configurations out unless includeAll is set.
+func (s *ConfigurationServiceTestSuite) TestListOrganizationSummariesWithoutProjectsExcludesProjectConfigurations() {
 	svc := s.newSeededOrganizationListService(nil)
 
 	summaries, err := svc.ListOrganizationCredentialConfigurationSummaries(context.Background(), false)
+
+	s.Require().Nil(err)
+	s.Require().Len(summaries, 1)
+	s.Equal("org-cfg", summaries[0].ID)
+
+	summaries, err = svc.ListOrganizationCredentialConfigurationSummaries(context.Background(), true)
 
 	s.Require().Nil(err)
 	s.Len(summaries, 2)

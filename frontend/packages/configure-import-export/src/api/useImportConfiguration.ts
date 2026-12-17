@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {useMutation, type UseMutationResult} from '@tanstack/react-query';
+import {useMutation, useQueryClient, type UseMutationResult} from '@tanstack/react-query';
 import {useConfig} from '@thunderid/contexts';
 import {useThunderID} from '@thunderid/react';
 import type {ImportRequest, ImportResponse} from '../models/import-configuration';
@@ -16,6 +16,7 @@ import type {ImportRequest, ImportResponse} from '../models/import-configuration
 export default function useImportConfiguration(): UseMutationResult<ImportResponse, Error, ImportRequest> {
   const {http} = useThunderID();
   const {getServerUrl} = useConfig();
+  const queryClient = useQueryClient();
 
   return useMutation<ImportResponse, Error, ImportRequest>({
     mutationFn: async (request: ImportRequest): Promise<ImportResponse> => {
@@ -33,6 +34,15 @@ export default function useImportConfiguration(): UseMutationResult<ImportRespon
       } as unknown as Parameters<typeof http.request>[0]);
 
       return response.data;
+    },
+    onSettled: (_data: ImportResponse | undefined, _error: unknown, request: ImportRequest): void => {
+      // An import can write any resource, even one that fails part way, so everything read before it may be
+      // out of date.
+      if (!request.dryRun) {
+        queryClient.invalidateQueries().catch(() => {
+          // Ignore invalidation errors
+        });
+      }
     },
   });
 }

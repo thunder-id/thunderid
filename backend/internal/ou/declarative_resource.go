@@ -25,6 +25,12 @@ const (
 // ouExporter implements declarativeresource.ResourceExporter for organization units.
 type ouExporter struct {
 	service OrganizationUnitServiceInterface
+	design  designChecker
+}
+
+// designChecker clears a theme or layout ID whose theme or layout was deleted.
+type designChecker interface {
+	DropDeletedDesign(ctx context.Context, themeID, layoutID string) (string, string)
 }
 
 var _ declarativeresource.ProjectScopedExporter = (*ouExporter)(nil)
@@ -162,7 +168,15 @@ func (e *ouExporter) GetResourceByID(
 	if err != nil {
 		return nil, "", err
 	}
+	e.dropDeletedDesign(ctx, &ou)
 	return &ou, ou.Name, nil
+}
+
+// dropDeletedDesign leaves out a theme or layout deleted since the organization unit chose it.
+func (e *ouExporter) dropDeletedDesign(ctx context.Context, ou *OrganizationUnit) {
+	if e.design != nil {
+		ou.ThemeID, ou.LayoutID = e.design.DropDeletedDesign(ctx, ou.ThemeID, ou.LayoutID)
+	}
 }
 
 // ValidateResource validates an organization unit resource.

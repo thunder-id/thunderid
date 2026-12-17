@@ -218,12 +218,28 @@ func (c *gatewayClient) post(ctx context.Context, gw *Gateway, key, path string,
 // not complete.
 func (c *gatewayClient) send(ctx context.Context, gw *Gateway, key, path string, body []byte,
 	timeout time.Duration, maxAnswer int64) ([]byte, int, error) {
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, gw.BaseURL+path, bytes.NewReader(body))
+	return c.sendWith(ctx, gw, constants.APIKeyHeaderName, key, path, body, timeout, maxAnswer)
+}
+
+// sendWith sends a JSON body to a path of the gateway as send does, authenticating with value in the
+// named header. An answer that could not be read to the end still reports its status beside the error.
+func (c *gatewayClient) sendWith(ctx context.Context, gw *Gateway, header, value, path string, body []byte,
+	timeout time.Duration, maxAnswer int64) ([]byte, int, error) {
+	return c.callWith(ctx, gw, http.MethodPost, header, value, path, body, timeout, maxAnswer)
+}
+
+// callWith makes a request with a method to a path of the gateway, as sendWith does. A request without a
+// body carries no content type.
+func (c *gatewayClient) callWith(ctx context.Context, gw *Gateway, method, header, value, path string,
+	body []byte, timeout time.Duration, maxAnswer int64) ([]byte, int, error) {
+	httpReq, err := http.NewRequestWithContext(ctx, method, gw.BaseURL+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to build the request: %w", err)
 	}
-	httpReq.Header.Set(constants.ContentTypeHeaderName, constants.ContentTypeJSON)
-	httpReq.Header.Set(constants.APIKeyHeaderName, key)
+	if body != nil {
+		httpReq.Header.Set(constants.ContentTypeHeaderName, constants.ContentTypeJSON)
+	}
+	httpReq.Header.Set(header, value)
 
 	client, err := c.httpClientFor(gw, timeout)
 	if err != nil {
@@ -238,7 +254,7 @@ func (c *gatewayClient) send(ctx context.Context, gw *Gateway, key, path string,
 
 	answer, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer+1))
 	if err != nil {
-		return nil, 0, fmt.Errorf("failed to read the gateway's answer: %w", err)
+		return nil, resp.StatusCode, fmt.Errorf("failed to read the gateway's answer: %w", err)
 	}
 	return answer, resp.StatusCode, nil
 }
@@ -307,6 +323,13 @@ func releaseConnections(client syshttp.HTTPClientInterface) {
 type exportRefusal struct {
 	status int
 	code   string
+	// cause is why the answer could not be read, when it could not.
+	cause error
+}
+
+// Unwrap returns why the answer could not be read.
+func (e *exportRefusal) Unwrap() error {
+	return e.cause
 }
 
 // Error says what the gateway answered: the code it named and the status.
@@ -334,15 +357,115 @@ func (c *gatewayClient) Export(ctx context.Context, gw *Gateway, key string,
 		return nil, errExportTooLarge
 	}
 	if status != http.StatusOK {
-		var refused struct {
-			Code string `json:"code"`
-		}
-		_ = json.Unmarshal(answer, &refused)
-		return nil, &exportRefusal{status: status, code: refused.Code}
+		return nil, readRefusal(status, answer)
 	}
 	var exported export.JSONExportResponse
 	if err := json.Unmarshal(answer, &exported); err != nil {
 		return nil, fmt.Errorf("failed to read the gateway's export: %w", err)
 	}
 	return &export.ExportResponse{Files: exported.Files, Summary: exported.Summary}, nil
+}
+
+// ExportAs asks the gateway for the resources the request names, presenting the caller's own bearer token,
+// and answers with the export as the gateway's API returns it.
+func (c *gatewayClient) ExportAs(ctx context.Context, gw *Gateway, token string,
+	req *export.ExportRequest) (*export.JSONExportResponse, error) {
+	body, err := json.Marshal(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to encode the export request: %w", err)
+	}
+	answer, status, err := c.sendWith(ctx, gw, constants.AuthorizationHeaderName, bearerPrefix+token, "/export",
+		body, exportTimeout, maxExportAnswer)
+	if err != nil {
+		return nil, unreadRefusal(status, err)
+	}
+	if len(answer) > maxExportAnswer {
+		return nil, errExportTooLarge
+	}
+	if status != http.StatusOK {
+		return nil, readRefusal(status, answer)
+	}
+	var exported export.JSONExportResponse
+	if err := json.Unmarshal(answer, &exported); err != nil {
+		return nil, fmt.Errorf("failed to read the gateway's export: %w", err)
+	}
+	return &exported, nil
+}
+
+// ImportAs sends an import body to the gateway's import, presenting the caller's own bearer token, and
+// answers with the gateway's answer to a request it accepted.
+func (c *gatewayClient) ImportAs(ctx context.Context, gw *Gateway, token string, body []byte) ([]byte, error) {
+	answer, status, err := c.sendWith(ctx, gw, constants.AuthorizationHeaderName, bearerPrefix+token, "/import",
+		body, importTimeout, maxImportAnswer)
+	if err != nil {
+		return nil, unreadRefusal(status, err)
+	}
+	if len(answer) > maxImportAnswer {
+		return nil, fmt.Errorf("%w: the answer is too large", errGatewayRefused)
+	}
+	if status != http.StatusOK {
+		return nil, readRefusal(status, answer)
+	}
+	return answer, nil
+}
+
+// CountAs reads how many resources a list of the gateway's management API holds, presenting the caller's
+// own bearer token. The path carries the list's query. A list answers either with a page that counts its
+// resources in totalResults or with every resource in an array. Any other answer, such as null or an object
+// without totalResults, is an error, so a gateway, or a proxy before it, that answers in another shape is not
+// read as holding nothing.
+func (c *gatewayClient) CountAs(ctx context.Context, gw *Gateway, token, path string) (int, error) {
+	answer, status, err := c.callWith(ctx, gw, http.MethodGet, constants.AuthorizationHeaderName,
+		bearerPrefix+token, path, nil, storeTimeout, maxListAnswer)
+	if err != nil {
+		return 0, unreadRefusal(status, err)
+	}
+	if len(answer) > maxListAnswer {
+		return 0, fmt.Errorf("%w: the answer is too large", errGatewayRefused)
+	}
+	if status != http.StatusOK {
+		return 0, readRefusal(status, answer)
+	}
+	if trimmed := bytes.TrimSpace(answer); len(trimmed) > 0 && trimmed[0] == '[' {
+		var resources []json.RawMessage
+		if err := json.Unmarshal(trimmed, &resources); err != nil {
+			return 0, fmt.Errorf("failed to read the gateway's list: %w", err)
+		}
+		return len(resources), nil
+	}
+	var page struct {
+		TotalResults *int `json:"totalResults"`
+	}
+	if err := json.Unmarshal(answer, &page); err != nil {
+		return 0, fmt.Errorf("failed to read the gateway's list: %w", err)
+	}
+	if page.TotalResults == nil {
+		return 0, errors.New("the gateway's list answered without totalResults")
+	}
+	return *page.TotalResults, nil
+}
+
+// maxListAnswer bounds how much of a gateway's list is read. A list is read for its count, so a page of
+// one resource is asked for.
+const maxListAnswer = 1 << 20
+
+// bearerPrefix is the scheme a bearer token is presented with.
+const bearerPrefix = "Bearer "
+
+// unreadRefusal keeps the status of a refusal whose answer could not be read to the end, with the read
+// error as its cause, so the refusal is still reported as one. Any other failed call is returned as it is.
+func unreadRefusal(status int, err error) error {
+	if status < http.StatusBadRequest {
+		return err
+	}
+	return &exportRefusal{status: status, cause: err}
+}
+
+// readRefusal reads the error code a gateway answered a request with.
+func readRefusal(status int, answer []byte) *exportRefusal {
+	var refused struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(answer, &refused)
+	return &exportRefusal{status: status, code: refused.Code}
 }

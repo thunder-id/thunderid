@@ -1,14 +1,14 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {EditOrViewAction, QueryErrorNotice} from '@thunderid/components';
+import {EditOrViewAction, type EmptyListActionProps, EmptyListNotice, QueryErrorNotice} from '@thunderid/components';
 import {useProjectScope} from '@thunderid/configure-projects';
 import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useDataGridLocaleText} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {IconButton, Typography, Tooltip, DataGrid, ListingTable} from '@wso2/oxygen-ui';
 import {QrCode as QrCodeIcon, Trash2} from '@wso2/oxygen-ui-icons-react';
-import {useMemo, useCallback, useState, type JSX} from 'react';
+import {useMemo, useCallback, useState, type JSX, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import CredentialOfferDialog from './CredentialOfferDialog';
@@ -17,7 +17,7 @@ import useGetVerifiableCredentials from '../api/useGetVerifiableCredentials';
 import useVerifiableCredentialRoutes from '../hooks/useVerifiableCredentialRoutes';
 import type {VerifiableCredentialSummary} from '../models/vc';
 
-export interface VerifiableCredentialsListProps {
+export interface VerifiableCredentialsListProps extends EmptyListActionProps {
   /**
    * Shows the QR action that generates an OpenID4VCI credential offer.
    */
@@ -27,7 +27,11 @@ export interface VerifiableCredentialsListProps {
 /**
  * DataGrid listing of OpenID4VCI credential configurations.
  */
-export default function VerifiableCredentialsList({showWalletQr = false}: VerifiableCredentialsListProps): JSX.Element {
+export default function VerifiableCredentialsList({
+  showWalletQr = false,
+  emptyAction = undefined,
+  onEmptyChange = undefined,
+}: VerifiableCredentialsListProps): JSX.Element {
   const navigate = useNavigate();
   const {t} = useTranslation();
   const logger = useLogger('VerifiableCredentialsList');
@@ -35,8 +39,8 @@ export default function VerifiableCredentialsList({showWalletQr = false}: Verifi
   const {can} = useCapabilitiesContext();
   const routes = useVerifiableCredentialRoutes();
 
-  const {projectId} = useProjectScope();
-  const {data, isLoading, error, refetch} = useGetVerifiableCredentials(projectId);
+  const {projectId, includeAll} = useProjectScope();
+  const {data, isLoading, error, refetch} = useGetVerifiableCredentials(projectId, includeAll);
 
   // Resolves an error through the `verifiable-credentials` catalog. `t` defaults to the `common`
   // namespace, so this forwards explicit `ns:` prefixes unchanged and prefixes bare keys with
@@ -142,6 +146,14 @@ export default function VerifiableCredentialsList({showWalletQr = false}: Verifi
     [can, handleDeleteClick, handleEditClick, showWalletQr, t],
   );
 
+  // An empty list shows what is missing and why it is useful, in place of an empty grid.
+  const isEmpty = !isLoading && !error && !data?.length;
+
+  // The page hides its own create action while the empty notice offers it.
+  useEffect(() => {
+    onEmptyChange?.(isEmpty);
+  }, [isEmpty, onEmptyChange]);
+
   if (error) {
     return (
       <QueryErrorNotice
@@ -156,27 +168,38 @@ export default function VerifiableCredentialsList({showWalletQr = false}: Verifi
 
   return (
     <>
-      <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
-        <ListingTable.Container disablePaper>
-          <ListingTable.DataGrid
-            rows={data ?? []}
-            columns={columns}
-            getRowId={(row) => (row as VerifiableCredentialSummary).id}
-            onRowClick={(params) => {
-              handleEditClick((params.row as VerifiableCredentialSummary).id);
-            }}
-            pageSizeOptions={[5, 10, 25]}
-            disableRowSelectionOnClick
-            // Filtering is not wired end to end, so the column filter panel stays hidden.
-            disableColumnFilter
-            localeText={dataGridLocaleText}
-            autoHeight
-            sx={{
-              '& .MuiDataGrid-row': {cursor: 'pointer'},
-            }}
-          />
-        </ListingTable.Container>
-      </ListingTable.Provider>
+      {isEmpty ? (
+        <EmptyListNotice
+          action={emptyAction}
+          title={t('verifiable-credentials:listing.empty.title', 'No issuance profiles yet')}
+          description={t(
+            'verifiable-credentials:listing.empty.description',
+            'Create an issuance profile to define the credentials your issuer offers to wallets.',
+          )}
+        />
+      ) : (
+        <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
+          <ListingTable.Container disablePaper>
+            <ListingTable.DataGrid
+              rows={data ?? []}
+              columns={columns}
+              getRowId={(row) => (row as VerifiableCredentialSummary).id}
+              onRowClick={(params) => {
+                handleEditClick((params.row as VerifiableCredentialSummary).id);
+              }}
+              pageSizeOptions={[5, 10, 25]}
+              disableRowSelectionOnClick
+              // Filtering is not wired end to end, so the column filter panel stays hidden.
+              disableColumnFilter
+              localeText={dataGridLocaleText}
+              autoHeight
+              sx={{
+                '& .MuiDataGrid-row': {cursor: 'pointer'},
+              }}
+            />
+          </ListingTable.Container>
+        </ListingTable.Provider>
+      )}
 
       <VerifiableCredentialDeleteDialog open={deleteDialogOpen} vcId={selectedId} onClose={handleDeleteDialogClose} />
 

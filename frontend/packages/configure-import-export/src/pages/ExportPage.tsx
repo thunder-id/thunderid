@@ -55,6 +55,9 @@ export default function ExportPage(): JSX.Element {
       presentationDefinitions: ['*'],
       notificationTemplates: ['*'],
       ...(projectId ? {projectId} : {}),
+      // A control plane holds only the projects, so it reads the rest from its default gateway. A deployment that
+      // holds its own configuration ignores this.
+      options: {throughDefaultGateway: true},
     });
   }, [mutate, projectId]);
 

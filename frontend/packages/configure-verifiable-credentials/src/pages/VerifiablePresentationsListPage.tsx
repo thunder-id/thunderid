@@ -7,7 +7,7 @@ import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {Box, PageContent, PageTitle, Stack, Button} from '@wso2/oxygen-ui';
 import {Plus} from '@wso2/oxygen-ui-icons-react';
-import {type JSX} from 'react';
+import {useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import VerifiablePresentationsList, {
@@ -31,9 +31,28 @@ export default function VerifiablePresentationsListPage({
   const {projectId} = useProjectScope();
   const canCreate = !createInProjectsOnly || Boolean(projectId);
   const {t} = useTranslation();
+  const [isListEmpty, setIsListEmpty] = useState(false);
   const logger = useLogger('VerifiablePresentationsListPage');
   const routes = useVerifiableCredentialRoutes();
   const {can} = useCapabilitiesContext();
+
+  // The create action. While the list is empty it moves from the page title into the empty notice.
+  const addAction = (
+    <Button
+      data-testid="vp-add-button"
+      variant="contained"
+      startIcon={<Plus size={18} />}
+      onClick={() => {
+        (async () => {
+          await navigate(routes.verifiablePresentations.create());
+        })().catch((error: unknown) => {
+          logger.error('Failed to navigate to create page', {error});
+        });
+      }}
+    >
+      {t('verifiable-presentations:listing.add')}
+    </Button>
+  );
 
   return (
     <PageContent>
@@ -53,26 +72,13 @@ export default function VerifiablePresentationsListPage({
         {canCreate && can('vc', 'create') && (
           <PageTitle.Actions>
             <Stack direction="row" spacing={2}>
-              <Button
-                data-testid="vp-add-button"
-                variant="contained"
-                startIcon={<Plus size={18} />}
-                onClick={() => {
-                  (async () => {
-                    await navigate(routes.verifiablePresentations.create());
-                  })().catch((error: unknown) => {
-                    logger.error('Failed to navigate to create page', {error});
-                  });
-                }}
-              >
-                {t('verifiable-presentations:listing.add')}
-              </Button>
+              {!isListEmpty && addAction}
             </Stack>
           </PageTitle.Actions>
         )}
       </PageTitle>
 
-      <VerifiablePresentationsList showWalletQr={showWalletQr} />
+      <VerifiablePresentationsList showWalletQr={showWalletQr} emptyAction={addAction} onEmptyChange={setIsListEmpty} />
     </PageContent>
   );
 }

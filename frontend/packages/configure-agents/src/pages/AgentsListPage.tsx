@@ -7,7 +7,7 @@ import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {Button, PageContent, PageTitle} from '@wso2/oxygen-ui';
 import {Plus} from '@wso2/oxygen-ui-icons-react';
-import type {JSX} from 'react';
+import {useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import AgentsList from '../components/AgentsList';
@@ -28,10 +28,30 @@ export default function AgentsListPage({createInProjectsOnly = false}: AgentsLis
   const routes = useAgentRoutes();
   const navigate = useNavigate();
   const {t} = useTranslation();
+  const [isListEmpty, setIsListEmpty] = useState(false);
   const logger = useLogger('AgentsListPage');
   const {can} = useCapabilitiesContext();
   const {projectId} = useProjectScope();
   const canCreate = !createInProjectsOnly || Boolean(projectId);
+
+  // The create action. While the list is empty it moves from the page title into the empty notice.
+  const addAction =
+    canCreate && can('agent', 'create') ? (
+      <Button
+        data-testid="agent-add-button"
+        variant="contained"
+        startIcon={<Plus size={18} />}
+        onClick={() => {
+          (async () => {
+            await navigate(routes.agents.create());
+          })().catch((error: unknown) => {
+            logger.error('Failed to navigate to create agent page', {error});
+          });
+        }}
+      >
+        {t('agents:listing.addAgent', 'Add agent')}
+      </Button>
+    ) : undefined;
 
   return (
     <PageContent>
@@ -42,27 +62,10 @@ export default function AgentsListPage({createInProjectsOnly = false}: AgentsLis
           {t('agents:listing.subtitle', 'Manage service identities and machine clients')}{' '}
           <ExternalLink docKey="agents" confirmBeforeNavigate={false} />
         </PageTitle.SubHeader>
-        <PageTitle.Actions>
-          {canCreate && can('agent', 'create') && (
-            <Button
-              data-testid="agent-add-button"
-              variant="contained"
-              startIcon={<Plus size={18} />}
-              onClick={() => {
-                (async () => {
-                  await navigate(routes.agents.create());
-                })().catch((error: unknown) => {
-                  logger.error('Failed to navigate to create agent page', {error});
-                });
-              }}
-            >
-              {t('agents:listing.addAgent', 'Add agent')}
-            </Button>
-          )}
-        </PageTitle.Actions>
+        <PageTitle.Actions>{!isListEmpty && addAction}</PageTitle.Actions>
       </PageTitle>
 
-      <AgentsList />
+      <AgentsList emptyAction={addAction} onEmptyChange={setIsListEmpty} />
     </PageContent>
   );
 }

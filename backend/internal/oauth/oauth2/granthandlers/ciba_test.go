@@ -123,6 +123,16 @@ func (suite *CIBAGrantHandlerTestSuite) TestValidateGrant_MissingAuthReqID() {
 	suite.Equal(constants.ErrorInvalidRequest, errResp.Error)
 }
 
+func (suite *CIBAGrantHandlerTestSuite) TestValidateGrant_PublicClientRefused() {
+	app := *suite.oauthApp
+	app.PublicClient = true
+	app.TokenEndpointAuthMethod = providers.TokenEndpointAuthMethodNone
+
+	errResp := suite.handler.ValidateGrant(context.Background(), suite.tokenReq, &app)
+	suite.Require().NotNil(errResp)
+	suite.Equal(constants.ErrorInvalidClient, errResp.Error)
+}
+
 func (suite *CIBAGrantHandlerTestSuite) TestValidateGrant_RequestNotFound() {
 	suite.mockCIBAService.EXPECT().GetByAuthReqID(mock.Anything, "auth-req-1").Return(nil, ciba.ErrCIBARequestNotFound)
 

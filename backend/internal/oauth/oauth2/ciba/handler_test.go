@@ -117,6 +117,60 @@ func (suite *CIBAHandlerTestSuite) TestBackchannelAuth_UnauthorizedClientMapsTo4
 	suite.Equal(oauth2const.ErrorUnauthorizedClient, body["error"])
 }
 
+func (suite *CIBAHandlerTestSuite) TestBackchannelAuth_InvalidClientMapsTo401() {
+	client := &clientauth.OAuthClientInfo{
+		ClientID: "client-1",
+		OAuthApp: &providers.OAuthClient{ClientID: "client-1"},
+	}
+	suite.mockService.EXPECT().InitiateBackchannelAuth(mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, &CIBAError{Code: oauth2const.ErrorInvalidClient, Message: "confidential client required"})
+
+	req := suite.newAuthRequest("login_hint=alice&scope=openid", client)
+	w := httptest.NewRecorder()
+
+	suite.handler.HandleBackchannelAuthRequest(w, req)
+
+	suite.Equal(http.StatusUnauthorized, w.Code)
+	var body map[string]string
+	suite.NoError(json.NewDecoder(w.Body).Decode(&body))
+	suite.Equal(oauth2const.ErrorInvalidClient, body["error"])
+}
+
+func (suite *CIBAHandlerTestSuite) TestBackchannelAuth_PublicClientRefusedBeforeHints() {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"no hint", "scope=openid"},
+		{"login_hint", "login_hint=alice&scope=openid"},
+		{"multiple hints", "login_hint=alice&id_token_hint=x&scope=openid"},
+		{"unsupported login_hint_token", "login_hint_token=x&scope=openid"},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			client := &clientauth.OAuthClientInfo{
+				ClientID: "client-1",
+				OAuthApp: &providers.OAuthClient{
+					ClientID:                "client-1",
+					GrantTypes:              []providers.GrantType{providers.GrantTypeCIBA},
+					PublicClient:            true,
+					TokenEndpointAuthMethod: providers.TokenEndpointAuthMethodNone,
+				},
+			}
+
+			req := suite.newAuthRequest(tc.body, client)
+			w := httptest.NewRecorder()
+
+			suite.handler.HandleBackchannelAuthRequest(w, req)
+
+			suite.Equal(http.StatusUnauthorized, w.Code)
+			var body map[string]string
+			suite.NoError(json.NewDecoder(w.Body).Decode(&body))
+			suite.Equal(oauth2const.ErrorInvalidClient, body["error"])
+		})
+	}
+}
+
 func (suite *CIBAHandlerTestSuite) TestBackchannelAuth_ZeroHints() {
 	client := &clientauth.OAuthClientInfo{
 		ClientID: "client-1",

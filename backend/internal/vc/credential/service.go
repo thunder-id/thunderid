@@ -306,7 +306,7 @@ func (s *configurationService) ListCredentialConfigurations(
 func (s *configurationService) ListOrganizationCredentialConfigurationSummaries(
 	ctx context.Context, includeAll bool,
 ) ([]CredentialConfigurationList, *tidcommon.ServiceError) {
-	return s.listSummaries(ctx, !includeAll && s.projectValidator != nil && !s.projectRequired)
+	return s.listSummaries(ctx, !includeAll && !s.projectRequired)
 }
 
 // listSummaries lists credential configuration summaries, leaving the configurations of a project out of the

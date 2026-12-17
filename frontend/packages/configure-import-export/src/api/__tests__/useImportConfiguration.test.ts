@@ -1,6 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import {QueryClient} from '@tanstack/react-query';
 import {waitFor} from '@testing-library/react';
 import {renderHook} from '@thunderid/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -119,5 +120,44 @@ describe('useImportConfiguration', () => {
         headers: expect.objectContaining({'Content-Type': 'application/json'}) as Record<string, string>,
       }),
     );
+  });
+
+  it('refreshes everything read before an import once it is done', async () => {
+    mockHttpRequest.mockResolvedValue({data: mockResponse});
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+
+    const {result} = renderHook(() => useImportConfiguration());
+    result.current.mutate({...mockRequest, dryRun: false});
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(invalidate).toHaveBeenCalledWith();
+  });
+
+  it('refreshes everything read before an import that fails, as part of it may be written', async () => {
+    mockHttpRequest.mockRejectedValue(new Error('the default gateway refused the import'));
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+
+    const {result} = renderHook(() => useImportConfiguration());
+    result.current.mutate({...mockRequest, dryRun: false});
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+    expect(invalidate).toHaveBeenCalledWith();
+  });
+
+  it('refreshes nothing after a dry run', async () => {
+    mockHttpRequest.mockResolvedValue({data: mockResponse});
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+
+    const {result} = renderHook(() => useImportConfiguration());
+    result.current.mutate(mockRequest);
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(invalidate).not.toHaveBeenCalled();
   });
 });

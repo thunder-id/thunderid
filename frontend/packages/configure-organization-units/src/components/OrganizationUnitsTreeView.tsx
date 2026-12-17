@@ -383,8 +383,8 @@ export default function OrganizationUnitsTreeView({
   const {can} = useCapabilitiesContext();
   const queryClient = useQueryClient();
   // Inside a project, only its organization units are listed.
-  const {projectId} = useProjectScope();
-  const {data, isLoading, error, refetch} = useGetOrganizationUnits({projectId});
+  const {projectId, includeAll} = useProjectScope();
+  const {data, isLoading, error, refetch} = useGetOrganizationUnits({projectId, includeAll});
   const canCreate = can('ou', 'create') && (!createInProjectsOnly || Boolean(projectId));
   const {treeItems, setTreeItems, expandedItems, setExpandedItems, loadedItems, setLoadedItems, resetTreeState} =
     useOrganizationUnit();

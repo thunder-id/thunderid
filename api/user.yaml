@@ -670,7 +670,7 @@ paths:
       description: |
         Sets new credential values (such as passwords) for a user. Only credential
         fields defined in the user type schema can be updated. System-managed
-        credentials (e.g. passkeys) are rejected.
+        credentials (e.g. passkeys and authenticator apps) are rejected.
 
         You do not need to provide all credential fields; only the fields present
         in the request body are updated.
@@ -1990,19 +1990,32 @@ paths:
       tags:
         - Self
       summary: Get self user schema metadata
+      description: |
+        Returns the schema of the caller's user type and the `SELF` flow an application starts for each
+        self-service task. Needs only the signed-in user's access token.
       security:
         - OAuth2: []
       responses:
         "200":
-          description: Schema metadata for the caller's user type
+          description: Schema metadata for the caller's user type and the self-service flows
           content:
             application/json:
               schema:
                 type: object
-                required: [schema]
+                required: [schema, flows]
                 properties:
                   schema:
                     $ref: '#/components/schemas/UserType/properties/schema'
+                  flows:
+                    $ref: '#/components/schemas/SelfFlows'
+              example:
+                schema:
+                  email:
+                    type: email
+                    required: true
+                flows:
+                  attributeVerification:
+                    handle: default-self-attribute-verification-flow
         "400":
           description: User type schema missing or not found
           content:
@@ -2858,7 +2871,7 @@ paths:
       summary: Update a self user credential
       description: |
         Sets one of the signed-in user's credentials that the user type's schema declares, such as a password.
-        Passkeys have their own registration and are refused here.
+        Passkeys and authenticator apps have their own registration and are refused here.
 
         - When the user holds the credential, `currentValue` must match it. A wrong value is not counted for
           account lockout, and a lock does not refuse the change, so limit request volume on this route with
@@ -2887,8 +2900,8 @@ paths:
         "400":
           description: >
             Bad request. The body has no `name` or `newValue` (`USR-1049`), names a credential the user type does not
-            declare or a passkey, or gives a value its schema refuses; or the user holds the credential and
-            `currentValue` is missing (`USR-1047`).
+            declare, a passkey or an authenticator app, or gives a value its schema refuses; or the user holds the
+            credential and `currentValue` is missing (`USR-1047`).
           content:
             application/json:
               schema:
@@ -3092,7 +3105,8 @@ paths:
       summary: Create a new user type schema
       description: |
         Creates a new user type schema that defines the structure and attributes
-        for a specific user type.
+        for a specific user type. A credential attribute named `totp` is refused: an authenticator app is
+        stored as a system-managed credential of that name.
       requestBody:
         required: true
         content:
@@ -3339,7 +3353,8 @@ paths:
       summary: Update a user type schema by ID
       description: |
         Updates an existing user type schema with new attribute definitions.
-        This operation replaces the entire schema definition.
+        This operation replaces the entire schema definition. A credential attribute named `totp` is refused, as
+        on create.
         The handle is optional. When provided, it must match the existing handle of the user type.
         The display name can be changed at any time.
       parameters:
@@ -3557,10 +3572,10 @@ components:
       name: includeAll
       required: false
       description: |
-        Without `projectId`, a Control Plane lists only the users that belong to no project when the caller
+        Without `projectId`, a deployment lists only the users that belong to no project when the caller
         can list the users of every organization unit. An `ouId` filter, or a caller limited to some
         organization units, lists the users of those units, project users included. Set to `true` to list the
-        users of every project as well. A Data Plane always lists every one, so it ignores this parameter.
+        users of every project as well.
       schema:
         type: boolean
         default: false
@@ -4346,6 +4361,29 @@ components:
                       recovery or the unlock flow clears it.
                     example: "2026-09-08T10:15:00Z"
 
+    SelfFlows:
+      type: object
+      description: |
+        The `SELF` flow an application starts for each self-service task, keyed by the task. A task with no
+        configured flow is left out, and the application starts its own default.
+        Each entry is an object so that released iOS SDKs, which read every top-level member of this response
+        as a map of attribute schema objects, can still read the response.
+      properties:
+        attributeVerification:
+          description: |
+            The flow that verifies one of the signed-in user's attributes, from
+            `selfAttributeVerificationFlow.defaultHandle` in the `flow` server configuration section.
+          allOf:
+            - $ref: '#/components/schemas/SelfFlow'
+    SelfFlow:
+      type: object
+      required: [handle]
+      description: "A `SELF` flow. Start it with `POST /flow/execute`, `flowType: SELF` and its `handle`."
+      properties:
+        handle:
+          type: string
+          description: Handle of the flow.
+          example: default-self-attribute-verification-flow
     AccessibleOrganizationUnit:
       type: object
       required: [id, handle, name]

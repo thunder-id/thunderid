@@ -103,7 +103,7 @@ func (ts *themeMgtService) GetThemeList(ctx context.Context, limit, offset int) 
 // leaves out the themes of a project unless includeAll is set.
 func (ts *themeMgtService) GetOrganizationThemeList(ctx context.Context, limit, offset int, includeAll bool) (
 	*ThemeList, *tidcommon.ServiceError) {
-	return ts.listThemes(ctx, limit, offset, !includeAll && ts.projectChecker != nil && !ts.projectRequired,
+	return ts.listThemes(ctx, limit, offset, !includeAll && !ts.projectRequired,
 		utils.IncludeAllQueryParam(includeAll))
 }
 

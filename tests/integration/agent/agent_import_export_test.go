@@ -768,6 +768,30 @@ func (s *AgentImportExportSuite) TestExportAgent_NamesTwoAgentsWithOneNormalized
 	s.Contains(exported.Resources, "{{."+second+"}}")
 }
 
+// TestExportAgent_LeavesOutADeletedTheme verifies an export leaves out a theme deleted while the agent used it.
+func (s *AgentImportExportSuite) TestExportAgent_LeavesOutADeletedTheme() {
+	themeID, err := testutils.ImportResource("theme", map[string]any{
+		"handle": "agent-ie-deleted-theme-" + s.handleSuffix, "displayName": "Agent Export Deleted Theme",
+		"theme": json.RawMessage(`{"activeColorScheme": "light"}`),
+	}, false)
+	s.Require().NoError(err)
+	defer func() { _ = testutils.DeleteImportedResource("theme", themeID) }()
+
+	agentID, err := s.createAgent(Agent{
+		OUID: s.ouID, Type: "default", Attributes: agentAttrs("Agent Deleted Theme "+s.handleSuffix, nil),
+		ThemeID: themeID,
+	})
+	s.Require().NoError(err)
+	defer func() { _ = s.deleteAgent(agentID) }()
+
+	s.Require().NoError(testutils.DeleteImportedResource("theme", themeID))
+
+	exportResp, err := s.exportAgents(agentExportRequest{Agents: []string{agentID}})
+	s.Require().NoError(err)
+	s.Contains(exportResp.Resources, agentID)
+	s.NotContains(exportResp.Resources, themeID)
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------

@@ -1,10 +1,16 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {DocumentTitle, ExternalLink, PageLoadingAnimation, QueryErrorNotice} from '@thunderid/components';
+import {
+  DocumentTitle,
+  EmptyListNotice,
+  ExternalLink,
+  PageLoadingAnimation,
+  QueryErrorNotice,
+} from '@thunderid/components';
 import {useCapabilitiesContext} from '@thunderid/contexts';
-import {Box, Button, PageContent, PageTitle, SearchBar, Stack, Typography} from '@wso2/oxygen-ui';
-import {AppWindow, Bot, FolderKanban, Plus, Sparkles, Users, Workflow} from '@wso2/oxygen-ui-icons-react';
+import {Box, Button, PageContent, PageTitle, SearchBar, Stack, StatusIllustration, Typography} from '@wso2/oxygen-ui';
+import {Plus} from '@wso2/oxygen-ui-icons-react';
 import {useMemo, useState, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
@@ -14,95 +20,41 @@ import useProjectRoutes from '../hooks/useProjectRoutes';
 import useProjectSelection from '../hooks/useProjectSelection';
 import type {Project} from '../models/project';
 
-const ILLUSTRATION_TILES = [
-  {key: 'app', icon: <AppWindow size={22} />, color: 'primary', sx: {top: 34, left: 18, transform: 'rotate(-14deg)'}},
-  {key: 'agent', icon: <Bot size={22} />, color: 'info', sx: {top: 6, left: 82, transform: 'rotate(-6deg)'}},
-  {key: 'flow', icon: <Workflow size={22} />, color: 'warning', sx: {top: 8, right: 70, transform: 'rotate(8deg)'}},
-  {key: 'user', icon: <Users size={22} />, color: 'success', sx: {top: 40, right: 14, transform: 'rotate(16deg)'}},
-] as const;
-
-/** Resource tiles gathering into a project, drawn above the empty projects page. */
-function ProjectsIllustration(): ReactNode {
-  return (
-    <Box aria-hidden sx={{position: 'relative', width: 240, height: 150}}>
-      {ILLUSTRATION_TILES.map((tile) => (
-        <Box
-          key={tile.key}
-          sx={{
-            position: 'absolute',
-            ...tile.sx,
-            width: 48,
-            height: 48,
-            borderRadius: 2,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: `${tile.color}.main`,
-            bgcolor: 'background.paper',
-            border: 1,
-            borderColor: `${tile.color}.main`,
-            boxShadow: 2,
-          }}
-        >
-          {tile.icon}
-        </Box>
-      ))}
-      <Box sx={{position: 'absolute', top: 2, left: 30, color: 'warning.main'}}>
-        <Sparkles size={18} />
-      </Box>
-      <Box sx={{position: 'absolute', top: 64, right: 72, color: 'warning.main'}}>
-        <Sparkles size={14} />
-      </Box>
-      <Box
-        sx={{
-          position: 'absolute',
-          bottom: 0,
-          left: '50%',
-          transform: 'translateX(-50%)',
-          width: 76,
-          height: 64,
-          borderRadius: 3,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: 'primary.contrastText',
-          bgcolor: 'primary.main',
-          boxShadow: 4,
-        }}
-      >
-        <FolderKanban size={32} />
-      </Box>
-    </Box>
-  );
-}
-
 /** Shown in place of the list until the first project exists, saying what projects are for. */
 function NoProjects({canCreate, onCreate}: {canCreate: boolean; onCreate: () => void}): ReactNode {
   const {t} = useTranslation();
   const {projectsRequired} = useCapabilitiesContext();
 
   return (
-    <Stack spacing={2} data-testid="projects-empty" sx={{alignItems: 'center', py: 8, textAlign: 'center'}}>
-      <ProjectsIllustration />
-      <Typography variant="h5">{t('projects:empty.title', 'Scope resources to a product or team')}</Typography>
-      <Typography variant="body1" sx={{color: 'text.secondary', maxWidth: 560}}>
-        {projectsRequired
-          ? t(
-              'projects:empty.bodyRequired',
-              'Applications, agents, flows and the other resources of a product or team are created in a project, and each project is released on its own. Create a project to start.',
-            )
-          : t(
-              'projects:empty.body',
-              'A project holds the applications, agents, flows and other resources of one product, so they are managed and deployed on their own. What the organization holds, such as connections and identity types, is shared by every project.',
+    <Box data-testid="projects-empty">
+      <EmptyListNotice
+        illustration={
+          <StatusIllustration status="create-project" width={360} decorative sx={{maxWidth: '100%', height: 'auto'}} />
+        }
+        title={t('projects:empty.title', 'Scope resources to a product or team')}
+        description={
+          projectsRequired
+            ? t(
+                'projects:empty.bodyRequired',
+                'Applications, agents, flows and the other resources of a product or team are created in a project, and each project is released on its own. Create a project to start.',
+              )
+            : t(
+                'projects:empty.body',
+                'A project holds the applications, agents, flows and other resources of one product, so they are managed and deployed on their own. What the organization holds, such as connections and identity types, is shared by every project.',
+              )
+        }
+        action={
+          <Stack spacing={1} sx={{alignItems: 'center'}}>
+            {canCreate && (
+              <Button variant="contained" startIcon={<Plus size={18} />} onClick={onCreate}>
+                {t('projects:empty.create', 'Create a project')}
+              </Button>
             )}
-      </Typography>
-      {canCreate && (
-        <Button variant="contained" startIcon={<Plus size={18} />} onClick={onCreate}>
-          {t('projects:empty.create', 'Create a project')}
-        </Button>
-      )}
-      <ExternalLink docKey="projects" />
-    </Stack>
+            <ExternalLink docKey="projects" />
+          </Stack>
+        }
+      />
+    </Box>
   );
 }
 
@@ -178,7 +130,8 @@ export default function ProjectsListPage(): ReactNode {
           {t('projects:listing.subtitle', 'Manage your projects and the resources scoped to them')}
         </PageTitle.SubHeader>
         <PageTitle.Actions>
-          {can('project', 'create') && (
+          {/* While there are no projects, the empty notice offers the create action in place of the title. */}
+          {can('project', 'create') && !hasNoProjects && (
             <Button variant="contained" startIcon={<Plus size={18} />} onClick={openCreate}>
               {t('projects:listing.add', 'Add project')}
             </Button>

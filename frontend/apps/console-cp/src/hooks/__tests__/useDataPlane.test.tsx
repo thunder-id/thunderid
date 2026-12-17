@@ -32,12 +32,8 @@ describe('isDataPlanePath', () => {
     '/notification-templates/email',
     '/design/themes/t-1',
     '/settings',
-    '/import-export',
-    '/export',
-    '/import-configuration/validate',
     '/project/shop/flows',
     '/project/my%20shop/applications',
-    '/project/shop/import-export',
   ])('works on what the default runtime holds: %s', (path) => {
     expect(isDataPlanePath(path)).toBe(true);
   });
@@ -51,7 +47,12 @@ describe('isDataPlanePath', () => {
     '/deploy',
     '/project/shop',
     '/project',
+    '/import-export',
+    '/export',
+    '/import-configuration/validate',
+    '/project/shop/import-export',
     '/project/shop/export',
+    '/project/shop/import-configuration/summary',
   ])('works on what only this deployment holds: %s', (path) => {
     expect(isDataPlanePath(path)).toBe(false);
   });

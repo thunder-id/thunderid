@@ -966,8 +966,19 @@ func (ts *UserOnboardingTestSuite) TestOnboarding_ProjectIsStoredOnTheUser() {
 	ts.Require().NoError(err, "Failed to submit user details")
 	ts.Require().Equal("COMPLETE", completed.FlowStatus, "Onboarding should provision the user")
 
-	user := ts.findOnboardedUser(username)
-	ts.Equal(projectID, user.ProjectID, "The user must belong to the project the flow start named")
+	req, err := http.NewRequest(http.MethodGet,
+		testServerURL+"/users?includeAll=true&filter="+url.QueryEscape(`username eq "`+username+`"`), nil)
+	ts.Require().NoError(err)
+	resp, err := testutils.GetHTTPClient().Do(req)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+	ts.Require().Equal(http.StatusOK, resp.StatusCode)
+	var list testutils.UserListResponse
+	ts.Require().NoError(json.NewDecoder(resp.Body).Decode(&list))
+	ts.Require().Len(list.Users, 1, "includeAll lists the users of a project")
+	ts.config.CreatedUserIDs = append(ts.config.CreatedUserIDs, list.Users[0].ID)
+	ts.Equal(projectID, list.Users[0].ProjectID, "The user must belong to the project the flow start named")
+	ts.Empty(ts.usersNamed(username), "The organization list leaves out the users of a project")
 }
 
 // A project is named only to start a user onboarding flow or a flow chosen by its ID, and is at most as long as

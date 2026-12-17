@@ -13,6 +13,7 @@
 import { test as base } from "./console-auth.fixture";
 import { ConsoleSigninPage } from "../../pages/authentication";
 import { UsersPage } from "../../pages/user-management";
+import { RolesPage } from "../../pages/roles";
 import { AgentOnboardingPage, AgentDetailsPage } from "../../pages/agents";
 
 const baseUrl = process.env.BASE_URL || "";
@@ -20,6 +21,7 @@ const baseUrl = process.env.BASE_URL || "";
 type POMFixtures = {
   signinPage: ConsoleSigninPage;
   usersPage: UsersPage;
+  rolesPage: RolesPage;
   agentOnboardingPage: AgentOnboardingPage;
   agentDetailsPage: AgentDetailsPage;
 };
@@ -33,6 +35,11 @@ export const test = base.extend<POMFixtures>({
   // Users page requires auth, uses authenticatedPage fixture
   usersPage: async ({ authenticatedPage }, use) => {
     await use(new UsersPage(authenticatedPage, baseUrl));
+  },
+
+  // Roles page requires auth, uses authenticatedPage fixture
+  rolesPage: async ({ authenticatedPage }, use) => {
+    await use(new RolesPage(authenticatedPage, baseUrl));
   },
 
   // Agent onboarding page requires auth, uses authenticatedPage fixture
@@ -49,4 +56,5 @@ export const test = base.extend<POMFixtures>({
 export { expect } from "@playwright/test";
 export { ConsoleSigninPage } from "../../pages/authentication";
 export { UsersPage, type UserFormData } from "../../pages/user-management";
+export { RolesPage } from "../../pages/roles";
 export { AgentOnboardingPage, AgentDetailsPage } from "../../pages/agents";

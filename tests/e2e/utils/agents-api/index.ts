@@ -94,7 +94,11 @@ export class AgentsApi {
     const all: ApiAgent[] = [];
 
     for (let offset = 0; ; offset += pageSize) {
-      const response = await sendOk(this.request, "GET", `/agents?limit=${pageSize}&offset=${offset}&include=display`);
+      const response = await sendOk(
+        this.request,
+        "GET",
+        `/agents?limit=${pageSize}&offset=${offset}&include=display&includeAll=true`
+      );
       const body = (await response.json()) as { agents?: ApiAgent[]; totalResults?: number };
       const agents = body.agents ?? [];
       all.push(...agents);

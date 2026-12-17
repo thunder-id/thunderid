@@ -266,15 +266,22 @@ func (s *ServiceTestSuite) TestListOrganizationTypes_IncludeAllListsEveryType() 
 	s.typeStore.AssertNotCalled(s.T(), "CountTypesOutsideProjects", mock.Anything)
 }
 
-// A deployment that serves no projects lists every type.
-func (s *ServiceTestSuite) TestListOrganizationTypes_WithoutProjectsListsEveryType() {
-	s.typeStore.EXPECT().CountTypes(mock.Anything).Return(1, nil).Once()
-	s.typeStore.EXPECT().ListTypePage(mock.Anything, 30, 0).
-		Return([]providers.AuthorizationDetailType{inProject(flightType(), testProjectID)}, nil).Once()
+// A deployment without a project validator also leaves project types out unless includeAll is set.
+func (s *ServiceTestSuite) TestListOrganizationTypes_WithoutProjectsExcludesProjectTypes() {
+	s.typeStore.EXPECT().CountTypesOutsideProjects(mock.Anything).Return(1, nil).Once()
+	s.typeStore.EXPECT().ListTypePageOutsideProjects(mock.Anything, 30, 0).
+		Return([]providers.AuthorizationDetailType{paymentType()}, nil).Once()
 	page, svcErr := s.service.ListOrganizationAuthorizationDetailTypes(s.ctx, 30, 0, false)
 	s.Require().Nil(svcErr)
 	s.Len(page.Types, 1)
-	s.typeStore.AssertNotCalled(s.T(), "CountTypesOutsideProjects", mock.Anything)
+	s.typeStore.AssertNotCalled(s.T(), "CountTypes", mock.Anything)
+
+	s.typeStore.EXPECT().CountTypes(mock.Anything).Return(2, nil).Once()
+	s.typeStore.EXPECT().ListTypePage(mock.Anything, 30, 0).
+		Return([]providers.AuthorizationDetailType{inProject(flightType(), testProjectID), paymentType()}, nil).Once()
+	page, svcErr = s.service.ListOrganizationAuthorizationDetailTypes(s.ctx, 30, 0, true)
+	s.Require().Nil(svcErr)
+	s.Len(page.Types, 2)
 }
 
 // A project that still has a type is reported as holding one, which keeps it from being deleted.

@@ -64,4 +64,16 @@ describe('useGetAuthorizationDetailTypes', () => {
       method: 'GET',
     });
   });
+
+  it('fetches the types of every project when includeAll is set', async () => {
+    mockHttpRequest.mockResolvedValue({data: {totalResults: 0, startIndex: 0, count: 0, types: [], links: []}});
+
+    const {result} = renderHook(() => useGetAuthorizationDetailTypes({includeAll: true}));
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockHttpRequest).toHaveBeenCalledWith({
+      url: 'https://localhost:8090/authorization-detail-types?limit=100&offset=0&includeAll=true',
+      method: 'GET',
+    });
+  });
 });

@@ -124,7 +124,7 @@ func (ts *notificationTemplateService) ListTemplates(ctx context.Context, channe
 // optional, the organization-wide listing leaves out the templates of a project unless includeAll is set.
 func (ts *notificationTemplateService) ListOrganizationTemplates(ctx context.Context, channel ChannelType,
 	limit, offset int, includeAll bool) (*TemplateListResponse, *tidcommon.ServiceError) {
-	return ts.listTemplates(ctx, channel, "", "", !includeAll && ts.projectValidator != nil && !ts.projectRequired,
+	return ts.listTemplates(ctx, channel, "", "", !includeAll && !ts.projectRequired,
 		utils.IncludeAllQueryParam(includeAll), limit, offset)
 }
 

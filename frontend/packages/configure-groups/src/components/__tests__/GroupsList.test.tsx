@@ -322,4 +322,35 @@ describe('GroupsList', () => {
       expect(screen.queryByText('Delete group')).not.toBeInTheDocument();
     });
   });
+
+  it('should show the empty notice with the page action, and report the list empty', async () => {
+    mockUseGetGroups.mockReturnValue({
+      data: {totalResults: 0, startIndex: 0, count: 0, groups: []},
+      isLoading: false,
+      error: null,
+    });
+    const onEmptyChange = vi.fn();
+    renderWithProviders(
+      <GroupsList emptyAction={<button type="button">Add group</button>} onEmptyChange={onEmptyChange} />,
+    );
+
+    expect(screen.getByRole('heading', {name: 'No groups yet'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Add group'})).toBeInTheDocument();
+    expect(screen.queryByTestId('listing-table-provider')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(onEmptyChange).toHaveBeenLastCalledWith(true);
+    });
+  });
+
+  it('should report the list not empty while it has groups', async () => {
+    const onEmptyChange = vi.fn();
+    renderWithProviders(
+      <GroupsList emptyAction={<button type="button">Add group</button>} onEmptyChange={onEmptyChange} />,
+    );
+
+    expect(screen.queryByRole('button', {name: 'Add group'})).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(onEmptyChange).toHaveBeenLastCalledWith(false);
+    });
+  });
 });

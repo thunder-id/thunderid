@@ -506,7 +506,8 @@ paths:
         (`login_hint_token` is defined by the specification but not supported and is rejected with
         `invalid_request`), and the server begins an out-of-band authentication ceremony. The returned
         `auth_req_id` is polled at the token endpoint using the `urn:openid:params:grant-type:ciba`
-        grant. Requires client authentication.
+        grant. Requires client authentication. Only confidential clients can use this endpoint: a
+        client using the `none` authentication method is refused with `invalid_client`.
 
         RFC 8707 resource indicators bind the request to a single resource server before user
         authorization. A valid `resource` binds the request to that resource server; when omitted from
@@ -561,7 +562,9 @@ paths:
                 error: "invalid_target"
                 error_description: "The resource parameter does not match any registered resource server"
         "401":
-          description: Unauthorized — client authentication failed.
+          description: >-
+            Unauthorized. Client authentication failed, or the client uses the `none` authentication
+            method (`invalid_client`: the CIBA grant type requires a confidential client).
           content:
             application/json:
               schema:

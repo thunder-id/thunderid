@@ -73,6 +73,9 @@ func (h *FlowConfigHandler) Validate(ctx context.Context, incoming, _, _ any) er
 	if cfg.AdminInitiatedFlow.DefaultHandle != "" {
 		return fmt.Errorf("flow: adminInitiatedFlow.defaultHandle is not supported")
 	}
+	if cfg.SelfAttributeVerificationFlow.ExpirySeconds != 0 {
+		return fmt.Errorf("flow: selfAttributeVerificationFlow.expirySeconds is not supported")
+	}
 
 	type entry struct {
 		tc       flowconfig.FlowTypeConfig
@@ -91,6 +94,7 @@ func (h *FlowConfigHandler) Validate(ctx context.Context, incoming, _, _ any) er
 		{cfg.AdminAttributeVerificationFlow, providers.FlowTypeAdminInitiated, "adminAttributeVerificationFlow"},
 		{cfg.AdminUserCredentialResetFlow, providers.FlowTypeAdminInitiated, "adminUserCredentialResetFlow"},
 		{cfg.AdminAgentOwnerVerificationFlow, providers.FlowTypeAdminInitiated, "adminAgentOwnerVerificationFlow"},
+		{cfg.SelfAttributeVerificationFlow, providers.FlowTypeSelf, "selfAttributeVerificationFlow"},
 		{cfg.UserUnlockFlow, providers.FlowTypeAdministration, "userUnlockFlow"},
 		{cfg.UserSuspendFlow, providers.FlowTypeAdministration, "userSuspendFlow"},
 		{cfg.UserUnsuspendFlow, providers.FlowTypeAdministration, "userUnsuspendFlow"},
@@ -157,6 +161,8 @@ func (h *FlowConfigHandler) Merge(readOnly, writable any) any {
 			ro.AdminUserCredentialResetFlow, wr.AdminUserCredentialResetFlow),
 		AdminAgentOwnerVerificationFlow: mergeFlowTypeConfig(
 			ro.AdminAgentOwnerVerificationFlow, wr.AdminAgentOwnerVerificationFlow),
+		SelfAttributeVerificationFlow: mergeFlowTypeConfig(
+			ro.SelfAttributeVerificationFlow, wr.SelfAttributeVerificationFlow),
 
 		UserUnlockFlow:         mergeFlowTypeConfig(ro.UserUnlockFlow, wr.UserUnlockFlow),
 		UserSuspendFlow:        mergeFlowTypeConfig(ro.UserSuspendFlow, wr.UserSuspendFlow),

@@ -56,7 +56,7 @@ func registerMCPTools(server *mcp.Server, ouService OrganizationUnitServiceInter
 Behavior:
 - With projectId, lists the project's top organization units: its root organization units, and any unit
   whose parent is not in the project. A project that does not exist has no organization units.
-- Without projectId, a Control Plane where projects are optional lists only the root organization units
+- Without projectId, a deployment where projects are optional lists only the root organization units
   that belong to no project, unless includeAll is set. A caller limited to some organization units lists
   those units.`,
 		Annotations: &mcp.ToolAnnotations{

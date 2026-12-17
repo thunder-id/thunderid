@@ -1,14 +1,14 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {EditOrViewAction, QueryErrorNotice} from '@thunderid/components';
+import {EditOrViewAction, type EmptyListActionProps, EmptyListNotice, QueryErrorNotice} from '@thunderid/components';
 import {useProjectScope} from '@thunderid/configure-projects';
 import {isRecordLocked, useCapabilitiesContext} from '@thunderid/contexts';
 import {useDataGridLocaleText} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {IconButton, Typography, Tooltip, DataGrid, ListingTable} from '@wso2/oxygen-ui';
 import {Eye, Trash2} from '@wso2/oxygen-ui-icons-react';
-import {useMemo, useCallback, useState, type JSX} from 'react';
+import {useMemo, useCallback, useState, type JSX, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import RoleDeleteDialog from './RoleDeleteDialog';
@@ -19,7 +19,10 @@ import type {RoleSummary} from '../models/role';
 /**
  * DataGrid component for displaying the list of roles.
  */
-export default function RolesList(): JSX.Element {
+export default function RolesList({
+  emptyAction = undefined,
+  onEmptyChange = undefined,
+}: EmptyListActionProps): JSX.Element {
   const navigate = useNavigate();
   const {t} = useTranslation();
   const logger = useLogger('RolesList');
@@ -28,14 +31,15 @@ export default function RolesList(): JSX.Element {
   const {can} = useCapabilitiesContext();
   const [paginationModel, setPaginationModel] = useState<DataGrid.GridPaginationModel>({pageSize: 10, page: 0});
 
-  const {projectId} = useProjectScope();
+  const {projectId, includeAll} = useProjectScope();
   const rolesParams = useMemo(
     () => ({
       limit: paginationModel.pageSize,
       offset: paginationModel.page * paginationModel.pageSize,
       projectId,
+      includeAll,
     }),
-    [paginationModel, projectId],
+    [paginationModel, projectId, includeAll],
   );
   const {data, isLoading, error, refetch} = useGetRoles(rolesParams);
 
@@ -141,6 +145,14 @@ export default function RolesList(): JSX.Element {
     [can, handleDeleteClick, handleViewClick, t],
   );
 
+  // An empty list shows what is missing and why it is useful, in place of an empty grid.
+  const isEmpty = !isLoading && !error && !data?.totalResults;
+
+  // The page hides its own create action while the empty notice offers it.
+  useEffect(() => {
+    onEmptyChange?.(isEmpty);
+  }, [isEmpty, onEmptyChange]);
+
   if (error) {
     return (
       <QueryErrorNotice
@@ -155,36 +167,47 @@ export default function RolesList(): JSX.Element {
 
   return (
     <>
-      <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
-        <ListingTable.Container disablePaper>
-          <ListingTable.DataGrid
-            rows={data?.roles ?? []}
-            columns={columns}
-            getRowId={(row) => (row as RoleSummary).id}
-            onRowClick={(params) => {
-              const roleId = (params.row as RoleSummary).id;
-              (async (): Promise<void> => {
-                await navigate(routes.roles.detail(roleId));
-              })().catch((_error: unknown) => {
-                logger.error('Failed to navigate to role', {error: _error, roleId});
-              });
-            }}
-            paginationMode="server"
-            rowCount={data?.totalResults ?? 0}
-            paginationModel={paginationModel}
-            onPaginationModelChange={setPaginationModel}
-            pageSizeOptions={[5, 10, 25]}
-            disableRowSelectionOnClick
-            // Filtering is not wired end to end, so the column filter panel stays hidden.
-            disableColumnFilter
-            localeText={dataGridLocaleText}
-            autoHeight
-            sx={{
-              '& .MuiDataGrid-row': {cursor: 'pointer'},
-            }}
-          />
-        </ListingTable.Container>
-      </ListingTable.Provider>
+      {isEmpty ? (
+        <EmptyListNotice
+          action={emptyAction}
+          title={t('roles:listing.empty.title', 'No roles yet')}
+          description={t(
+            'roles:listing.empty.description',
+            'Create a role to bundle permissions, then assign it to users and groups so they get the same access.',
+          )}
+        />
+      ) : (
+        <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
+          <ListingTable.Container disablePaper>
+            <ListingTable.DataGrid
+              rows={data?.roles ?? []}
+              columns={columns}
+              getRowId={(row) => (row as RoleSummary).id}
+              onRowClick={(params) => {
+                const roleId = (params.row as RoleSummary).id;
+                (async (): Promise<void> => {
+                  await navigate(routes.roles.detail(roleId));
+                })().catch((_error: unknown) => {
+                  logger.error('Failed to navigate to role', {error: _error, roleId});
+                });
+              }}
+              paginationMode="server"
+              rowCount={data?.totalResults ?? 0}
+              paginationModel={paginationModel}
+              onPaginationModelChange={setPaginationModel}
+              pageSizeOptions={[5, 10, 25]}
+              disableRowSelectionOnClick
+              // Filtering is not wired end to end, so the column filter panel stays hidden.
+              disableColumnFilter
+              localeText={dataGridLocaleText}
+              autoHeight
+              sx={{
+                '& .MuiDataGrid-row': {cursor: 'pointer'},
+              }}
+            />
+          </ListingTable.Container>
+        </ListingTable.Provider>
+      )}
 
       <RoleDeleteDialog open={deleteDialogOpen} roleId={selectedRoleId} onClose={handleDeleteDialogClose} />
     </>

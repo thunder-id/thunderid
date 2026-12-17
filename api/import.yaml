@@ -34,6 +34,22 @@ paths:
         A `connection` document for an identity provider, an SMS or email sender, or an AuthZEN PDP
         has to carry `ouId` or `ouHandle`, because every connection belongs to one organization unit.
         An item without either fails, a dry run included.
+
+
+        On a Control Plane, an import with `options.throughDefaultGateway` and the caller's bearer token
+        resolves the content's template variables, keeps the `project` and `gateway` documents, and sends
+        the rest to the default gateway's import, presenting the caller's token, so the gateway checks
+        what the caller may import. An import with a `projectId` is checked, given the project and sent
+        whole to the default gateway (see `projectId`). Both parts are tried as a dry run first, on the
+        same gateway, and nothing is written unless both pass: otherwise the answer is the dry run's, with
+        the failures it found. The two parts are not one transaction: the default gateway is written
+        first, and what it wrote stays when the Control Plane's part then fails. With `continueOnError`
+        off, the Control Plane's part is not written once the default gateway reports a failure. The
+        answer's results and summary cover both parts. A call without a bearer token, such as one with the
+        management API key, that sets the option is refused with `IMP-1014`. When the import has
+        something for the default gateway, a Control Plane with no default gateway refuses it with
+        `GTW-1046`, and a refusal from the gateway is reported with `GTW-1051`, or with `403` and
+        `GTW-1052` when the gateway denies the caller the import.
       requestBody:
         required: true
         content:
@@ -152,6 +168,20 @@ paths:
                       defaultValue: "The required resource adapter is not configured"
         "401":
           $ref: '#/components/responses/Unauthorized'
+        "403":
+          description: The default gateway denied the caller the import
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: "GTW-1052"
+                message:
+                  key: "error.gatewayservice.default_gateway_denied_import"
+                  defaultValue: "The default gateway denied the import"
+                description:
+                  key: "error.gatewayservice.default_gateway_denied_import.description"
+                  defaultValue: "You do not have permission to import to the default gateway."
         "500":
           description: Internal server error
           content:
@@ -366,6 +396,17 @@ components:
           example:
             GOOGLE_CLIENT_ID: "123456789"
             GOOGLE_CLIENT_SECRET: "secret123"
+        projectId:
+          type: string
+          description: >
+            Imports the resources into one project: each document is given this project in a top-level
+            `projectId`, in place of any it names. A Control Plane checks the project, gives the documents
+            the project and sends them to the default gateway. The content may carry no
+            `project`, `gateway`, `connection`, `user_type`, `agent_type`, `translation` or
+            `server_config` document, which a project never holds (`IMP-1012`), and no `deletions`
+            (`IMP-1013`). A project that does not exist is refused with `IMP-1010`. A Control Plane
+            refuses it with `IMP-1011` on a call with the management API key, which stays on its own
+            store, and a Data Plane always refuses it with `IMP-1011`.
         dryRun:
           type: boolean
           default: false
@@ -491,6 +532,15 @@ components:
           description: >
             When true, a change to a sharing policy that the sharing policies API refuses, such as a
             different reach, is applied by rewriting the policy.
+        throughDefaultGateway:
+          type: boolean
+          default: false
+          description: >
+            When true, a Control Plane keeps the projects and gateways and imports the rest to its
+            default gateway, as the caller. It needs the caller's bearer token: a call without one, such
+            as one with the management API key, is refused with `IMP-1014`. The Control Plane console
+            sets it. A deployment that holds the configuration it imports ignores
+            it.
 
     ImportResponse:
       type: object

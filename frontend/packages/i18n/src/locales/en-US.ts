@@ -210,6 +210,7 @@ const translations = {
     'status.sending': 'Sending...',
     'status.creating': 'Creating...',
     'status.deleting': 'Deleting...',
+    'status.removing': 'Removing...',
     'status.success': 'Success',
     'status.error': 'Error',
     'status.warning': 'Warning',
@@ -601,7 +602,7 @@ const translations = {
   // ============================================================================
   navigation: {
     'categories.secure': 'Secure',
-    'categories.identities': 'Identity',
+    'categories.identities': 'Identity & credential',
     'categories.accessControl': 'Access control',
     'categories.resources': 'Resources',
     'categories.configure': 'Configure',
@@ -610,7 +611,7 @@ const translations = {
     'categories.organization': 'Organization',
     'categories.administration': 'Administration',
     'categories.identitySetup': 'Identity setup',
-    'categories.experienceAndOrchestration': 'Experience & orchestration',
+    'categories.experienceAndOrchestration': 'Orchestration & experience',
     'categories.apisAndCredentials': 'APIs and credentials',
     'categories.managedInProject': 'Managed in this project',
     'actions.manageProjectTypes': 'Add or remove resources',
@@ -707,6 +708,8 @@ const translations = {
   // Users namespace - User management feature translations
   // ============================================================================
   users: {
+    'listing.empty.title': 'No users yet',
+    'listing.empty.description': 'Add a user so they can sign in to your applications.',
     // Listing page
     title: 'Users',
     subtitle: 'Manage users, roles, and permissions across your organization',
@@ -773,6 +776,11 @@ const translations = {
     'manageUser.sections.roles.error': 'Failed to load the roles of this user.',
     'manageUser.sections.roles.assignError': 'Could not assign the roles {{roles}}. Try again.',
     'manageUser.sections.roles.removeError': 'Failed to remove the role. Please try again.',
+    'manageUser.sections.roles.removeDialog.title': 'Remove role',
+    'manageUser.sections.roles.removeDialog.message':
+      'Are you sure you want to remove the {{role}} role from this user?',
+    'manageUser.sections.roles.removeDialog.disclaimer':
+      'The user will lose the permissions this role grants, and tokens already issued with them stop working.',
     'manageUser.sections.roles.dialog.title': 'Add roles',
     'manageUser.sections.roles.dialog.empty': 'There are no more roles to assign.',
 
@@ -918,6 +926,8 @@ const translations = {
   // User Types namespace - User types feature translations
   // ============================================================================
   userTypes: {
+    'listing.empty.title': 'No user types yet',
+    'listing.empty.description': 'Create a user type to define the attributes your users have.',
     // Listing page
     title: 'User types',
     subtitle: 'Define and manage user types with custom schemas',
@@ -1096,6 +1106,8 @@ const translations = {
   // Agent Types namespace - Agent types feature translations
   // ============================================================================
   agentTypes: {
+    'listing.empty.title': 'No agent types yet',
+    'listing.empty.description': 'Create an agent type to define the attributes your agents have.',
     // Listing page
     title: 'Agent types',
     subtitle: 'Define and manage agent types with custom schemas',
@@ -1273,6 +1285,10 @@ const translations = {
   // Agents namespace - Agent management feature translations
   // ============================================================================
   agents: {
+    'listing.empty.title': 'No agents yet',
+    'listing.empty.description': 'Create an agent to give a service or machine client its own identity.',
+    'listing.empty.personal.title': 'No personal agents yet',
+    'listing.empty.personal.description': 'Agents that users own appear here.',
     // Listing page
     addAgent: 'Add agent',
     'listing.title': 'Agents',
@@ -1414,6 +1430,12 @@ const translations = {
     'edit.page.validation.deviceGrantFlowQueryFailed': 'retry loading the Device Grant flow list',
     'edit.page.validation.missingDeviceGrantFlow': 'select a Device Grant flow',
     'edit.page.validation.invalidBackchannelLogoutUri': 'fix the back-channel logout URI',
+    'edit.page.validation.publicClientWithClientCredentials':
+      'remove the client credentials grant, because a public client cannot use it',
+    'edit.page.validation.publicClientWithJwtBearer':
+      'remove the JWT bearer grant, because a public client cannot use it',
+    'edit.page.validation.publicClientWithCiba': 'remove the CIBA grant, because a public client cannot use it',
+    'edit.page.validation.missingCibaFlow': 'select a CIBA flow',
     'edit.page.validation.invalidIdentityAssertions': 'fix the identity assertions (ID-JAG) settings',
     'edit.page.validation.tokenSettings': 'fix the token settings',
     'edit.page.validation.invalidLifespan': 'choose a lifespan end in the future',
@@ -1556,7 +1578,7 @@ const translations = {
     'edit.overview.quickstart.checks.roles.readyDetail': 'Its token carries the permissions its roles grant.',
     'edit.overview.quickstart.checks.roles.missing': 'No role assigned to this agent',
     'edit.overview.quickstart.checks.roles.missingDetail': 'Its token carries a permission only once a role grants it.',
-    'edit.overview.quickstart.checks.roles.action': 'Assign in Access',
+    'edit.overview.quickstart.checks.roles.action': 'View in Access',
     'edit.overview.quickstart.checks.delegated.ready': 'Delegated mode is on',
     'edit.overview.quickstart.checks.delegated.readyDetail': 'This agent can act for a user.',
     'edit.overview.quickstart.checks.delegated.missing': 'Delegated mode is off',
@@ -1596,7 +1618,6 @@ const translations = {
       'Defines how this agent authenticates at protected endpoints.',
     'edit.credentials.tokenEndpointAuthMethod.placeholder': 'Select an auth method',
     'edit.credentials.tokenEndpointAuthMethod.hint': 'How this agent proves its identity at protected endpoints.',
-    'edit.credentials.tokenEndpointAuthMethod.lockedHint': 'Set to "none" because this agent is a public client.',
     'edit.credentials.certificate.title': 'Certificate',
     'edit.credentials.certificate.description':
       'Used to verify signed requests from this agent when it authenticates with private_key_jwt.',
@@ -2094,6 +2115,9 @@ const translations = {
   // Groups namespace - Group management feature translations
   // ============================================================================
   groups: {
+    'listing.empty.title': 'No groups yet',
+    'listing.empty.description':
+      'Create a group, add users to it, then give the group a role. Everyone in it gets the same access.',
     // List page
     'listing.title': 'Groups',
     'listing.subtitle': 'Manage groups and their members across organization units',
@@ -2194,6 +2218,10 @@ const translations = {
     'addMember.fetchAgentsError': 'Failed to load agents. Please try again.',
     'addMember.fetchGroupsError': 'Failed to load groups. Please try again.',
     'removeMember.error': 'Failed to remove member. Please try again.',
+    'removeMember.title': 'Remove member',
+    'removeMember.message': 'Are you sure you want to remove {{name}} from this group?',
+    'removeMember.disclaimer':
+      'The member will lose the roles this group grants, and tokens already issued with them stop working.',
 
     // Delete dialog
     'delete.title': 'Delete group',
@@ -2219,6 +2247,9 @@ const translations = {
   // Roles namespace - Role management feature translations
   // ============================================================================
   roles: {
+    'listing.empty.title': 'No roles yet',
+    'listing.empty.description':
+      'Create a role to bundle permissions, then assign it to users and groups so they get the same access.',
     // List page
     'listing.title': 'Roles',
     'listing.subtitle': 'Manage roles and their permissions across organization units',
@@ -2319,6 +2350,10 @@ const translations = {
     'assignments.dialog.fetchError': 'Failed to load data. Please try again.',
     'assignments.add.error': 'Failed to add assignment. Please try again.',
     'assignments.remove.error': 'Failed to remove assignment. Please try again.',
+    'assignments.remove.title': 'Remove assignment',
+    'assignments.remove.message': 'Are you sure you want to remove {{name}} from this role?',
+    'assignments.remove.disclaimer':
+      'The assignee will lose the permissions this role grants, and tokens already issued with them stop working.',
 
     // Delete dialog
     'delete.title': 'Delete role',
@@ -3210,6 +3245,8 @@ const translations = {
   // Applications - Applications feature translations
   // ============================================================================
   applications: {
+    'listing.empty.title': 'No applications yet',
+    'listing.empty.description': 'Create an application to add sign-in to your app or service.',
     'create.flowOrganizationUnitFailed': 'Could not read the organization unit for the sign-in flow.',
     'listing.title': 'Applications',
     'listing.subtitle': 'Manage your applications and services',
@@ -3711,6 +3748,8 @@ const translations = {
     'edit.advanced.publicClient.incompatibleWithClientCredentials': 'Not available for machine-to-machine clients.',
     'edit.advanced.publicClient.incompatibleWithJwtBearer':
       'Not available with the JWT bearer grant, which requires a confidential client.',
+    'edit.advanced.publicClient.incompatibleWithCiba':
+      'Not available with the CIBA grant, which requires a confidential client.',
     'edit.advanced.publicClient.incompatibleWithIdJag':
       'Not available while identity assertions (ID-JAG) are on, since they require a confidential client.',
     'edit.advanced.responseTypes.codeRequiredHint': 'Required for the authorization code flow.',
@@ -3815,6 +3854,12 @@ const translations = {
     'edit.page.validation.missingRedirectUri': 'A redirect URI is required.',
     'edit.page.validation.missingCertificate': 'A certificate is required.',
     'edit.page.validation.invalidBackchannelLogoutUri': 'The back-channel logout URI is not valid.',
+    'edit.page.validation.publicClientWithClientCredentials':
+      'A public client cannot use the client credentials grant. Remove the grant to save.',
+    'edit.page.validation.publicClientWithJwtBearer':
+      'A public client cannot use the JWT bearer grant. Remove the grant to save.',
+    'edit.page.validation.publicClientWithCiba': 'A public client cannot use the CIBA grant. Remove the grant to save.',
+    'edit.page.validation.missingCibaFlow': 'Select a CIBA flow in the Flows tab before saving.',
     'edit.page.reset': 'Reset',
     'edit.page.save': 'Save',
     'edit.page.saving': 'Saving...',
@@ -4249,10 +4294,23 @@ const translations = {
     'edit.advanced.grantTypes.labels.tokenExchange': 'Token exchange',
     'edit.advanced.grantTypes.labels.jwtBearer': 'JWT bearer',
     'edit.advanced.grantTypes.requiredByIdJag': 'Required by identity assertions (ID-JAG)',
+    'edit.advanced.grantTypes.requiresTokenIssuingGrant': 'Needs the authorization code or CIBA grant',
     'edit.advanced.grantTypes.requiredByMetadataDocument': 'Required for a client registered from a metadata document',
     'edit.advanced.grantTypes.requiresPrivateKeyJwt':
       'Requires a metadata document that declares private key JWT authentication',
     'edit.advanced.grantTypes.followsIdJag': 'Turned on and off with identity assertions (ID-JAG)',
+    'edit.advanced.grantTypes.cibaUnavailableForPublicTemplate':
+      'CIBA needs a confidential client, and this template sets a public client.',
+    'edit.advanced.grantTypes.clientCredentialsUnavailableForPublicTemplate':
+      'Client credentials needs a confidential client, and this template sets a public client.',
+    'edit.advanced.grantTypes.jwtBearerUnavailableForPublicTemplate':
+      'JWT bearer needs a confidential client, and this template sets a public client.',
+    'edit.advanced.grantTypes.cibaUnavailableForPublicClient':
+      'CIBA needs a confidential client. Turn off Public client to add it.',
+    'edit.advanced.grantTypes.clientCredentialsUnavailableForPublicClient':
+      'Client credentials needs a confidential client. Turn off Public client to add it.',
+    'edit.advanced.grantTypes.jwtBearerUnavailableForPublicClient':
+      'JWT bearer needs a confidential client. Turn off Public client to add it.',
     'edit.advanced.grantTypes.metadataDocumentHint':
       'Only the grant types a metadata document client can hold are offered. Token exchange and JWT bearer need a document that declares private key JWT authentication, and token exchange comes with identity assertions (ID-JAG).',
     'edit.advanced.idJag.title': 'Identity assertions (ID-JAG)',
@@ -4722,6 +4780,8 @@ const translations = {
   // Flows - Flow builder feature translations
   // ============================================================================
   flows: {
+    'listing.empty.title': 'No flows yet',
+    'listing.empty.description': 'Create a flow to define how users sign in to or register for your applications.',
     // Flow listing page
     'listing.title': 'Flows',
     'listing.subtitle': 'Manage authentication and registration flows for your applications',
@@ -4905,10 +4965,15 @@ const translations = {
     'core.executions.roleExecutor.mode.roleSelection': 'Select roles',
     'core.executions.roleExecutor.mode.roleAssignment': 'Assign roles',
     'core.executions.roleExecutor.roles.label': 'Roles',
+    'core.executions.roleExecutor.roles.placeholder': 'Select roles',
+    'core.executions.roleExecutor.roles.noOptions': 'No roles found',
+    'core.executions.roleExecutor.roles.unavailable': 'Unavailable: {{id}}',
+    'core.executions.roleExecutor.roles.loadError': 'Failed to load roles.',
+    'core.executions.roleExecutor.roles.noneExist': 'No roles exist. Create one, then select it here.',
     'core.executions.roleExecutor.roles.hint':
-      'IDs of the roles to assign, separated by spaces. When set, the admin is not asked to pick roles, and the step fails if the admin may not assign one of them.',
+      'The roles to assign. When set, the admin is not asked to pick roles, and the step fails if the admin may not assign one of them.',
     'core.executions.roleExecutor.roles.signUpHint':
-      'IDs of the roles assigned to the new user, separated by spaces. Each role must be assignable in the organization unit: owned by it, or shared with it with assignments editable.',
+      'The roles assigned to the new user. Each role must be assignable in the organization unit: owned by it, or shared with it with assignments editable.',
     'core.executions.roleExecutor.mode.label': 'Mode',
     'core.executions.roleExecutor.mode.placeholder': 'Select a mode',
     'core.executions.sharing.description':
@@ -5353,7 +5418,7 @@ const translations = {
 
     // Validation messages - role assignment
     'core.validation.roleExecutor.noRoles':
-      "Role Executor step <code>{{id}}</code> names no roles to assign, so the flow can't be saved. Enter the IDs of the roles to assign to the new user in its properties.",
+      "Role Executor step <code>{{id}}</code> names no roles to assign, so the flow can't be saved. Select the roles to assign to the new user in its properties.",
 
     // Validation messages - Resolve Variables
     'core.validation.variables.noneDeclared':
@@ -5847,6 +5912,8 @@ const translations = {
   // Translations namespace - Text & Translations feature
   // ============================================================================
   translations: {
+    'listing.empty.title': 'No languages yet',
+    'listing.empty.description': 'Add a language to translate the text users see on sign-in and registration screens.',
     'page.title': 'Translations',
     'page.subtitle': 'Manage and customize UI text and translations for your application.',
 
@@ -6449,6 +6516,8 @@ const translations = {
     loginApp: 'Login app',
   },
   notificationTemplates: {
+    'listing.empty.title': 'No templates yet',
+    'listing.empty.description': 'Create a template to customize the messages sent to users.',
     'listing.title.email': 'Email templates',
     'listing.title.sms': 'SMS templates',
     'listing.subtitle.email': 'Create, customize, and localize the email notifications your applications send.',
@@ -6555,6 +6624,9 @@ const translations = {
     'errors.NTM-1022': 'Select a valid organization unit.',
   },
   resourceServers: {
+    'listing.empty.title': 'No resource servers yet',
+    'listing.empty.description':
+      'Add a resource server to define the resources and actions applications can request access to.',
     'listing.title': 'Resource servers',
     'listing.subtitle': 'Manage resource servers and the resources they protect',
     'listing.addResourceServer': 'Add resource server',
@@ -6834,6 +6906,9 @@ const translations = {
   // Authorization Detail Types namespace - RFC 9396 authorization details types
   // ============================================================================
   authorizationDetailTypes: {
+    'listing.empty.title': 'No authorization intents yet',
+    'listing.empty.description':
+      'Create an authorization intent to describe the fine-grained access clients can ask users to approve.',
     'composer.add.arrayHint': 'Several values',
     'composer.add.booleanHint': 'On or off',
     'composer.add.button': 'Add field',
@@ -7256,6 +7331,9 @@ const translations = {
   // Verifiable Presentations namespace - OpenID4VP presentation definitions
   // ============================================================================
   'verifiable-presentations': {
+    'listing.empty.title': 'No verification profiles yet',
+    'listing.empty.description':
+      'Create a verification profile to define which credentials wallets must present, and the issuers you trust.',
     // List page
     'listing.title': 'Verification profiles',
     'listing.specTerm': 'Presentation definitions',
@@ -7424,6 +7502,8 @@ const translations = {
     'errors.EUDI-1004': 'This verification profile is not registered for verification.',
   },
   'verifiable-credentials': {
+    'listing.empty.title': 'No issuance profiles yet',
+    'listing.empty.description': 'Create an issuance profile to define the credentials your issuer offers to wallets.',
     // List page
     'listing.title': 'Issuance profiles',
     'listing.specTerm': 'Credential configurations',
@@ -7616,6 +7696,8 @@ const translations = {
   // Gateways namespace - Gateway management translations
   // ============================================================================
   gateways: {
+    'listing.empty.title': 'No runtimes yet',
+    'listing.empty.description': 'Register a runtime so this console can administer it.',
     'dataPlane.unavailable.action': 'Open runtimes',
     'dataPlane.unavailable.description':
       'This page works on what the default runtime holds. Register a default runtime to use it.',
@@ -7735,6 +7817,12 @@ const translations = {
       'A resource to remove is still needed by one the runtime keeps. Remove those in the same deploy, deploy an update that stops them needing it first, or leave it in place.',
     'errors.GTW-1033.details':
       'Resources the runtime keeps still need what this deploy removes: {{referenced}}. Remove or update them in the same deploy, or leave it in place.',
+    'errors.GTW-1039.details':
+      'The selected resources need ones other projects have not deployed to the runtime, or that it refused: {{missing}}. Deploy those projects first, or untick what needs them.',
+    'errors.GTW-1040':
+      'The selected resources need ones the runtime does not hold, or refused. Tick those as well, or untick what needs them.',
+    'errors.GTW-1040.details':
+      'The selected resources need ones the runtime does not hold, or refused: {{missing}}. Tick those as well, or untick what needs them.',
     'errors.GTW-1042': 'The source does not run what this promotion needs. Deploy the version to it first.',
     'errors.GTW-1042.details':
       '{{source}} does not run {{missing}}{{referenced}} as the version has it, so this promotion cannot carry it. Deploy the version to {{source}} first.',

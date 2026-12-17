@@ -452,6 +452,11 @@ func parseCredentials(credentialsMap map[string]interface{}) (Credentials, error
 
 	for credType, credValue := range credentialsMap {
 		credentialType := CredentialType(credType)
+		// An authenticator app is set up by its user and stored encrypted, so a declared value would read as an
+		// app whose secret cannot be read, and a declared user's credentials cannot change to set one up.
+		if credentialType == CredentialTypeTOTP {
+			return nil, fmt.Errorf("credential type %s cannot be declared", credType)
+		}
 
 		switch v := credValue.(type) {
 		case string:

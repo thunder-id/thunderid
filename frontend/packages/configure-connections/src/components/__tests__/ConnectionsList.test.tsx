@@ -182,6 +182,31 @@ describe('ConnectionsList', () => {
     expect(screen.getAllByText('Clear filters').length).toBeGreaterThan(0);
   });
 
+  it('clears the search from the empty state when nothing matches', () => {
+    render(<ConnectionsList />);
+    const searchField = screen.getByPlaceholderText('Search connections');
+
+    fireEvent.change(searchField, {target: {value: 'zzz'}});
+    const notice = screen.getByRole('heading', {name: EMPTY_STATE_TITLE}).parentElement!;
+    fireEvent.click(within(notice).getByRole('button', {name: 'Clear filters'}));
+
+    expect(searchField).toHaveValue('');
+    expect(screen.queryByRole('heading', {name: EMPTY_STATE_TITLE})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Clear filters'})).not.toBeInTheDocument();
+    expect(screen.getByTestId('connection-card-google')).toBeInTheDocument();
+  });
+
+  it('offers no clear action in the empty state when no filter is applied', () => {
+    render(
+      <CapabilitiesProvider capabilities={viewOnly}>
+        <ConnectionsList />
+      </CapabilitiesProvider>,
+    );
+
+    expect(screen.getByRole('heading', {name: EMPTY_STATE_TITLE})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Clear filters'})).not.toBeInTheDocument();
+  });
+
   it('shows the Default chip on the default email sender card', () => {
     mockConnections([
       {id: 'sm1', name: 'Corp SMTP', type: 'email-smtp', categories: ['email-provider']},

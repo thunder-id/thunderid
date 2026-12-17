@@ -1145,11 +1145,17 @@ func (suite *DefinitionServiceTestSuite) TestListOrganizationSummariesIncludeAll
 	suite.Len(summaries, 2)
 }
 
-// A deployment that serves no projects lists every definition.
-func (suite *DefinitionServiceTestSuite) TestListOrganizationSummariesWithoutProjectsListsEveryDefinition() {
+// A deployment without a project validator also leaves project definitions out unless includeAll is set.
+func (suite *DefinitionServiceTestSuite) TestListOrganizationSummariesWithoutProjectsExcludesProjectDefinitions() {
 	svc := suite.newSeededOrganizationListService(nil)
 
 	summaries, err := svc.ListOrganizationPresentationDefinitionSummaries(context.Background(), false)
+
+	suite.Require().Nil(err)
+	suite.Require().Len(summaries, 1)
+	suite.Equal("org-def", summaries[0].ID)
+
+	summaries, err = svc.ListOrganizationPresentationDefinitionSummaries(context.Background(), true)
 
 	suite.Require().Nil(err)
 	suite.Len(summaries, 2)

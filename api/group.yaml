@@ -1241,11 +1241,10 @@ components:
       name: includeAll
       required: false
       description: |
-        Without `projectId`, a Control Plane lists only the groups that belong to no project when the caller
+        Without `projectId`, a deployment lists only the groups that belong to no project when the caller
         can list the groups of every organization unit. An `ouId` filter, or a caller limited to some
         organization units, lists the groups of those units, project groups included. Set to `true` to list
-        the groups of every project as well. A Data Plane always lists every one, so it ignores this
-        parameter.
+        the groups of every project as well.
       schema:
         type: boolean
         default: false

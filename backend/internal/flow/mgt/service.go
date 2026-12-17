@@ -87,6 +87,9 @@ type FlowMgtServiceInterface interface {
 	ResolveEffectiveFlowID(ctx context.Context, overriddenFlowID, ouID string, flowType providers.FlowType) (
 		string, *tidcommon.ServiceError)
 	GetSystemFlow(ctx context.Context, handle string) (*providers.CompleteFlowDefinition, *tidcommon.ServiceError)
+	// GetSelfAttributeVerificationFlowHandle returns the handle of the SELF flow applications start to verify an
+	// attribute, or "" if none is configured.
+	GetSelfAttributeVerificationFlowHandle(ctx context.Context) string
 	ResolveFlowOU(ctx context.Context, flowDef *FlowDefinition) *tidcommon.ServiceError
 
 	// ListFlowsForOU lists the flows an organization unit owns and the ones shared with it.
@@ -251,7 +254,7 @@ func (s *flowMgtService) ListFlows(ctx context.Context, limit, offset int, flowT
 // organization-wide listing leaves out the flows of a project unless includeAll is set.
 func (s *flowMgtService) ListOrganizationFlows(ctx context.Context, limit, offset int, flowType providers.FlowType,
 	includeAll bool) (*FlowListResponse, *tidcommon.ServiceError) {
-	return s.listFlows(ctx, limit, offset, flowType, !includeAll && s.projectValidator != nil && !s.projectRequired,
+	return s.listFlows(ctx, limit, offset, flowType, !includeAll && !s.projectRequired,
 		utils.IncludeAllQueryParam(includeAll))
 }
 
@@ -1512,6 +1515,12 @@ func (s *flowMgtService) resolveDefaultFlowHandle(ctx context.Context, flowType 
 	}
 }
 
+// GetSelfAttributeVerificationFlowHandle returns selfAttributeVerificationFlow.defaultHandle, or "" if unset or
+// unreadable.
+func (s *flowMgtService) GetSelfAttributeVerificationFlowHandle(ctx context.Context) string {
+	return flowconfig.ReadFlowSectionConfig(ctx, s.serverConfigSvc).SelfAttributeVerificationFlow.DefaultHandle
+}
+
 // buildPaginationLinks constructs pagination links for the flow list response.
 func buildPaginationLinks(limit, offset, totalCount int, extraQuery string) []Link {
 	links := make([]Link, 0)
@@ -1577,6 +1586,13 @@ func (s *flowMgtService) tryInferRegistrationFlow(ctx context.Context, authFlowI
 		return
 	}
 
+	// An authenticator app step runs only after a sign-in step authenticated the user, which a registration flow
+	// has not, so an inferred registration flow would always fail there. The sign-in flow sets the app up itself.
+	if hasTOTPAuthExecutor(authFlowDef) {
+		logger.Debug(ctx, "Authentication flow contains TOTPAuthExecutor, skipping registration inference")
+		return
+	}
+
 	logger.Debug(ctx, "Inferring registration flow from authentication flow",
 		log.String("flowName", authFlowDef.Name))
 
@@ -1628,6 +1644,13 @@ func (s *flowMgtService) hasPasskeyRegistrationModes(flowDef *FlowDefinition) bo
 	}
 
 	return hasRegStart && hasRegFinish
+}
+
+// hasTOTPAuthExecutor reports whether the flow contains an authenticator app step.
+func hasTOTPAuthExecutor(flowDef *FlowDefinition) bool {
+	return slices.ContainsFunc(flowDef.Nodes, func(node providers.NodeDefinition) bool {
+		return node.Executor != nil && node.Executor.Name == executormeta.ExecutorNameTOTPAuth
+	})
 }
 
 // ---------------------------------------------------------------------------

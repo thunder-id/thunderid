@@ -33,6 +33,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/authn/openid4vp"
 	"github.com/thunder-id/thunderid/internal/authn/otp"
 	"github.com/thunder-id/thunderid/internal/authn/passkey"
+	"github.com/thunder-id/thunderid/internal/authn/totp"
 	"github.com/thunder-id/thunderid/internal/authnprovider/defaultprovider"
 	"github.com/thunder-id/thunderid/internal/authnprovider/federatedsync"
 	authnprovidermgr "github.com/thunder-id/thunderid/internal/authnprovider/manager"
@@ -416,6 +417,13 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// Initialize passkey service
 	passkeyService := passkey.Initialize(entityService, runtimeStoreProvider, governanceService)
 
+	// Initialize TOTP service
+	authnCfg := authnconfig.FromServerRuntime()
+	err = authnCfg.Validate()
+	fatalOnError(ctx, logger, err, "Invalid totp configuration")
+	totpService := totp.Initialize(entityService, entityTypeService, runtimeStoreProvider, runtimeCryptoSvc,
+		authnCfg.TOTP)
+
 	// Shared DPoP verifier (and its JTI replay cache) so OAuth and OpenID4VCI
 	// share JTI replay protection.
 	dpopVerifier := dpop.Initialize(oauthCfg, jti.Initialize(runtimeStoreProvider), runtimeCryptoSvc)
@@ -428,7 +436,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 			ouService, ouAuthzService, idpService, sharingService, runtimeStoreProvider, exporters)
 
 	defaultProvider := defaultprovider.Initialize(entityService, passkeyService,
-		otpCoreService, magicLinkService, openid4vpSvc, federatedAuths, governanceService,
+		otpCoreService, magicLinkService, openid4vpSvc, totpService, federatedAuths, governanceService,
 		attributeVerificationService)
 
 	customProviders := map[string]providers.CustomAuthnProvider{}
@@ -455,7 +463,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	_, directAuthGuard := authn.Initialize(mux, mcpServer, idpService, jwtService, authnProvider, authAssertGen,
 		otpCoreService, notifSenderSvc, notifTemplateRenderer, magicLinkService, oauthAuthnService,
 		oidcAuthnService, googleAuthnService, githubAuthnService, entityTypeService, governanceService,
-		authnconfig.FromServerRuntime())
+		authnCfg)
 
 	// AuthZEN access-evaluation endpoints are Direct API endpoints, so they reuse the Direct Auth
 	// guard created by the authn service.
@@ -525,6 +533,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		serverConfigService, ouService, notifTemplateSvc, httpConnectionService, flowConfigHandler, idpService,
 		groupService, roleService, true, sharingService, auditBus, nil, false, ouAuthzService)
 	fatalOnError(ctx, logger, err, "Failed to initialize FlowMgtService")
+	err = user.SetSelfFlowHandleProvider(userService, flowMgtService)
+	fatalOnError(ctx, logger, err, "Failed to inject the self flow handle provider into the user service")
 
 	exporters = append(exporters, flowMgtExporter)
 	certservice, err := cert.Initialize(cacheManager, dbprovider.GetDBProvider())
@@ -549,6 +559,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// Two-phase initialization: the entity and inbound client services import the ou package, so they are
 	// injected into the OU provider, which answers sign-in eligibility through them, once they are built.
 	ouProvider.SetSignInEligibilityResolvers(entityService, inboundClientService)
+	fatalOnError(ctx, logger, ou.SetExporterDesignChecker(ouExporter, inboundClientService),
+		"Failed to inject the design checker into the organization unit exporter")
 
 	// Inject the consent service into the consent enforcer. It is wired here rather than at enforcer
 	// construction because it depends on the inbound client service, which is only available after the
@@ -635,12 +647,14 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	capability.Initialize(mux, ouAuthzService, false)
 
 	// Initialize export service with collected exporters
-	exportService, err := export.Initialize(mux, exporters, export.TemplatePlaceholders, auditBus, nil)
+	exportService, err := export.Initialize(mux, exporters, export.TemplatePlaceholders, auditBus, nil,
+		// This deployment holds the configuration it exports.
+		nil)
 	fatalOnError(ctx, logger, err, "Failed to initialize export service")
 
 	// The gateways this control plane administers. Registration is bounded by server.max_gateways,
 	// which is one unless a deployment raises it.
-	gatewayService, gatewayStopper, err := gateway.Initialize(mux, mcpServer, exportService, false, nil, exporters,
+	gatewayService, gatewayStopper, _, err := gateway.Initialize(mux, mcpServer, exportService, false, nil, exporters,
 		serverConfigService, nil, auditBus, outboundClients,
 		httpservice.Initialize(runtime.Config.Gateway.AllowPrivateAddresses))
 	fatalOnError(ctx, logger, err, "Failed to initialize gateway service")
@@ -679,6 +693,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		secretresolver.New(variablestore.Lookup(references)).
 			WithSecretFields(declarativeresource.SecretFieldsOf(exporters)),
 		auditBus,
+		// This deployment holds the configuration it imports.
+		nil,
 	)
 	fatalOnError(ctx, logger, err, "Failed to initialize import service")
 	importer.RegisterMCPTools(mcpServer, importService)

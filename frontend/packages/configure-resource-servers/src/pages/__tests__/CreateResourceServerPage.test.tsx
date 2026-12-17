@@ -758,6 +758,9 @@ describe('CreateResourceServerPage default resource server', () => {
   });
 
   const defaultCheckbox = () => screen.queryByRole('checkbox', {name: /make this the default resource server/i});
+  const tickDefault = (): void => {
+    fireEvent.click(screen.getByRole('checkbox', {name: /make this the default resource server/i}));
+  };
 
   const goToLastStep = async (): Promise<void> => {
     renderWithProviders(<CreateResourceServerPage />);
@@ -795,18 +798,14 @@ describe('CreateResourceServerPage default resource server', () => {
     );
   };
 
-  it('ticks the choice when the deployment has no default yet', async () => {
-    await goToLastStep();
-
-    expect(defaultCheckbox()).toBeChecked();
-  });
-
-  it('leaves the choice unticked when a default already exists', async () => {
-    mockDefaultConfig.mockReturnValue({
-      data: {readOnly: {}, writable: {resourceServerId: 'rs-existing'}, merged: {resourceServerId: 'rs-existing'}},
-      isLoading: false,
-      error: null,
-    });
+  it.each([
+    ['the deployment has no default yet', {readOnly: {}, writable: {}, merged: {}}],
+    [
+      'a default already exists',
+      {readOnly: {}, writable: {resourceServerId: 'rs-existing'}, merged: {resourceServerId: 'rs-existing'}},
+    ],
+  ])('leaves the choice unticked when %s', async (_case, data) => {
+    mockDefaultConfig.mockReturnValue({data, isLoading: false, error: null});
 
     await goToLastStep();
 
@@ -845,16 +844,16 @@ describe('CreateResourceServerPage default resource server', () => {
     createSucceedsWith('rs-new');
 
     await goToLastStep();
+    tickDefault();
     await submit();
 
     expect(mockSetDefaultMutate).toHaveBeenCalledWith({resourceServerId: 'rs-new'}, expect.any(Object));
   });
 
-  it('leaves the default alone when the choice is unticked', async () => {
+  it('leaves the default alone when the choice is left unticked', async () => {
     createSucceedsWith('rs-new');
 
     await goToLastStep();
-    fireEvent.click(defaultCheckbox()!);
     await submit();
 
     expect(mockCreateResourceServerMutate).toHaveBeenCalled();
@@ -868,6 +867,7 @@ describe('CreateResourceServerPage default resource server', () => {
     });
 
     await goToLastStep();
+    tickDefault();
     await submit();
 
     await waitFor(() => {

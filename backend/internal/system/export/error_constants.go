@@ -131,4 +131,36 @@ var (
 			DefaultValue: "Set options.valueReferences, since the management API key never reads a value",
 		},
 	}
+
+	// ErrorForwardingNeedsToken is returned when an export asks for the default gateway on a call without
+	// the caller's bearer token, such as one with the management API key: the default gateway is reached as
+	// the caller.
+	ErrorForwardingNeedsToken = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "EXP-1009",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.exportservice.forwarding_needs_token",
+			DefaultValue: "The default gateway is reached with a bearer token only",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.exportservice.forwarding_needs_token_description",
+			DefaultValue: "Export through the default gateway with a bearer token, " +
+				"or leave throughDefaultGateway unset to export the Control Plane's own store",
+		},
+	}
+
+	// ErrorDefaultGatewayDeniedExport is returned when the default gateway denies the caller an export a
+	// control plane makes on their behalf.
+	ErrorDefaultGatewayDeniedExport = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "EXP-1010",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.exportservice.default_gateway_denied_export",
+			DefaultValue: "The default gateway denied the export",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.exportservice.default_gateway_denied_export_description",
+			DefaultValue: "You do not have permission to export from the default gateway",
+		},
+	}
 )

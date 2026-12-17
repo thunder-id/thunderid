@@ -48,8 +48,8 @@ const loggerComponentName = "UserService"
 type UserServiceInterface interface {
 	GetUserList(ctx context.Context, limit, offset int,
 		filters map[string]interface{}, includeDisplay bool) (*UserListResponse, *tidcommon.ServiceError)
-	// GetOrganizationUserList retrieves the users the organization view lists. On a deployment that
-	// serves projects it leaves out the users of projects unless includeAll is set.
+	// GetOrganizationUserList retrieves the users the organization view lists. It leaves out the users
+	// of projects unless includeAll is set.
 	GetOrganizationUserList(ctx context.Context, limit, offset int, filters map[string]interface{},
 		includeDisplay, includeAll bool) (*UserListResponse, *tidcommon.ServiceError)
 	GetUserListByProject(ctx context.Context, projectID string, limit, offset int,
@@ -71,6 +71,8 @@ type UserServiceInterface interface {
 	// a recent sign-in.
 	UpdateSelfUserAttributes(ctx context.Context, attributes json.RawMessage) (*providers.User, *tidcommon.ServiceError)
 	GetUserMetadata(ctx context.Context, userID string) (*entitytype.EntityType, *tidcommon.ServiceError)
+	// GetSelfFlows returns the SELF flow applications start for each self-service task.
+	GetSelfFlows(ctx context.Context) SelfFlows
 	UpdateUserCredentials(ctx context.Context, userID string,
 		credentials json.RawMessage) *tidcommon.ServiceError
 	// UpdateSelfUserCredential changes one of the signed-in user's own credentials. A credential the user holds
@@ -118,6 +120,11 @@ type projectOUValidator interface {
 		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
+// selfFlowHandleProvider names the SELF flow applications start for a self-service task.
+type selfFlowHandleProvider interface {
+	GetSelfAttributeVerificationFlowHandle(ctx context.Context) string
+}
+
 // userService is the default implementation of the UserServiceInterface.
 type userService struct {
 	authzService       sysauthz.SystemAuthorizationServiceInterface
@@ -135,6 +142,7 @@ type userService struct {
 	bus                eventbus.EventBusInterface
 	// projectValidator is nil on a deployment that serves no projects.
 	projectValidator projectOUValidator
+	selfFlowHandles  selfFlowHandleProvider
 	// managed says which users a control plane deployed, which stay read only here, credentials included.
 	// Nil where nothing is deployed from one.
 	managed managedresource.StoreInterface
@@ -178,12 +186,12 @@ func (us *userService) GetUserList(ctx context.Context, limit, offset int,
 	return us.getUserList(ctx, limit, offset, filters, includeDisplay, false, "")
 }
 
-// GetOrganizationUserList retrieves the users the organization view lists. On a deployment that serves
-// projects it leaves out the users of projects unless includeAll is set. An organization unit filter, or
+// GetOrganizationUserList retrieves the users the organization view lists. It leaves out the users of
+// projects unless includeAll is set. An organization unit filter, or
 // a caller limited to some organization units, lists what those units hold as GetUserList does.
 func (us *userService) GetOrganizationUserList(ctx context.Context, limit, offset int,
 	filters map[string]interface{}, includeDisplay, includeAll bool) (*UserListResponse, *tidcommon.ServiceError) {
-	excludeProjects := !includeAll && us.projectValidator != nil
+	excludeProjects := !includeAll
 	return us.getUserList(ctx, limit, offset, filters, includeDisplay, excludeProjects,
 		utils.IncludeAllQueryParam(includeAll))
 }
@@ -790,6 +798,16 @@ func (us *userService) GetUserMetadata(
 	}
 
 	return schema, nil
+}
+
+// GetSelfFlows returns the SELF flow applications start for each self-service task. A task with no configured flow
+// is left out.
+func (us *userService) GetSelfFlows(ctx context.Context) SelfFlows {
+	flows := SelfFlows{}
+	if handle := us.selfFlowHandles.GetSelfAttributeVerificationFlowHandle(ctx); handle != "" {
+		flows.AttributeVerification = &SelfFlow{Handle: handle}
+	}
+	return flows
 }
 
 // GetUserGroups retrieves groups of a user with pagination.

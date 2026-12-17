@@ -288,13 +288,13 @@ var (
 		},
 	}
 	// ErrorSelectionOfOtherProject is returned when a deploy scoped to a project selects another
-	// project's own resources.
+	// project's own resources, or a change that needs one of them the gateway lacks or refused.
 	ErrorSelectionOfOtherProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "GTW-1039",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.gatewayservice.selection_of_other_project",
-			DefaultValue: "The selection names resources of other projects",
+			DefaultValue: "The selection names or needs resources of other projects",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.gatewayservice.selection_of_other_project.description",
@@ -311,8 +311,9 @@ var (
 			DefaultValue: "The selection leaves out what the project's resources need",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "error.gatewayservice.project_needs_left_out.description",
-			DefaultValue: "Select the required changes as well: the gateway does not hold them.",
+			Key: "error.gatewayservice.project_needs_left_out.description",
+			DefaultValue: "The selected resources need ones the gateway does not hold, or refused: " +
+				"{{param(missing)}}. Select them as well, or leave out what needs them.",
 		},
 	}
 	// ErrorRemovalInUse is returned when an apply would remove a resource that a document the gateway
@@ -482,6 +483,49 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.gatewayservice.export_too_large.description",
 			DefaultValue: "Select fewer resources to capture, such as leaving out users, then try again.",
+		},
+	}
+	// ErrorDefaultGatewayRefused is returned when the default gateway refuses an export or an import a
+	// control plane makes on its operator's behalf.
+	ErrorDefaultGatewayRefused = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1051",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.default_gateway_refused",
+			DefaultValue: "The default gateway refused the request",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.gatewayservice.default_gateway_refused.description",
+			DefaultValue: "The default gateway answered {{param(reason)}}. Check that you may export and import " +
+				"there, and what the request selects or carries.",
+		},
+	}
+	// ErrorDefaultGatewayDeniedImport is returned when the default gateway denies the operator an import a
+	// control plane makes on their behalf.
+	ErrorDefaultGatewayDeniedImport = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1052",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.default_gateway_denied_import",
+			DefaultValue: "The default gateway denied the import",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.default_gateway_denied_import.description",
+			DefaultValue: "You do not have permission to import to the default gateway.",
+		},
+	}
+	// ErrorDefaultGatewayDeniedList is returned when the default gateway denies the operator a list a
+	// control plane reads on their behalf, such as of a project's resources before the project is deleted.
+	ErrorDefaultGatewayDeniedList = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1053",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.default_gateway_denied_list",
+			DefaultValue: "The default gateway denied reading the project's resources",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.default_gateway_denied_list.description",
+			DefaultValue: "You do not have permission to list the project's resources on the default gateway.",
 		},
 	}
 )

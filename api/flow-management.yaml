@@ -76,7 +76,7 @@ paths:
         - Flow Management
       summary: List all flows
       description: |
-        Retrieves a paginated list of flow definitions. Without `projectId`, a Control Plane where projects
+        Retrieves a paginated list of flow definitions. Without `projectId`, a deployment where projects
         are optional leaves out the flows of a project unless `includeAll` is `true`. A caller whose permission is limited to an
         organization unit lists what that unit sees instead: the flows it owns, followed by the flows
         shared into it, as a `filter` naming the organization unit does.
@@ -1412,11 +1412,10 @@ components:
       in: query
       required: false
       description: |
-        Without `projectId`, a Control Plane where projects are optional lists only the flows that belong to
+        Without `projectId`, a deployment where projects are optional lists only the flows that belong to
         no project when the caller can list the flows of every organization unit. An `ouId` filter, or a caller limited to some
         organization units, lists the flows of those units, project flows included. Set to `true` to list the
-        flows of every project as well. A Control Plane where `project.required` is set, and a Data Plane,
-        always list every one, so they ignore this parameter, though a value that is not a boolean is still
+        flows of every project as well. A Control Plane where `project.required` is set always lists every one, so it ignores this parameter, though a value that is not a boolean is still
         refused.
       schema:
         type: boolean

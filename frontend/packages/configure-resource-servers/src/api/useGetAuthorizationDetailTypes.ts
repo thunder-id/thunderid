@@ -15,15 +15,17 @@ export default function useGetAuthorizationDetailTypes(params?: {
   offset?: number;
   /** List only the types of this project. */
   projectId?: string;
+  /** Without a project, also list the types of every project. */
+  includeAll?: boolean;
 }): UseQueryResult<AuthorizationDetailTypeListResponse> {
   const {http} = useThunderID();
   const {getServerUrl} = useConfig();
-  const {limit = 100, offset = 0, projectId} = params ?? {};
+  const {limit = 100, offset = 0, projectId, includeAll} = params ?? {};
 
   return useQuery<AuthorizationDetailTypeListResponse>({
     queryKey: [
       AuthorizationDetailTypeQueryKeys.AUTHORIZATION_DETAIL_TYPES,
-      {limit, offset, ...(projectId ? {projectId} : {})},
+      {limit, offset, ...(projectId ? {projectId} : {}), ...(includeAll ? {includeAll} : {})},
     ],
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<AuthorizationDetailTypeListResponse> => {
@@ -32,6 +34,7 @@ export default function useGetAuthorizationDetailTypes(params?: {
         limit: limit.toString(),
         offset: offset.toString(),
         ...(projectId ? {projectId} : {}),
+        ...(includeAll ? {includeAll: 'true'} : {}),
       });
       const response: {data: AuthorizationDetailTypeListResponse} = await http.request({
         url: `${serverUrl}/authorization-detail-types?${queryParams.toString()}`,

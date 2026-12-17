@@ -44,14 +44,17 @@ export default function useRemoveGroupMember(): UseMutationResult<void, Error, R
       }
       await removeGroupMemberNatively(client, getServerUrl(), groupId, member);
     },
+    // The member list is refreshed after a failure too, since a removal can fail after the member is gone.
+    onSettled: (_data, _error, {groupId}) => {
+      queryClient.invalidateQueries({queryKey: [GroupQueryKeys.GROUP_MEMBERS, groupId]}).catch(() => {
+        // Ignore invalidation errors
+      });
+    },
     onSuccess: (_data, {groupId}) => {
       queryClient.invalidateQueries({queryKey: [GroupQueryKeys.GROUP, groupId]}).catch(() => {
         // Ignore invalidation errors
       });
       queryClient.invalidateQueries({queryKey: [GroupQueryKeys.GROUPS]}).catch(() => {
-        // Ignore invalidation errors
-      });
-      queryClient.invalidateQueries({queryKey: [GroupQueryKeys.GROUP_MEMBERS, groupId]}).catch(() => {
         // Ignore invalidation errors
       });
       showToast(t('removeMember.success'), 'success');

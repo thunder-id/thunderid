@@ -4,6 +4,7 @@
 package ou
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -68,6 +69,17 @@ func Initialize(
 	// Create and return exporter
 	exporter := newOUExporter(ouService)
 	return ouService, hierarchyResolver, hierarchyEnumerator, exporter, nil
+}
+
+// SetExporterDesignChecker gives the exporter Initialize returned the check that clears a deleted theme or layout.
+// The inbound client service holds it and starts after organization units, so it is set once it exists.
+func SetExporterDesignChecker(exporter declarativeresource.ResourceExporter, design designChecker) error {
+	e, ok := exporter.(*ouExporter)
+	if !ok {
+		return fmt.Errorf("organization unit exporter does not support design checker injection")
+	}
+	e.design = design
+	return nil
 }
 
 // Store Selection (based on organization_unit.store configuration):

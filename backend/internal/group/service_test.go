@@ -4678,7 +4678,19 @@ func (suite *GroupServiceTestSuite) TestGroupService_GetOrganizationGroupList() 
 			},
 		},
 		{
-			name: "deployment without projects lists every group",
+			name: "deployment without projects excludes project groups",
+			setup: func(storeMock *groupStoreInterfaceMock) {
+				storeMock.On("GetGroupListCountOutsideProjects", mock.Anything).Return(1, nil).Once()
+				storeMock.On("GetGroupListOutsideProjects", mock.Anything, 1, 0).Return(orgGroups, nil).Once()
+			},
+			wantResult: &groupListExpectations{
+				totalResults: 1, count: 1, startIndex: 1, groupNames: []string{"group-1"},
+				linkRels: []string{}, linkHrefs: []string{},
+			},
+		},
+		{
+			name:       "deployment without projects lists every group with includeAll",
+			includeAll: true,
 			setup: func(storeMock *groupStoreInterfaceMock) {
 				storeMock.On("GetGroupListCount", mock.Anything).Return(1, nil).Once()
 				storeMock.On("GetGroupList", mock.Anything, 1, 0).Return(allGroups[1:], nil).Once()

@@ -849,31 +849,38 @@ func (suite *ServiceTestSuite) TestGetApplicationList_InboundFetchError() {
 	assert.NotNil(suite.T(), svcErr)
 }
 
-// A deployment that serves projects leaves the applications of projects out of the organization view.
+// The organization view leaves the applications of projects out, whether or not the deployment has a project
+// validator.
 func (suite *ServiceTestSuite) TestGetOrganizationApplicationList_LeavesOutProjectApplications() {
-	service, mockStore := suite.setupTestService()
-	service.projectValidator = newProjectOUValidatorMock(suite.T())
-	resetEntityServiceMethod(service, "GetEntityListCountOutsideProjects").
-		On("GetEntityListCountOutsideProjects", mock.Anything, providers.EntityCategoryApp,
-			map[string]interface{}(nil)).
-		Return(1, nil).Once()
-	resetEntityServiceMethod(service, "GetEntityListOutsideProjects").
-		On("GetEntityListOutsideProjects", mock.Anything, providers.EntityCategoryApp,
-			serverconst.MaxCompositeStoreRecords, 0, map[string]interface{}(nil)).
-		Return([]providers.Entity{{ID: "org-app", Category: providers.EntityCategoryApp}}, nil).Once()
-	mockStore.On("GetInboundClientList", mock.Anything).Return([]inboundmodel.InboundClient{
-		{ID: "org-app"}, {ID: "project-app"},
-	}, nil)
+	for name, servesProjects := range map[string]bool{"with projects": true, "without projects": false} {
+		suite.Run(name, func() {
+			service, mockStore := suite.setupTestService()
+			if servesProjects {
+				service.projectValidator = newProjectOUValidatorMock(suite.T())
+			}
+			resetEntityServiceMethod(service, "GetEntityListCountOutsideProjects").
+				On("GetEntityListCountOutsideProjects", mock.Anything, providers.EntityCategoryApp,
+					map[string]interface{}(nil)).
+				Return(1, nil).Once()
+			resetEntityServiceMethod(service, "GetEntityListOutsideProjects").
+				On("GetEntityListOutsideProjects", mock.Anything, providers.EntityCategoryApp,
+					serverconst.MaxCompositeStoreRecords, 0, map[string]interface{}(nil)).
+				Return([]providers.Entity{{ID: "org-app", Category: providers.EntityCategoryApp}}, nil).Once()
+			mockStore.On("GetInboundClientList", mock.Anything).Return([]inboundmodel.InboundClient{
+				{ID: "org-app"}, {ID: "project-app"},
+			}, nil)
 
-	result, svcErr := service.GetOrganizationApplicationList(context.Background(), nil, false)
+			result, svcErr := service.GetOrganizationApplicationList(context.Background(), nil, false)
 
-	suite.Require().Nil(svcErr)
-	assert.Equal(suite.T(), 1, result.TotalResults)
-	suite.Require().Len(result.Applications, 1)
-	assert.Equal(suite.T(), "org-app", result.Applications[0].ID)
+			suite.Require().Nil(svcErr)
+			assert.Equal(suite.T(), 1, result.TotalResults)
+			suite.Require().Len(result.Applications, 1)
+			assert.Equal(suite.T(), "org-app", result.Applications[0].ID)
+		})
+	}
 }
 
-// includeAll lists every application, and a deployment that serves no projects lists every one either way.
+// includeAll lists every application, with or without a project validator, as do required projects.
 func (suite *ServiceTestSuite) TestGetOrganizationApplicationList_ListsEveryApplication() {
 	for name, tc := range map[string]struct {
 		servesProjects bool
@@ -882,7 +889,6 @@ func (suite *ServiceTestSuite) TestGetOrganizationApplicationList_ListsEveryAppl
 	}{
 		"includeAll":                        {servesProjects: true, includeAll: true},
 		"projects required":                 {servesProjects: true, required: true},
-		"no projects without includeAll":    {servesProjects: false, includeAll: false},
 		"no projects with includeAll given": {servesProjects: false, includeAll: true},
 	} {
 		suite.Run(name, func() {
@@ -4008,6 +4014,12 @@ func (suite *ServiceTestSuite) TestTranslateOAuthValidationError() {
 			err:         inboundclient.ErrOAuthClientJWTBearerCannotUseNoneAuth,
 			wantCode:    ErrorInvalidOAuthConfiguration.Code,
 			wantDescKey: "error.applicationservice.jwt_bearer_cannot_use_none_auth_description",
+		},
+		{
+			name:        "ClientCIBACannotUseNoneAuth",
+			err:         inboundclient.ErrOAuthClientCIBACannotUseNoneAuth,
+			wantCode:    ErrorInvalidOAuthConfiguration.Code,
+			wantDescKey: "error.applicationservice.ciba_cannot_use_none_auth_description",
 		},
 		{
 			name:        "ClientIDJAGCannotUseNoneAuth",

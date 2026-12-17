@@ -675,17 +675,25 @@ func (s *NotificationTemplateServiceTestSuite) TestListOrganizationTemplates_Pro
 	s.mockStore.AssertNotCalled(s.T(), "CountTemplatesOutsideProjects", mock.Anything, mock.Anything)
 }
 
-// A deployment that serves no projects lists every template.
-func (s *NotificationTemplateServiceTestSuite) TestListOrganizationTemplates_WithoutProjectsListsEveryTemplate() {
-	s.mockStore.On("CountTemplates", mock.Anything, ChannelTypeEmail).Return(1, nil)
+// A deployment without a project validator also leaves project templates out unless includeAll is set.
+func (s *NotificationTemplateServiceTestSuite) TestListOrganizationTemplates_WithoutProjectsExcludesProjectTemplates() {
+	s.mockStore.On("CountTemplatesOutsideProjects", mock.Anything, ChannelTypeEmail).Return(1, nil)
+	s.mockStore.On("ListTemplatesOutsideProjects", mock.Anything, ChannelTypeEmail, 10, 0).
+		Return([]templateDAO{{ID: "b", Handle: "b"}}, nil)
+	s.mockStore.On("CountTemplates", mock.Anything, ChannelTypeEmail).Return(2, nil)
 	s.mockStore.On("ListTemplates", mock.Anything, ChannelTypeEmail, 10, 0).
-		Return([]templateDAO{{ID: "a", Handle: "a", ProjectID: testProjectID}}, nil)
+		Return([]templateDAO{{ID: "a", Handle: "a", ProjectID: testProjectID}, {ID: "b", Handle: "b"}}, nil)
 
 	page, err := s.svc.ListOrganizationTemplates(s.ctx, ChannelTypeEmail, 10, 0, false)
 
 	s.Require().Nil(err)
 	s.Require().Len(page.Templates, 1)
-	s.mockStore.AssertNotCalled(s.T(), "CountTemplatesOutsideProjects", mock.Anything, mock.Anything)
+	s.Equal("b", page.Templates[0].ID)
+
+	page, err = s.svc.ListOrganizationTemplates(s.ctx, ChannelTypeEmail, 10, 0, true)
+
+	s.Require().Nil(err)
+	s.Require().Len(page.Templates, 2)
 }
 
 func (s *NotificationTemplateServiceTestSuite) TestListOrganizationTemplates_StoreErrors() {

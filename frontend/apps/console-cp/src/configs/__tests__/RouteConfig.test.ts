@@ -165,7 +165,8 @@ describe('RouteConfig', () => {
     expect(inShop.deploy.project?.('p-shop')).toBe('/project/shop');
     expect(inShop.importExport.list()).toBe('/project/shop/import-export');
     expect(inShop.export.page()).toBe('/project/shop/export');
-    expect(inShop.importConfiguration.upload()).toBe('/import-configuration');
+    expect(inShop.importConfiguration.upload()).toBe('/project/shop/import-configuration');
+    expect(inShop.importConfiguration.summary()).toBe('/project/shop/import-configuration/summary');
     expect(inShop.connections.list()).toBe('/connections');
     expect(inShop.projects.list()).toBe('/projects');
     expect(inShop.home.list()).toBe('/home');

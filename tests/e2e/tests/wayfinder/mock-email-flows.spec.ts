@@ -89,7 +89,7 @@ test.describe.serial("Wayfinder Mock Email Inbox", { tag: [TestTags.WAYFINDER] }
 
   /** Resolve a role's id by name, needed to read back its assignments. */
   const findRoleId = async (request: APIRequestContext, roleName: string): Promise<string> => {
-    const response = await sendOk(request, "GET", "/roles?limit=100");
+    const response = await sendOk(request, "GET", "/roles?limit=100&includeAll=true");
     const body = (await response.json()) as { roles?: Array<{ id: string; name: string }> };
     const role = body.roles?.find(r => r.name === roleName);
     expect(role, `GET /roles should include "${roleName}"`).toBeDefined();

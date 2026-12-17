@@ -1,14 +1,14 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {EditOrViewAction, QueryErrorNotice} from '@thunderid/components';
+import {EditOrViewAction, type EmptyListActionProps, EmptyListNotice, QueryErrorNotice} from '@thunderid/components';
 import {useProjectScope} from '@thunderid/configure-projects';
 import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useDataGridLocaleText} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {IconButton, Typography, Tooltip, DataGrid, ListingTable} from '@wso2/oxygen-ui';
 import {QrCode as QrCodeIcon, Trash2} from '@wso2/oxygen-ui-icons-react';
-import {useMemo, useCallback, useState, type JSX} from 'react';
+import {useMemo, useCallback, useState, type JSX, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import VerifiablePresentationDeleteDialog from './VerifiablePresentationDeleteDialog';
@@ -17,7 +17,7 @@ import useGetVerifiablePresentations from '../api/useGetVerifiablePresentations'
 import useVerifiableCredentialRoutes from '../hooks/useVerifiableCredentialRoutes';
 import type {VerifiablePresentationSummary} from '../models/vp';
 
-export interface VerifiablePresentationsListProps {
+export interface VerifiablePresentationsListProps extends EmptyListActionProps {
   /**
    * Shows the QR action that starts a wallet verification against the OpenID4VP verifier.
    */
@@ -29,6 +29,8 @@ export interface VerifiablePresentationsListProps {
  */
 export default function VerifiablePresentationsList({
   showWalletQr = false,
+  emptyAction = undefined,
+  onEmptyChange = undefined,
 }: VerifiablePresentationsListProps): JSX.Element {
   const navigate = useNavigate();
   const {t} = useTranslation();
@@ -46,8 +48,8 @@ export default function VerifiablePresentationsList({
     [t],
   );
 
-  const {projectId} = useProjectScope();
-  const {data, isLoading, error, refetch} = useGetVerifiablePresentations(projectId);
+  const {projectId, includeAll} = useProjectScope();
+  const {data, isLoading, error, refetch} = useGetVerifiablePresentations(projectId, includeAll);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState<boolean>(false);
@@ -144,6 +146,14 @@ export default function VerifiablePresentationsList({
     [can, handleDeleteClick, handleEditClick, showWalletQr, t],
   );
 
+  // An empty list shows what is missing and why it is useful, in place of an empty grid.
+  const isEmpty = !isLoading && !error && !data?.length;
+
+  // The page hides its own create action while the empty notice offers it.
+  useEffect(() => {
+    onEmptyChange?.(isEmpty);
+  }, [isEmpty, onEmptyChange]);
+
   if (error) {
     return (
       <QueryErrorNotice
@@ -158,27 +168,38 @@ export default function VerifiablePresentationsList({
 
   return (
     <>
-      <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
-        <ListingTable.Container disablePaper>
-          <ListingTable.DataGrid
-            rows={data ?? []}
-            columns={columns}
-            getRowId={(row) => (row as VerifiablePresentationSummary).id}
-            onRowClick={(params) => {
-              handleEditClick((params.row as VerifiablePresentationSummary).id);
-            }}
-            pageSizeOptions={[5, 10, 25]}
-            disableRowSelectionOnClick
-            // Filtering is not wired end to end, so the column filter panel stays hidden.
-            disableColumnFilter
-            localeText={dataGridLocaleText}
-            autoHeight
-            sx={{
-              '& .MuiDataGrid-row': {cursor: 'pointer'},
-            }}
-          />
-        </ListingTable.Container>
-      </ListingTable.Provider>
+      {isEmpty ? (
+        <EmptyListNotice
+          action={emptyAction}
+          title={t('verifiable-presentations:listing.empty.title', 'No verification profiles yet')}
+          description={t(
+            'verifiable-presentations:listing.empty.description',
+            'Create a verification profile to define which credentials wallets must present, and the issuers you trust.',
+          )}
+        />
+      ) : (
+        <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
+          <ListingTable.Container disablePaper>
+            <ListingTable.DataGrid
+              rows={data ?? []}
+              columns={columns}
+              getRowId={(row) => (row as VerifiablePresentationSummary).id}
+              onRowClick={(params) => {
+                handleEditClick((params.row as VerifiablePresentationSummary).id);
+              }}
+              pageSizeOptions={[5, 10, 25]}
+              disableRowSelectionOnClick
+              // Filtering is not wired end to end, so the column filter panel stays hidden.
+              disableColumnFilter
+              localeText={dataGridLocaleText}
+              autoHeight
+              sx={{
+                '& .MuiDataGrid-row': {cursor: 'pointer'},
+              }}
+            />
+          </ListingTable.Container>
+        </ListingTable.Provider>
+      )}
 
       <VerifiablePresentationDeleteDialog open={deleteDialogOpen} vpId={selectedId} onClose={handleDeleteDialogClose} />
 

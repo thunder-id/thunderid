@@ -18,6 +18,7 @@ import type {GatewayRegistration} from '../models/gateway';
 
 export default function GatewaysListPage(): JSX.Element {
   const {t} = useTranslation();
+  const [isListEmpty, setIsListEmpty] = useState(false);
   const {config} = useConfig();
   const productName = config.brand.product_name;
   const navigate = useNavigate();
@@ -54,6 +55,14 @@ export default function GatewaysListPage(): JSX.Element {
     );
   }
 
+  // The create action. While the list is empty it moves from the page title into the empty notice.
+  const addAction =
+    can('gateway', 'create') && management.canRegister ? (
+      <Button variant="contained" startIcon={<Plus size={18} />} onClick={() => setRegisterOpen(true)}>
+        {t('gateways:list.register', 'Register runtime')}
+      </Button>
+    ) : undefined;
+
   return (
     <PageContent>
       <DocumentTitle title={t('gateways:list.title', 'Runtimes')} />
@@ -82,15 +91,11 @@ export default function GatewaysListPage(): JSX.Element {
               {t('gateways:list.deploy', 'Deploy')}
             </Button>
           )}
-          {can('gateway', 'create') && management.canRegister && (
-            <Button variant="contained" startIcon={<Plus size={18} />} onClick={() => setRegisterOpen(true)}>
-              {t('gateways:list.register', 'Register runtime')}
-            </Button>
-          )}
+          {!isListEmpty && addAction}
         </PageTitle.Actions>
       </PageTitle>
 
-      <GatewaysList />
+      <GatewaysList emptyAction={addAction} onEmptyChange={setIsListEmpty} />
 
       <RegisterGatewayDialog
         open={registerOpen}

@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {getErrorMessage} from '@thunderid/utils';
-import {Stack, Button, Alert} from '@wso2/oxygen-ui';
+import {Stack, Button} from '@wso2/oxygen-ui';
 import {Plus} from '@wso2/oxygen-ui-icons-react';
 import {useState, useCallback, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import AddAssignmentDialog from './AddAssignmentDialog';
 import ManageAssignmentsSection from './ManageAssignmentsSection';
+import RemoveAssignmentDialog from './RemoveAssignmentDialog';
 import useAddRoleAssignments from '../../../api/useAddRoleAssignments';
-import useRemoveRoleAssignment from '../../../api/useRemoveRoleAssignment';
 import type {RoleAssignment} from '../../../models/role';
 
 interface EditAssignmentsSettingsProps {
@@ -30,10 +30,14 @@ export default function EditAssignmentsSettings({
 }: EditAssignmentsSettingsProps): JSX.Element {
   const {t} = useTranslation('roles');
   const addRoleAssignments = useAddRoleAssignments();
-  const removeRoleAssignment = useRemoveRoleAssignment();
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // The pending removal keeps the role it was opened on, so it never applies to another role.
+  const [pendingRemoval, setPendingRemoval] = useState<{roleId: string; assignment: RoleAssignment} | null>(null);
+  // Moving to another role drops the pending removal, so it never reopens on the way back.
+  if (pendingRemoval && pendingRemoval.roleId !== roleId) {
+    setPendingRemoval(null);
+  }
   const [activeAssignmentTab, setActiveAssignmentTab] = useState(0);
 
   const handleAddAssignments = useCallback(
@@ -57,36 +61,11 @@ export default function EditAssignmentsSettings({
     [roleId, addRoleAssignments, t],
   );
 
-  const handleRemoveAssignment = useCallback(
-    (assignmentToRemove: RoleAssignment) => {
-      removeRoleAssignment.mutate(
-        {roleId, assignment: {id: assignmentToRemove.id, type: assignmentToRemove.type}},
-        {
-          onSuccess: () => {
-            setError(null);
-          },
-          onError: (err: Error) => {
-            setError(
-              getErrorMessage(err, t, 'assignments.remove.error', 'Failed to remove assignment. Please try again.'),
-            );
-          },
-        },
-      );
-    },
-    [roleId, removeRoleAssignment, t],
-  );
-
   return (
     <Stack spacing={3}>
-      {error && (
-        <Alert severity="error" onClose={() => setError(null)}>
-          {error}
-        </Alert>
-      )}
-
       <ManageAssignmentsSection
         roleId={roleId}
-        onRemoveAssignment={handleRemoveAssignment}
+        onRemoveAssignment={(assignment) => setPendingRemoval({roleId, assignment})}
         activeAssignmentTab={activeAssignmentTab}
         onAssignmentTabChange={setActiveAssignmentTab}
         isReadOnly={isReadOnly}
@@ -121,6 +100,14 @@ export default function EditAssignmentsSettings({
           onErrorDismiss={() => setAddError(null)}
           isSubmitting={addRoleAssignments.isPending}
           initialTab={activeAssignmentTab}
+        />
+      )}
+
+      {pendingRemoval?.roleId === roleId && !isReadOnly && (
+        <RemoveAssignmentDialog
+          roleId={roleId}
+          assignment={pendingRemoval.assignment}
+          onClose={() => setPendingRemoval(null)}
         />
       )}
     </Stack>

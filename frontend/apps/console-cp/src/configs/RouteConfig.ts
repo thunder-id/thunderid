@@ -259,6 +259,7 @@ const PROJECT_SCOPED_DOMAINS = [
   'deploy',
   'importExport',
   'export',
+  'importConfiguration',
 ] as const satisfies readonly (keyof RouteConfig)[];
 
 /** The resource type each project-scoped domain's pages work with. Deploy and Import / Export have none. */

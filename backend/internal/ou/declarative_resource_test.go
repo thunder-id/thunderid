@@ -67,6 +67,28 @@ func (s *DeclarativeResourceTestSuite) TestGetResourceByID() {
 	assert.Equal(s.T(), "test-ou-1", retrievedOU.ID)
 }
 
+// An export leaves out a theme or layout deleted since the organization unit chose it, once the check is set.
+func (s *DeclarativeResourceTestSuite) TestGetResourceByID_DropsDeletedThemeAndLayout() {
+	design := newDesignCheckerMock(s.T())
+	design.EXPECT().DropDeletedDesign(mock.Anything, "theme-gone", "layout-ok").Return("", "layout-ok").Once()
+	s.Require().NoError(SetExporterDesignChecker(s.exporter, design))
+	s.mockService.EXPECT().GetOrganizationUnit(mock.Anything, "ou-1").Return(
+		OrganizationUnit{ID: "ou-1", Name: "Sales", ThemeID: "theme-gone", LayoutID: "layout-ok"},
+		(*tidcommon.ServiceError)(nil))
+
+	resource, _, err := s.exporter.GetResourceByID(context.Background(), "ou-1")
+
+	s.Require().Nil(err)
+	exported := resource.(*OrganizationUnit)
+	s.Empty(exported.ThemeID)
+	s.Equal("layout-ok", exported.LayoutID)
+}
+
+// The setter refuses an exporter that is not the organization unit exporter.
+func (s *DeclarativeResourceTestSuite) TestSetExporterDesignChecker_RefusesAnotherExporter() {
+	s.Error(SetExporterDesignChecker(nil, nil))
+}
+
 func (s *DeclarativeResourceTestSuite) TestValidateResource() {
 	ou := &OrganizationUnit{
 		ID:     "test-ou-1",

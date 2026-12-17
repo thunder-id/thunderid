@@ -1399,7 +1399,7 @@ func (s *DeclarativeResourceTestSuite) apiKeyConnectionExporter(vendor string,
 func exportConnection(t *testing.T, exporter *connectionExporter) (*export.ExportResponse,
 	*tidcommon.ServiceError) {
 	exportService, err := export.Initialize(http.NewServeMux(), []declarativeresource.ResourceExporter{exporter},
-		export.TemplatePlaceholders, eventbusmock.NewEventBusInterfaceMock(t), nil)
+		export.TemplatePlaceholders, eventbusmock.NewEventBusInterfaceMock(t), nil, nil)
 	require.NoError(t, err)
 	return exportService.ReadResources(context.Background(), &export.ExportRequest{
 		Connections: []string{"c-1"}, Options: &export.ExportOptions{Format: "yaml"},

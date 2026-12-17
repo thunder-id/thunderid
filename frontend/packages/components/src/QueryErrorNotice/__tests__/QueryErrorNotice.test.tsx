@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {render, screen, fireEvent} from '@testing-library/react';
+import {fireEvent, render, screen} from '@thunderid/test-utils';
 import {describe, it, expect, vi} from 'vitest';
 import QueryErrorNotice from '../QueryErrorNotice';
 

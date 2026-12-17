@@ -253,8 +253,8 @@ catalogs:
       specifier: 4.1.12
       version: 4.1.12
     '@wso2/oxygen-ui':
-      specifier: 1.0.0
-      version: 1.0.0
+      specifier: 1.0.1
+      version: 1.0.1
     '@wso2/oxygen-ui-icons-react':
       specifier: 1.0.0
       version: 1.0.0
@@ -349,7 +349,7 @@ overrides:
   ajv-draft-04>ajv: 8.18.0
   ajv-formats>ajv: 8.18.0
   flatted: 3.4.2
-  vite: 8.1.6
+  vite: 8.1.7
   dayjs: 1.11.18
   vite@>=8.0.0 <=8.0.15: '>=8.0.16'
   vue: 3.5.42
@@ -509,7 +509,7 @@ importers:
         version: link:../frontend/packages/utils
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -738,7 +738,7 @@ importers:
         version: link:../../packages/utils
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -808,10 +808,10 @@ importers:
     devDependencies:
       '@codecov/vite-plugin':
         specifier: 'catalog:'
-        version: 2.0.1(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 2.0.1(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       '@rolldown/plugin-babel':
         specifier: 'catalog:'
-        version: 0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.5)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.8)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       '@testing-library/jest-dom':
         specifier: 'catalog:'
         version: 6.9.1
@@ -853,10 +853,10 @@ importers:
         version: 15.5.13
       '@vitejs/plugin-basic-ssl':
         specifier: 'catalog:'
-        version: 2.3.0(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 2.3.0(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.0.2(@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.5)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)))(babel-plugin-react-compiler@19.1.0-rc.3)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 6.0.2(@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.8)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)))(babel-plugin-react-compiler@19.1.0-rc.3)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
@@ -871,19 +871,19 @@ importers:
         version: 27.0.1(supports-color@10.2.2)
       rollup-plugin-visualizer:
         specifier: 'catalog:'
-        version: 6.0.5(rolldown@1.1.5)
+        version: 6.0.5(rolldown@1.1.8)
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
       vite:
-        specifier: 8.1.6
-        version: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+        specifier: 8.1.7
+        version: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
       vite-plugin-svgr:
         specifier: 'catalog:'
-        version: 5.2.0(supports-color@10.2.2)(typescript@5.9.3)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 5.2.0(supports-color@10.2.2)(typescript@5.9.3)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/apps/console-cp:
     dependencies:
@@ -1030,7 +1030,7 @@ importers:
         version: link:../../packages/utils
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -1094,10 +1094,10 @@ importers:
     devDependencies:
       '@codecov/vite-plugin':
         specifier: 'catalog:'
-        version: 2.0.1(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 2.0.1(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       '@rolldown/plugin-babel':
         specifier: 'catalog:'
-        version: 0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.5)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.8)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       '@testing-library/jest-dom':
         specifier: 'catalog:'
         version: 6.9.1
@@ -1139,10 +1139,10 @@ importers:
         version: 15.5.13
       '@vitejs/plugin-basic-ssl':
         specifier: 'catalog:'
-        version: 2.3.0(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 2.3.0(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.0.2(@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.5)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)))(babel-plugin-react-compiler@19.1.0-rc.3)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 6.0.2(@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.8)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)))(babel-plugin-react-compiler@19.1.0-rc.3)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
@@ -1157,19 +1157,19 @@ importers:
         version: 27.0.1(supports-color@10.2.2)
       rollup-plugin-visualizer:
         specifier: 'catalog:'
-        version: 6.0.5(rolldown@1.1.5)
+        version: 6.0.5(rolldown@1.1.8)
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
       vite:
-        specifier: 8.1.6
-        version: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+        specifier: 8.1.7
+        version: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
       vite-plugin-svgr:
         specifier: 'catalog:'
-        version: 5.2.0(supports-color@10.2.2)(typescript@5.9.3)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 5.2.0(supports-color@10.2.2)(typescript@5.9.3)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/apps/gate:
     dependencies:
@@ -1211,7 +1211,7 @@ importers:
         version: link:../../packages/utils
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -1236,10 +1236,10 @@ importers:
     devDependencies:
       '@codecov/vite-plugin':
         specifier: 'catalog:'
-        version: 2.0.1(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 2.0.1(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       '@rolldown/plugin-babel':
         specifier: 'catalog:'
-        version: 0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.5)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.8)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       '@testing-library/jest-dom':
         specifier: 'catalog:'
         version: 6.9.1
@@ -1272,10 +1272,10 @@ importers:
         version: 19.2.3(@types/react@19.2.14)
       '@vitejs/plugin-basic-ssl':
         specifier: 'catalog:'
-        version: 2.3.0(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 2.3.0(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.0.2(@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.5)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)))(babel-plugin-react-compiler@19.1.0-rc.3)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 6.0.2(@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.8)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)))(babel-plugin-react-compiler@19.1.0-rc.3)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
@@ -1293,19 +1293,19 @@ importers:
         version: 6.1.4
       rollup-plugin-visualizer:
         specifier: 'catalog:'
-        version: 6.0.5(rolldown@1.1.5)
+        version: 6.0.5(rolldown@1.1.8)
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
       vite:
-        specifier: 8.1.6
-        version: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+        specifier: 8.1.7
+        version: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
       vite-plugin-svgr:
         specifier: 'catalog:'
-        version: 5.2.0(supports-color@10.2.2)(typescript@5.9.3)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 5.2.0(supports-color@10.2.2)(typescript@5.9.3)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/build-plugins:
     devDependencies:
@@ -1337,11 +1337,11 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
       vite:
-        specifier: 8.1.6
-        version: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+        specifier: 8.1.7
+        version: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/components:
     dependencies:
@@ -1353,7 +1353,7 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -1417,7 +1417,7 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
@@ -1447,7 +1447,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-agent-types:
     dependencies:
@@ -1459,7 +1459,7 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -1523,7 +1523,7 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
@@ -1553,7 +1553,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-agents:
     devDependencies:
@@ -1637,13 +1637,13 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -1684,11 +1684,11 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
       vite:
-        specifier: 8.1.6
-        version: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+        specifier: 8.1.7
+        version: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-applications:
     devDependencies:
@@ -1778,13 +1778,13 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -1828,11 +1828,11 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
       vite:
-        specifier: 8.1.6
-        version: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+        specifier: 8.1.7
+        version: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -1847,7 +1847,7 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -1911,7 +1911,7 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
@@ -1941,7 +1941,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-design:
     devDependencies:
@@ -2019,13 +2019,13 @@ importers:
         version: 19.2.3(@types/react@19.2.14)
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -2060,11 +2060,11 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
       vite:
-        specifier: 8.1.6
-        version: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+        specifier: 8.1.7
+        version: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-flows:
     devDependencies:
@@ -2193,13 +2193,13 @@ importers:
         version: 19.2.3(@types/react@19.2.14)
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -2264,11 +2264,11 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
       vite:
-        specifier: 8.1.6
-        version: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+        specifier: 8.1.7
+        version: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -2331,13 +2331,13 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -2373,7 +2373,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-groups:
     devDependencies:
@@ -2442,13 +2442,13 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -2484,7 +2484,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-import-export:
     devDependencies:
@@ -2544,13 +2544,13 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -2589,7 +2589,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -2604,7 +2604,7 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -2674,7 +2674,7 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
@@ -2704,7 +2704,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-onboarding:
     devDependencies:
@@ -2758,13 +2758,13 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -2803,7 +2803,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-organization-units:
     dependencies:
@@ -2818,7 +2818,7 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -2891,7 +2891,7 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
@@ -2924,7 +2924,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-projects:
     devDependencies:
@@ -2981,13 +2981,13 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -3026,7 +3026,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -3044,7 +3044,7 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -3129,7 +3129,7 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
@@ -3159,7 +3159,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-resource-sharing:
     dependencies:
@@ -3168,7 +3168,7 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -3217,7 +3217,7 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
@@ -3247,7 +3247,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-roles:
     devDependencies:
@@ -3325,13 +3325,13 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -3367,7 +3367,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-sessions:
     devDependencies:
@@ -3415,13 +3415,13 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -3457,7 +3457,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-settings:
     devDependencies:
@@ -3508,13 +3508,13 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -3553,7 +3553,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-translations:
     dependencies:
@@ -3568,7 +3568,7 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -3626,7 +3626,7 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
@@ -3656,7 +3656,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-user-types:
     dependencies:
@@ -3671,7 +3671,7 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -3744,7 +3744,7 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
@@ -3774,7 +3774,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-users:
     dependencies:
@@ -3789,7 +3789,7 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -3868,7 +3868,7 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
@@ -3898,7 +3898,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/configure-verifiable-credentials:
     devDependencies:
@@ -3961,13 +3961,13 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -4003,7 +4003,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/contexts:
     dependencies:
@@ -4034,13 +4034,13 @@ importers:
         version: 19.2.3(@types/react@19.2.14)
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -4067,7 +4067,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/create:
     dependencies:
@@ -4122,7 +4122,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/design:
     dependencies:
@@ -4143,7 +4143,7 @@ importers:
         version: link:../utils
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -4198,7 +4198,7 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
@@ -4231,7 +4231,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/eslint-plugin:
     dependencies:
@@ -4319,13 +4319,13 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/hooks:
     dependencies:
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       react-i18next:
         specifier: 'catalog:'
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
@@ -4365,7 +4365,7 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
@@ -4398,7 +4398,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/i18n:
     dependencies:
@@ -4438,7 +4438,7 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -4456,7 +4456,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/logger:
     dependencies:
@@ -4496,7 +4496,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/manage-agents:
     devDependencies:
@@ -4538,13 +4538,13 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -4580,7 +4580,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/manage-groups:
     devDependencies:
@@ -4619,13 +4619,13 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -4661,7 +4661,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/manage-roles:
     devDependencies:
@@ -4700,13 +4700,13 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -4742,7 +4742,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/manage-users:
     devDependencies:
@@ -4781,13 +4781,13 @@ importers:
         version: 19.2.14
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+        version: 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
         version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
@@ -4823,7 +4823,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/prettier-config:
     dependencies:
@@ -4848,7 +4848,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/test-utils:
     dependencies:
@@ -4894,7 +4894,7 @@ importers:
         version: 19.2.3(@types/react@19.2.14)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -4927,7 +4927,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/types:
     devDependencies:
@@ -4963,7 +4963,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   frontend/packages/utils:
     dependencies:
@@ -5006,7 +5006,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: 'catalog:'
-        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
   samples/apps/agentid-playground: {}
 
@@ -5014,7 +5014,7 @@ importers:
     dependencies:
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       react:
         specifier: 'catalog:'
         version: 19.2.9
@@ -5039,7 +5039,7 @@ importers:
         version: 19.2.3(@types/react@19.2.14)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.0.2(@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.13)(rolldown@1.1.5)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 6.0.2(@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.13)(rolldown@1.1.8)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -5059,8 +5059,8 @@ importers:
         specifier: 'catalog:'
         version: 8.57.2(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3)
       vite:
-        specifier: 8.1.6
-        version: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+        specifier: 8.1.7
+        version: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
 
   samples/apps/react-sdk-sample:
     dependencies:
@@ -5069,7 +5069,7 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       jwt-decode:
         specifier: 4.0.0
         version: 4.0.0
@@ -5094,10 +5094,10 @@ importers:
         version: 19.2.3(@types/react@19.2.14)
       '@vitejs/plugin-basic-ssl':
         specifier: 'catalog:'
-        version: 2.3.0(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 2.3.0(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.0.2(@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.13)(rolldown@1.1.5)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 6.0.2(@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.13)(rolldown@1.1.8)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -5117,8 +5117,8 @@ importers:
         specifier: 'catalog:'
         version: 8.57.2(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3)
       vite:
-        specifier: 8.1.6
-        version: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+        specifier: 8.1.7
+        version: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
 
   samples/apps/vanilla-sample:
     dependencies:
@@ -5250,10 +5250,10 @@ importers:
     devDependencies:
       '@vitejs/plugin-react':
         specifier: ^5.0.4
-        version: 5.2.0(supports-color@10.2.2)(vite@8.1.6(@types/node@25.0.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 5.2.0(supports-color@10.2.2)(vite@8.1.7(@types/node@25.0.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       vite:
-        specifier: 8.1.6
-        version: 8.1.6(@types/node@25.0.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+        specifier: 8.1.7
+        version: 8.1.7(@types/node@25.0.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
 
   samples/apps/wayfinder-sample/lounge:
     dependencies:
@@ -5278,13 +5278,13 @@ importers:
     devDependencies:
       '@vitejs/plugin-react':
         specifier: ^5.0.4
-        version: 5.2.0(supports-color@10.2.2)(vite@8.1.6(@types/node@25.0.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+        version: 5.2.0(supports-color@10.2.2)(vite@8.1.7(@types/node@25.0.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       concurrently:
         specifier: 10.0.3
         version: 10.0.3
       vite:
-        specifier: 8.1.6
-        version: 8.1.6(@types/node@25.0.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+        specifier: 8.1.7
+        version: 8.1.7(@types/node@25.0.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
 
   tests/e2e:
     dependencies:
@@ -6131,7 +6131,7 @@ packages:
     resolution: {integrity: sha512-w7nGA9SSc0WECzn05yRrw3uN8293I620Kd9x97I0kyyxUjtWxCMmlgmAbS364gJZYvljd0A6iQyAigVV2dOX9A==}
     engines: {node: '>=20.0.0'}
     peerDependencies:
-      vite: 8.1.6
+      vite: 8.1.7
 
   '@codemirror/autocomplete@6.20.2':
     resolution: {integrity: sha512-G5FPkgIiLjOgZMjqVjvuKQ1rGPtHogLldJr33eFJdVLtmwY+giGrlv/ewljLz6b9BSQLkjxuwBc6g6omDM+YxQ==}
@@ -8221,8 +8221,8 @@ packages:
     cpu: [arm64]
     os: [android]
 
-  '@rolldown/binding-android-arm64@1.1.5':
-    resolution: {integrity: sha512-lZg8fqIv2v7FF237bwMgzGZEJvGL79/s5knJ/i6FmsGF4XXlzccZ4jb+TrFIxtSSxFtIpdsgrPZeMk1I9AFcyQ==}
+  '@rolldown/binding-android-arm64@1.1.8':
+    resolution: {integrity: sha512-yBy+BGoNYRh7qdsPTT8fj9nSrwEB/2LkIY9s0s9/PCsTNbrmJi0G0jS3PKJQ5NEbjnjbzkHqT7SN1ubuAykZ9w==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [android]
@@ -8233,8 +8233,8 @@ packages:
     cpu: [arm64]
     os: [darwin]
 
-  '@rolldown/binding-darwin-arm64@1.1.5':
-    resolution: {integrity: sha512-51Bnx9pNiMRKSUNtBfySkNJ9vMU9Hh3I1ozDd6gyPPYzaXCfnptUcEZxXGYFn+ul2dtcMUiqGR1Yai2K10uoTw==}
+  '@rolldown/binding-darwin-arm64@1.1.8':
+    resolution: {integrity: sha512-U/K7P+QWIVDhPKZwky0hZU3tSDZ8CW9BQp96ebyc8A9R5WumAgJxnNAm/85HmYNBmdoCpliRrL90nk61lBE/UQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [darwin]
@@ -8245,8 +8245,8 @@ packages:
     cpu: [x64]
     os: [darwin]
 
-  '@rolldown/binding-darwin-x64@1.1.5':
-    resolution: {integrity: sha512-Tm+gbfC0aHu1tBA/JvKQh32S0K6YgCHkiAF4/W6xX0K0RmNuc94VeK419dJoE65R5aRxmo+noZQSWrAMF6yb6g==}
+  '@rolldown/binding-darwin-x64@1.1.8':
+    resolution: {integrity: sha512-JBU0CYfyaKsTCJeTGVutZIY97nK+NqOXV534xiSiJI4Q60ZbxY8ouSb108pK9VRZXgIRg2g06dj5l8dHMXCtuw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [darwin]
@@ -8257,8 +8257,8 @@ packages:
     cpu: [x64]
     os: [freebsd]
 
-  '@rolldown/binding-freebsd-x64@1.1.5':
-    resolution: {integrity: sha512-JMzDKCCXq93YccG5gz3hvOs1oXRKAf0XYpfOS88e+wZrC8Iugj6j68867vrYZkvpDDpKn/KoKORThmchMpF6TA==}
+  '@rolldown/binding-freebsd-x64@1.1.8':
+    resolution: {integrity: sha512-pZGUfncYS01m4QVGsZn686UDTAVvG+McN/l7y6NXYU7o1AG+yelH0aQmwD2ahNT7fJUQ9OOLNxKI4AUXTV+stw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [freebsd]
@@ -8269,8 +8269,8 @@ packages:
     cpu: [arm]
     os: [linux]
 
-  '@rolldown/binding-linux-arm-gnueabihf@1.1.5':
-    resolution: {integrity: sha512-uML21j2K5TfPGutKxub+M+nLjZIrWjXQ5Grx4lCe/nimTj9B4L63zHpjXLl4y0L3mcm2htEQIb06oCG/szerNw==}
+  '@rolldown/binding-linux-arm-gnueabihf@1.1.8':
+    resolution: {integrity: sha512-VXquzD6435ouqkDS6WaB5pMfMKNR6X/hW5d5VcImYrPKU26QGo8pa27+WBpT+qVCxLLOuNekevcIClz4fFY/Qg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm]
     os: [linux]
@@ -8282,8 +8282,8 @@ packages:
     os: [linux]
     libc: [glibc]
 
-  '@rolldown/binding-linux-arm64-gnu@1.1.5':
-    resolution: {integrity: sha512-navSiuTMogvnQoZoM/v+l3ZWo50/NTwSHSzheABx/RCnmUPaKwq9qSo4Br2OYRs21+Fz8uFqITZM3H4opOB0/Q==}
+  '@rolldown/binding-linux-arm64-gnu@1.1.8':
+    resolution: {integrity: sha512-vv/iS1diZtqRuezB1SX01YOhn7zoR1So38V6JlpzSaPi84vkBTuNj9fOwo8PlEYewLu2UnSYfGJTWt82wE2zkQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [linux]
@@ -8296,22 +8296,22 @@ packages:
     os: [linux]
     libc: [musl]
 
-  '@rolldown/binding-linux-arm64-musl@1.1.5':
-    resolution: {integrity: sha512-lAryqH7IteztmCXQXk0etKj4wBQ7Gx5S6LjKhsgp9zb8I5bsuvU/2llH1hDQcjsFeqIsovMVN339/8pUDDBXxA==}
+  '@rolldown/binding-linux-arm64-musl@1.1.8':
+    resolution: {integrity: sha512-aZnX74L/zcKgZ4LwoAfRLkysIBzU2bpNszR7y8UCkABiTlaUsAM90NAfsV/Wn6kDU9TwMWQsxiqDL7q4pzVv4Q==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@rolldown/binding-linux-ppc64-gnu@1.1.5':
-    resolution: {integrity: sha512-fsK/sNBnxzBlL4O1JNrZakVQxPspqpED5dLtNsZS9oOKmtSpdNIzxH2kkol5HYTWJN47sE20ztMJPxfZ89qGOg==}
+  '@rolldown/binding-linux-ppc64-gnu@1.1.8':
+    resolution: {integrity: sha512-jv4AgWy8oNcXF4bqjlgpSB4mPzbitcA9DYusT3HKXRli/5+W2uBQCMrcC9v6IvyFgOTIcbck2gklp74wnogGYA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [ppc64]
     os: [linux]
     libc: [glibc]
 
-  '@rolldown/binding-linux-s390x-gnu@1.1.5':
-    resolution: {integrity: sha512-gLYb4BIadlfTOYT5gO503n8zQjXflgzpD0FcyKh0Mzx3rqCZKnHoJWV9xe1KXUJ5lx2JfcSHr/mhzS0PC/McAA==}
+  '@rolldown/binding-linux-s390x-gnu@1.1.8':
+    resolution: {integrity: sha512-xsB9p1k2D7WBPInrjl2SrDbJcOA9OK58JRarNxy0EW7Eir2NFkpt/CqB0TSl5hOhZbMbaOz27F0MGFh8vnY8Lw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [s390x]
     os: [linux]
@@ -8324,8 +8324,8 @@ packages:
     os: [linux]
     libc: [glibc]
 
-  '@rolldown/binding-linux-x64-gnu@1.1.5':
-    resolution: {integrity: sha512-FjcpEKUyJygHgs1o50VYNvkt5+7Le/VEdYt0AkRpkL33MnyQfwr8l5mXwMmfmTbyMPr5vJLC+8/Gd9gXnwU1QQ==}
+  '@rolldown/binding-linux-x64-gnu@1.1.8':
+    resolution: {integrity: sha512-TDdWNZPFqSwp103hVxTWQZi6iwOrwB+BJzw+Xsc0DjKrRI7HSfc2CxhafZi0cSa3Xb+Dkf88rvPaeRWgkvY8rA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [linux]
@@ -8338,8 +8338,8 @@ packages:
     os: [linux]
     libc: [musl]
 
-  '@rolldown/binding-linux-x64-musl@1.1.5':
-    resolution: {integrity: sha512-Me+PfPI2TMeOQk0gYWfLQZtTktrmzbr8cDboqX83XKc7UrgAi55gF+2dUkWdxd19n55Essp2yeca+O9N5rBxHg==}
+  '@rolldown/binding-linux-x64-musl@1.1.8':
+    resolution: {integrity: sha512-eh4qd+nhy+hBVGb/g+1c8iXMny985/kpyp5bcwfCiHd+G6+pbZAHhWfP7bDSQfe8rbKkU1BDAAu/yc3tSqKv+A==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [linux]
@@ -8351,8 +8351,8 @@ packages:
     cpu: [arm64]
     os: [openharmony]
 
-  '@rolldown/binding-openharmony-arm64@1.1.5':
-    resolution: {integrity: sha512-yc5WrLzXks6zCQfn9Oxr8pORKyl/pF+QjHmW/Qx3qu0oyrrNC+y2JLTU1E2rcWYAmzlnqngWXHQjy51VzW70Vw==}
+  '@rolldown/binding-openharmony-arm64@1.1.8':
+    resolution: {integrity: sha512-Krg6+XkBZYLQLhTMwM9nLVCoawzwOBqsMP0ID2GsFMjmFCFg/lot8bUP1Dsup8hAfSPzbEekupVtAW3mJ1mydA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [openharmony]
@@ -8362,8 +8362,8 @@ packages:
     engines: {node: '>=14.0.0'}
     cpu: [wasm32]
 
-  '@rolldown/binding-wasm32-wasi@1.1.5':
-    resolution: {integrity: sha512-VbQGPX2b4r48TAMIM2cjgluIM1HYutm4pcTEJsle7iEP7sB1dFqtPLBVbdLAZCxy1txCcPxf4QFf4v8uvltPqA==}
+  '@rolldown/binding-wasm32-wasi@1.1.8':
+    resolution: {integrity: sha512-e9eQU3d7fcxLVgChl2ptJsPqBg+4R46n8u8PNm5iovRGFyEfsZdSpyHoVzwGr6pqJzByzgkh/PgQXYHriPr6Eg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [wasm32]
 
@@ -8373,8 +8373,8 @@ packages:
     cpu: [arm64]
     os: [win32]
 
-  '@rolldown/binding-win32-arm64-msvc@1.1.5':
-    resolution: {integrity: sha512-gHv82k63z4qpV5+Q1y/12KrK0ltWBukVDI8nZcbT7Tt/ZlOIVwppazneq0F93oDxTo3IgAMEDIoQh3E2n6mVsw==}
+  '@rolldown/binding-win32-arm64-msvc@1.1.8':
+    resolution: {integrity: sha512-s+I5YiLU2lUp4lw4WLPDjImKWRlGDhOZoXiNsDHyjXOJrt4X9NZGGP6cCC8Cu+DxSd4j0L6m1mImtr5qlGDx/g==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [win32]
@@ -8391,8 +8391,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@rolldown/binding-win32-x64-msvc@1.1.5':
-    resolution: {integrity: sha512-tTZuDBPw85tEN5PQi1pnEBzDy0Z49HtScLAbD5t6hyeU92A95pRWaSMw1GZZi/RwgSgUIl0xrSlXIT/9QzvYSA==}
+  '@rolldown/binding-win32-x64-msvc@1.1.8':
+    resolution: {integrity: sha512-nOq87ZXHflxsdEWeNTkD3KjqV5+QxvM/nRYyZlbnlpkxdlUvnifC+oM2hVxQ02SFztT7ReqoqMyvcM4T9T/BQg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [win32]
@@ -9718,8 +9718,8 @@ packages:
     peerDependencies:
       react: 19.2.3
 
-  '@wso2/oxygen-ui@1.0.0':
-    resolution: {integrity: sha512-uLWE/qTXvd3LjAuuayk19SWmWVdlQ6zzjt8ZVKUtH4E/vGfvej5/BAZWh0V7WpcnFwGt4aIYj2hRM4DkVz7TpQ==}
+  '@wso2/oxygen-ui@1.0.1':
+    resolution: {integrity: sha512-RiPm11/8zPX2CtbNgGrPPqo/lG0viS/VpMm/ZLQRfmKUtydfsWYYQw418nMAs1KISflkOgp2KZwvX8YUGV+hDw==}
     hasBin: true
     peerDependencies:
       '@wso2/oxygen-ui-icons-react': '>=0.1.0'
@@ -14358,8 +14358,8 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
 
-  rolldown@1.1.5:
-    resolution: {integrity: sha512-t9z29cJjXf/vxQ8dyhCSpt6H6aSwHTk8cT5I3iy6SMXuFpk5mB6PL6XfC8PCwrPTx93udwKUm9HRteAlTGBLiA==}
+  rolldown@1.1.8:
+    resolution: {integrity: sha512-YvKOji41VFBeXSo2yPDwZDI+0k4MY6zpRDDHjVdfeiVJB2KvOfGuXAKlLtrS2cgMNd9kCBxM9Z+gmuc0H84UOw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
 
@@ -15335,8 +15335,8 @@ packages:
     peerDependencies:
       vite: '>=8.0.16'
 
-  vite@8.1.6:
-    resolution: {integrity: sha512-aRAHIxx5SW5zc1sMqFwJU/t5qaFfXb5Hj0J7W0VXihu/X99+346tz6080tO1T1xVIJORX/b3zVTXGFqUXh35uw==}
+  vite@8.1.7:
+    resolution: {integrity: sha512-VUfShUOzJPHXz1o6YpAy92kkbuke3SWfEnHzFKg6oIc+tfXHgSiIz36RhKR4UP0FvJaY8Ku/NPFjMRodAccWWg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
     peerDependencies:
@@ -16811,11 +16811,11 @@ snapshots:
       unplugin: 1.16.1
       zod: 4.6.6
 
-  '@codecov/vite-plugin@2.0.1(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))':
+  '@codecov/vite-plugin@2.0.1(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))':
     dependencies:
       '@codecov/bundler-plugin-core': 2.0.1
       unplugin: 1.16.1
-      vite: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+      vite: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
 
   '@codemirror/autocomplete@6.20.2':
     dependencies:
@@ -19965,67 +19965,67 @@ snapshots:
   '@rolldown/binding-android-arm64@1.0.0-beta.45':
     optional: true
 
-  '@rolldown/binding-android-arm64@1.1.5':
+  '@rolldown/binding-android-arm64@1.1.8':
     optional: true
 
   '@rolldown/binding-darwin-arm64@1.0.0-beta.45':
     optional: true
 
-  '@rolldown/binding-darwin-arm64@1.1.5':
+  '@rolldown/binding-darwin-arm64@1.1.8':
     optional: true
 
   '@rolldown/binding-darwin-x64@1.0.0-beta.45':
     optional: true
 
-  '@rolldown/binding-darwin-x64@1.1.5':
+  '@rolldown/binding-darwin-x64@1.1.8':
     optional: true
 
   '@rolldown/binding-freebsd-x64@1.0.0-beta.45':
     optional: true
 
-  '@rolldown/binding-freebsd-x64@1.1.5':
+  '@rolldown/binding-freebsd-x64@1.1.8':
     optional: true
 
   '@rolldown/binding-linux-arm-gnueabihf@1.0.0-beta.45':
     optional: true
 
-  '@rolldown/binding-linux-arm-gnueabihf@1.1.5':
+  '@rolldown/binding-linux-arm-gnueabihf@1.1.8':
     optional: true
 
   '@rolldown/binding-linux-arm64-gnu@1.0.0-beta.45':
     optional: true
 
-  '@rolldown/binding-linux-arm64-gnu@1.1.5':
+  '@rolldown/binding-linux-arm64-gnu@1.1.8':
     optional: true
 
   '@rolldown/binding-linux-arm64-musl@1.0.0-beta.45':
     optional: true
 
-  '@rolldown/binding-linux-arm64-musl@1.1.5':
+  '@rolldown/binding-linux-arm64-musl@1.1.8':
     optional: true
 
-  '@rolldown/binding-linux-ppc64-gnu@1.1.5':
+  '@rolldown/binding-linux-ppc64-gnu@1.1.8':
     optional: true
 
-  '@rolldown/binding-linux-s390x-gnu@1.1.5':
+  '@rolldown/binding-linux-s390x-gnu@1.1.8':
     optional: true
 
   '@rolldown/binding-linux-x64-gnu@1.0.0-beta.45':
     optional: true
 
-  '@rolldown/binding-linux-x64-gnu@1.1.5':
+  '@rolldown/binding-linux-x64-gnu@1.1.8':
     optional: true
 
   '@rolldown/binding-linux-x64-musl@1.0.0-beta.45':
     optional: true
 
-  '@rolldown/binding-linux-x64-musl@1.1.5':
+  '@rolldown/binding-linux-x64-musl@1.1.8':
     optional: true
 
   '@rolldown/binding-openharmony-arm64@1.0.0-beta.45':
     optional: true
 
-  '@rolldown/binding-openharmony-arm64@1.1.5':
+  '@rolldown/binding-openharmony-arm64@1.1.8':
     optional: true
 
   '@rolldown/binding-wasm32-wasi@1.0.0-beta.45(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.3)':
@@ -20036,7 +20036,7 @@ snapshots:
       - '@emnapi/runtime'
     optional: true
 
-  '@rolldown/binding-wasm32-wasi@1.1.5':
+  '@rolldown/binding-wasm32-wasi@1.1.8':
     dependencies:
       '@emnapi/core': 1.11.1
       '@emnapi/runtime': 1.11.1
@@ -20046,7 +20046,7 @@ snapshots:
   '@rolldown/binding-win32-arm64-msvc@1.0.0-beta.45':
     optional: true
 
-  '@rolldown/binding-win32-arm64-msvc@1.1.5':
+  '@rolldown/binding-win32-arm64-msvc@1.1.8':
     optional: true
 
   '@rolldown/binding-win32-ia32-msvc@1.0.0-beta.45':
@@ -20055,29 +20055,29 @@ snapshots:
   '@rolldown/binding-win32-x64-msvc@1.0.0-beta.45':
     optional: true
 
-  '@rolldown/binding-win32-x64-msvc@1.1.5':
+  '@rolldown/binding-win32-x64-msvc@1.1.8':
     optional: true
 
-  '@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.13)(rolldown@1.1.5)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))':
+  '@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.13)(rolldown@1.1.8)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))':
     dependencies:
       '@babel/core': 7.29.7(supports-color@10.2.2)
       picomatch: 4.0.4
-      rolldown: 1.1.5
+      rolldown: 1.1.8
     optionalDependencies:
       '@babel/plugin-transform-runtime': 7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)
       '@babel/runtime': 7.29.13
-      vite: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+      vite: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
     optional: true
 
-  '@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.5)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))':
+  '@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.8)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))':
     dependencies:
       '@babel/core': 7.29.7(supports-color@10.2.2)
       picomatch: 4.0.4
-      rolldown: 1.1.5
+      rolldown: 1.1.8
     optionalDependencies:
       '@babel/plugin-transform-runtime': 7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)
       '@babel/runtime': 7.29.2
-      vite: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+      vite: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
 
   '@rolldown/pluginutils@1.0.0-beta.45': {}
 
@@ -21514,11 +21514,11 @@ snapshots:
 
   '@vercel/oidc@3.1.0': {}
 
-  '@vitejs/plugin-basic-ssl@2.3.0(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))':
+  '@vitejs/plugin-basic-ssl@2.3.0(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))':
     dependencies:
-      vite: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+      vite: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
 
-  '@vitejs/plugin-react@5.2.0(supports-color@10.2.2)(vite@8.1.6(@types/node@25.0.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))':
+  '@vitejs/plugin-react@5.2.0(supports-color@10.2.2)(vite@8.1.7(@types/node@25.0.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))':
     dependencies:
       '@babel/core': 7.29.7(supports-color@10.2.2)
       '@babel/plugin-transform-react-jsx-self': 7.29.7(@babel/core@7.29.7(supports-color@10.2.2))
@@ -21526,48 +21526,48 @@ snapshots:
       '@rolldown/pluginutils': 1.0.0-rc.3
       '@types/babel__core': 7.20.5
       react-refresh: 0.18.0
-      vite: 8.1.6(@types/node@25.0.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+      vite: 8.1.7(@types/node@25.0.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
     transitivePeerDependencies:
       - supports-color
 
-  '@vitejs/plugin-react@6.0.2(@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.13)(rolldown@1.1.5)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))':
+  '@vitejs/plugin-react@6.0.2(@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.13)(rolldown@1.1.8)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))':
     dependencies:
       '@rolldown/pluginutils': 1.0.1
-      vite: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+      vite: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
     optionalDependencies:
-      '@rolldown/plugin-babel': 0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.13)(rolldown@1.1.5)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+      '@rolldown/plugin-babel': 0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.13)(rolldown@1.1.8)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
 
-  '@vitejs/plugin-react@6.0.2(@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.5)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)))(babel-plugin-react-compiler@19.1.0-rc.3)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))':
+  '@vitejs/plugin-react@6.0.2(@rolldown/plugin-babel@0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.8)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)))(babel-plugin-react-compiler@19.1.0-rc.3)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))':
     dependencies:
       '@rolldown/pluginutils': 1.0.1
-      vite: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+      vite: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
     optionalDependencies:
-      '@rolldown/plugin-babel': 0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.5)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+      '@rolldown/plugin-babel': 0.2.3(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.2)(rolldown@1.1.8)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       babel-plugin-react-compiler: 19.1.0-rc.3
 
-  '@vitest/browser-playwright@4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)':
+  '@vitest/browser-playwright@4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)':
     dependencies:
-      '@vitest/browser': 4.1.12(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
-      '@vitest/mocker': 4.1.12(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+      '@vitest/browser': 4.1.12(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+      '@vitest/mocker': 4.1.12(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       playwright: 1.60.0
       tinyrainbow: 3.1.0
-      vitest: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+      vitest: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
     transitivePeerDependencies:
       - bufferutil
       - msw
       - utf-8-validate
       - vite
 
-  '@vitest/browser@4.1.12(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)':
+  '@vitest/browser@4.1.12(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)':
     dependencies:
       '@blazediff/core': 1.9.1
-      '@vitest/mocker': 4.1.12(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+      '@vitest/mocker': 4.1.12(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       '@vitest/utils': 4.1.12
       magic-string: 0.30.21
       pngjs: 7.0.0
       sirv: 3.0.2
       tinyrainbow: 3.1.0
-      vitest: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+      vitest: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
@@ -21587,7 +21587,7 @@ snapshots:
       magicast: 0.5.2
       obug: 2.1.1
       tinyrainbow: 3.1.0
-      vitest: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+      vitest: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
     transitivePeerDependencies:
       - supports-color
 
@@ -21599,7 +21599,7 @@ snapshots:
     optionalDependencies:
       '@typescript-eslint/eslint-plugin': 8.57.2(@typescript-eslint/parser@8.57.2(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3))(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3)
       typescript: 5.9.3
-      vitest: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+      vitest: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
     transitivePeerDependencies:
       - supports-color
 
@@ -21612,13 +21612,13 @@ snapshots:
       chai: 6.2.2
       tinyrainbow: 3.1.0
 
-  '@vitest/mocker@4.1.12(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))':
+  '@vitest/mocker@4.1.12(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))':
     dependencies:
       '@vitest/spy': 4.1.12
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+      vite: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
 
   '@vitest/pretty-format@4.1.12':
     dependencies:
@@ -21825,7 +21825,7 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
 
-  '@wso2/oxygen-ui@1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)':
+  '@wso2/oxygen-ui@1.0.1(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)':
     dependencies:
       '@emotion/cache': 11.14.0
       '@emotion/react': 11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
@@ -27374,35 +27374,35 @@ snapshots:
       - '@emnapi/core'
       - '@emnapi/runtime'
 
-  rolldown@1.1.5:
+  rolldown@1.1.8:
     dependencies:
       '@oxc-project/types': 0.139.0
       '@rolldown/pluginutils': 1.0.1
     optionalDependencies:
-      '@rolldown/binding-android-arm64': 1.1.5
-      '@rolldown/binding-darwin-arm64': 1.1.5
-      '@rolldown/binding-darwin-x64': 1.1.5
-      '@rolldown/binding-freebsd-x64': 1.1.5
-      '@rolldown/binding-linux-arm-gnueabihf': 1.1.5
-      '@rolldown/binding-linux-arm64-gnu': 1.1.5
-      '@rolldown/binding-linux-arm64-musl': 1.1.5
-      '@rolldown/binding-linux-ppc64-gnu': 1.1.5
-      '@rolldown/binding-linux-s390x-gnu': 1.1.5
-      '@rolldown/binding-linux-x64-gnu': 1.1.5
-      '@rolldown/binding-linux-x64-musl': 1.1.5
-      '@rolldown/binding-openharmony-arm64': 1.1.5
-      '@rolldown/binding-wasm32-wasi': 1.1.5
-      '@rolldown/binding-win32-arm64-msvc': 1.1.5
-      '@rolldown/binding-win32-x64-msvc': 1.1.5
+      '@rolldown/binding-android-arm64': 1.1.8
+      '@rolldown/binding-darwin-arm64': 1.1.8
+      '@rolldown/binding-darwin-x64': 1.1.8
+      '@rolldown/binding-freebsd-x64': 1.1.8
+      '@rolldown/binding-linux-arm-gnueabihf': 1.1.8
+      '@rolldown/binding-linux-arm64-gnu': 1.1.8
+      '@rolldown/binding-linux-arm64-musl': 1.1.8
+      '@rolldown/binding-linux-ppc64-gnu': 1.1.8
+      '@rolldown/binding-linux-s390x-gnu': 1.1.8
+      '@rolldown/binding-linux-x64-gnu': 1.1.8
+      '@rolldown/binding-linux-x64-musl': 1.1.8
+      '@rolldown/binding-openharmony-arm64': 1.1.8
+      '@rolldown/binding-wasm32-wasi': 1.1.8
+      '@rolldown/binding-win32-arm64-msvc': 1.1.8
+      '@rolldown/binding-win32-x64-msvc': 1.1.8
 
-  rollup-plugin-visualizer@6.0.5(rolldown@1.1.5):
+  rollup-plugin-visualizer@6.0.5(rolldown@1.1.8):
     dependencies:
       open: 8.4.2
       picomatch: 4.0.4
       source-map: 0.7.6
       yargs: 17.7.2
     optionalDependencies:
-      rolldown: 1.1.5
+      rolldown: 1.1.8
 
   roughjs@4.6.6:
     dependencies:
@@ -28482,23 +28482,23 @@ snapshots:
       '@types/unist': 3.0.3
       vfile-message: 4.0.3
 
-  vite-plugin-svgr@5.2.0(supports-color@10.2.2)(typescript@5.9.3)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)):
+  vite-plugin-svgr@5.2.0(supports-color@10.2.2)(typescript@5.9.3)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)):
     dependencies:
       '@rollup/pluginutils': 5.3.0
       '@svgr/core': 8.1.0(supports-color@10.2.2)(typescript@5.9.3)
       '@svgr/plugin-jsx': 8.1.0(@svgr/core@8.1.0(supports-color@10.2.2)(typescript@5.9.3))(supports-color@10.2.2)
-      vite: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+      vite: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
     transitivePeerDependencies:
       - rollup
       - supports-color
       - typescript
 
-  vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3):
+  vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3):
     dependencies:
       lightningcss: 1.32.0
       picomatch: 4.0.4
       postcss: 8.5.23
-      rolldown: 1.1.5
+      rolldown: 1.1.8
       tinyglobby: 0.2.17
     optionalDependencies:
       '@types/node': 24.7.2
@@ -28509,12 +28509,12 @@ snapshots:
       tsx: 4.22.4
       yaml: 2.8.3
 
-  vite@8.1.6(@types/node@25.0.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3):
+  vite@8.1.7(@types/node@25.0.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3):
     dependencies:
       lightningcss: 1.32.0
       picomatch: 4.0.4
       postcss: 8.5.23
-      rolldown: 1.1.5
+      rolldown: 1.1.8
       tinyglobby: 0.2.17
     optionalDependencies:
       '@types/node': 25.0.2
@@ -28525,10 +28525,10 @@ snapshots:
       tsx: 4.22.4
       yaml: 2.8.3
 
-  vitest@4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)):
+  vitest@4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.7.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-istanbul@4.1.12)(jsdom@27.0.1(supports-color@10.2.2))(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)):
     dependencies:
       '@vitest/expect': 4.1.12
-      '@vitest/mocker': 4.1.12(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
+      '@vitest/mocker': 4.1.12(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))
       '@vitest/pretty-format': 4.1.12
       '@vitest/runner': 4.1.12
       '@vitest/snapshot': 4.1.12
@@ -28545,12 +28545,12 @@ snapshots:
       tinyexec: 1.1.2
       tinyglobby: 0.2.17
       tinyrainbow: 3.1.0
-      vite: 8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
+      vite: 8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@opentelemetry/api': 1.9.0
       '@types/node': 24.7.2
-      '@vitest/browser-playwright': 4.1.12(playwright@1.60.0)(vite@8.1.6(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
+      '@vitest/browser-playwright': 4.1.12(playwright@1.60.0)(vite@8.1.7(@types/node@24.7.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.22.4)(yaml@2.8.3))(vitest@4.1.12)
       '@vitest/coverage-istanbul': 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       jsdom: 27.0.1(supports-color@10.2.2)
     transitivePeerDependencies:

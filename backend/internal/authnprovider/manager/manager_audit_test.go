@@ -135,7 +135,8 @@ func (s *ManagerAuditTestSuite) requireOnlyEvent(events []publishedEvent, userID
 	s.Equal(user, event.payload.Target())
 	s.Equal(audit.ActionEnroll, event.payload.Action())
 	s.Equal(outcome, event.payload.Outcome())
-	s.Empty(event.payload.Details())
+	s.Equal(map[string]string{audit.DetailCredentialType: authnprovidercm.CredentialTypePasskey},
+		event.payload.Details(), "the enrolled credential type is recorded, as for a removal")
 	if outcome.Result == audit.ResultSucceeded {
 		s.Equal(user, event.payload.Subject())
 		s.Equal(audit.Actor{Type: audit.ActorTypeUser, ID: userID}, event.payload.Actor())
@@ -185,6 +186,22 @@ func (s *ManagerAuditTestSuite) TestEnroll_PublishesOneEventPerAttempt() {
 			s.requireOnlyEvent(published(), tc.userID, tc.outcome)
 		})
 	}
+}
+
+func (s *ManagerAuditTestSuite) TestEnroll_RecordsTheAuthenticatorAppCredentialType() {
+	bus, published := newRecordingBus(s.T())
+	credentials := map[string]interface{}{authnprovidercm.CredentialTypeTOTP: map[string]interface{}{}}
+	s.provider.On("Enroll", mock.Anything, map[string]interface{}(nil), credentials,
+		(*providers.AuthnMetadata)(nil)).Return(enrolledUser(), (*tidcommon.ServiceError)(nil)).Once()
+
+	_, _, svcErr := s.manager(bus).Enroll(context.Background(), nil, credentials, nil, nil, providers.AuthUser{})
+
+	s.Require().Nil(svcErr)
+	events := published()
+	s.Require().Len(events, 1)
+	s.Equal(audit.EventUserCredentialEnroll, events[0].name)
+	s.Equal(map[string]string{audit.DetailCredentialType: authnprovidercm.CredentialTypeTOTP},
+		events[0].payload.Details())
 }
 
 // The credential is already stored when the subject check refuses the user, so the enrollment succeeded.

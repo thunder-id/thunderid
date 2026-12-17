@@ -71,6 +71,12 @@ packages:
           structname: '{{.InterfaceName}}Mock'
           pkgname: gateway
           filename: "{{.InterfaceName}}_mock_test.go"
+      defaultGatewayClientInterface:
+        config:
+          dir: internal/gateway
+          structname: '{{.InterfaceName}}Mock'
+          pkgname: gateway
+          filename: "{{.InterfaceName}}_mock_test.go"
 
   github.com/thunder-id/thunderid/internal/oauth/oauth2/tokenservice:
     interfaces:
@@ -668,6 +674,17 @@ packages:
       translationAdapter:
       groupAdapter:
       userAdapter:
+      flowAdapter:
+      RuntimeTarget:
+
+  github.com/thunder-id/thunderid/internal/system/export:
+    config:
+      dir: internal/system/export
+      structname: '{{.InterfaceName}}Mock'
+      pkgname: export
+      filename: "{{.InterfaceName}}_mock_test.go"
+    interfaces:
+      RuntimeSource:
 
   github.com/thunder-id/thunderid/internal/system/resourcedependency:
     config:

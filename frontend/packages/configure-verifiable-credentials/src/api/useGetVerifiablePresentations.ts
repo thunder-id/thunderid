@@ -12,16 +12,29 @@ import type {VPListResponse} from '../models/vp';
  * given.
  *
  * @param projectId - List only the presentation definitions of this project
+ * @param includeAll - Without a project, also list the presentation definitions of every project
  */
-export default function useGetVerifiablePresentations(projectId?: string): UseQueryResult<VPListResponse> {
+export default function useGetVerifiablePresentations(
+  projectId?: string,
+  includeAll?: boolean,
+): UseQueryResult<VPListResponse> {
   const {http} = useThunderID();
   const {getServerUrl} = useConfig();
 
   return useQuery<VPListResponse>({
-    queryKey: [VerifiablePresentationQueryKeys.VPS, ...(projectId ? [{projectId}] : [])],
+    queryKey: [
+      VerifiablePresentationQueryKeys.VPS,
+      ...(projectId ? [{projectId}] : []),
+      ...(includeAll ? [{includeAll}] : []),
+    ],
     queryFn: async (): Promise<VPListResponse> => {
       const serverUrl: string = getServerUrl();
-      const query: string = projectId ? `?${new URLSearchParams({projectId}).toString()}` : '';
+      const params = new URLSearchParams({
+        ...(projectId ? {projectId} : {}),
+        ...(includeAll ? {includeAll: 'true'} : {}),
+      });
+      const search: string = params.toString();
+      const query: string = search ? `?${search}` : '';
       const response: {data: VPListResponse} = await http.request({
         url: `${serverUrl}/openid4vp/presentation-definitions${query}`,
         method: 'GET',

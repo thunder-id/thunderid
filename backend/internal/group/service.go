@@ -168,12 +168,12 @@ func (gs *groupService) GetGroupList(ctx context.Context, limit, offset int, fil
 	return gs.getGroupList(ctx, limit, offset, filters, includeDisplay, false, "")
 }
 
-// GetOrganizationGroupList retrieves the organization-view list of groups. On a deployment that serves
-// projects, a caller who can list every group sees only the groups outside projects unless includeAll is set.
+// GetOrganizationGroupList retrieves the organization-view list of groups. A caller who can list every group
+// sees only the groups outside projects unless includeAll is set.
 func (gs *groupService) GetOrganizationGroupList(ctx context.Context, limit, offset int,
 	filters map[string]interface{}, includeDisplay, includeAll bool) (*GroupListResponse, *tidcommon.ServiceError) {
 	return gs.getGroupList(ctx, limit, offset, filters, includeDisplay,
-		!includeAll && gs.projectValidator != nil, utils.IncludeAllQueryParam(includeAll))
+		!includeAll, utils.IncludeAllQueryParam(includeAll))
 }
 
 // getGroupList lists groups for GetGroupList and GetOrganizationGroupList. excludeProjects leaves out the

@@ -70,7 +70,7 @@ func registerMCPTools(server *mcp.Server, themeMgtService ThemeMgtServiceInterfa
 		Name: "list_themes",
 		Description: `List all themes with summary information (ID, handle, display name). ` +
 			`Pass projectId to list only the themes of a project. ` +
-			`Without it, a Control Plane where projects are optional lists only the themes outside projects, ` +
+			`Without it, a deployment where projects are optional lists only the themes outside projects, ` +
 			`unless includeAll is set. ` +
 			`Use get_theme_by_id to retrieve full color and typography configuration for a specific theme.`,
 		Annotations: &mcp.ToolAnnotations{

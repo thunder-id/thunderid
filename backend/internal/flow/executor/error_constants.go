@@ -200,17 +200,17 @@ var (
 		},
 	}
 
-	// ErrInvalidFederatedUser is returned when the federated user information is invalid during authentication.
+	// ErrInvalidFederatedUser is returned when the federated account does not match the user the flow already holds.
 	ErrInvalidFederatedUser = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "FET-1014",
 		Error: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.invalid_federated_user",
-			DefaultValue: "Invalid federated user",
+			DefaultValue: "Signed in with a different account",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.invalid_federated_user_desc",
-			DefaultValue: "The federated user information is invalid or inconsistent",
+			DefaultValue: "The account you signed in with is not the one expected here.",
 		},
 	}
 
@@ -1919,6 +1919,78 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.sms_send_failed_description",
 			DefaultValue: "The SMS provider could not deliver the message",
+		},
+	}
+
+	// ErrInvalidTOTPCode is returned when an authenticator app code is wrong or was already used.
+	ErrInvalidTOTPCode = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1148",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.invalid_totp_code",
+			DefaultValue: "Invalid code",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.invalid_totp_code_desc",
+			DefaultValue: "The code is incorrect. Enter the current code from your authenticator app",
+		},
+	}
+	// ErrTOTPFirstFactorRequired is returned when the authenticator app step runs before another step has
+	// authenticated the user, or when the authenticated user has no local account, as after a federated sign-in
+	// that allows one.
+	ErrTOTPFirstFactorRequired = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1149",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_first_factor_required",
+			DefaultValue: "First factor required",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_first_factor_required_desc",
+			DefaultValue: "An authenticator app code can only be used by a local user signed in with another method",
+		},
+	}
+	// ErrTOTPEnrollmentRestarted is returned with a new QR code when the previous enrollment expired or ran
+	// out of attempts, so the user replaces the entry they added for the old one.
+	ErrTOTPEnrollmentRestarted = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1150",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_enrollment_restarted",
+			DefaultValue: "Set up your authenticator app again",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "flows.executor.errors.totp_enrollment_restarted_desc",
+			DefaultValue: "The previous setup can no longer be used. Delete the entry you added for it " +
+				"from your authenticator app, then add this one",
+		},
+	}
+	// ErrTOTPAlreadyEnrolled is returned when an enrollment cannot start because the user has an authenticator
+	// app by then, as when another enrollment finished meanwhile.
+	ErrTOTPAlreadyEnrolled = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1151",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_already_enrolled",
+			DefaultValue: "Authenticator app already set up",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_already_enrolled_desc",
+			DefaultValue: "An authenticator app was set up for this account meanwhile. Sign in again to use it",
+		},
+	}
+	// ErrTOTPDeclarativeUser is returned when the user has no authenticator app and is declared in a resource
+	// file, so no app can be set up for them.
+	ErrTOTPDeclarativeUser = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1152",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_declarative_user",
+			DefaultValue: "Authenticator app not available",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_declarative_user_desc",
+			DefaultValue: "An authenticator app cannot be set up for this account. Contact your administrator",
 		},
 	}
 )

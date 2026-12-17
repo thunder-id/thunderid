@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import userEvent from '@testing-library/user-event';
-import {render, screen, waitFor} from '@thunderid/test-utils';
+import {render, screen, waitFor, within} from '@thunderid/test-utils';
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 import * as useAddRoleAssignmentsModule from '../../../../api/useAddRoleAssignments';
 import * as useRemoveRoleAssignmentModule from '../../../../api/useRemoveRoleAssignment';
@@ -254,145 +254,79 @@ describe('EditAssignmentsSettings', () => {
   });
 
   describe('Remove Assignment', () => {
-    it('should call removeRoleAssignment.mutate when remove is triggered', async () => {
+    it('should ask for confirmation before removing an assignment', async () => {
       const user = userEvent.setup();
       renderComponent();
 
       await user.click(screen.getByTestId('remove-btn'));
+
+      expect(screen.getByRole('dialog')).toHaveTextContent('Are you sure you want to remove user-1 from this role?');
+      expect(mockRemoveMutate).not.toHaveBeenCalled();
+    });
+
+    it('should remove the assignment and close the confirmation when it is confirmed', async () => {
+      const user = userEvent.setup();
+      mockRemoveMutate.mockImplementation(
+        (_variables: unknown, options: {onSuccess?: () => void; onError?: (error: Error) => void}) => {
+          options?.onSuccess?.();
+        },
+      );
+      renderComponent();
+
+      await user.click(screen.getByTestId('remove-btn'));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', {name: 'Remove'}));
 
       expect(mockRemoveMutate).toHaveBeenCalledTimes(1);
       expect(mockRemoveMutate).toHaveBeenCalledWith(
         {roleId: 'role-1', assignment: {id: 'user-1', type: 'user'}},
         expect.any(Object),
       );
-    });
-
-    it('should clear the remove error on a successful remove retry', async () => {
-      const user = userEvent.setup();
-
-      mockRemoveMutate.mockImplementationOnce(
-        (_variables: unknown, options: {onSuccess?: () => void; onError?: (error: Error) => void}) => {
-          options?.onError?.(new Error('Some error'));
-        },
-      );
-
-      renderComponent();
-
-      await user.click(screen.getByTestId('remove-btn'));
-
       await waitFor(() => {
-        expect(screen.getByText('Failed to remove assignment. Please try again.')).toBeInTheDocument();
-      });
-
-      mockRemoveMutate.mockImplementation(
-        (_variables: unknown, options: {onSuccess?: () => void; onError?: (error: Error) => void}) => {
-          options?.onSuccess?.();
-        },
-      );
-
-      await user.click(screen.getByTestId('remove-btn'));
-
-      await waitFor(() => {
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       });
     });
 
-    it('should not clear an unrelated add error still shown in the open dialog on a successful remove', async () => {
+    it('should keep the assignment when the confirmation is cancelled', async () => {
       const user = userEvent.setup();
-
-      mockAddMutate.mockImplementation(
-        (_variables: unknown, options: {onSuccess?: () => void; onError?: (error: Error) => void}) => {
-          options?.onError?.(new Error('Some error'));
-        },
-      );
-      mockRemoveMutate.mockImplementation(
-        (_variables: unknown, options: {onSuccess?: () => void; onError?: (error: Error) => void}) => {
-          options?.onSuccess?.();
-        },
-      );
-
       renderComponent();
 
-      await user.click(screen.getByRole('button', {name: 'Add'}));
-      await user.click(screen.getByTestId('confirm-add'));
-
-      await waitFor(() => {
-        expect(screen.getByText('Failed to add assignment. Please try again.')).toBeInTheDocument();
-      });
-
       await user.click(screen.getByTestId('remove-btn'));
+      await user.click(screen.getByRole('button', {name: 'Cancel'}));
 
       await waitFor(() => {
-        expect(mockRemoveMutate).toHaveBeenCalled();
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       });
-      // The add dialog's own error is unrelated to the remove action and stays visible.
-      expect(screen.getByText('Failed to add assignment. Please try again.')).toBeInTheDocument();
+      expect(mockRemoveMutate).not.toHaveBeenCalled();
     });
 
-    it('should show error alert on remove failure', async () => {
+    it('should not open the confirmation when the role is read-only', async () => {
       const user = userEvent.setup();
-      mockRemoveMutate.mockImplementation(
-        (_variables: unknown, options: {onSuccess?: () => void; onError?: (error: Error) => void}) => {
-          options?.onError?.(new Error('Remove failed'));
-        },
-      );
-
-      renderComponent();
+      render(<EditAssignmentsSettings roleId="role-1" isReadOnly />);
 
       await user.click(screen.getByTestId('remove-btn'));
 
-      await waitFor(() => {
-        expect(screen.getByText('Failed to remove assignment. Please try again.')).toBeInTheDocument();
-      });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('should show mapped error message when the role no longer exists on remove', async () => {
+    it('should drop the pending removal when the page moves to another role and back', async () => {
       const user = userEvent.setup();
-      mockRemoveMutate.mockImplementation(
-        (_variables: unknown, options: {onSuccess?: () => void; onError?: (error: Error) => void}) => {
-          const error = new Error('Request failed') as Error & {response?: {data?: {code: string}}};
-          error.response = {data: {code: 'ROL-1003'}};
-          options?.onError?.(error);
-        },
-      );
-
-      renderComponent();
+      const {rerender} = render(<EditAssignmentsSettings roleId="role-1" />);
 
       await user.click(screen.getByTestId('remove-btn'));
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
 
-      await waitFor(() => {
-        expect(screen.getByText('This role no longer exists. It may have already been deleted.')).toBeInTheDocument();
-      });
+      rerender(<EditAssignmentsSettings roleId="role-2" />);
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      rerender(<EditAssignmentsSettings roleId="role-1" />);
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(mockRemoveMutate).not.toHaveBeenCalled();
     });
   });
 
   describe('Error Handling', () => {
-    it('should clear error alert when close button is clicked', async () => {
-      const user = userEvent.setup();
-      mockRemoveMutate.mockImplementation(
-        (_variables: unknown, options: {onSuccess?: () => void; onError?: (error: Error) => void}) => {
-          options?.onError?.(new Error('Some error'));
-        },
-      );
-
-      renderComponent();
-
-      await user.click(screen.getByTestId('remove-btn'));
-
-      await waitFor(() => {
-        expect(screen.getByRole('alert')).toBeInTheDocument();
-      });
-
-      const closeButton = screen.getByRole('alert').querySelector('button');
-      if (closeButton) {
-        await user.click(closeButton);
-      }
-
-      await waitFor(() => {
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-      });
-    });
-
     it('should clear the add error and close the dialog on a successful add', async () => {
       const user = userEvent.setup();
 
@@ -422,38 +356,6 @@ describe('EditAssignmentsSettings', () => {
       await waitFor(() => {
         expect(screen.queryByTestId('add-dialog')).not.toBeInTheDocument();
       });
-    });
-
-    it('should not clear an unrelated remove error on a successful add', async () => {
-      const user = userEvent.setup();
-
-      mockRemoveMutate.mockImplementation(
-        (_variables: unknown, options: {onSuccess?: () => void; onError?: (error: Error) => void}) => {
-          options?.onError?.(new Error('Previous error'));
-        },
-      );
-      mockAddMutate.mockImplementation(
-        (_variables: unknown, options: {onSuccess?: () => void; onError?: (error: Error) => void}) => {
-          options?.onSuccess?.();
-        },
-      );
-
-      renderComponent();
-
-      await user.click(screen.getByTestId('remove-btn'));
-
-      await waitFor(() => {
-        expect(screen.getByText('Failed to remove assignment. Please try again.')).toBeInTheDocument();
-      });
-
-      await user.click(screen.getByRole('button', {name: 'Add'}));
-      await user.click(screen.getByTestId('confirm-add'));
-
-      await waitFor(() => {
-        expect(screen.queryByTestId('add-dialog')).not.toBeInTheDocument();
-      });
-      // The tab's remove error is unrelated to the add action and stays visible.
-      expect(screen.getByText('Failed to remove assignment. Please try again.')).toBeInTheDocument();
     });
   });
 });

@@ -74,6 +74,14 @@ func (h *cibaGrantHandler) ValidateGrant(ctx context.Context, tokenRequest *mode
 		}
 	}
 
+	// CIBA requires a confidential client, as it does at initiation.
+	if oauthApp.TokenEndpointAuthMethod == providers.TokenEndpointAuthMethodNone {
+		return &model.ErrorResponse{
+			Error:            constants.ErrorInvalidClient,
+			ErrorDescription: "The CIBA grant type requires a confidential client",
+		}
+	}
+
 	record, err := h.cibaService.GetByAuthReqID(ctx, tokenRequest.AuthReqID)
 	if err != nil {
 		if errors.Is(err, ciba.ErrCIBARequestNotFound) {

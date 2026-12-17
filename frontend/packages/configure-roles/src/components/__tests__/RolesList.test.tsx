@@ -37,6 +37,8 @@ vi.mock('@wso2/oxygen-ui', async (importOriginal) => {
   return {
     ...actual,
     OxygenUIThemeProvider: ({children}: {children: React.ReactNode}) => children,
+    // The theme provider is stubbed out, and the empty notice's illustration reads theme colors.
+    StatusIllustration: () => null,
     ListingTable: {
       Provider: ({children}: {children: React.ReactNode}): React.ReactElement => children as React.ReactElement,
       Container: ({children}: {children: React.ReactNode}): React.ReactElement => children as React.ReactElement,
@@ -329,7 +331,7 @@ describe('RolesList', () => {
     });
   });
 
-  it('should render no rows when roles list is empty', () => {
+  it('should render the empty notice in place of the grid when roles list is empty', () => {
     vi.mocked(useGetRoles).mockReturnValue({
       data: {
         totalResults: 0,
@@ -343,8 +345,8 @@ describe('RolesList', () => {
 
     renderComponent();
 
-    expect(screen.getByRole('grid')).toBeInTheDocument();
-    expect(screen.queryByRole('row')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', {level: 2})).toBeInTheDocument();
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument();
   });
 
   it('should navigate to correct role when clicking different row', async () => {

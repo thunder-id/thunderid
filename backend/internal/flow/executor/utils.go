@@ -149,6 +149,13 @@ func revocationPlanFor(data map[string]string, want revocation.Reason) (revocati
 	return plan, nil
 }
 
+// provesNoFactor reports whether a completed authentication step proved no factor, so neither the sign-in
+// assertion nor the SSO session counts it: a TOTP challenge completes for a user who has an app without checking
+// a code.
+func provesNoFactor(record *providers.NodeExecutionRecord) bool {
+	return record.ExecutorName == ExecutorNameTOTPAuth && record.ExecutorMode == ExecutorModeChallenge
+}
+
 // getAuthnServiceName returns the authn service name for an executor.
 // Returns empty string if executor doesn't map to an authn service.
 func getAuthnServiceName(executorName string) string {
@@ -160,6 +167,7 @@ func getAuthnServiceName(executorName string) string {
 		ExecutorNameGitHubAuth:      authncm.AuthenticatorGithub,
 		ExecutorNameGoogleAuth:      authncm.AuthenticatorGoogle,
 		ExecutorNameMagicLink:       authncm.AuthenticatorMagicLink,
+		ExecutorNameTOTPAuth:        authncm.AuthenticatorTOTP,
 	}
 	return executorToAuthnServiceMap[executorName]
 }
@@ -753,12 +761,18 @@ func decodeOUIDs(encoded string) ([]string, error) {
 	return ouIDs, nil
 }
 
-// isClientDeletionPlan reports whether the plan removes a client, the only case that detaches session
-// participation: an inbound client's deletion, or an application deletion an administration flow plans. A secret
-// rotation does not: the session is still legitimately the user's.
+// isClientDeletionPlan reports whether the plan removes a client, which detaches its session participation: an
+// inbound client's deletion, or an application deletion an administration flow plans. A secret rotation does not:
+// the session is still legitimately the user's.
 func isClientDeletionPlan(plan revocationPlan) bool {
 	return plan.TargetID != "" &&
 		(plan.Reason == revocation.ReasonClientRemoved || plan.Reason == revocation.ReasonApplicationRemoved)
+}
+
+// isSuspensionPlan reports whether the plan suspends an identity, which detaches it from every session it took part
+// in as an application or an agent, with or without an OAuth client. A user takes part in none, so that finds nothing.
+func isSuspensionPlan(plan revocationPlan) bool {
+	return plan.TargetID != "" && plan.Reason == revocation.ReasonIdentitySuspended
 }
 
 // orderByDisplayOrder moves the inputs whose attribute sets a display order to the front, lowest

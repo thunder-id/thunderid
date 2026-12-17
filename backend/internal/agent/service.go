@@ -863,7 +863,7 @@ func (s *agentService) GetAgentList(ctx context.Context, limit, offset int,
 func (s *agentService) GetOrganizationAgentList(ctx context.Context, limit, offset int,
 	filters map[string]interface{}, includeDisplay, includeAll bool) (
 	*model.AgentListResponse, *tidcommon.ServiceError) {
-	excludeProjects := !includeAll && s.projectValidator != nil && !s.projectRequired
+	excludeProjects := !includeAll && !s.projectRequired
 	return s.listAgents(ctx, limit, offset, filters, includeDisplay, excludeProjects,
 		sysutils.IncludeAllQueryParam(includeAll))
 }
@@ -3841,6 +3841,12 @@ func translateOAuthValidationError(err error) *tidcommon.ServiceError {
 		return tidcommon.CustomServiceError(ErrorInvalidOAuthConfiguration, tidcommon.I18nMessage{
 			Key: "error.agentservice.jwt_bearer_cannot_use_none_auth_description",
 			DefaultValue: "jwt-bearer grant type requires a confidential client and cannot use 'none' " +
+				"token endpoint authentication method",
+		})
+	case errors.Is(err, inboundclient.ErrOAuthClientCIBACannotUseNoneAuth):
+		return tidcommon.CustomServiceError(ErrorInvalidOAuthConfiguration, tidcommon.I18nMessage{
+			Key: "error.agentservice.ciba_cannot_use_none_auth_description",
+			DefaultValue: "CIBA grant type requires a confidential client and cannot use 'none' " +
 				"token endpoint authentication method",
 		})
 	case errors.Is(err, inboundclient.ErrOAuthClientIDJAGCannotUseNoneAuth):

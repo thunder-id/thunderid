@@ -225,6 +225,9 @@ paths:
         Updates the display name, description and managed types of a project. The handle cannot change;
         send the current handle or omit it. A managed type cannot be removed while the project still has
         resources of that type.
+        On a Control Plane, the resources of the project that the default gateway holds count as well: they
+        are listed there with the caller's own token. A default gateway that denies the caller a list refuses
+        the request with `GTW-1053`, and one that cannot be reached fails it with `GTW-5001`.
       requestBody:
         required: true
         content:
@@ -250,7 +253,7 @@ paths:
                 managedTypes: ["app", "agent", "flow", "role"]
                 createdAt: "2026-10-23T10:15:00Z"
         "400":
-          description: The request is malformed, a field is invalid, such as a managed type that cannot belong to a project, or the handle was changed.
+          description: The request is malformed, a field is invalid, such as a managed type that cannot belong to a project, or the handle was changed. On a Control Plane, also the default gateway denying the caller a list of the project's resources of a type to remove.
           content:
             application/json:
               schema:
@@ -274,6 +277,15 @@ paths:
                     description:
                       key: "error.projectservice.invalid_managed_types_description"
                       defaultValue: "A project can manage only resource types that can belong to a project"
+                default-gateway-denied-list:
+                  value:
+                    code: "GTW-1053"
+                    message:
+                      key: "error.gatewayservice.default_gateway_denied_list"
+                      defaultValue: "The default gateway denied reading the project's resources"
+                    description:
+                      key: "error.gatewayservice.default_gateway_denied_list.description"
+                      defaultValue: "You do not have permission to list the project's resources on the default gateway."
         "403":
           $ref: '#/components/responses/Forbidden'
         "404":
@@ -304,9 +316,29 @@ paths:
         Deletes a project. The deletion is refused while an application, agent, flow, layout, theme,
         notification template, presentation definition, credential configuration, authorization details
         type, group or organization unit is still in the project.
+        On a Control Plane, the resources of the project that the default gateway holds count as well: they
+        are listed there with the caller's own token. A default gateway that denies the caller a list refuses
+        the request with `GTW-1053`, and one that cannot be reached fails it with `GTW-5001`.
       responses:
         "204":
           description: Project deleted, or no project exists with the given ID.
+        "400":
+          description: On a Control Plane, the default gateway denied the caller a list of the project's
+            resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                default-gateway-denied-list:
+                  value:
+                    code: "GTW-1053"
+                    message:
+                      key: "error.gatewayservice.default_gateway_denied_list"
+                      defaultValue: "The default gateway denied reading the project's resources"
+                    description:
+                      key: "error.gatewayservice.default_gateway_denied_list.description"
+                      defaultValue: "You do not have permission to list the project's resources on the default gateway."
         "409":
           description: The project still has applications, agents, flows, layouts, themes, notification
             templates, presentation definitions, credential configurations, authorization details types, groups
@@ -342,19 +374,31 @@ paths:
         "204":
           description: The project can be deleted.
         "400":
-          description: A control plane deployed the project, so it can only be changed there.
+          description: A control plane deployed the project, so it can only be changed there, or, on a
+            Control Plane, the default gateway denied the caller a list of the project's resources.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: "PRJ-1014"
-                message:
-                  key: "error.projectservice.managed_project"
-                  defaultValue: "Cannot modify a project deployed by the control plane"
-                description:
-                  key: "error.projectservice.managed_project_description"
-                  defaultValue: "The project was deployed by the control plane and can only be changed there"
+              examples:
+                managed-project:
+                  value:
+                    code: "PRJ-1014"
+                    message:
+                      key: "error.projectservice.managed_project"
+                      defaultValue: "Cannot modify a project deployed by the control plane"
+                    description:
+                      key: "error.projectservice.managed_project_description"
+                      defaultValue: "The project was deployed by the control plane and can only be changed there"
+                default-gateway-denied-list:
+                  value:
+                    code: "GTW-1053"
+                    message:
+                      key: "error.gatewayservice.default_gateway_denied_list"
+                      defaultValue: "The default gateway denied reading the project's resources"
+                    description:
+                      key: "error.gatewayservice.default_gateway_denied_list.description"
+                      defaultValue: "You do not have permission to list the project's resources on the default gateway."
         "404":
           $ref: '#/components/responses/ProjectNotFound'
         "409":

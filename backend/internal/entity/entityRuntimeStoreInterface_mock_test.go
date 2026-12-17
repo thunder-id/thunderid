@@ -1115,3 +1115,87 @@ func (_c *entityRuntimeStoreInterfaceMock_SetAccessSuspension_Call) RunAndReturn
 	_c.Call.Return(run)
 	return _c
 }
+
+// SetLastUsedStepIfUnchanged provides a mock function for the type entityRuntimeStoreInterfaceMock
+func (_mock *entityRuntimeStoreInterfaceMock) SetLastUsedStepIfUnchanged(ctx context.Context, entityID string, method providers.AuthenticationMethod, step uint64, expected uint64) (bool, error) {
+	ret := _mock.Called(ctx, entityID, method, step, expected)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetLastUsedStepIfUnchanged")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, providers.AuthenticationMethod, uint64, uint64) (bool, error)); ok {
+		return returnFunc(ctx, entityID, method, step, expected)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, providers.AuthenticationMethod, uint64, uint64) bool); ok {
+		r0 = returnFunc(ctx, entityID, method, step, expected)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, providers.AuthenticationMethod, uint64, uint64) error); ok {
+		r1 = returnFunc(ctx, entityID, method, step, expected)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// entityRuntimeStoreInterfaceMock_SetLastUsedStepIfUnchanged_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetLastUsedStepIfUnchanged'
+type entityRuntimeStoreInterfaceMock_SetLastUsedStepIfUnchanged_Call struct {
+	*mock.Call
+}
+
+// SetLastUsedStepIfUnchanged is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+//   - method providers.AuthenticationMethod
+//   - step uint64
+//   - expected uint64
+func (_e *entityRuntimeStoreInterfaceMock_Expecter) SetLastUsedStepIfUnchanged(ctx any, entityID any, method any, step any, expected any) *entityRuntimeStoreInterfaceMock_SetLastUsedStepIfUnchanged_Call {
+	return &entityRuntimeStoreInterfaceMock_SetLastUsedStepIfUnchanged_Call{Call: _e.mock.On("SetLastUsedStepIfUnchanged", ctx, entityID, method, step, expected)}
+}
+
+func (_c *entityRuntimeStoreInterfaceMock_SetLastUsedStepIfUnchanged_Call) Run(run func(ctx context.Context, entityID string, method providers.AuthenticationMethod, step uint64, expected uint64)) *entityRuntimeStoreInterfaceMock_SetLastUsedStepIfUnchanged_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 providers.AuthenticationMethod
+		if args[2] != nil {
+			arg2 = args[2].(providers.AuthenticationMethod)
+		}
+		var arg3 uint64
+		if args[3] != nil {
+			arg3 = args[3].(uint64)
+		}
+		var arg4 uint64
+		if args[4] != nil {
+			arg4 = args[4].(uint64)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *entityRuntimeStoreInterfaceMock_SetLastUsedStepIfUnchanged_Call) Return(b bool, err error) *entityRuntimeStoreInterfaceMock_SetLastUsedStepIfUnchanged_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *entityRuntimeStoreInterfaceMock_SetLastUsedStepIfUnchanged_Call) RunAndReturn(run func(ctx context.Context, entityID string, method providers.AuthenticationMethod, step uint64, expected uint64) (bool, error)) *entityRuntimeStoreInterfaceMock_SetLastUsedStepIfUnchanged_Call {
+	_c.Call.Return(run)
+	return _c
+}

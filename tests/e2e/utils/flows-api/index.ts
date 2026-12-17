@@ -64,7 +64,11 @@ export class FlowsApi {
     const typeQuery = flowType ? `&flowType=${encodeURIComponent(flowType)}` : "";
 
     for (let offset = 0; ; offset += maxPageSize) {
-      const response = await sendOk(this.request, "GET", `/flows?limit=${maxPageSize}&offset=${offset}${typeQuery}`);
+      const response = await sendOk(
+        this.request,
+        "GET",
+        `/flows?limit=${maxPageSize}&offset=${offset}&includeAll=true${typeQuery}`
+      );
       const body = (await response.json()) as { flows?: ApiFlow[]; totalResults?: number };
       const match = body.flows?.find(f => f.handle === handle);
       if (match) {

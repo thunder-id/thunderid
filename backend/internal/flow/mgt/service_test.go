@@ -348,17 +348,24 @@ func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_ProjectsRequiredList
 		mock.Anything)
 }
 
-func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_WithoutProjectsListsEveryFlow() {
+// A deployment without a project validator also leaves project flows out unless includeAll is set.
+func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_WithoutProjectsLeavesOutProjectFlows() {
+	s.mockStore.EXPECT().ListFlowsOutsideProjects(mock.Anything, 10, 0, "").
+		Return([]BasicFlowDefinition{{ID: "flow1"}}, 1, nil).Once()
 	s.mockStore.EXPECT().ListFlows(mock.Anything, 10, 0, "").
-		Return([]BasicFlowDefinition{{ID: "flow1"}}, 1, nil)
+		Return([]BasicFlowDefinition{{ID: "flow1"}, {ID: "flow2", ProjectID: "project-1"}}, 2, nil).Once()
 
 	result, err := s.service.ListOrganizationFlows(context.Background(), 10, 0, "", false)
 
 	s.Nil(err)
 	s.Require().NotNil(result)
 	s.Len(result.Flows, 1)
-	s.mockStore.AssertNotCalled(s.T(), "ListFlowsOutsideProjects", mock.Anything, mock.Anything, mock.Anything,
-		mock.Anything)
+
+	result, err = s.service.ListOrganizationFlows(context.Background(), 10, 0, "", true)
+
+	s.Nil(err)
+	s.Require().NotNil(result)
+	s.Len(result.Flows, 2)
 }
 
 func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_StoreError() {
@@ -2073,6 +2080,38 @@ func (s *FlowMgtServiceTestSuite) TestTryInferRegistrationFlow_SkipsPasskeyRegis
 	mockExecutorRegistry.AssertNotCalled(s.T(), "GetExecutor")
 }
 
+// An authenticator app step needs a user a sign-in step authenticated, so a flow with one is not copied into a
+// registration flow, where it would always fail.
+func (s *FlowMgtServiceTestSuite) TestTryInferRegistrationFlow_SkipsTOTP() {
+	config.ResetServerRuntime()
+	_ = config.InitializeServerRuntime("test", &config.Config{
+		Flow: engineconfig.FlowConfig{AutoInferRegistration: true},
+	})
+	service := newFlowMgtService(s.mockStore, s.mockInference, s.mockGraphBuilder,
+		executormock.NewExecutorRegistryInterfaceMock(s.T()),
+		interceptormock.NewInterceptorRegistryInterfaceMock(s.T()),
+		NewFlowValidatorInterfaceMock(s.T()), nil, &stubTransactioner{}, nil, nil, nil, nil, s.mockSharing, nil,
+		discardingBus{}, nil, allowAllAuthz(s.T()))
+	authFlowDef := &FlowDefinition{
+		Handle:   "auth-flow-totp",
+		Name:     "Auth Flow With TOTP",
+		FlowType: providers.FlowTypeAuthentication,
+		Nodes: []providers.NodeDefinition{
+			{ID: "start", Type: "START", OnSuccess: "basic_auth"},
+			{ID: "basic_auth", Type: "TASK_EXECUTION",
+				Executor: &providers.ExecutorDefinition{Name: "CredentialsAuthExecutor"}, OnSuccess: "totp_challenge"},
+			{ID: "totp_challenge", Type: "TASK_EXECUTION",
+				Executor: &providers.ExecutorDefinition{Name: "TOTPAuthExecutor", Mode: "challenge"}, OnSuccess: "end"},
+			{ID: "end", Type: "END"},
+		},
+	}
+
+	service.tryInferRegistrationFlow(context.Background(), "auth-flow-id", authFlowDef)
+
+	s.mockInference.AssertNotCalled(s.T(), "InferRegistrationFlow")
+	s.mockStore.AssertNotCalled(s.T(), "CreateFlow")
+}
+
 // Immutability enforcement tests with composite mode disabled
 // Note: These tests verify behavior when compositeStore is nil (composite mode not enabled).
 // When composite mode is disabled, flows are always treated as mutable.
@@ -2915,6 +2954,30 @@ func (s *FlowMgtServiceTestSuite) TestResolveDefaultFlowHandle_AllFlowTypes() {
 	for _, tc := range testCases {
 		handle := svc.resolveDefaultFlowHandle(context.Background(), tc.flowType)
 		s.Equal(tc.expected, handle)
+	}
+}
+
+func (s *FlowMgtServiceTestSuite) TestGetSelfAttributeVerificationFlowHandle() {
+	testCases := []struct {
+		name     string
+		merged   any
+		svcErr   *tidcommon.ServiceError
+		expected string
+	}{
+		{"Configured", flowconfig.FlowSectionConfig{SelfAttributeVerificationFlow: flowconfig.FlowTypeConfig{
+			DefaultHandle: "acme-self-attribute-verification"}}, nil, "acme-self-attribute-verification"},
+		{"Unset", flowconfig.FlowSectionConfig{}, nil, ""},
+		{"ReadError", nil, &tidcommon.InternalServerError, ""},
+	}
+
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			mockSC := flowconfigmock.NewServerConfigReaderMock(s.T())
+			mockSC.EXPECT().GetMergedConfig(mock.Anything, "flow").Return(tc.merged, tc.svcErr).Once()
+			svc := &flowMgtService{serverConfigSvc: mockSC}
+
+			s.Equal(tc.expected, svc.GetSelfAttributeVerificationFlowHandle(context.Background()))
+		})
 	}
 }
 

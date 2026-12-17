@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -44,6 +45,8 @@ type entityRuntimeStoreInterface interface {
 	RecordAccessLogin(ctx context.Context, entityID string, at, notBefore time.Time) error
 	ClearAccessSuspension(ctx context.Context, entityID string, hold *identitygovernance.AccountHold,
 		suspendedAt string) (bool, error)
+	SetLastUsedStepIfUnchanged(ctx context.Context, entityID string, method providers.AuthenticationMethod,
+		step, expected uint64) (bool, error)
 }
 
 // entityRuntimeDBStore is the runtime persistent database implementation of
@@ -358,6 +361,27 @@ func (rs *entityRuntimeDBStore) ClearAccessCascadeSuspension(ctx context.Context
 		entityID, time.Now().UTC(), deployment.Resolve(ctx))
 	if err != nil {
 		return false, fmt.Errorf("failed to execute clear access cascade suspension query: %w", err)
+	}
+	return rowsAffected > 0, nil
+}
+
+// SetLastUsedStepIfUnchanged records the step of the method's last accepted one-time code, only while the
+// recorded one, zero when none, is still expected. It reports whether a row was updated. A method outside the
+// registry is refused.
+func (rs *entityRuntimeDBStore) SetLastUsedStepIfUnchanged(ctx context.Context, entityID string,
+	method providers.AuthenticationMethod, step, expected uint64) (bool, error) {
+	if !slices.Contains(identitygovernance.AllAuthenticationMethods, method) {
+		return false, fmt.Errorf("%w: %q", errInvalidAuthenticationMethod, method)
+	}
+	dbClient, err := rs.client()
+	if err != nil {
+		return false, fmt.Errorf("failed to get database client: %w", err)
+	}
+
+	rowsAffected, err := dbClient.ExecuteContext(ctx, querySetLastUsedStep, entityID, string(method), step,
+		time.Now().UTC(), expected, deployment.Resolve(ctx))
+	if err != nil {
+		return false, fmt.Errorf("failed to execute set last used step query: %w", err)
 	}
 	return rowsAffected > 0, nil
 }

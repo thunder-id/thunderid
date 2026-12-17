@@ -192,12 +192,12 @@ func (rs *roleService) GetRoleList(
 	return rs.listRoles(ctx, limit, offset, filters, false, "")
 }
 
-// GetOrganizationRoleList retrieves the roles for the organization view. On a deployment that serves
-// projects, the organization-wide listing leaves out the roles of a project unless includeAll is set.
+// GetOrganizationRoleList retrieves the roles for the organization view. The organization-wide listing
+// leaves out the roles of a project unless includeAll is set.
 func (rs *roleService) GetOrganizationRoleList(
 	ctx context.Context, limit, offset int, filters map[string]interface{}, includeAll bool,
 ) (*RoleList, *tidcommon.ServiceError) {
-	return rs.listRoles(ctx, limit, offset, filters, !includeAll && rs.projectValidator != nil,
+	return rs.listRoles(ctx, limit, offset, filters, !includeAll,
 		utils.IncludeAllQueryParam(includeAll))
 }
 

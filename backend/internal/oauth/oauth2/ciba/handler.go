@@ -51,6 +51,12 @@ func (h *cibaHandler) HandleBackchannelAuthRequest(w http.ResponseWriter, r *htt
 		return
 	}
 
+	// A public client is refused before the request is examined, so it gets the same answer with or without a hint.
+	if cibaErr := refusePublicClient(clientInfo.OAuthApp); cibaErr != nil {
+		writeCIBAError(r.Context(), w, cibaErr)
+		return
+	}
+
 	loginHint := r.FormValue(oauth2const.RequestParamLoginHint)
 	idTokenHint := r.FormValue(oauth2const.RequestParamIDTokenHint)
 	loginHintToken := r.FormValue(oauth2const.RequestParamLoginHintToken)
@@ -108,7 +114,10 @@ func (h *cibaHandler) HandleBackchannelAuthRequest(w http.ResponseWriter, r *htt
 // writeCIBAError maps a CIBAError to the appropriate HTTP status code and writes the JSON response.
 func writeCIBAError(ctx context.Context, w http.ResponseWriter, cibaErr *CIBAError) {
 	statusCode := http.StatusBadRequest
-	if cibaErr.Code == oauth2const.ErrorServerError {
+	switch cibaErr.Code {
+	case oauth2const.ErrorInvalidClient:
+		statusCode = http.StatusUnauthorized
+	case oauth2const.ErrorServerError:
 		statusCode = http.StatusInternalServerError
 	}
 	utils.WriteJSONError(ctx, w, cibaErr.Code, cibaErr.Message, statusCode, nil)

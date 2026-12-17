@@ -33,7 +33,7 @@ func registerMCPTools(server *mcp.Server, flowService FlowMgtServiceInterface) {
 
 Behavior:
 - With project_id, lists only the flows of the project. A project that does not exist has no flows.
-- Without project_id, a Control Plane where projects are optional leaves out the flows of projects, unless
+- Without project_id, a deployment where projects are optional leaves out the flows of projects, unless
   include_all is set.`,
 		InputSchema: getListFlowsSchema(),
 		Annotations: &mcp.ToolAnnotations{

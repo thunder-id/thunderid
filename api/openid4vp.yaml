@@ -21,7 +21,7 @@ paths:
     get:
       tags: [Presentation Definitions]
       summary: List presentation definitions
-      description: Returns presentation definition summaries with resolved organization-unit handles, or the summaries of one project's definitions when projectId is given. Without projectId, a Control Plane where projects are optional leaves out the definitions of projects unless includeAll is true.
+      description: Returns presentation definition summaries with resolved organization-unit handles, or the summaries of one project's definitions when projectId is given. Without projectId, a deployment where projects are optional leaves out the definitions of projects unless includeAll is true. A caller limited to some organization units gets the definitions of those units, project definitions included.
       operationId: listPresentationDefinitions
       parameters:
         - $ref: '#/components/parameters/VPProjectID'
@@ -149,10 +149,10 @@ components:
       in: query
       required: false
       description: |
-        Without `projectId`, a Control Plane where projects are optional lists only the presentation definitions that belong to no project when the caller
+        Without `projectId`, a deployment where projects are optional lists only the presentation definitions that belong to no project when the caller
         can list the presentation definitions of every organization unit. A caller limited to some organization units lists
         the presentation definitions of those units, project presentation definitions included. Set to `true` to list the presentation definitions of
-        every project as well. A Control Plane where `project.required` is set, and a Data Plane, always list every one, so they ignore this parameter, though a value that is not a boolean is still refused.
+        every project as well. A Control Plane where `project.required` is set always lists every one, so it ignores this parameter, though a value that is not a boolean is still refused.
       schema:
         type: boolean
         default: false

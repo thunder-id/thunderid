@@ -136,7 +136,7 @@ The SDK's `InviteUser` component starts a `USER_ONBOARDING` flow, the flow an ad
 
 To give a person access to an organization without an email or an acceptance step, share their account. In the Console, open the user and select the **Affiliations** tab, or call `POST /users/<user-id>/sharing-policies`. The target organization must sit beneath the OU that owns the account, here Wayfinder Enterprise.
 
-A share can also **mandate roles**: it assigns the person the roles you list in the organization the share names, and that organization cannot remove them. Mandating roles needs `system:user`, not the permission to manage roles, but the caller must also hold every permission each mandated role grants, or the call fails with `403` and `SAZ-4030`. `$TOKEN` is an access token that holds `system:user` in Wayfinder Enterprise, the OU that owns the account:
+A share can also **mandate roles**: it assigns the person the roles you list in the organization the share names, and that organization cannot remove them. Mandating roles needs `org:user:update`, `org:user`, or `system` on the Data Plane, or `system:user:update` or `system:user` on the Control Plane, not the permission to manage roles, but the caller must also hold every permission each mandated role grants, or the call fails with `403` and `SAZ-4030`. `$TOKEN` is an access token that holds `org:user` in Wayfinder Enterprise, the OU that owns the account:
 
 ```bash
 curl -X POST https://localhost:8090/users/<user-id>/sharing-policies \

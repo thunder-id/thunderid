@@ -23,6 +23,9 @@ const (
 	// expectedClientID is derived by the verifier from the ecdsa signing cert
 	// under the default client_id_scheme (x509_san_dns) whose DNS SAN is localhost.
 	expectedClientID = "x509_san_dns:localhost"
+
+	// credentialValidityReason is the failure reason of a credential outside its validity period.
+	credentialValidityReason = "credential is outside its validity period"
 )
 
 var (
@@ -242,6 +245,54 @@ func (ts *OpenID4VPTestSuite) TestIssuerMismatch_Refused() {
 	ts.Equal(http.StatusBadRequest, result.SubmitStatusCode)
 	ts.Equal("FAILED", result.Status.Status)
 	ts.Contains(result.Status.Error, untrustedIssuerReason)
+}
+
+// TestCredentialValidity verifies a credential is refused when it has no exp, is outside its
+// validity period, or carries a malformed exp, nbf, or iat, and when its Key Binding JWT iat is
+// malformed. A credential without iat still verifies.
+func (ts *OpenID4VPTestSuite) TestCredentialValidity() {
+	now := time.Now()
+	tests := []struct {
+		name          string
+		claims        map[string]any
+		keyBindingIAT any
+		wantReason    string
+	}{
+		{name: "missing exp", claims: map[string]any{"exp": nil}, wantReason: credentialValidityReason},
+		{name: "expired", claims: map[string]any{"exp": now.Add(-time.Hour).Unix()},
+			wantReason: credentialValidityReason},
+		{name: "exp not a number", claims: map[string]any{"exp": "2099-01-01"},
+			wantReason: credentialValidityReason},
+		{name: "not yet valid", claims: map[string]any{"nbf": now.Add(time.Hour).Unix()},
+			wantReason: credentialValidityReason},
+		{name: "nbf not a number", claims: map[string]any{"nbf": "now"}, wantReason: credentialValidityReason},
+		{name: "issued in the future", claims: map[string]any{"iat": now.Add(time.Hour).Unix()},
+			wantReason: credentialValidityReason},
+		{name: "iat not a number", claims: map[string]any{"iat": "now"}, wantReason: credentialValidityReason},
+		{name: "key binding iat not a number", keyBindingIAT: "now", wantReason: "iat is not a number"},
+		{name: "no iat", claims: map[string]any{"iat": nil}},
+	}
+	for _, tc := range tests {
+		ts.Run(tc.name, func() {
+			ts.wallet.OverrideCredentialClaims(tc.claims)
+			ts.wallet.OverrideKeyBindingIAT(tc.keyBindingIAT)
+			defer func() {
+				ts.wallet.OverrideCredentialClaims(nil)
+				ts.wallet.OverrideKeyBindingIAT(nil)
+			}()
+
+			result, err := testutils.RunVPVerification(presentationDefinitionHandle, ts.wallet,
+				map[string]any{"given_name": "Ada", "family_name": "Lovelace"})
+			ts.Require().NoError(err)
+			if tc.wantReason == "" {
+				ts.Equalf("COMPLETED", result.Status.Status, "final status; error=%q", result.Status.Error)
+				return
+			}
+			ts.Equal(http.StatusBadRequest, result.SubmitStatusCode)
+			ts.Equal("FAILED", result.Status.Status)
+			ts.Contains(result.Status.Error, tc.wantReason)
+		})
+	}
 }
 
 // TestWalletErrorResponse verifies a wallet-posted error marks the session FAILED.

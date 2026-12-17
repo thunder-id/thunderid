@@ -99,6 +99,20 @@ func (suite *DeclarativeResourceTestSuite) TestParseCredentials_FullFormatPreser
 	suite.Equal("hashed-value", credentials["password"][0].Value)
 }
 
+// An authenticator app cannot be declared, in either format.
+func (suite *DeclarativeResourceTestSuite) TestParseCredentials_RefusesTOTP() {
+	for name, value := range map[string]interface{}{
+		"simple format": "JBSWY3DPEHPK3PXP",
+		"full format":   []interface{}{map[string]interface{}{"value": "JBSWY3DPEHPK3PXP"}},
+	} {
+		suite.Run(name, func() {
+			credentials, err := parseCredentials(map[string]interface{}{string(CredentialTypeTOTP): value})
+			suite.ErrorContains(err, "totp")
+			suite.Nil(credentials)
+		})
+	}
+}
+
 func (suite *DeclarativeResourceTestSuite) TestParseCredentials_InvalidFormat() {
 	_, err := parseCredentials(map[string]interface{}{
 		"password": 123,

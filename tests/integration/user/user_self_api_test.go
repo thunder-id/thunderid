@@ -16,6 +16,9 @@ import (
 	"github.com/thunder-id/thunderid/tests/integration/testutils"
 )
 
+// selfAttributeVerificationFlowHandle is the shipped SELF flow that verifies one of the user's attributes.
+const selfAttributeVerificationFlowHandle = "default-self-attribute-verification-flow"
+
 type SelfUserEndpointsSuite struct {
 	suite.Suite
 	// The user lives outside the default OU, and a sign-in is bounded to its application's OU, so it signs in
@@ -234,6 +237,61 @@ func (s *SelfUserEndpointsSuite) TestSelfUserGetMetadata() {
 	s.Require().True(ok, "response should contain schema map")
 	s.Require().NotNil(schema["username"])
 	s.Require().NotNil(schema["email"])
+
+	s.Equal(map[string]any{"attributeVerification": map[string]any{"handle": selfAttributeVerificationFlowHandle}},
+		res["flows"], "the shipped self flows are named, as bootstrap configures them")
+}
+
+// TestSelfUserGetMetadataNamesConfiguredSelfFlow points selfAttributeVerificationFlow at another SELF flow, and
+// the user's own token, which holds no server-config or flow permission, reads it from /users/me/meta at once.
+func (s *SelfUserEndpointsSuite) TestSelfUserGetMetadataNamesConfiguredSelfFlow() {
+	const handle = "self-meta-attribute-verification"
+	flowID, err := testutils.CopyFlowWithSenders(selfAttributeVerificationFlowHandle, "SELF", handle, nil, nil)
+	s.Require().NoError(err)
+	s.T().Cleanup(func() {
+		if err := testutils.DeleteFlow(flowID); err != nil {
+			s.T().Errorf("cleanup: failed to delete flow %s: %v", flowID, err)
+		}
+	})
+	s.putSelfAttributeVerificationFlow(handle)
+
+	s.JSONEq(`{"attributeVerification":{"handle":"`+handle+`"}}`, s.selfFlows())
+}
+
+// TestSelfUserGetMetadataLeavesOutUnsetSelfFlow clears selfAttributeVerificationFlow, and /users/me/meta names no
+// flow for it, so the application starts its own default.
+func (s *SelfUserEndpointsSuite) TestSelfUserGetMetadataLeavesOutUnsetSelfFlow() {
+	s.putSelfAttributeVerificationFlow("")
+
+	s.JSONEq(`{}`, s.selfFlows(), "flows is present and names no task")
+}
+
+// putSelfAttributeVerificationFlow sets selfAttributeVerificationFlow in the writable flow layer, keeping its other
+// keys, and restores the layer when the test ends.
+func (s *SelfUserEndpointsSuite) putSelfAttributeVerificationFlow(handle string) {
+	original, err := testutils.MergeWritableServerConfig("flow", map[string]any{
+		"selfAttributeVerificationFlow": map[string]string{"defaultHandle": handle},
+	})
+	s.Require().NoError(err)
+	s.T().Cleanup(func() {
+		if err := testutils.PutWritableServerConfig("flow", original); err != nil {
+			s.T().Errorf("cleanup: failed to restore the flow section: %v", err)
+		}
+	})
+}
+
+// selfFlows reads the flows of /users/me/meta with the user's own token.
+func (s *SelfUserEndpointsSuite) selfFlows() string {
+	resp, err := s.doUserRequest(http.MethodGet, "/users/me/meta", nil)
+	s.Require().NoError(err)
+	defer resp.Body.Close()
+	s.Require().Equal(http.StatusOK, resp.StatusCode)
+
+	var res struct {
+		Flows json.RawMessage `json:"flows"`
+	}
+	s.Require().NoError(json.NewDecoder(resp.Body).Decode(&res))
+	return string(res.Flows)
 }
 
 // selfProfileAttributes reads the caller's own attributes, so a rejected update can be checked

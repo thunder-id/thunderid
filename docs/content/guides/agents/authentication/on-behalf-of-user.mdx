@@ -118,7 +118,7 @@ Add `urn:openid:params:grant-type:ciba` to the agent's `grantTypes`, and set the
 </TabItem>
 </Tabs>
 
-An agent with the CIBA grant needs a CIBA flow, and it is not saved without one (`AGT-1071`). The backchannel request and approval flow is the same as for any client. See [Backchannel Authentication (CIBA)](../../../protocols/oauth-oidc/backchannel-authentication#assign-the-ciba-flow-to-the-client), using this agent as the client.
+An agent with the CIBA grant must be a confidential client, and it is not saved with the `none` authentication method (`AGT-1021`). It also needs a CIBA flow, and it is not saved without one (`AGT-1071`). The backchannel request and approval flow is the same as for any client. See [Backchannel Authentication (CIBA)](../../../protocols/oauth-oidc/backchannel-authentication#assign-the-ciba-flow-to-the-client), using this agent as the client.
 
 The token the agent polls out of the token endpoint names the user as `sub` and the agent as `act`, exactly as the sign-in path does:
 

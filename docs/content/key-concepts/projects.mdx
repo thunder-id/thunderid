@@ -61,7 +61,7 @@ A user, group, role, or resource server created without a `projectId` belongs to
 
 ### Lists Outside a Project
 
-When projects are optional, a list request without `projectId`, such as `GET /applications`, leaves out the resources of projects, so the organization's pages show only the resources at the organization level. Add `includeAll=true` to list the resources of every project as well. When `project.required` is `true`, such a request lists the resources of every project, except for users, groups, roles and resource servers, which still leave out the ones in projects unless you add `includeAll=true`. A list narrowed to an organization unit, or made by a caller who can list only some organization units, still includes the resources of projects in those organization units.
+When projects are optional, a list request without `projectId`, such as `GET /applications`, leaves out the resources of projects, so the organization's pages show only the resources at the organization level. Add `includeAll=true` to list the resources of every project as well. A data plane lists the same way, so the resources of projects deployed to it are left out unless you add `includeAll=true`. When `project.required` is `true`, such a request lists the resources of every project, except for users, groups, roles and resource servers, which still leave out the ones in projects unless you add `includeAll=true`. A list narrowed to an organization unit, or made by a caller who can list only some organization units, still includes the resources of projects in those organization units.
 
 ### The Default Project
 

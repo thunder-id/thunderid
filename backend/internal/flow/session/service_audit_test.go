@@ -429,18 +429,22 @@ func (s *ServiceAuditTestSuite) TestDetachApplicationAuditsEachRemovalAndEachSes
 	runTx(m)
 	m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-shared").
 		Return(&Session{SessionID: "sess-shared", Type: TypeSSO, SubjectID: "user-1"}, nil)
+	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-shared").Return([]Participant{
+		{SessionID: "sess-shared", AppID: "app-1", TokenFamilyID: "tfid-a"},
+		{SessionID: "sess-shared", AppID: "app-2"},
+	}, nil)
 	m.store.EXPECT().DeleteParticipant(mock.Anything, "sess-shared", "app-1", "").
 		Return([]Participant{{SessionID: "sess-shared", AppID: "app-1", TokenFamilyID: "tfid-a"}}, nil)
-	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-shared").
-		Return([]Participant{{SessionID: "sess-shared", AppID: "app-2"}}, nil)
 	m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-alone").
 		Return(&Session{SessionID: "sess-alone", Type: TypeSSO, SubjectID: "user-1"}, nil)
+	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-alone").Return([]Participant{
+		{SessionID: "sess-alone", AppID: "app-1", OUID: "ou-1", TokenFamilyID: "tfid-b"},
+	}, nil)
 	m.store.EXPECT().DeleteParticipant(mock.Anything, "sess-alone", "app-1", "ou-1").
 		Return([]Participant{{SessionID: "sess-alone", AppID: "app-1", OUID: "ou-1", TokenFamilyID: "tfid-b"}}, nil)
-	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-alone").Return(nil, nil)
 	expectDeleted(m, "sess-alone")
 
-	s.Require().NoError(svc.DetachApplication(adminContext(""), "app-1"))
+	s.Require().NoError(svc.DetachApplication(adminContext(""), "app-1", TerminationReasonApplicationRemoved))
 
 	published := events()
 	s.Require().Len(published, 3)
@@ -471,14 +475,40 @@ func (s *ServiceAuditTestSuite) TestDetachApplicationAuditsNothingForAnExpiredSe
 	runTx(m)
 	m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-old").Return(&Session{SessionID: "sess-old",
 		SubjectID: "user-1", AbsoluteExpiresAt: time.Now().Add(-time.Minute)}, nil)
+	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-old").
+		Return([]Participant{{SessionID: "sess-old", AppID: "app-1", TokenFamilyID: "tfid-a"}}, nil)
 	m.store.EXPECT().DeleteParticipant(mock.Anything, "sess-old", "app-1", "").
 		Return([]Participant{{SessionID: "sess-old", AppID: "app-1", TokenFamilyID: "tfid-a"}}, nil)
-	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-old").Return(nil, nil)
 	expectDeleted(m, "sess-old")
 
-	s.Require().NoError(svc.DetachApplication(adminContext(""), "app-1"))
+	s.Require().NoError(svc.DetachApplication(adminContext(""), "app-1", TerminationReasonApplicationRemoved))
 
 	s.Empty(events())
+}
+
+// A suspended application's removal from a session that continues is audited with its own trigger.
+func (s *ServiceAuditTestSuite) TestDetachingASuspendedApplicationAuditsItsRemoval() {
+	svc, m, events := s.newAuditedService()
+	m.store.EXPECT().ListByAppID(mock.Anything, "app-1").Return([]Participant{
+		{SessionID: "sess-shared", AppID: "app-1", TokenFamilyID: "tfid-a"},
+	}, nil)
+	runTx(m)
+	m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-shared").
+		Return(&Session{SessionID: "sess-shared", Type: TypeSSO, SubjectID: "user-1"}, nil)
+	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-shared").Return([]Participant{
+		{SessionID: "sess-shared", AppID: "app-1", TokenFamilyID: "tfid-a"},
+		{SessionID: "sess-shared", AppID: "app-2"},
+	}, nil)
+	m.store.EXPECT().DeleteParticipant(mock.Anything, "sess-shared", "app-1", "").
+		Return([]Participant{{SessionID: "sess-shared", AppID: "app-1", TokenFamilyID: "tfid-a"}}, nil)
+
+	s.Require().NoError(svc.DetachApplication(adminContext(""), "app-1", TerminationReasonApplicationSuspended))
+
+	published := events()
+	s.Require().Len(published, 1)
+	s.Equal(audit.EventSessionParticipantRemove, published[0].name)
+	s.Equal(map[string]string{"trigger": "application_suspended", "participant": "app-1", "credentials": "revoked"},
+		published[0].payload.Details())
 }
 
 // Revoking a direct session's last grant audits the participant's removal and the end of the session, naming the

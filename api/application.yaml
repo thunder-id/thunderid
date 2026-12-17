@@ -33,7 +33,7 @@ paths:
         - Applications
       summary: List applications
       description: |
-        Retrieve a list of applications. Without `projectId`, a Control Plane where projects are optional
+        Retrieve a list of applications. Without `projectId`, a deployment where projects are optional
         leaves out the applications of a project unless `includeAll` is `true`; elsewhere every
         application is listed. An `ouId` filter lists the applications the organization
         unit owns, followed by the applications shared into it, and none for a unit the caller may not
@@ -1370,11 +1370,11 @@ components:
       name: includeAll
       required: false
       description: |
-        Without `projectId`, a Control Plane where projects are optional lists only the applications that
+        Without `projectId`, a deployment where projects are optional lists only the applications that
         belong to no project when the caller can list the applications of every organization unit. An `ouId` filter, or a caller limited to
         an organization unit, lists the applications of that unit, project applications included. Set to
         `true` to list the applications of every project as well. A Control Plane where `project.required` is
-        set, and a Data Plane, always list every one, so they ignore this parameter, though a value that is
+        set always lists every one, so it ignores this parameter, though a value that is
         not a boolean is still refused.
       schema:
         type: boolean
@@ -2725,7 +2725,7 @@ components:
             type: string
             enum: ["authorization_code", "client_credentials", "refresh_token", "urn:openid:params:grant-type:ciba", "urn:ietf:params:oauth:grant-type:token-exchange", "urn:ietf:params:oauth:grant-type:jwt-bearer"]
           description: >-
-            A list of grant types supported by the OAuth application. Defaults to ["authorization_code"] if not specified. The urn:ietf:params:oauth:grant-type:jwt-bearer grant, used to present an ID-JAG assertion issued by a trusted external IdP (draft-ietf-oauth-identity-assertion-authz-grant), requires a confidential client (tokenEndpointAuthMethod other than "none").
+            A list of grant types supported by the OAuth application. Defaults to ["authorization_code"] if not specified. The urn:ietf:params:oauth:grant-type:jwt-bearer grant, used to present an ID-JAG assertion issued by a trusted external IdP (draft-ietf-oauth-identity-assertion-authz-grant), requires a confidential client (tokenEndpointAuthMethod other than "none"). The urn:openid:params:grant-type:ciba grant likewise requires a confidential client.
           example: ["authorization_code", "refresh_token"]
         responseTypes:
           type: array
@@ -2857,7 +2857,7 @@ components:
             type: string
             enum: ["authorization_code", "client_credentials", "refresh_token", "urn:openid:params:grant-type:ciba", "urn:ietf:params:oauth:grant-type:token-exchange", "urn:ietf:params:oauth:grant-type:jwt-bearer"]
           description: >-
-            A list of grant types supported by the OAuth application. Defaults to ["authorization_code"] if not specified. The urn:ietf:params:oauth:grant-type:jwt-bearer grant, used to present an ID-JAG assertion issued by a trusted external IdP (draft-ietf-oauth-identity-assertion-authz-grant), requires a confidential client (tokenEndpointAuthMethod other than "none").
+            A list of grant types supported by the OAuth application. Defaults to ["authorization_code"] if not specified. The urn:ietf:params:oauth:grant-type:jwt-bearer grant, used to present an ID-JAG assertion issued by a trusted external IdP (draft-ietf-oauth-identity-assertion-authz-grant), requires a confidential client (tokenEndpointAuthMethod other than "none"). The urn:openid:params:grant-type:ciba grant likewise requires a confidential client.
           example: ["authorization_code", "refresh_token"]
         responseTypes:
           type: array

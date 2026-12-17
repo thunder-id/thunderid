@@ -76,6 +76,17 @@ const (
 	// prompt. It is 0 when the application or agent sets no period, a period of zero or less, or the largest
 	// period, so the consent does not expire.
 	DataMaxConsentValidity = "maxConsentValidity"
+	// DataTOTPURI is the key used for the otpauth URI the authenticator app enrollment QR code shows.
+	DataTOTPURI = "totpUri"
+	// DataTOTPSecret is the key used for the authenticator app secret, for a user to add without scanning the QR
+	// code.
+	DataTOTPSecret = "totpSecret"
+	// DataTOTPExpiresIn is the key used for the seconds a pending authenticator app enrollment has left.
+	DataTOTPExpiresIn = "totpExpiresIn"
+	// DataTOTPIssuer is the key used for the issuer that names the user's authenticator app entry.
+	DataTOTPIssuer = "totpIssuer"
+	// DataTOTPEntry is the key used for the same entry as a one-row key-value list, for a KEY_VALUE_LIST element.
+	DataTOTPEntry = "totpEntry"
 	// DataStepTimeout is the key used for the step expiry timestamp in the flow response.
 	DataStepTimeout = "stepTimeout"
 	// DataClientIDHost is the key used for the client ID host shown with the consent prompt.
@@ -308,6 +319,9 @@ const (
 	RuntimeKeyOTPAttemptCount = "attemptCount"
 	// RuntimeKeyOTPFailedVerifyCount holds the number of wrong codes entered for the current OTP.
 	RuntimeKeyOTPFailedVerifyCount = "otpFailedVerifyCount"
+	// RuntimeKeyTOTPEnrollmentSession holds the session key of a pending authenticator app enrollment. The secret
+	// itself never enters runtime data.
+	RuntimeKeyTOTPEnrollmentSession = "totpEnrollmentSession"
 	// RuntimeKeyMagicLinkUsedJti is the JWT ID claim value of a magic link token that has already been used.
 	RuntimeKeyMagicLinkUsedJti = "magicLinkUsedJti"
 	// RuntimeKeyOAuthState holds the generated OAuth state parameter for CSRF validation.

@@ -1101,7 +1101,7 @@ External authentication provider settings.
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `authn_provider.rest.enabled` | `false` | Set to `true` to register the REST authentication provider. When `false`, the rest of the `rest.*` settings are ignored. |
-| `authn_provider.rest.credential_types` | `[]` | Credential keys routed to the REST provider instead of `default`. Valid keys: `provisionedEntityID`, `passkey`, `otp`, `federated`, `magiclink`, `openid4vp`, `password`, `clientSecret`, `flowSecret`. |
+| `authn_provider.rest.credential_types` | `[]` | Credential keys routed to the REST provider instead of `default`. Valid keys: `provisionedEntityID`, `passkey`, `totp`, `otp`, `federated`, `magiclink`, `openid4vp`, `password`, `clientSecret`, `flowSecret`. |
 | `authn_provider.rest.base_url` | `""` | Base URL for REST authentication provider |
 | `authn_provider.rest.timeout` | `10` | Request timeout in seconds |
 | `authn_provider.rest.correlation_id_header` | `X-Correlation-ID` | Header used to forward the request's correlation ID (trace ID) to the REST provider. Set a different name if the provider expects one. |
@@ -1273,7 +1273,7 @@ A declarative default takes precedence and locks the setting: while `defaultReso
 
 Controls server-wide default flows, context expiry times for each flow type, and where the sign-in page sends the user when it has no flow to continue. These settings are stored in the server-config `flow` section, not in `deployment.yaml`.
 
-Flow configuration uses the following fields. `selfFlow` uses only `expirySeconds`.
+Flow configuration uses the following fields. `selfFlow` uses only `expirySeconds`, and `selfAttributeVerificationFlow` only `defaultHandle`.
 
 | Field | Description |
 |-------|-------------|
@@ -1281,7 +1281,7 @@ Flow configuration uses the following fields. `selfFlow` uses only `expirySecond
 | `<type>.expirySeconds` | How long (in seconds) a started flow context remains valid before it expires. Must be a positive integer. |
 | `defaultReturnUrl` | Where the sign-in page sends the user when it has no flow to continue and no application URL to return to, such as a bookmarked sign-in page. Must be an absolute `http` or `https` URL without credentials, otherwise the update is rejected with `SCF-1003`. It can't be the sign-in page itself, which ignores such a URL to avoid a redirect loop. When no value is in effect, the page asks the user to return to the application. A writable value overrides the one in `flow.yaml`, so clearing the writable value keeps a `flow.yaml` value in effect. |
 
-Flow configuration keys include `authFlow`, `registrationFlow`, `userOnboardingFlow`, `recoveryFlow`, `signOutFlow`, `selfFlow`, `adminInitiatedFlow`, `agentOnboardingFlow`, `adminAttributeVerificationFlow`, `adminUserCredentialResetFlow`, and `adminAgentOwnerVerificationFlow`.
+Flow configuration keys include `authFlow`, `registrationFlow`, `userOnboardingFlow`, `recoveryFlow`, `signOutFlow`, `selfFlow`, `adminInitiatedFlow`, `agentOnboardingFlow`, `adminAttributeVerificationFlow`, `adminUserCredentialResetFlow`, `adminAgentOwnerVerificationFlow`, and `selfAttributeVerificationFlow`.
 
 `selfFlow` sets the execution expiry of every `SELF` flow, 30 minutes by default. It has no `defaultHandle`: each start request names its flow by `handle`, such as the shipped `default-self-attribute-verification-flow` or the handle of a custom `SELF` flow. A start without a `handle`, or with one that names no `SELF` flow, is refused before any node runs.
 
@@ -1292,6 +1292,8 @@ Flow configuration keys include `authFlow`, `registrationFlow`, `userOnboardingF
 `adminUserCredentialResetFlow.defaultHandle` names the `ADMIN_INITIATED` flow the Console starts when an administrator sends a user a credential reset link. Bootstrap sets it to `default-admin-user-credential-reset-flow`. Set it to any saved `ADMIN_INITIATED` flow to reset credentials through a custom flow; a handle that names no such flow is refused. With no handle set, the Console reset dialog does not offer the link. See [Ask a User to Reset a Credential](../../guides/users/manage-users#ask-a-user-to-reset-a-credential).
 
 `adminAgentOwnerVerificationFlow.defaultHandle` names the `ADMIN_INITIATED` flow the Console starts when an administrator sends an agent's external owner a verification link. Bootstrap sets it to `default-admin-agent-owner-verification-flow`. Set it to any saved `ADMIN_INITIATED` flow to send the link through a custom flow; a handle that names no such flow is refused. With no handle set, the Console does not offer the action and says which setting to set. See [Verify an external owner](../../guides/agents/manage-agents#verify-an-external-owner).
+
+`selfAttributeVerificationFlow.defaultHandle` names the `SELF` flow applications start when a signed-in user verifies their own email address or mobile number. Bootstrap sets it to `default-self-attribute-verification-flow` on a new deployment; a deployment upgraded from an earlier release has none until you set it. Set it to any saved `SELF` flow to verify through a custom flow; a server configuration API write that names no such flow is refused with `SCF-1003`, while a value in `flow.yaml` is not checked against the saved flows. It takes no `expirySeconds`: the flow expires on `selfFlow.expirySeconds`. Applications read it from `GET /users/me/meta` as `flows.attributeVerification.handle` with the user's own access token, and a change applies without a restart. With no handle set, that response has no `attributeVerification` entry, and the application starts its own default, usually the shipped flow. The server still starts only the flow a request names by `handle`, and the SDKs still start the shipped flow unless the application passes another handle. See [Replace the Self-Service Verification Flow](../../guides/users/manage-users#replace-the-self-service-verification-flow).
 
 `agentOnboardingFlow.defaultHandle` selects the Administration flow used when creating an agent in the Console. Bootstrap sets it to `default-agent-onboarding-flow`, which creates agents using their own identity. Set it to any saved agent onboarding Administration flow, including a custom flow, using the runtime API described below. For OBO creation, that flow collects delegation inputs and sets `delegated` through the Provisioning node or an administrator's selection. This Console action reads the server setting directly; it does not use the application and organization-unit fallback below. Direct `POST /agents` requests do not run the onboarding flow. See [Configure agent onboarding](../../guides/agents/manage-agents#configure-agent-onboarding).
 

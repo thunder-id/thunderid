@@ -38,7 +38,7 @@ Behavior:
 - With ouId, lists the applications the organization unit owns, followed by the ones shared into it.
 - With projectId, lists the project's applications, narrowed to ouId when given.
   A project that does not exist has no applications.
-- Without projectId or ouId, a Control Plane where projects are optional leaves out the applications of
+- Without projectId or ouId, a deployment where projects are optional leaves out the applications of
   projects, unless includeAll is set.`,
 		Annotations: &mcp.ToolAnnotations{
 			Title:        "List Applications",

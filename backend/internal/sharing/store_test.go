@@ -835,12 +835,16 @@ func (s *StoreTestSuite) TestOverlayDeletesAreScoped() {
 	s.Require().NoError(s.store.DeleteOverlayValuesForOU(ctx, testType, testResource, rootOU))
 }
 
-// Removing a field deletes the values and the rules of that field of that resource, never another's.
+// Removing a field deletes the values and the rules of that field of that resource, never another's, and marks the
+// policies that lose a rule as updated.
 func (s *StoreTestSuite) TestDeleteFieldIsScopedToTheResourceAndTheField() {
 	s.clientAvailable()
 	s.client.On("ExecuteContext", mock.Anything, queryDeleteOverlayValuesForField,
 		string(testType), testResource, "variables.brand", storeDeploymentID).
 		Return(int64(2), nil).Once()
+	s.client.On("ExecuteContext", mock.Anything, queryTouchPoliciesWithFieldRule,
+		string(testType), testResource, storeDeploymentID, "variables.brand").
+		Return(int64(1), nil).Once()
 	s.client.On("ExecuteContext", mock.Anything, queryDeleteOverlayRulesForField,
 		"variables.brand", storeDeploymentID, string(testType), testResource).
 		Return(int64(1), nil).Once()
@@ -848,8 +852,8 @@ func (s *StoreTestSuite) TestDeleteFieldIsScopedToTheResourceAndTheField() {
 	s.Require().NoError(s.store.DeleteField(context.Background(), testType, testResource, "variables.brand"))
 }
 
-// A failure to delete the values or the rules of a field is reported, not swallowed.
-func (s *StoreTestSuite) TestDeleteFieldReportsEitherFailure() {
+// A failure of any write that removes a field is reported, not swallowed.
+func (s *StoreTestSuite) TestDeleteFieldReportsEveryFailure() {
 	failure := errors.New("exec error")
 
 	s.clientAvailable()
@@ -858,6 +862,12 @@ func (s *StoreTestSuite) TestDeleteFieldReportsEitherFailure() {
 
 	s.clientAvailable()
 	s.client.On("ExecuteContext", s.anyArgs(queryDeleteOverlayValuesForField, 4)...).Return(int64(0), nil).Once()
+	s.expectExecError(queryTouchPoliciesWithFieldRule, 4, failure)
+	s.Error(s.store.DeleteField(context.Background(), testType, testResource, "f"))
+
+	s.clientAvailable()
+	s.client.On("ExecuteContext", s.anyArgs(queryDeleteOverlayValuesForField, 4)...).Return(int64(0), nil).Once()
+	s.client.On("ExecuteContext", s.anyArgs(queryTouchPoliciesWithFieldRule, 4)...).Return(int64(0), nil).Once()
 	s.expectExecError(queryDeleteOverlayRulesForField, 4, failure)
 	s.Error(s.store.DeleteField(context.Background(), testType, testResource, "f"))
 }

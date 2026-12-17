@@ -612,3 +612,46 @@ func (s *RuntimeStoreTestSuite) TestClearAccessSuspensionWritesTheHoldInTheSameS
 		s.False(cleared, "that suspension is no longer there")
 	})
 }
+
+func (s *RuntimeStoreTestSuite) TestSetLastUsedStepIfUnchanged() {
+	for rowsAffected, written := range map[int64]bool{1: true, 0: false} {
+		s.Run(fmt.Sprintf("written/%t", written), func() {
+			s.SetupTest()
+			expected := uint64(37037036)
+			s.expectClient()
+			s.client.On("ExecuteContext", s.ctx, querySetLastUsedStep, "e1", "totp", uint64(37037037),
+				mock.AnythingOfType("time.Time"), expected, testDeploymentID).Return(rowsAffected, nil).Once()
+
+			got, err := s.store.SetLastUsedStepIfUnchanged(s.ctx, "e1", providers.AuthenticationMethodTOTP,
+				37037037, expected)
+
+			s.Require().NoError(err)
+			s.Equal(written, got, "a row with another recorded step is not written")
+		})
+	}
+}
+
+func (s *RuntimeStoreTestSuite) TestSetLastUsedStepIfUnchangedFailures() {
+	s.Run("method outside the registry", func() {
+		s.SetupTest()
+		written, err := s.store.SetLastUsedStepIfUnchanged(s.ctx, "e1", "accessState", 1, 0)
+		s.ErrorIs(err, errInvalidAuthenticationMethod)
+		s.False(written)
+		s.client.AssertNotCalled(s.T(), "ExecuteContext", anyArgs(8)...)
+	})
+	s.Run("client", func() {
+		s.SetupTest()
+		s.expectClientError()
+		written, err := s.store.SetLastUsedStepIfUnchanged(s.ctx, "e1", providers.AuthenticationMethodTOTP, 1, 0)
+		s.Error(err)
+		s.False(written)
+	})
+	s.Run("write", func() {
+		s.SetupTest()
+		s.expectClient()
+		s.client.On("ExecuteContext", anyArgs(8)...).Return(int64(0), s.testErr).Once()
+		written, err := s.store.SetLastUsedStepIfUnchanged(s.ctx, "e1", providers.AuthenticationMethodTOTP, 1, 0)
+		s.Error(err)
+		s.False(written)
+	})
+}

@@ -80,6 +80,8 @@ Call `DELETE /sessions/<session-id>` to revoke one session, `DELETE /sessions?us
 
 An application that revokes one of its grants through [Token Revocation](../../protocols/oauth-oidc/token-revocation) also leaves its session under that grant's organization unit, since by default the revocation revokes the whole token family. A direct session ends once its last application has done so. An SSO session continues for the user's other applications. Leaving the session is best effort: if it fails, the revocation still succeeds, and the session lists the application until it ends or expires. Revoking only the one token, with `on_explicit_revoke` set to `false`, leaves the session as it is.
 
+Account events end sessions too. Deleting or suspending a user or an agent ends all of its sessions, and so does a password change. Deleting or suspending an application or an agent takes it out of every session it took part in. Each session continues for the user's other applications, and a session it was the only application in ends. An owner who suspends their own agent revokes the tokens issued through its client, but its sessions continue, with the agent still in them. See [Subject-Scoped Revocation](../../protocols/oauth-oidc/token-revocation#subject-scoped-revocation).
+
 ## Audit Events
 
 The audit log records sessions as they start and end:
@@ -88,12 +90,12 @@ The audit log records sessions as they start and end:
 |---|---|---|
 | `session.create` | A sign-in records a direct session or establishes an SSO session. A sign-in that joins an existing SSO session writes none. | The application as `participant`, and the `session_type`. A session whose sign-in failed to join it names no `participant` |
 | `session.terminate` | A sign-out or a revocation ends a session | One event for each application and organization unit in the session. Each has the `trigger` that ended the session, such as `sign_out` or `session_revocation`, the application as `participant`, and its `credentials`, `revoked` or `none_held`. |
-| `session.participant.remove` | An application is taken out of a session because it revoked its grant or was deleted | The application as `participant`, with the `trigger` and its `credentials`. A session it leaves with no application ends, with one `session.terminate` that names none. An SSO session whose last application revoked its grant continues, and the application can sign in through it again, though a sign-in with no organization unit decided authenticates instead, since the session no longer records one. |
-| `session.participant.notify` | A session ends | One event for each application, with whether it was told: `delivered`, `failed`, or `not_supported`. Every application gets `not_supported` while back-channel logout is turned off. |
+| `session.participant.remove` | An application is taken out of a session because it revoked its grant or was deleted or suspended | The application as `participant`, with the `trigger` and its `credentials`. A session it leaves with no application ends, with one `session.terminate` that names none. An SSO session whose last application revoked its grant continues, and the application can sign in through it again, though a sign-in with no organization unit decided authenticates instead, since the session no longer records one. |
+| `session.participant.notify` | A session ends, or a suspended application leaves one | One event for each application, with whether it was told: `delivered`, `failed`, or `not_supported`. Every application gets `not_supported` while back-channel logout is turned off. |
 
 An application that signed in under two organization units gets two `session.terminate` events, one for each unit, but one `session.participant.notify` event.
 
-A session that expires writes nothing, even when an application in it is later deleted or revokes its grant. The events name the session by its ID, and never record its device details or a token. The audit log is best effort: under heavy load, <ProductName /> can drop audit events, and it logs a warning when it starts to.
+A session that expires writes nothing, even when an application in it is later deleted or suspended, or revokes its grant. The events name the session by its ID, and never record its device details or a token. The audit log is best effort: under heavy load, <ProductName /> can drop audit events, and it logs a warning when it starts to.
 
 ## Organization Units
 

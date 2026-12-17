@@ -397,7 +397,7 @@ func (as *applicationService) GetApplicationList(
 // filter, or a caller confined to an organization unit, lists what that unit holds as GetApplicationList does.
 func (as *applicationService) GetOrganizationApplicationList(ctx context.Context, filters map[string]interface{},
 	includeAll bool) (*model.ApplicationListResponse, *tidcommon.ServiceError) {
-	return as.listApplications(ctx, filters, !includeAll && as.projectValidator != nil && !as.projectRequired)
+	return as.listApplications(ctx, filters, !includeAll && !as.projectRequired)
 }
 
 // listApplications lists applications, leaving the applications of a project out of the organization-wide
@@ -2277,6 +2277,12 @@ func translateOAuthValidationError(err error) *tidcommon.ServiceError {
 		return tidcommon.CustomServiceError(ErrorInvalidOAuthConfiguration, tidcommon.I18nMessage{
 			Key: "error.applicationservice.jwt_bearer_cannot_use_none_auth_description",
 			DefaultValue: "jwt-bearer grant type requires a confidential client and cannot use 'none' " +
+				"token endpoint authentication method",
+		})
+	case errors.Is(err, inboundclient.ErrOAuthClientCIBACannotUseNoneAuth):
+		return tidcommon.CustomServiceError(ErrorInvalidOAuthConfiguration, tidcommon.I18nMessage{
+			Key: "error.applicationservice.ciba_cannot_use_none_auth_description",
+			DefaultValue: "CIBA grant type requires a confidential client and cannot use 'none' " +
 				"token endpoint authentication method",
 		})
 	case errors.Is(err, inboundclient.ErrOAuthClientIDJAGCannotUseNoneAuth):
