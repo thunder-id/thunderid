@@ -307,6 +307,41 @@ func (s *DBStoreTestSuite) TestUpdateCredentials_Success() {
 	s.NoError(err)
 }
 
+func (s *DBStoreTestSuite) TestUpdateCredentialsIfUnchanged_ProviderError() {
+	s.expectClientError()
+	_, err := s.store.UpdateCredentialsIfUnchanged(s.ctx, "e1", json.RawMessage(`{"old":1}`),
+		json.RawMessage(`{"new":1}`))
+	s.Error(err)
+}
+
+func (s *DBStoreTestSuite) TestUpdateCredentialsIfUnchanged_ExecError() {
+	s.expectClient()
+	s.onExecAny(0, s.testErr)
+	_, err := s.store.UpdateCredentialsIfUnchanged(s.ctx, "e1", json.RawMessage(`{"old":1}`),
+		json.RawMessage(`{"new":1}`))
+	s.Error(err)
+}
+
+func (s *DBStoreTestSuite) TestUpdateCredentialsIfUnchanged_Updated() {
+	s.expectClient()
+	s.client.On("ExecuteContext", mock.Anything, QueryUpdateCredentialsIfUnchanged,
+		"e1", `{"new":1}`, mock.Anything, `{"old":1}`, "dep1").Return(int64(1), nil).Once()
+	updated, err := s.store.UpdateCredentialsIfUnchanged(s.ctx, "e1", json.RawMessage(`{"old":1}`),
+		json.RawMessage(`{"new":1}`))
+	s.NoError(err)
+	s.True(updated)
+}
+
+// No row matches when the stored credentials no longer equal the expected value.
+func (s *DBStoreTestSuite) TestUpdateCredentialsIfUnchanged_Changed() {
+	s.expectClient()
+	s.onExecAny(0, nil)
+	updated, err := s.store.UpdateCredentialsIfUnchanged(s.ctx, "e1", json.RawMessage(`{"old":1}`),
+		json.RawMessage(`{"new":1}`))
+	s.NoError(err)
+	s.False(updated)
+}
+
 func (s *DBStoreTestSuite) TestUpdateSystemCredentials_ProviderError() {
 	s.expectClientError()
 	err := s.store.UpdateSystemCredentials(s.ctx, "e1", json.RawMessage(`{}`))

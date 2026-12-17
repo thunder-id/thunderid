@@ -19,6 +19,12 @@ func TestStoreConstantsTestSuite(t *testing.T) {
 
 const testDeploymentID = "test-deployment"
 
+func (s *StoreConstantsTestSuite) TestQueryUpdateCredentialsIfUnchanged_ComparesStoredCredentials() {
+	s.Contains(QueryUpdateCredentialsIfUnchanged.GetQuery("sqlite"), "AND CREDENTIALS = $4 AND DEPLOYMENT_ID = $5")
+	s.Contains(QueryUpdateCredentialsIfUnchanged.GetQuery("postgres"),
+		"AND CREDENTIALS = $4::jsonb AND DEPLOYMENT_ID = $5")
+}
+
 func (s *StoreConstantsTestSuite) TestAppendOUIDsINClause_EmptyOUIDs() {
 	q, args := appendOUIDsINClause(QueryGetEntityByID, []interface{}{"e1", "dep1"}, []string{})
 	s.Contains(q.Query, "1=0")

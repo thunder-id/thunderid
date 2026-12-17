@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"reflect"
 	"strings"
 	"time"
@@ -384,14 +385,49 @@ func (s *entityService) UpdateSystemAttributes(ctx context.Context, entityID str
 	})
 }
 
-// IdentifyEntity identifies an entity using the given filters.
+// legacyEncodedIdentifierAttributes are the identifier attributes that the flow API used to store
+// HTML-escaped, and that are therefore also looked up in their escaped form.
+var legacyEncodedIdentifierAttributes = []string{"username", "email"}
+
+// IdentifyEntity identifies an entity using the given filters. When no entity matches and a
+// username or email filter contains HTML special characters, the lookup is retried with those
+// values HTML-escaped, because the flow API used to store them escaped.
 func (s *entityService) IdentifyEntity(ctx context.Context,
 	filters map[string]interface{}) (*string, error) {
 	id, err := s.store.IdentifyEntity(ctx, filters)
+	if errors.Is(err, ErrEntityNotFound) {
+		if escapedFilters, ok := escapeLegacyIdentifierFilters(filters); ok {
+			return s.store.IdentifyEntity(ctx, escapedFilters)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
 	return id, nil
+}
+
+// escapeLegacyIdentifierFilters returns a copy of the filters with the username and email values
+// HTML-escaped, and whether escaping changed any of them.
+func escapeLegacyIdentifierFilters(filters map[string]interface{}) (map[string]interface{}, bool) {
+	var escapedFilters map[string]interface{}
+	for _, attr := range legacyEncodedIdentifierAttributes {
+		value, ok := filters[attr].(string)
+		if !ok {
+			continue
+		}
+		escaped := html.EscapeString(value)
+		if escaped == value {
+			continue
+		}
+		if escapedFilters == nil {
+			escapedFilters = make(map[string]interface{}, len(filters))
+			for k, v := range filters {
+				escapedFilters[k] = v
+			}
+		}
+		escapedFilters[attr] = escaped
+	}
+	return escapedFilters, escapedFilters != nil
 }
 
 // SearchEntities searches for all entities matching the provided filters. The returned
@@ -676,9 +712,12 @@ func (s *entityService) AuthenticateEntityByID(
 		return nil, ErrEntityNotFound
 	}
 
-	if err := s.verifyCredentials(ctx, credentials, result.SchemaCredentials, result.SystemCredentials); err != nil {
+	legacyCredTypes, err := s.verifyCredentials(ctx, credentials, result.SchemaCredentials,
+		result.SystemCredentials, !result.Entity.IsReadOnly)
+	if err != nil {
 		return nil, err
 	}
+	s.migrateLegacyEncodedCredentials(ctx, result.Entity.ID, result.SchemaCredentials, credentials, legacyCredTypes)
 
 	return &AuthenticateResult{
 		EntityID:       result.Entity.ID,
@@ -689,31 +728,38 @@ func (s *entityService) AuthenticateEntityByID(
 }
 
 // verifyCredentials verifies provided credentials from both schema and system credentials.
+// When allowLegacyEncoding is set, a schema credential that does not match as provided is also
+// checked in its HTML-escaped form, because the flow API used to HTML-escape every input before
+// it was hashed. The types of such matches are returned so the caller can rehash them from the
+// raw value.
 func (s *entityService) verifyCredentials(ctx context.Context, credentials map[string]interface{},
-	schemaCredsJSON, systemCredsJSON json.RawMessage) error {
+	schemaCredsJSON, systemCredsJSON json.RawMessage, allowLegacyEncoding bool) ([]string, error) {
 	// Merge both credential columns for verification.
 	storedCreds := make(map[string][]StoredCredential)
+	schemaCredTypes := make(map[string]bool)
 	if len(schemaCredsJSON) > 0 {
 		var schemaCreds map[string][]StoredCredential
 		if err := json.Unmarshal(schemaCredsJSON, &schemaCreds); err != nil {
-			return fmt.Errorf("failed to unmarshal schema credentials: %w", err)
+			return nil, fmt.Errorf("failed to unmarshal schema credentials: %w", err)
 		}
 		for k, v := range schemaCreds {
 			storedCreds[k] = v
+			schemaCredTypes[k] = true
 		}
 	}
 	if len(systemCredsJSON) > 0 {
 		var sysCreds map[string][]StoredCredential
 		if err := json.Unmarshal(systemCredsJSON, &sysCreds); err != nil {
-			return fmt.Errorf("failed to unmarshal system credentials: %w", err)
+			return nil, fmt.Errorf("failed to unmarshal system credentials: %w", err)
 		}
 		for k, v := range sysCreds {
 			storedCreds[k] = v
+			delete(schemaCredTypes, k)
 		}
 	}
 
 	if len(storedCreds) == 0 {
-		return ErrAuthenticationFailed
+		return nil, ErrAuthenticationFailed
 	}
 
 	// Filter to credentials that have stored entries.
@@ -730,36 +776,114 @@ func (s *entityService) verifyCredentials(ctx context.Context, credentials map[s
 	}
 
 	if len(credentialsToVerify) == 0 {
-		return ErrAuthenticationFailed
+		return nil, ErrAuthenticationFailed
 	}
 
 	// Verify each credential against stored values.
+	legacyCredTypes := make([]string, 0, len(credentialsToVerify))
 	for credType, credValue := range credentialsToVerify {
 		credList := storedCreds[credType]
-		verified := false
-		for _, stored := range credList {
-			ref := cryptolib.Credential{
-				Algorithm:  stored.StorageAlgo,
-				Hash:       stored.Value,
-				Parameters: stored.StorageAlgoParams,
-			}
-			ok, verifyErr := s.hashService.Verify([]byte(credValue), ref)
-			if verifyErr != nil {
-				s.logger.Debug(ctx, "Credential verification error", log.String("credentialType", credType),
-					log.Any("error", verifyErr))
-				continue
-			}
-			if ok {
-				verified = true
-				break
-			}
+		if s.matchStoredCredential(ctx, credType, credValue, credList) != nil {
+			continue
 		}
-		if !verified {
-			return ErrAuthenticationFailed
+		if !allowLegacyEncoding || !schemaCredTypes[credType] {
+			return nil, ErrAuthenticationFailed
 		}
+		if !s.matchLegacyEncodedCredential(ctx, credType, credValue, credList) {
+			return nil, ErrAuthenticationFailed
+		}
+		legacyCredTypes = append(legacyCredTypes, credType)
 	}
 
+	return legacyCredTypes, nil
+}
+
+// matchLegacyEncodedCredential reports whether the HTML-escaped form of the value verifies against
+// a stored credential. It is false when escaping does not change the value. Flow inputs used to be
+// HTML-escaped before hashing, so such a match is a legacy hash of the same value.
+func (s *entityService) matchLegacyEncodedCredential(ctx context.Context, credType, credValue string,
+	credList []StoredCredential) bool {
+	escaped := html.EscapeString(credValue)
+	if escaped == credValue {
+		return false
+	}
+	return s.matchStoredCredential(ctx, credType, escaped, credList) != nil
+}
+
+// matchStoredCredential returns the first stored credential that the value verifies against,
+// or nil when none does.
+func (s *entityService) matchStoredCredential(ctx context.Context, credType, credValue string,
+	credList []StoredCredential) *StoredCredential {
+	for i := range credList {
+		ref := cryptolib.Credential{
+			Algorithm:  credList[i].StorageAlgo,
+			Hash:       credList[i].Value,
+			Parameters: credList[i].StorageAlgoParams,
+		}
+		ok, verifyErr := s.hashService.Verify([]byte(credValue), ref)
+		if verifyErr != nil {
+			s.logger.Debug(ctx, "Credential verification error", log.String("credentialType", credType),
+				log.Any("error", verifyErr))
+			continue
+		}
+		if ok {
+			return &credList[i]
+		}
+	}
 	return nil
+}
+
+// migrateLegacyEncodedCredentials replaces stored credentials that were hashed from an
+// HTML-escaped value with a hash of the raw value. It runs after a successful authentication,
+// so a failure is logged and does not fail the sign-in. The write only applies while the stored
+// credentials still equal the verified ones, so a credential changed since, including on another
+// node whose change this node's cache has not seen, is never overwritten. The credential-updated
+// marker is left unchanged because the user's credential has not changed.
+func (s *entityService) migrateLegacyEncodedCredentials(ctx context.Context, entityID string,
+	verifiedCreds json.RawMessage, credentials map[string]interface{}, legacyCredTypes []string) {
+	if len(legacyCredTypes) == 0 {
+		return
+	}
+
+	migratedCreds, err := s.rehashLegacyEncodedCredentials(verifiedCreds, credentials, legacyCredTypes)
+	if err != nil {
+		s.logger.Warn(ctx, "Failed to migrate HTML-escaped credential", log.MaskedString("id", entityID),
+			log.Error(err))
+		return
+	}
+
+	updated, err := s.store.UpdateCredentialsIfUnchanged(ctx, entityID, verifiedCreds, migratedCreds)
+	if err != nil {
+		s.logger.Warn(ctx, "Failed to migrate HTML-escaped credential", log.MaskedString("id", entityID),
+			log.Error(err))
+		return
+	}
+	if !updated {
+		s.logger.Debug(ctx, "Skipped migrating HTML-escaped credential changed since verification",
+			log.MaskedString("id", entityID))
+		return
+	}
+	s.logger.Debug(ctx, "Migrated HTML-escaped credential", log.MaskedString("id", entityID))
+}
+
+// rehashLegacyEncodedCredentials returns the schema credentials with each legacy credential type
+// replaced by a hash of the raw value. Other credential types are kept as they are.
+func (s *entityService) rehashLegacyEncodedCredentials(schemaCreds json.RawMessage,
+	credentials map[string]interface{}, legacyCredTypes []string) (json.RawMessage, error) {
+	plaintexts := make(map[string]string, len(legacyCredTypes))
+	for _, credType := range legacyCredTypes {
+		plaintexts[credType], _ = credentials[credType].(string)
+	}
+	plaintextJSON, err := json.Marshal(plaintexts)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal credentials: %w", err)
+	}
+
+	hashed, err := s.hashPlaintextCredentials(plaintextJSON)
+	if err != nil {
+		return nil, err
+	}
+	return mergeCredentialJSON(schemaCreds, hashed), nil
 }
 
 // UpdateCredentials updates schema-defined credentials (e.g., password) by hashing new
