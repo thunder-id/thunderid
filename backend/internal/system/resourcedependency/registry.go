@@ -97,6 +97,7 @@ const (
 	ResourceTypeRole                 = "role"
 	ResourceTypeVCIConfiguration     = "credentialConfiguration"
 	ResourceTypeVPDefinition         = "presentationDefinition"
+	ResourceTypeServerConfig         = "serverConfig"
 )
 
 // SummarizeBlockingUsages renders a deterministic, human-readable summary of blocking dependencies
