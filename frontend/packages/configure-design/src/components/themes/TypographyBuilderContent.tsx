@@ -104,6 +104,12 @@ function clearVariantSizes(typography: TypographyRecord): void {
   }
 }
 
+/** Return the draft's typography, adding an empty one when the theme has none. */
+function ensureTypography(draft: Theme): Theme['typography'] {
+  draft.typography ??= {} as Theme['typography'];
+  return draft.typography;
+}
+
 const TYPE_SCALE_VARIANTS: {key: string; label: string}[] = [
   {key: 'h1', label: 'h1'},
   {key: 'h2', label: 'h2'},
@@ -162,7 +168,7 @@ export default function TypographyBuilderContent({draft, onUpdate}: TypographyBu
 
   const applyFont = (family: string, url: string): void => {
     onUpdate((d) => {
-      if (!d.typography) return;
+      ensureTypography(d);
       Object.assign(d.typography, {fontFamily: family});
       const typography = d.typography as unknown as {font?: {importURL?: string}};
       if (url) {
@@ -326,7 +332,7 @@ export default function TypographyBuilderContent({draft, onUpdate}: TypographyBu
             variant="caption"
             onClick={() => {
               onUpdate((d) => {
-                if (!d.typography) return;
+                ensureTypography(d);
                 Object.assign(d.typography, DEFAULT_WEIGHTS);
                 for (const [wKey, wVal] of Object.entries(DEFAULT_WEIGHTS)) {
                   propagateWeight(d.typography as unknown as TypographyRecord, wKey, wVal);
@@ -345,7 +351,7 @@ export default function TypographyBuilderContent({draft, onUpdate}: TypographyBu
           options={FONT_WEIGHT_OPTIONS}
           onChange={(v) =>
             onUpdate((d) => {
-              if (!d.typography) return;
+              ensureTypography(d);
               const num = Number(v);
               Object.assign(d.typography, {fontWeightLight: num});
               propagateWeight(d.typography as unknown as TypographyRecord, 'fontWeightLight', num);
@@ -358,7 +364,7 @@ export default function TypographyBuilderContent({draft, onUpdate}: TypographyBu
           options={FONT_WEIGHT_OPTIONS}
           onChange={(v) =>
             onUpdate((d) => {
-              if (!d.typography) return;
+              ensureTypography(d);
               const num = Number(v);
               Object.assign(d.typography, {fontWeightRegular: num});
               propagateWeight(d.typography as unknown as TypographyRecord, 'fontWeightRegular', num);
@@ -371,7 +377,7 @@ export default function TypographyBuilderContent({draft, onUpdate}: TypographyBu
           options={FONT_WEIGHT_OPTIONS}
           onChange={(v) =>
             onUpdate((d) => {
-              if (!d.typography) return;
+              ensureTypography(d);
               const num = Number(v);
               Object.assign(d.typography, {fontWeightMedium: num});
               propagateWeight(d.typography as unknown as TypographyRecord, 'fontWeightMedium', num);
@@ -384,7 +390,7 @@ export default function TypographyBuilderContent({draft, onUpdate}: TypographyBu
           options={FONT_WEIGHT_OPTIONS}
           onChange={(v) =>
             onUpdate((d) => {
-              if (!d.typography) return;
+              ensureTypography(d);
               const num = Number(v);
               Object.assign(d.typography, {fontWeightBold: num});
               propagateWeight(d.typography as unknown as TypographyRecord, 'fontWeightBold', num);
@@ -402,7 +408,7 @@ export default function TypographyBuilderContent({draft, onUpdate}: TypographyBu
             variant="caption"
             onClick={() => {
               onUpdate((d) => {
-                if (!d.typography) return;
+                ensureTypography(d);
                 Object.assign(d.typography, DEFAULT_SIZES);
                 clearVariantSizes(d.typography as unknown as TypographyRecord);
               });
@@ -421,7 +427,7 @@ export default function TypographyBuilderContent({draft, onUpdate}: TypographyBu
           unit="px"
           onChange={(v) =>
             onUpdate((d) => {
-              if (!d.typography) return;
+              ensureTypography(d);
               Object.assign(d.typography, {fontSize: v});
               clearVariantSizes(d.typography as unknown as TypographyRecord);
             })
@@ -435,7 +441,7 @@ export default function TypographyBuilderContent({draft, onUpdate}: TypographyBu
           unit="px"
           onChange={(v) =>
             onUpdate((d) => {
-              if (!d.typography) return;
+              ensureTypography(d);
               Object.assign(d.typography, {htmlFontSize: v});
               clearVariantSizes(d.typography as unknown as TypographyRecord);
             })
@@ -452,7 +458,7 @@ export default function TypographyBuilderContent({draft, onUpdate}: TypographyBu
             variant="caption"
             onClick={() => {
               onUpdate((d) => {
-                if (!d.typography) return;
+                ensureTypography(d);
                 clearVariantSizes(d.typography as unknown as TypographyRecord);
               });
             }}
@@ -483,8 +489,8 @@ export default function TypographyBuilderContent({draft, onUpdate}: TypographyBu
                 value={typoRecord?.[key]?.fontSize ?? ''}
                 onChange={(e) =>
                   onUpdate((d) => {
-                    const typoMap = d.typography as unknown as Record<string, {fontSize?: string} | undefined>;
-                    if (typoMap?.[key]) Object.assign(typoMap[key], {fontSize: e.target.value});
+                    const typoMap = ensureTypography(d) as unknown as Record<string, {fontSize?: string} | undefined>;
+                    typoMap[key] = {...typoMap[key], fontSize: e.target.value};
                   })
                 }
                 placeholder={t('themes.forms.typography_builder.fields.type_scale.placeholder', 'e.g. 1.5rem')}

@@ -62,7 +62,7 @@ export default function ShapeBuilderContent({draft, onUpdate}: ShapeBuilderConte
           value={borderRadiusNum}
           onChange={(_, v) =>
             onUpdate((d) => {
-              if (d.shape) Object.assign(d.shape, {borderRadius: v});
+              Object.assign(d, {shape: {...d.shape, borderRadius: v}});
             })
           }
           sx={{py: 1}}
@@ -75,7 +75,7 @@ export default function ShapeBuilderContent({draft, onUpdate}: ShapeBuilderConte
               key={r}
               onClick={() =>
                 onUpdate((d) => {
-                  if (d.shape) Object.assign(d.shape, {borderRadius: r});
+                  Object.assign(d, {shape: {...d.shape, borderRadius: r}});
                 })
               }
               sx={{

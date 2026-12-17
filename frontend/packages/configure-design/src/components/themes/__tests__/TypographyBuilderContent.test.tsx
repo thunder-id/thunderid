@@ -503,7 +503,7 @@ describe('TypographyBuilderContent type scale', () => {
   });
 });
 
-describe('TypographyBuilderContent defensive guards', () => {
+describe('TypographyBuilderContent on a theme without typography', () => {
   function renderWithoutTypography() {
     const draft = {} as Theme;
     const onUpdate = vi.fn((updater: (d: Theme) => void) => updater(draft));
@@ -515,105 +515,91 @@ describe('TypographyBuilderContent defensive guards', () => {
     return {draft, onUpdate};
   }
 
-  it("applyFont's guard no-ops the font-mode toggle when there is no typography object", async () => {
+  it('adds the typography when switching the font mode', async () => {
     const user = userEvent.setup();
     const {draft} = renderWithoutTypography();
 
     await user.click(screen.getByRole('button', {name: 'Use a custom font'}));
 
-    expect(draft.typography).toBeUndefined();
+    expect(draft.typography).toEqual({fontFamily: ''});
   });
 
-  it('the Font Weights reset no-ops when there is no typography object', async () => {
+  it('adds the default font weights on the Font Weights reset', async () => {
     const user = userEvent.setup();
     const {draft} = renderWithoutTypography();
 
     await user.click(screen.getByText('Font weights'));
     await user.click(screen.getAllByText('Reset')[0]);
 
-    expect(draft.typography).toBeUndefined();
+    expect(draft.typography).toEqual({
+      fontWeightLight: 300,
+      fontWeightRegular: 400,
+      fontWeightMedium: 500,
+      fontWeightBold: 700,
+    });
   });
 
-  it('the Light weight select no-ops when there is no typography object', async () => {
+  it.each([
+    ['fontWeightLight', 1, '100 — Thin', 100],
+    ['fontWeightRegular', 2, '200 — Extra Light', 200],
+    ['fontWeightMedium', 3, '600 — Semi Bold', 600],
+    ['fontWeightBold', 4, '900 — Black', 900],
+  ])('adds %s from its select', async (key, comboboxIndex, option, value) => {
     const user = userEvent.setup();
     const {draft} = renderWithoutTypography();
 
     await user.click(screen.getByText('Font weights'));
-    await user.click(screen.getAllByRole('combobox')[1]);
-    await user.click(screen.getByRole('option', {name: '100 — Thin'}));
+    await user.click(screen.getAllByRole('combobox')[comboboxIndex]);
+    await user.click(screen.getByRole('option', {name: option}));
 
-    expect(draft.typography).toBeUndefined();
+    expect(draft.typography).toEqual({[key]: value});
   });
 
-  it('the Regular weight select no-ops when there is no typography object', async () => {
-    const user = userEvent.setup();
-    const {draft} = renderWithoutTypography();
-
-    await user.click(screen.getByText('Font weights'));
-    await user.click(screen.getAllByRole('combobox')[2]);
-    await user.click(screen.getByRole('option', {name: '200 — Extra Light'}));
-
-    expect(draft.typography).toBeUndefined();
-  });
-
-  it('the Medium weight select no-ops when there is no typography object', async () => {
-    const user = userEvent.setup();
-    const {draft} = renderWithoutTypography();
-
-    await user.click(screen.getByText('Font weights'));
-    await user.click(screen.getAllByRole('combobox')[3]);
-    await user.click(screen.getByRole('option', {name: '600 — Semi Bold'}));
-
-    expect(draft.typography).toBeUndefined();
-  });
-
-  it('the Bold weight select no-ops when there is no typography object', async () => {
-    const user = userEvent.setup();
-    const {draft} = renderWithoutTypography();
-
-    await user.click(screen.getByText('Font weights'));
-    await user.click(screen.getAllByRole('combobox')[4]);
-    await user.click(screen.getByRole('option', {name: '900 — Black'}));
-
-    expect(draft.typography).toBeUndefined();
-  });
-
-  it('the Base Sizes reset no-ops when there is no typography object', async () => {
+  it('adds the default base sizes on the Base Sizes reset', async () => {
     const user = userEvent.setup();
     const {draft} = renderWithoutTypography();
 
     await user.click(screen.getByText('Base sizes'));
     await user.click(screen.getAllByText('Reset')[1]);
 
-    expect(draft.typography).toBeUndefined();
+    expect(draft.typography).toEqual({fontSize: 14, htmlFontSize: 16});
   });
 
-  it('the base font size slider no-ops when there is no typography object', () => {
+  it('adds the base font size from its slider', () => {
     const {draft} = renderWithoutTypography();
 
     fireEvent.click(screen.getByText('Base sizes'));
     fireEvent.change(screen.getAllByRole('slider')[0], {target: {value: 18}});
 
-    expect(draft.typography).toBeUndefined();
+    expect(draft.typography).toEqual({fontSize: 18});
   });
 
-  it('the HTML font size slider no-ops when there is no typography object', () => {
+  it('adds the HTML font size from its slider', () => {
     const {draft} = renderWithoutTypography();
 
     fireEvent.click(screen.getByText('Base sizes'));
     fireEvent.change(screen.getAllByRole('slider')[1], {target: {value: 20}});
 
-    expect(draft.typography).toBeUndefined();
+    expect(draft.typography).toEqual({htmlFontSize: 20});
   });
 
-  it('the Type Scale reset no-ops when there is no typography object', async () => {
+  it('adds an empty typography on the Type Scale reset', async () => {
     const user = userEvent.setup();
     const {draft} = renderWithoutTypography();
 
     await user.click(screen.getByText('Type scale'));
     await user.click(screen.getAllByText('Reset')[2]);
 
-    expect(draft.typography).toBeUndefined();
+    expect(draft.typography).toEqual({});
+  });
+
+  it('adds a variant font size from its text field', () => {
+    const {draft} = renderWithoutTypography();
+
+    fireEvent.click(screen.getByText('Type scale'));
+    fireEvent.change(screen.getAllByRole('textbox')[0], {target: {value: '2.5rem'}});
+
+    expect(draft.typography).toEqual({h1: {fontSize: '2.5rem'}});
   });
 
   it('clearVariantSizes skips variants that are not present on the typography object', async () => {

@@ -174,12 +174,8 @@ export default function ThemeConfigPanel({
         {activeSection === 'colors' && colorSchemeTab === 'dark' && darkColors && (
           <ColorBuilderContent colors={darkColors} onUpdate={(up) => updateColorScheme('dark', up)} />
         )}
-        {activeSection === 'shape' && draftTheme.shape !== undefined && (
-          <ShapeBuilderContent draft={draftTheme} onUpdate={updateDraft} />
-        )}
-        {activeSection === 'typography' && draftTheme.typography && (
-          <TypographyBuilderContent draft={draftTheme} onUpdate={updateDraft} />
-        )}
+        {activeSection === 'shape' && <ShapeBuilderContent draft={draftTheme} onUpdate={updateDraft} />}
+        {activeSection === 'typography' && <TypographyBuilderContent draft={draftTheme} onUpdate={updateDraft} />}
       </Box>
     </Box>
   );

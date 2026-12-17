@@ -44,6 +44,10 @@ vi.mock('../themes/ShapeBuilderContent', () => ({
   ),
 }));
 
+vi.mock('../themes/TypographyBuilderContent', () => ({
+  default: () => <div>Typography Settings</div>,
+}));
+
 describe('ThemeConfigPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -53,6 +57,18 @@ describe('ThemeConfigPanel', () => {
   it('renders the shape section content', () => {
     render(<ThemeConfigPanel themeId="theme-1" activeSection="shape" />);
     expect(screen.getByText('Update Shape')).toBeInTheDocument();
+  });
+
+  it('renders the shape section for a theme without shape settings', () => {
+    mockThemeBuilderState.draftTheme = {};
+    render(<ThemeConfigPanel themeId="theme-1" activeSection="shape" />);
+    expect(screen.getByText('Update Shape')).toBeInTheDocument();
+  });
+
+  it('renders the typography section for a theme without typography settings', () => {
+    mockThemeBuilderState.draftTheme = {};
+    render(<ThemeConfigPanel themeId="theme-1" activeSection="typography" />);
+    expect(screen.getByText('Typography Settings')).toBeInTheDocument();
   });
 
   it('displays a resolved error message when a save triggered from the parent fails, never the raw server text', async () => {
