@@ -428,6 +428,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// onboarding flow instead, which onboard_agents runs, so only this plane registers onboard_agent.
 	agent.RegisterOnboardAgentTool(mcpServer, agentService, entityService, entityTypeService, flowMgtService)
 
+	defaultResourceServerDependencyProvider := resource.NewDefaultResourceServerDependencyProvider(serverConfigService)
+
 	// Wire the dependency registry into the consuming services (two-phase init to avoid cyclic
 	// imports). flowMgtService is both a consumer and a provider: it reports which flows reference an
 	// identity provider, notification sender or HTTP connection. Every consumer and provider here is
@@ -450,7 +452,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		governance:     governanceService,
 	}, applicationService, agentService, flowMgtService, roleAssignmentService, roleService,
 		groupService, ouService, ouUserResolver, ouGroupResolver, entityTypeService, resourceService,
-		sharingService, notifTemplateSvc, ouDependencyProvider, openid4vpDefSvc, openid4vciCredSvc)
+		sharingService, notifTemplateSvc, ouDependencyProvider, openid4vpDefSvc, openid4vciCredSvc,
+		defaultResourceServerDependencyProvider)
 
 	// Capabilities are answered by the authorization service the management APIs use.
 	capability.Initialize(mux, ouAuthzService, projectsRequired)

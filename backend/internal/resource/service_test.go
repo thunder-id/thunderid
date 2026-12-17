@@ -21,6 +21,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/connection/authzenpdp"
 	oupkg "github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/revocation"
+	"github.com/thunder-id/thunderid/internal/serverconfig"
 	"github.com/thunder-id/thunderid/internal/sharing"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
@@ -31,8 +32,10 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 	"github.com/thunder-id/thunderid/tests/mocks/oumock"
 	"github.com/thunder-id/thunderid/tests/mocks/resourcedependencymock"
+	"github.com/thunder-id/thunderid/tests/mocks/serverconfigmock"
 	"github.com/thunder-id/thunderid/tests/mocks/sharingmock"
 	"github.com/thunder-id/thunderid/tests/mocks/sysauthzmock"
+	"github.com/thunder-id/thunderid/tests/mocks/transactionmock"
 )
 
 const (
@@ -1166,6 +1169,112 @@ func (suite *ResourceServiceTestSuite) TestDeleteResourceServer_CascadeFailureAb
 
 	suite.NotNil(err)
 	suite.Equal(tidcommon.InternalServerError.Code, err.Code)
+}
+
+// inTransactionKey marks a context handed to a transaction function by useRecordingTransactioner.
+type inTransactionKey struct{}
+
+// inTransaction reports whether ctx was handed to a transaction function.
+func inTransaction(ctx context.Context) bool {
+	inTx, _ := ctx.Value(inTransactionKey{}).(bool)
+	return inTx
+}
+
+// useRecordingTransactioner marks the context of every transaction and records whether the last one committed.
+func (suite *ResourceServiceTestSuite) useRecordingTransactioner() *bool {
+	committed := false
+	transactioner := transactionmock.NewTransactionerMock(suite.T())
+	transactioner.EXPECT().Transact(mock.Anything, mock.Anything).RunAndReturn(
+		func(ctx context.Context, txFunc func(context.Context) error) error {
+			err := txFunc(context.WithValue(ctx, inTransactionKey{}, true))
+			committed = err == nil
+			return err
+		}).Maybe()
+	suite.service.(*resourceService).transactioner = transactioner
+	return &committed
+}
+
+// useDefaultResourceServer registers the default resource server provider over a setting with the given declared
+// and runtime layers.
+func (suite *ResourceServiceTestSuite) useDefaultResourceServer(
+	readOnly, writable string) *serverconfigmock.ServerConfigServiceMock {
+	configService := serverconfigmock.NewServerConfigServiceMock(suite.T())
+	configService.On("GetConfig", mock.Anything, serverconfig.ConfigNameDefaultResourceServer).
+		Return(serverconfig.ServerConfigLayers{
+			ReadOnly: DefaultResourceServerConfig{ResourceServerID: readOnly},
+			Writable: DefaultResourceServerConfig{ResourceServerID: writable},
+		}, nil)
+	suite.service.SetDependencyRegistry(resourcedependency.Initialize(
+		suite.service, NewDefaultResourceServerDependencyProvider(configService)))
+	return configService
+}
+
+// expectResourceServerLookups answers the lookups that precede the deletion of rs-123, a resource server without
+// children.
+func (suite *ResourceServiceTestSuite) expectResourceServerLookups() {
+	suite.mockStore.On("IsResourceServerDeclarative", "rs-123").Return(false)
+	suite.mockStore.On("GetResourceServer", mock.Anything, "rs-123").Return(providers.ResourceServer{}, nil)
+	suite.mockStore.On("CheckResourceServerHasDependencies", mock.Anything, "rs-123").Return(false, nil)
+}
+
+func (suite *ResourceServiceTestSuite) TestDeleteResourceServer_ClearsTheDefaultInTheDeleteTransaction() {
+	committed := suite.useRecordingTransactioner()
+	suite.expectResourceServerLookups()
+	suite.mockStore.On("DeleteResourceServer", mock.MatchedBy(inTransaction), "rs-123").Return(nil)
+	suite.mockSharing.On("DeletePoliciesForResource", mock.Anything, ResourceServerSharingType, "rs-123").
+		Return(nil)
+	configService := suite.useDefaultResourceServer("", "rs-123")
+	configService.On("UpdateConfig", mock.MatchedBy(inTransaction), serverconfig.ConfigNameDefaultResourceServer,
+		clearing("rs-123")).Return(nil).Once()
+
+	err := suite.service.DeleteResourceServer(context.Background(), "rs-123")
+
+	suite.Nil(err)
+	suite.True(*committed)
+}
+
+func (suite *ResourceServiceTestSuite) TestDeleteResourceServer_DefaultClearFailureRollsBackTheDelete() {
+	committed := suite.useRecordingTransactioner()
+	suite.expectResourceServerLookups()
+	suite.mockStore.On("DeleteResourceServer", mock.MatchedBy(inTransaction), "rs-123").Return(nil)
+	suite.mockSharing.On("DeletePoliciesForResource", mock.Anything, ResourceServerSharingType, "rs-123").
+		Return(nil)
+	configService := suite.useDefaultResourceServer("", "rs-123")
+	configService.On("UpdateConfig", mock.MatchedBy(inTransaction), serverconfig.ConfigNameDefaultResourceServer,
+		clearing("rs-123")).Return(&serverconfig.ErrorConfigWriteConflict).Once()
+
+	err := suite.service.DeleteResourceServer(context.Background(), "rs-123")
+
+	suite.Require().NotNil(err)
+	suite.Equal(tidcommon.InternalServerError.Code, err.Code)
+	suite.False(*committed)
+}
+
+func (suite *ResourceServiceTestSuite) TestDeleteResourceServer_StoreDeleteFailureLeavesTheDefaultAlone() {
+	committed := suite.useRecordingTransactioner()
+	suite.expectResourceServerLookups()
+	suite.mockStore.On("DeleteResourceServer", mock.MatchedBy(inTransaction), "rs-123").
+		Return(errors.New("database error"))
+	configService := suite.useDefaultResourceServer("", "rs-123")
+
+	err := suite.service.DeleteResourceServer(context.Background(), "rs-123")
+
+	suite.Require().NotNil(err)
+	suite.Equal(tidcommon.InternalServerError.Code, err.Code)
+	suite.False(*committed)
+	configService.AssertNotCalled(suite.T(), "UpdateConfig", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (suite *ResourceServiceTestSuite) TestDeleteResourceServer_DeclaredDefaultBlocksTheDelete() {
+	suite.expectResourceServerLookups()
+	configService := suite.useDefaultResourceServer("rs-123", "")
+
+	err := suite.service.DeleteResourceServer(context.Background(), "rs-123")
+
+	suite.Require().NotNil(err)
+	suite.Equal(ErrorCannotDelete.Code, err.Code)
+	suite.mockStore.AssertNotCalled(suite.T(), "DeleteResourceServer", mock.Anything, mock.Anything)
+	configService.AssertNotCalled(suite.T(), "UpdateConfig", mock.Anything, mock.Anything, mock.Anything)
 }
 
 // Deletion must not silently skip cleanup when the registry was never injected, so the delete is
