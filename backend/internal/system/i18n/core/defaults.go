@@ -2428,6 +2428,8 @@ var defaultMessages = map[string]string{
 	"flows.executor.errors.extension_input_required_desc": "The external service needs more information to continue",
 	"flows.executor.errors.failed_to_identify_entity": "Failed to identify {{param(entity)}}",
 	"flows.executor.errors.failed_to_identify_entity_desc": "Unable to identify the {{param(entity)}} with the provided information",
+	"flows.executor.errors.federated_auth_refused": "Sign-in with the identity provider did not complete",
+	"flows.executor.errors.federated_auth_refused_description": "The sign-in was cancelled or refused at the identity provider",
 	"flows.executor.errors.federated_user_sync_failed": "Failed to sync user",
 	"flows.executor.errors.federated_user_sync_failed_desc": "The account could not be updated with the details from the identity provider",
 	"flows.executor.errors.group_deletion_not_allowed": "Group deletion not allowed",

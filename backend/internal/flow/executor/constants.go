@@ -125,8 +125,10 @@ const (
 	userAttributeGroups   = "groups"
 	claimSub              = "sub"
 
-	userInputCode  = "code"
-	userInputState = "state"
+	userInputCode             = "code"
+	userInputState            = "state"
+	userInputError            = "error"
+	userInputErrorDescription = "error_description"
 
 	userInputVerificationAttribute = "attribute"
 	userInputCredential            = "credential"

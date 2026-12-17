@@ -638,6 +638,7 @@ Authenticates users via a generic OAuth 2.0 provider. After the OAuth redirect, 
 
 **Input Configuration:**
 - `code` (required): the authorization code returned by the OAuth provider after redirect. Default: `code`. If not provided, the executor redirects to the OAuth provider to start the authorization flow and get a code.
+- `error` (optional): the error the OAuth provider returns instead of a code, such as `access_denied` when the user cancels. The node fails. Without an `onFailure` node, a flow started by an authorization request ends with `access_denied` at the client's `redirect_uri`.
 
 **Example:**
 
@@ -687,6 +688,7 @@ Authenticates users via a generic OIDC provider. After the OIDC redirect, <Produ
 
 **Input Configuration:**
 - `code` (required): the authorization code returned by the OIDC provider after redirect. Default: `code`. If not provided, the executor redirects to the OIDC provider to start the authorization flow and get a code.
+- `error` (optional): the error the OIDC provider returns instead of a code, such as `access_denied` when the user cancels. The node fails. Without an `onFailure` node, a flow started by an authorization request ends with `access_denied` at the client's `redirect_uri`.
 
 **Example:**
 
@@ -736,6 +738,7 @@ Authenticates users via Google OIDC. After the OAuth redirect, <ProductName /> e
 
 **Input Configuration:**
 - `code` (required): the authorization code returned by Google after user consent. Default: `code`
+- `error` (optional): the error Google returns instead of a code, such as `access_denied` when the user cancels. The node fails. Without an `onFailure` node, a flow started by an authorization request ends with `access_denied` at the client's `redirect_uri`.
 
 **Example:**
 
@@ -785,6 +788,7 @@ Authenticates users via GitHub OAuth 2.0. After the redirect, <ProductName /> ex
 
 **Input Configuration:**
 - `code` (required): the authorization code returned by GitHub after user authorization. Default: `code`
+- `error` (optional): the error GitHub returns instead of a code, such as `access_denied` when the user cancels. The node fails. Without an `onFailure` node, a flow started by an authorization request ends with `access_denied` at the client's `redirect_uri`.
 
 **Example:**
 
