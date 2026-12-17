@@ -656,6 +656,41 @@ func (s *CacheBackedEntityStoreTestSuite) TestUpdateAttributeMethods_InvalidateI
 	}
 }
 
+func (s *CacheBackedEntityStoreTestSuite) TestUpdateAttributesIfUnchanged_InvalidatesAndDelegates() {
+	entity := s.makeEntity(testEntityID, "client-1")
+	s.entityByIDData[entity.ID] = &entity
+
+	expected := json.RawMessage(`{"key":"old"}`)
+	newAttrs := json.RawMessage(`{"key":"new"}`)
+	s.mockStore.On("GetEntity", mock.Anything, entity.ID).Return(entity, nil).Maybe()
+	s.mockStore.On("UpdateAttributesIfUnchanged", mock.Anything, entity.ID, expected, newAttrs).
+		Return(true, nil).Once()
+
+	updated, err := s.cachedStore.UpdateAttributesIfUnchanged(context.Background(), entity.ID, expected, newAttrs)
+	s.NoError(err)
+	s.True(updated)
+	s.NotContains(s.entityByIDData, entity.ID)
+	s.mockStore.AssertExpectations(s.T())
+}
+
+func (s *CacheBackedEntityStoreTestSuite) TestUpdateCredentialsIfUnchanged_InvalidatesAndDelegates() {
+	entity := s.makeEntity(testEntityID, "client-1")
+	s.entityByIDData[entity.ID] = &entity
+	s.entityWithCredsByIDData[entity.ID] = &entityWithCredentials{Entity: &entity}
+
+	expected := json.RawMessage(`{"key":"old"}`)
+	newCreds := json.RawMessage(`{"key":"new"}`)
+	s.mockStore.On("UpdateCredentialsIfUnchanged", mock.Anything, entity.ID, expected, newCreds).
+		Return(false, nil).Once()
+
+	updated, err := s.cachedStore.UpdateCredentialsIfUnchanged(context.Background(), entity.ID, expected, newCreds)
+	s.NoError(err)
+	s.False(updated)
+	s.NotContains(s.entityByIDData, entity.ID)
+	s.NotContains(s.entityWithCredsByIDData, entity.ID)
+	s.mockStore.AssertExpectations(s.T())
+}
+
 func (s *CacheBackedEntityStoreTestSuite) TestUpdateCredentials_DoesNotInvalidateIdentifierCache() {
 	entity := s.makeEntity(testEntityID, "client-1")
 	s.entityByIDData[entity.ID] = &entity

@@ -27,10 +27,14 @@ type entityStoreInterface interface {
 	GetEntityWithCredentials(ctx context.Context, id string) (*entityWithCredentials, error)
 	UpdateEntity(ctx context.Context, entity *providers.Entity) error
 	UpdateAttributes(ctx context.Context, entityID string, attributes json.RawMessage) error
+	UpdateAttributesIfUnchanged(ctx context.Context, entityID string,
+		expected, attributes json.RawMessage) (bool, error)
 	UpdateSystemAttributes(ctx context.Context, entityID string,
 		attrs json.RawMessage) error
 	UpdateCredentials(ctx context.Context, entityID string,
 		creds json.RawMessage) error
+	UpdateCredentialsIfUnchanged(ctx context.Context, entityID string,
+		expected, creds json.RawMessage) (bool, error)
 	UpdateSystemCredentials(ctx context.Context, entityID string,
 		creds json.RawMessage) error
 	DeleteEntity(ctx context.Context, id string) error
@@ -311,6 +315,34 @@ func (es *entityDBStore) UpdateAttributes(ctx context.Context, entityID string, 
 	return nil
 }
 
+// UpdateAttributesIfUnchanged updates the schema attributes of an entity only while they still hold
+// the expected value, re-syncs its attribute identifiers, and reports whether the entity was updated.
+func (es *entityDBStore) UpdateAttributesIfUnchanged(ctx context.Context, entityID string,
+	expected, attributes json.RawMessage) (bool, error) {
+	dbClient, err := es.dbProvider.GetEntityDBClient()
+	if err != nil {
+		return false, fmt.Errorf("failed to get database client: %w", err)
+	}
+
+	rowsAffected, err := dbClient.ExecuteContext(ctx, QueryUpdateAttributesIfUnchanged,
+		entityID, string(attributes), time.Now().UTC(), string(expected), es.deploymentID)
+	if err != nil {
+		return false, fmt.Errorf("failed to execute query: %w", err)
+	}
+	if rowsAffected == 0 {
+		return false, nil
+	}
+
+	if _, err = dbClient.ExecuteContext(ctx, QueryDeleteAttributeIdentifiersByEntity,
+		entityID, es.deploymentID); err != nil {
+		return false, fmt.Errorf("failed to delete attribute identifiers: %w", err)
+	}
+	if err = es.syncAttributeIdentifiers(ctx, entityID, attributes, nil, es.indexedAttributes); err != nil {
+		return false, fmt.Errorf("failed to sync attribute identifiers: %w", err)
+	}
+	return true, nil
+}
+
 // UpdateSystemAttributes updates the system attributes of an entity and re-syncs system-sourced identifiers.
 func (es *entityDBStore) UpdateSystemAttributes(ctx context.Context, entityID string,
 	attrs json.RawMessage) error {
@@ -360,6 +392,24 @@ func (es *entityDBStore) UpdateCredentials(ctx context.Context, entityID string,
 	}
 
 	return nil
+}
+
+// UpdateCredentialsIfUnchanged updates the credentials of an entity only while the stored
+// credentials still equal expected. It reports whether the row was updated.
+func (es *entityDBStore) UpdateCredentialsIfUnchanged(ctx context.Context, entityID string,
+	expected, creds json.RawMessage) (bool, error) {
+	dbClient, err := es.dbProvider.GetEntityDBClient()
+	if err != nil {
+		return false, fmt.Errorf("failed to get database client: %w", err)
+	}
+
+	rowsAffected, err := dbClient.ExecuteContext(ctx, QueryUpdateCredentialsIfUnchanged,
+		entityID, string(creds), time.Now().UTC(), string(expected), es.deploymentID)
+	if err != nil {
+		return false, fmt.Errorf("failed to execute query: %w", err)
+	}
+
+	return rowsAffected > 0, nil
 }
 
 // UpdateSystemCredentials updates the system credentials of an entity.

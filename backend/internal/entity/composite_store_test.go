@@ -133,6 +133,22 @@ func (s *CompositeStoreTestSuite) TestUpdateCredentials_Delegates() {
 	s.NoError(s.store.UpdateCredentials(s.ctx, "u1", nil))
 }
 
+func (s *CompositeStoreTestSuite) TestUpdateAttributesIfUnchanged_Delegates() {
+	s.dbStore.On("UpdateAttributesIfUnchanged", mock.Anything, "u1", mock.Anything, mock.Anything).
+		Return(true, nil)
+	updated, err := s.store.UpdateAttributesIfUnchanged(s.ctx, "u1", nil, nil)
+	s.NoError(err)
+	s.True(updated)
+}
+
+func (s *CompositeStoreTestSuite) TestUpdateCredentialsIfUnchanged_Delegates() {
+	s.dbStore.On("UpdateCredentialsIfUnchanged", mock.Anything, "u1", mock.Anything, mock.Anything).
+		Return(true, nil)
+	updated, err := s.store.UpdateCredentialsIfUnchanged(s.ctx, "u1", nil, nil)
+	s.NoError(err)
+	s.True(updated)
+}
+
 func (s *CompositeStoreTestSuite) TestUpdateSystemCredentials_Delegates() {
 	s.dbStore.On("UpdateSystemCredentials", mock.Anything, "u1", mock.Anything).Return(nil)
 	s.NoError(s.store.UpdateSystemCredentials(s.ctx, "u1", nil))

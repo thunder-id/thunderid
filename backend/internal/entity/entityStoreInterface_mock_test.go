@@ -1203,6 +1203,84 @@ func (_c *entityStoreInterfaceMock_UpdateAttributes_Call) RunAndReturn(run func(
 	return _c
 }
 
+// UpdateAttributesIfUnchanged provides a mock function for the type entityStoreInterfaceMock
+func (_mock *entityStoreInterfaceMock) UpdateAttributesIfUnchanged(ctx context.Context, entityID string, expected json.RawMessage, attributes json.RawMessage) (bool, error) {
+	ret := _mock.Called(ctx, entityID, expected, attributes)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateAttributesIfUnchanged")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, json.RawMessage, json.RawMessage) (bool, error)); ok {
+		return returnFunc(ctx, entityID, expected, attributes)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, json.RawMessage, json.RawMessage) bool); ok {
+		r0 = returnFunc(ctx, entityID, expected, attributes)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, json.RawMessage, json.RawMessage) error); ok {
+		r1 = returnFunc(ctx, entityID, expected, attributes)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// entityStoreInterfaceMock_UpdateAttributesIfUnchanged_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateAttributesIfUnchanged'
+type entityStoreInterfaceMock_UpdateAttributesIfUnchanged_Call struct {
+	*mock.Call
+}
+
+// UpdateAttributesIfUnchanged is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+//   - expected json.RawMessage
+//   - attributes json.RawMessage
+func (_e *entityStoreInterfaceMock_Expecter) UpdateAttributesIfUnchanged(ctx interface{}, entityID interface{}, expected interface{}, attributes interface{}) *entityStoreInterfaceMock_UpdateAttributesIfUnchanged_Call {
+	return &entityStoreInterfaceMock_UpdateAttributesIfUnchanged_Call{Call: _e.mock.On("UpdateAttributesIfUnchanged", ctx, entityID, expected, attributes)}
+}
+
+func (_c *entityStoreInterfaceMock_UpdateAttributesIfUnchanged_Call) Run(run func(ctx context.Context, entityID string, expected json.RawMessage, attributes json.RawMessage)) *entityStoreInterfaceMock_UpdateAttributesIfUnchanged_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 json.RawMessage
+		if args[2] != nil {
+			arg2 = args[2].(json.RawMessage)
+		}
+		var arg3 json.RawMessage
+		if args[3] != nil {
+			arg3 = args[3].(json.RawMessage)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *entityStoreInterfaceMock_UpdateAttributesIfUnchanged_Call) Return(b bool, err error) *entityStoreInterfaceMock_UpdateAttributesIfUnchanged_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *entityStoreInterfaceMock_UpdateAttributesIfUnchanged_Call) RunAndReturn(run func(ctx context.Context, entityID string, expected json.RawMessage, attributes json.RawMessage) (bool, error)) *entityStoreInterfaceMock_UpdateAttributesIfUnchanged_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // UpdateCredentials provides a mock function for the type entityStoreInterfaceMock
 func (_mock *entityStoreInterfaceMock) UpdateCredentials(ctx context.Context, entityID string, creds json.RawMessage) error {
 	ret := _mock.Called(ctx, entityID, creds)
@@ -1262,6 +1340,84 @@ func (_c *entityStoreInterfaceMock_UpdateCredentials_Call) Return(err error) *en
 }
 
 func (_c *entityStoreInterfaceMock_UpdateCredentials_Call) RunAndReturn(run func(ctx context.Context, entityID string, creds json.RawMessage) error) *entityStoreInterfaceMock_UpdateCredentials_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdateCredentialsIfUnchanged provides a mock function for the type entityStoreInterfaceMock
+func (_mock *entityStoreInterfaceMock) UpdateCredentialsIfUnchanged(ctx context.Context, entityID string, expected json.RawMessage, creds json.RawMessage) (bool, error) {
+	ret := _mock.Called(ctx, entityID, expected, creds)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateCredentialsIfUnchanged")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, json.RawMessage, json.RawMessage) (bool, error)); ok {
+		return returnFunc(ctx, entityID, expected, creds)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, json.RawMessage, json.RawMessage) bool); ok {
+		r0 = returnFunc(ctx, entityID, expected, creds)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, json.RawMessage, json.RawMessage) error); ok {
+		r1 = returnFunc(ctx, entityID, expected, creds)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// entityStoreInterfaceMock_UpdateCredentialsIfUnchanged_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateCredentialsIfUnchanged'
+type entityStoreInterfaceMock_UpdateCredentialsIfUnchanged_Call struct {
+	*mock.Call
+}
+
+// UpdateCredentialsIfUnchanged is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+//   - expected json.RawMessage
+//   - creds json.RawMessage
+func (_e *entityStoreInterfaceMock_Expecter) UpdateCredentialsIfUnchanged(ctx interface{}, entityID interface{}, expected interface{}, creds interface{}) *entityStoreInterfaceMock_UpdateCredentialsIfUnchanged_Call {
+	return &entityStoreInterfaceMock_UpdateCredentialsIfUnchanged_Call{Call: _e.mock.On("UpdateCredentialsIfUnchanged", ctx, entityID, expected, creds)}
+}
+
+func (_c *entityStoreInterfaceMock_UpdateCredentialsIfUnchanged_Call) Run(run func(ctx context.Context, entityID string, expected json.RawMessage, creds json.RawMessage)) *entityStoreInterfaceMock_UpdateCredentialsIfUnchanged_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 json.RawMessage
+		if args[2] != nil {
+			arg2 = args[2].(json.RawMessage)
+		}
+		var arg3 json.RawMessage
+		if args[3] != nil {
+			arg3 = args[3].(json.RawMessage)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *entityStoreInterfaceMock_UpdateCredentialsIfUnchanged_Call) Return(b bool, err error) *entityStoreInterfaceMock_UpdateCredentialsIfUnchanged_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *entityStoreInterfaceMock_UpdateCredentialsIfUnchanged_Call) RunAndReturn(run func(ctx context.Context, entityID string, expected json.RawMessage, creds json.RawMessage) (bool, error)) *entityStoreInterfaceMock_UpdateCredentialsIfUnchanged_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -109,6 +109,14 @@ func (s *cacheBackedEntityStore) UpdateAttributes(ctx context.Context,
 	return s.store.UpdateAttributes(ctx, entityID, attributes)
 }
 
+func (s *cacheBackedEntityStore) UpdateAttributesIfUnchanged(ctx context.Context,
+	entityID string, expected, attributes json.RawMessage) (bool, error) {
+	s.invalidateIdentifierCache(ctx, entityID)
+	s.invalidateEntityByID(ctx, entityID)
+
+	return s.store.UpdateAttributesIfUnchanged(ctx, entityID, expected, attributes)
+}
+
 func (s *cacheBackedEntityStore) UpdateSystemAttributes(ctx context.Context,
 	entityID string, attrs json.RawMessage) error {
 	s.invalidateIdentifierCache(ctx, entityID)
@@ -122,6 +130,13 @@ func (s *cacheBackedEntityStore) UpdateCredentials(ctx context.Context,
 	s.invalidateEntityByID(ctx, entityID)
 
 	return s.store.UpdateCredentials(ctx, entityID, creds)
+}
+
+func (s *cacheBackedEntityStore) UpdateCredentialsIfUnchanged(ctx context.Context,
+	entityID string, expected, creds json.RawMessage) (bool, error) {
+	s.invalidateEntityByID(ctx, entityID)
+
+	return s.store.UpdateCredentialsIfUnchanged(ctx, entityID, expected, creds)
 }
 
 func (s *cacheBackedEntityStore) UpdateSystemCredentials(ctx context.Context,

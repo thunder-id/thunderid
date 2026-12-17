@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"testing"
@@ -893,4 +894,142 @@ func deleteGroup(groupID string) error {
 	}
 
 	return nil
+}
+
+// A password containing HTML special characters set through the user API must authenticate
+// with the same value.
+func (ts *UserAPITestSuite) TestAuthenticate_PasswordWithHTMLSpecialCharacters() {
+	password := `tyy5fgh'fA"e&<x>`
+	userID := ts.createCredentialUser("html.chars.user", password)
+	defer func() {
+		if err := deleteUser(userID); err != nil {
+			ts.T().Logf("Failed to delete user during cleanup: %v", err)
+		}
+	}()
+
+	authenticated, err := testutils.AuthenticateWithCredential("username", "html.chars.user", "password", password)
+	ts.Require().NoError(err)
+	ts.True(authenticated)
+
+	authenticated, err = testutils.AuthenticateWithCredential("username", "html.chars.user", "password",
+		html.EscapeString(password))
+	ts.Require().NoError(err)
+	ts.False(authenticated, "the HTML-escaped form must not authenticate")
+}
+
+// Flow inputs used to be HTML-escaped before hashing. Storing the escaped value reproduces such a
+// legacy hash: the raw password must authenticate, and the stored hash must then be migrated so
+// the escaped form no longer does.
+func (ts *UserAPITestSuite) TestAuthenticate_LegacyHTMLEscapedPasswordIsMigrated() {
+	password := `tyy5fgh'fA"e&<x>`
+	userID := ts.createCredentialUser("legacy.escaped.user", html.EscapeString(password))
+	defer func() {
+		if err := deleteUser(userID); err != nil {
+			ts.T().Logf("Failed to delete user during cleanup: %v", err)
+		}
+	}()
+
+	authenticated, err := testutils.AuthenticateWithCredential("username", "legacy.escaped.user", "password",
+		password)
+	ts.Require().NoError(err)
+	ts.True(authenticated, "the raw password must authenticate against the legacy escaped hash")
+
+	authenticated, err = testutils.AuthenticateWithCredential("username", "legacy.escaped.user", "password",
+		password)
+	ts.Require().NoError(err)
+	ts.True(authenticated, "the raw password must keep authenticating after migration")
+
+	authenticated, err = testutils.AuthenticateWithCredential("username", "legacy.escaped.user", "password",
+		html.EscapeString(password))
+	ts.Require().NoError(err)
+	ts.False(authenticated, "the escaped form must not authenticate once the hash is migrated")
+}
+
+// A user registered through a flow before the fix has the username and password stored
+// HTML-escaped. Signing in with the raw values must find the user and authenticate.
+func (ts *UserAPITestSuite) TestAuthenticate_LegacyHTMLEscapedUsername() {
+	username := "o'brien.legacy"
+	password := `tyy5fgh'fA"e&<x>`
+	userID := ts.createCredentialUser(html.EscapeString(username), html.EscapeString(password))
+	defer func() {
+		if err := deleteUser(userID); err != nil {
+			ts.T().Logf("Failed to delete user during cleanup: %v", err)
+		}
+	}()
+
+	authenticated, err := testutils.AuthenticateWithCredential("username", username, "password", "wrong'pass")
+	ts.Require().NoError(err)
+	ts.False(authenticated)
+
+	user, err := testutils.FindUserByAttribute("username", username)
+	ts.Require().NoError(err)
+	ts.Nil(user, "a failed sign-in must not migrate the username")
+
+	authenticated, err = testutils.AuthenticateWithCredential("username", username, "password", password)
+	ts.Require().NoError(err)
+	ts.True(authenticated, "the raw username must find the user stored with the escaped username")
+
+	user, err = testutils.FindUserByAttribute("username", username)
+	ts.Require().NoError(err)
+	ts.Require().NotNil(user, "the username must be migrated to the raw value after sign-in")
+	ts.Equal(userID, user.ID)
+
+	authenticated, err = testutils.AuthenticateWithCredential("username", username, "password", password)
+	ts.Require().NoError(err)
+	ts.True(authenticated, "the raw username must keep authenticating after migration")
+}
+
+// A user without stored credentials must not authenticate, whatever value is sent.
+func (ts *UserAPITestSuite) TestAuthenticate_UserWithoutCredentials() {
+	attrs, err := json.Marshal(map[string]interface{}{
+		"username": "no.creds.user",
+		"email":    "no.creds.user@example.com",
+	})
+	ts.Require().NoError(err)
+	userID, err := testutils.CreateUser(testutils.User{
+		OUID:       testOUID,
+		Type:       "admin-cred-update-type",
+		Attributes: attrs,
+	})
+	ts.Require().NoError(err)
+	defer func() {
+		if err := deleteUser(userID); err != nil {
+			ts.T().Logf("Failed to delete user during cleanup: %v", err)
+		}
+	}()
+
+	authenticated, err := testutils.AuthenticateWithCredential("username", "no.creds.user", "password", "it's")
+	ts.Require().NoError(err)
+	ts.False(authenticated)
+}
+
+// A credential type the user has no stored value for must not authenticate.
+func (ts *UserAPITestSuite) TestAuthenticate_CredentialTypeNotStored() {
+	userID := ts.createCredentialUser("other.cred.user", "P@ssw0rd'1")
+	defer func() {
+		if err := deleteUser(userID); err != nil {
+			ts.T().Logf("Failed to delete user during cleanup: %v", err)
+		}
+	}()
+
+	authenticated, err := testutils.AuthenticateWithCredential("username", "other.cred.user", "pin", "P@ssw0rd'1")
+	ts.Require().NoError(err)
+	ts.False(authenticated)
+}
+
+func (ts *UserAPITestSuite) createCredentialUser(username, password string) string {
+	attrs, err := json.Marshal(map[string]interface{}{
+		"username": username,
+		"email":    username + "@example.com",
+		"password": password,
+	})
+	ts.Require().NoError(err)
+
+	userID, err := testutils.CreateUser(testutils.User{
+		OUID:       testOUID,
+		Type:       "admin-cred-update-type",
+		Attributes: attrs,
+	})
+	ts.Require().NoError(err)
+	return userID
 }
