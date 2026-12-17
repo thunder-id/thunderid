@@ -180,7 +180,7 @@ func (p *passkeyAuthExecutor) executeChallenge(ctx *providers.NodeContext,
 
 	// A refusal that names no hold answers as for a user with no registered passkey.
 	withheld, stated, fault := p.accessGuard.heldAtDispatch(ctx.Context, userID,
-		providers.AuthenticationMethodPasskey, ctx.FlowType, logger)
+		providers.AuthenticationMethodPasskey, challengeFlowType(ctx), logger)
 	if fault != nil {
 		return nil, fault
 	}

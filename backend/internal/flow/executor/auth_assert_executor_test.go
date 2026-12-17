@@ -579,7 +579,7 @@ func (suite *AuthAssertExecutorTestSuite) TestExtractAuthenticatorReferences() {
 		},
 	}
 
-	refs := suite.executor.extractAuthenticatorReferences(history)
+	refs := suite.executor.extractAuthenticatorReferences(history, nil)
 
 	assert.Len(suite.T(), refs, 2)
 	assert.Equal(suite.T(), authncm.AuthenticatorOTP, refs[0].Authenticator)
@@ -591,7 +591,7 @@ func (suite *AuthAssertExecutorTestSuite) TestExtractAuthenticatorReferences() {
 func (suite *AuthAssertExecutorTestSuite) TestExtractAuthenticatorReferences_EmptyHistory() {
 	history := map[string]*providers.NodeExecutionRecord{}
 
-	refs := suite.executor.extractAuthenticatorReferences(history)
+	refs := suite.executor.extractAuthenticatorReferences(history, nil)
 
 	assert.Empty(suite.T(), refs)
 }
@@ -606,7 +606,7 @@ func (suite *AuthAssertExecutorTestSuite) TestExtractAuthenticatorReferences_Unk
 		},
 	}
 
-	refs := suite.executor.extractAuthenticatorReferences(history)
+	refs := suite.executor.extractAuthenticatorReferences(history, nil)
 
 	assert.Empty(suite.T(), refs)
 }
@@ -631,12 +631,24 @@ func (suite *AuthAssertExecutorTestSuite) TestExtractAuthenticatorReferences_OTP
 		},
 	}
 
-	refs := suite.executor.extractAuthenticatorReferences(history)
+	refs := suite.executor.extractAuthenticatorReferences(history, nil)
 
 	// Should only have one OTP authenticator reference, not two
 	assert.Len(suite.T(), refs, 1)
 	assert.Equal(suite.T(), authncm.AuthenticatorOTP, refs[0].Authenticator)
 	assert.Equal(suite.T(), 1, refs[0].Step)
+}
+
+// A step a non-candidate passed during linking verification is not a factor.
+func (suite *AuthAssertExecutorTestSuite) TestExtractAuthenticatorReferences_VoidedAttemptIsNotAFactor() {
+	history := map[string]*providers.NodeExecutionRecord{
+		"password": completedAuthRecord(ExecutorNameCredentialsAuth, 1),
+		"otp":      completedAuthRecord(ExecutorNameOTPExecutor, 1),
+	}
+
+	refs := suite.executor.extractAuthenticatorReferences(history, map[string]int{"password": 1})
+	suite.Len(refs, 1)
+	suite.Equal(authncm.AuthenticatorOTP, refs[0].Authenticator)
 }
 
 func (suite *AuthAssertExecutorTestSuite) TestExtractAuthenticatorReferences_TOTPChallengeIsNotAFactor() {
@@ -658,7 +670,7 @@ func (suite *AuthAssertExecutorTestSuite) TestExtractAuthenticatorReferences_TOT
 
 	refs := suite.executor.extractAuthenticatorReferences(map[string]*providers.NodeExecutionRecord{
 		"password": password, "totp_challenge": challenge,
-	})
+	}, nil)
 	suite.Len(refs, 1)
 	suite.Equal(authncm.AuthenticatorCredentials, refs[0].Authenticator)
 
@@ -673,7 +685,7 @@ func (suite *AuthAssertExecutorTestSuite) TestExtractAuthenticatorReferences_TOT
 				Step:         3,
 				EndTime:      3000,
 			},
-		})
+		}, nil)
 		suite.Len(refs, 2, mode)
 		suite.Equal(authncm.AuthenticatorTOTP, refs[1].Authenticator, mode)
 		suite.Equal(int64(3000), refs[1].Timestamp, mode)

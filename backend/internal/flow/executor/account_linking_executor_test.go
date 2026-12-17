@@ -1039,6 +1039,9 @@ func (suite *AccountLinkingExecutorTestSuite) firstPass() *providers.NodeContext
 		AuthUser:    pendingAuthUser(),
 		RuntimeData: withFederatedIdentity(map[string]string{"applicationId": "app-1"}),
 		UserInputs:  map[string]string{"locale": "en"},
+		ExecutionHistory: map[string]*providers.NodeExecutionRecord{
+			"github": completedAuthRecord(ExecutorNameGitHubAuth, 1),
+		},
 	}
 	suite.expectNobody(pendingAuthUser())
 	suite.mockAuthnProvider.On("ResolveLinkCandidates", mock.Anything, mock.Anything).
@@ -1068,6 +1071,62 @@ func (suite *AccountLinkingExecutorTestSuite) assertSettledClean(ctx *providers.
 	assert.Equal(suite.T(), "", ctx.RuntimeData[common.RuntimeKeyLinkingCheckpoint])
 	assert.NotContains(suite.T(), ctx.RuntimeData, userAttributeUserID)
 	assert.NotContains(suite.T(), ctx.RuntimeData, "failureReasonJSON")
+}
+
+// completedAuthRecord is the history record of an authentication node that completed after attempts attempts.
+func completedAuthRecord(executorName string, attempts int) *providers.NodeExecutionRecord {
+	return &providers.NodeExecutionRecord{
+		ExecutorName: executorName,
+		ExecutorType: providers.ExecutorTypeAuthentication,
+		Status:       providers.FlowStatusComplete,
+		Executions:   make([]providers.ExecutionAttempt, attempts),
+	}
+}
+
+// The password step the wrong account passed is voided, so after the candidate verifies by OTP only the
+// federated sign-in and the OTP count toward assurance.
+func (suite *AccountLinkingExecutorTestSuite) TestCycle_WrongAccountAttemptsDoNotCountTowardAssurance() {
+	ctx := suite.firstPass()
+	suite.expectEntity(otherAuthUser(), "user-2")
+	suite.expectEntity(verifiedAuthUser(), linkingCandidateID)
+
+	ctx.ExecutionHistory["password"] = completedAuthRecord(ExecutorNameCredentialsAuth, 1)
+	verifyAs(ctx, otherAuthUser())
+	resp, err := suite.executor.Execute(ctx)
+	suite.Require().NoError(err)
+	suite.Require().Equal(providers.ExecUserInputRequired, resp.Status)
+	advance(ctx, resp)
+	assert.JSONEq(suite.T(), `{"password":1}`, ctx.RuntimeData[common.RuntimeKeyLinkingVoidedAttempts])
+
+	ctx.ExecutionHistory["otp"] = completedAuthRecord(ExecutorNameOTPExecutor, 1)
+	verifyAs(ctx, verifiedAuthUser())
+	suite.expectLink(nil)
+	resp, err = suite.executor.Execute(ctx)
+	suite.Require().NoError(err)
+	suite.Require().Equal(providers.ExecComplete, resp.Status)
+	advance(ctx, resp)
+
+	voided := voidedAttempts(ctx.RuntimeData)
+	assert.Equal(suite.T(), map[string]int{"password": 1}, voided)
+	assert.True(suite.T(), isVoidedAttempt("password", ctx.ExecutionHistory["password"], voided))
+	assert.False(suite.T(), isVoidedAttempt("github", ctx.ExecutionHistory["github"], voided))
+	assert.False(suite.T(), isVoidedAttempt("otp", ctx.ExecutionHistory["otp"], voided))
+}
+
+// A candidate that verifies through the step the wrong account used makes a new attempt, which counts.
+func (suite *AccountLinkingExecutorTestSuite) TestCycle_CandidateRetryingTheSameStepCounts() {
+	ctx := suite.firstPass()
+	suite.expectEntity(otherAuthUser(), "user-2")
+
+	ctx.ExecutionHistory["password"] = completedAuthRecord(ExecutorNameCredentialsAuth, 1)
+	verifyAs(ctx, otherAuthUser())
+	resp, err := suite.executor.Execute(ctx)
+	suite.Require().NoError(err)
+	advance(ctx, resp)
+
+	ctx.ExecutionHistory["password"] = completedAuthRecord(ExecutorNameCredentialsAuth, 2)
+	assert.False(suite.T(), isVoidedAttempt("password", ctx.ExecutionHistory["password"],
+		voidedAttempts(ctx.RuntimeData)))
 }
 
 // The wrong account verifies twice, then the candidate does. Each retry starts from the pending

@@ -245,6 +245,31 @@ func (suite *OTPExecutorTestSuite) TestExecuteGenerate_RecoveryFlowChecksTheReco
 	suite.NotEqual(dataValueTrue, resp.RuntimeData[common.RuntimeKeySkipDelivery])
 }
 
+// Linking verification inside a registration flow checks the code at the dispatch plane, as a sign-in does, so a
+// locked candidate gets no code.
+func (suite *OTPExecutorTestSuite) TestExecuteGenerate_LinkingVerificationInRegistrationChecksTheDispatchPlane() {
+	suite.executor.accessGuard = newAccessGuard(expectAccess(suite.T(), testOTPUserID,
+		providers.AccessPlaneDispatch, providers.AuthenticationMethodOTP,
+		providers.AccessDecision{Reason: providers.AccessRefusalReasonLocked}, nil))
+
+	resp, err := suite.executor.Execute(&providers.NodeContext{
+		ExecutionID:  "exec-linking",
+		FlowType:     providers.FlowTypeRegistration,
+		ExecutorMode: ExecutorModeGenerate,
+		UserInputs:   map[string]string{},
+		RuntimeData: map[string]string{
+			userAttributeUserID:                           testOTPUserID,
+			common.RuntimeKeyLinkingVerificationRequested: dataValueTrue,
+		},
+	})
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecFailure, resp.Status)
+	suite.Equal(ErrAccountLocked.Code, resp.Error.Code)
+	suite.mockOTPService.AssertNotCalled(suite.T(), "GenerateOTP",
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
+
 func (suite *OTPExecutorTestSuite) TestExecuteGenerate_ResendAfterHoldLiftsDelivers() {
 	suite.mockOTPService.On("GenerateOTP", mock.Anything, testOTPUserID, authnprovidercm.UserAttributeUserID,
 		mock.Anything).Return("session-tok-2", "654321", int64(300), (*tidcommon.ServiceError)(nil)).Once()

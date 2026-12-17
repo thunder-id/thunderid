@@ -187,7 +187,7 @@ func (m *magicLinkExecutor) InitiateMagicLink(ctx *providers.NodeContext,
 		// A refusal that names no hold answers as an unknown user does: delivery is skipped and the step
 		// succeeds.
 		withheld, stated, fault := m.accessGuard.heldAtDispatch(ctx.Context, userID,
-			providers.AuthenticationMethodMagicLink, ctx.FlowType, logger)
+			providers.AuthenticationMethodMagicLink, challengeFlowType(ctx), logger)
 		if fault != nil {
 			// Answered as a failed user lookup.
 			execResp.RuntimeData[common.RuntimeKeySkipDelivery] = dataValueTrue

@@ -128,7 +128,7 @@ func (t *totpAuthExecutor) resolveUser(ctx *providers.NodeContext, execResp *pro
 func (t *totpAuthExecutor) refuseHeld(ctx *providers.NodeContext, execResp *providers.ExecutorResponse,
 	userID string, logger *log.Logger) (bool, bool, error) {
 	withheld, stated, fault := t.accessGuard.heldAtDispatch(ctx.Context, userID,
-		providers.AuthenticationMethodTOTP, ctx.FlowType, logger)
+		providers.AuthenticationMethodTOTP, challengeFlowType(ctx), logger)
 	if fault != nil {
 		return false, false, fault
 	}

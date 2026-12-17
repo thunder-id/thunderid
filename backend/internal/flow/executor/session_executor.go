@@ -203,7 +203,7 @@ func (e *sessionExecutor) saveCheckpoint(ctx *providers.NodeContext, execResp *p
 		Checkpoint:      checkpoint,
 		AuthUser:        authUserJSON,
 		RuntimeData:     sanitizeSnapshotRuntimeData(ctx.RuntimeData),
-		CompletedSteps:  buildCompletedSteps(ctx.ExecutionHistory),
+		CompletedSteps:  buildCompletedSteps(ctx.ExecutionHistory, voidedAttempts(ctx.RuntimeData)),
 		AppID:           ctx.Application.ID,
 		TokenFamilyID:   tokenFamilyID,
 		ClientInfo:      sessionClientInfo(ctx),
@@ -485,7 +485,9 @@ func sanitizeSnapshotRuntimeData(rd map[string]string) map[string]string {
 // buildCompletedSteps projects the execution history into the bounded per-node step facts kept
 // in the session context. Only completed authentication steps are recorded; control/utility nodes
 // (START/END, SSO-Check, prompts, authorization) are not authentication-event facts.
-func buildCompletedSteps(history map[string]*providers.NodeExecutionRecord) map[string]session.StepFact {
+// Attempts a linking retry voided are not recorded.
+func buildCompletedSteps(history map[string]*providers.NodeExecutionRecord,
+	voided map[string]int) map[string]session.StepFact {
 	if len(history) == 0 {
 		return nil
 	}
@@ -495,7 +497,8 @@ func buildCompletedSteps(history map[string]*providers.NodeExecutionRecord) map[
 			continue
 		}
 		if record.ExecutorType != providers.ExecutorTypeAuthentication ||
-			record.Status != providers.FlowStatusComplete || provesNoFactor(record) {
+			record.Status != providers.FlowStatusComplete || provesNoFactor(record) ||
+			isVoidedAttempt(nodeID, record, voided) {
 			continue
 		}
 		steps[nodeID] = session.StepFact{
