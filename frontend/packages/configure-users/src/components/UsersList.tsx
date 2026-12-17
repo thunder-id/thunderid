@@ -33,8 +33,19 @@ export default function UsersList({emptyAction = undefined, onEmptyChange = unde
   const routes = useUserRoutes();
   const {can} = useCapabilitiesContext();
 
+  const [paginationModel, setPaginationModel] = useState<DataGrid.GridPaginationModel>({pageSize: 10, page: 0});
   const {projectId, includeAll} = useProjectScope();
-  const {data: userData, isLoading, error, refetch} = useGetUsers({projectId, includeAll});
+
+  const usersParams = useMemo(
+    () => ({
+      limit: paginationModel.pageSize,
+      offset: paginationModel.page * paginationModel.pageSize,
+      projectId,
+      includeAll,
+    }),
+    [paginationModel, projectId, includeAll],
+  );
+  const {data: userData, isLoading, isPlaceholderData, error, refetch} = useGetUsers(usersParams);
 
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -169,7 +180,7 @@ export default function UsersList({emptyAction = undefined, onEmptyChange = unde
   );
 
   // An empty list shows what is missing and why it is useful, in place of an empty grid.
-  const isEmpty = !isLoading && !error && !userData?.users?.length;
+  const isEmpty = !isLoading && !error && !userData?.totalResults;
 
   // The page hides its own create action while the empty notice offers it.
   useEffect(() => {
@@ -197,7 +208,7 @@ export default function UsersList({emptyAction = undefined, onEmptyChange = unde
           description={t('users:listing.empty.description', 'Add a user so they can sign in to your applications.')}
         />
       ) : (
-        <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
+        <ListingTable.Provider variant="data-grid-card" loading={isLoading || isPlaceholderData}>
           <ListingTable.Container disablePaper>
             <ListingTable.DataGrid
               rows={userData?.users ?? []}
@@ -206,11 +217,10 @@ export default function UsersList({emptyAction = undefined, onEmptyChange = unde
               onRowClick={(params) => {
                 handleEditClick((params.row as UserWithDetails).id);
               }}
-              initialState={{
-                pagination: {
-                  paginationModel: {pageSize: 10},
-                },
-              }}
+              paginationMode="server"
+              rowCount={userData?.totalResults ?? 0}
+              paginationModel={paginationModel}
+              onPaginationModelChange={setPaginationModel}
               pageSizeOptions={[5, 10, 25, 50]}
               disableRowSelectionOnClick
               // Filtering is not wired end to end, so the column filter panel stays hidden.

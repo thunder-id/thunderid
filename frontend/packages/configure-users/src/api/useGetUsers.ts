@@ -24,6 +24,16 @@ export default function useGetUsers(
 
   return useQuery<UserListResponse>({
     queryKey: [UserQueryKeys.USERS, {limit, offset, filter, projectId, includeAll}],
+    // Keep the previous page on screen while paging, but never show one filter's, project's or listing's
+    // users as another's.
+    placeholderData: (previousData, previousQuery) => {
+      const previous = previousQuery?.queryKey[1] as
+        | {filter?: string; projectId?: string; includeAll?: boolean}
+        | undefined;
+      return previous?.filter === filter && previous?.projectId === projectId && previous?.includeAll === includeAll
+        ? previousData
+        : undefined;
+    },
     queryFn: async (): Promise<UserListResponse> => {
       const serverUrl: string = getServerUrl();
       const searchParams: URLSearchParams = new URLSearchParams();
