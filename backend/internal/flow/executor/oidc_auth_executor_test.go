@@ -61,6 +61,10 @@ func (suite *OIDCAuthExecutorTestSuite) TestNewOIDCAuthExecutor() {
 	assert.NotNil(suite.T(), suite.executor)
 }
 
+func (suite *OIDCAuthExecutorTestSuite) TestExecute_ProviderError_FailsWithoutRedirect() {
+	assertProviderErrorFailsStep(suite.T(), suite.executor, suite.mockOIDCService, suite.mockAuthnProvider)
+}
+
 func (suite *OIDCAuthExecutorTestSuite) TestExecute_CodeNotProvided_BuildsAuthorizeURL() {
 	ctx := &providers.NodeContext{
 		ExecutionID: "flow-123",

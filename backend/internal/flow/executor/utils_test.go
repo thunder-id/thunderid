@@ -67,6 +67,19 @@ func TestUtilsTestSuite(t *testing.T) {
 	suite.Run(t, new(UtilsTestSuite))
 }
 
+func (s *UtilsTestSuite) TestFailOnProviderError_StateMismatch() {
+	ctx := &providers.NodeContext{
+		UserInputs:  map[string]string{"error": "access_denied", "state": "other-state"},
+		RuntimeData: map[string]string{common.RuntimeKeyOAuthState: "state-123"},
+	}
+	execResp := &providers.ExecutorResponse{}
+
+	s.Equal("access_denied", failOnProviderError(ctx, execResp))
+	s.Equal(providers.ExecFailure, execResp.Status)
+	s.Equal(&ErrInvalidOAuthState, execResp.Error)
+	s.Empty(ctx.UserInputs)
+}
+
 func (s *UtilsTestSuite) TestGetAuthnServiceName() {
 	tests := []struct {
 		name         string

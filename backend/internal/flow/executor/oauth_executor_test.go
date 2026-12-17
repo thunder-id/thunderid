@@ -196,6 +196,46 @@ func (suite *OAuthExecutorTestSuite) TestNewOAuthExecutor() {
 	assert.NotNil(suite.T(), suite.executor)
 }
 
+// notCalledAsserter is a mock that can assert a method was never called.
+type notCalledAsserter interface {
+	AssertNotCalled(t mock.TestingT, methodName string, arguments ...interface{}) bool
+}
+
+// assertProviderErrorFailsStep runs executor on a callback that carries a provider error, and checks the
+// step fails without sending the user to the provider again or exchanging a code.
+func assertProviderErrorFailsStep(t *testing.T, executor providers.Executor,
+	authService, authnProvider notCalledAsserter) {
+	ctx := &providers.NodeContext{
+		ExecutionID: "flow-123",
+		FlowType:    providers.FlowTypeAuthentication,
+		UserInputs: map[string]string{
+			oauth2const.RequestParamError:            "access_denied",
+			oauth2const.RequestParamErrorDescription: "The user cancelled the sign-in",
+			userInputState:                           "state-123",
+		},
+		RuntimeData: map[string]string{common.RuntimeKeyOAuthState: "state-123"},
+		NodeInputs:  []providers.Input{{Identifier: "code", Type: "string", Required: true}},
+		NodeProperties: map[string]interface{}{
+			"idpId": "idp-123",
+		},
+	}
+
+	resp, err := executor.Execute(ctx)
+
+	assert.NoError(t, err)
+	assert.Equal(t, providers.ExecFailure, resp.Status)
+	assert.Equal(t, &errFederatedAuthRefused, resp.Error)
+	assert.Empty(t, resp.RedirectURL)
+	assert.Empty(t, ctx.UserInputs)
+	authService.AssertNotCalled(t, "BuildAuthorizeURL", mock.Anything, mock.Anything)
+	authnProvider.AssertNotCalled(t, "AuthenticateUser", mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (suite *OAuthExecutorTestSuite) TestExecute_ProviderError_FailsWithoutRedirect() {
+	assertProviderErrorFailsStep(suite.T(), suite.executor, suite.mockOAuthService, suite.mockAuthnProvider)
+}
+
 func (suite *OAuthExecutorTestSuite) TestExecute_CodeNotProvided_BuildsAuthorizeURL() {
 	ctx := &providers.NodeContext{
 		ExecutionID: "flow-123",

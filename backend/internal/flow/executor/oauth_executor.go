@@ -113,7 +113,10 @@ func (o *oAuthExecutor) Execute(ctx *providers.NodeContext) (*providers.Executor
 		AuthUser:       ctx.AuthUser,
 	}
 
-	if !o.HasRequiredInputs(ctx, execResp) {
+	if providerError := failOnProviderError(ctx, execResp); providerError != "" {
+		logger.Debug(ctx.Context, "Identity provider returned an error on the callback",
+			log.String("providerError", providerError))
+	} else if !o.HasRequiredInputs(ctx, execResp) {
 		logger.Debug(ctx.Context, "Required inputs for OAuth authentication executor is not provided")
 		_, err := o.BuildAuthorizeFlow(ctx, execResp)
 		if err != nil {
