@@ -384,6 +384,10 @@ func validateEntityType(schemaDTO *EntityType) error {
 	if compileErr != nil {
 		return fmt.Errorf("invalid schema for entity type '%s': %w", schemaDTO.Handle, compileErr)
 	}
+	if name := reservedRuntimeAttribute(schemaDTO.Schema); name != "" {
+		return fmt.Errorf("invalid schema for entity type '%s': attribute name '%s' is reserved",
+			schemaDTO.Handle, name)
+	}
 
 	systemAttrs, svcErr := validateSystemAttributes(
 		schemaDTO.Category, compiledSchema, schemaDTO.SystemAttributes)

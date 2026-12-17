@@ -164,6 +164,8 @@ const (
 	// NodePropertyOUDirectChildrenOnly limits the "prompt" strategy to the direct children of the parent OU: the one
 	// named by NodePropertyOUParent or, when the node sets none, the default OU set by UserTypeResolver.
 	NodePropertyOUDirectChildrenOnly = "directChildrenOnly"
+	// NodePropertyResponseMapping maps response fields to RuntimeData keys on HTTPRequestExecutor nodes.
+	NodePropertyResponseMapping = "responseMapping"
 	// NodePropertyRoles names, separated by spaces, the roles a role executor node records in an invitation flow
 	// instead of prompting for them, or assigns in a sign-up flow.
 	NodePropertyRoles = "roles"

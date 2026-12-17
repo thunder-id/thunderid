@@ -147,6 +147,41 @@ func (s *FederatedMappingSuite) TestClaimNamingUserIDCannotTakeOverAccountThroug
 	s.Nil(message, "an OTP for the account the claim named was sent to the number the claim named")
 }
 
+// An identity provider asserting a number another account holds must not be sent that account's OTP:
+// claims never name the user an OTP is generated for.
+func (s *FederatedMappingSuite) TestClaimedNumberHeldByAnotherAccountIsNotSentAnOTP() {
+	const victimNumber = "+15550000777"
+	victimEmail := s.nextSubject() + "@example.com"
+	victimID := s.createLocalUser(map[string]interface{}{
+		"username": victimEmail, "email": victimEmail, "mobile_number": victimNumber})
+
+	mock, senderID := s.startSMSMock()
+	appID := s.createScenarioApp(
+		otpAfterFederationFlow("auth_flow_fed_claimed_victim_number", s.idpID, senderID), "fed_claimed_victim_number")
+
+	attacker := s.baseUser(s.nextSubject())
+	attacker.Custom["mobile_number"] = victimNumber
+	s.applyConfig(mapping(fedPersonType.Handle, pair("email", "email")))
+	s.mockOIDC.AddUser(attacker)
+	mock.ClearMessages()
+
+	step, err := s.authenticateFlow(appID, attacker.Sub)
+	s.Require().NoError(err, "the federated callback should be answered")
+
+	message := awaitSMS(mock)
+	if message != nil && step.FlowStatus == "INCOMPLETE" && common.HasInput(step.Data.Inputs, "otp") {
+		final, err := common.CompleteFlow(
+			step.ExecutionID, map[string]string{"otp": message.OTP}, "action_otp", step.ChallengeToken)
+		s.Require().NoError(err, "failed to submit the OTP")
+		if final.FlowStatus == "COMPLETE" && final.Assertion != "" {
+			claims, err := testutils.DecodeJWT(final.Assertion)
+			s.Require().NoError(err, "failed to decode the assertion")
+			s.NotEqual(victimID, claims.Sub, "the identity provider signed in as the account holding the number")
+		}
+	}
+	s.Nil(message, "an OTP was sent to the number the claim named")
+}
+
 // conditionalPromptFlow signs in through the connection and then gates a prompt on provisioning
 // eligibility, which the executor withholds because the connection does not allow authentication
 // without a local user. The prompt makes the condition's outcome visible in the response.

@@ -3096,3 +3096,21 @@ func (s *EntityTypeServiceTestSuite) TestValidateEntityValues_ReturnsErrors() {
 		})
 	}
 }
+
+func (s *EntityTypeServiceTestSuite) TestValidateEntityTypeDefinition_RejectsAttributesNamedAfterFlowState() {
+	for _, name := range []string{"externalIdentity", "linkingCheckpoint", "linkingVerificationRequested",
+		"linkingCandidateUserIds"} {
+		schema := EntityType{
+			Handle:      "test-schema",
+			DisplayName: "test-schema",
+			OUID:        testOUID1,
+			Schema:      json.RawMessage(`{"email":{"type":"string"},"` + name + `":{"type":"string"}}`),
+		}
+
+		err := validateEntityTypeDefinition(context.Background(), TypeCategoryUser, &schema)
+
+		s.Require().NotNil(err, name)
+		s.Equal(ErrorInvalidEntityTypeRequest.Code, err.Code)
+		s.Contains(err.ErrorDescription.DefaultValue, "attribute name '"+name+"' is reserved")
+	}
+}

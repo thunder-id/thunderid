@@ -5,6 +5,7 @@ package federated
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/thunder-id/thunderid/tests/integration/flow/common"
 	"github.com/thunder-id/thunderid/tests/integration/testutils"
@@ -143,6 +144,18 @@ func (s *FederatedMappingSuite) requireLinkingPrompt(step *common.FlowStep, emai
 		"the prompt should name the matched account, got %+v", step.Data.AdditionalData)
 }
 
+// requireNoLinkAudit asserts no link write was audited since the last reset. The audit line is written
+// before the flow answers, so a short wait is only for the log to reach the file.
+func (s *FederatedMappingSuite) requireNoLinkAudit() {
+	s.T().Helper()
+	time.Sleep(500 * time.Millisecond)
+	lines, err := s.audit.Read()
+	s.Require().NoError(err, "failed to read the audit log")
+	for _, line := range lines {
+		s.NotEqual("user.linked_account.create", line.Event, "a link was audited that should not exist: %s", line.Raw)
+	}
+}
+
 // BL1: the confirmation calls the verification flow, and the pass that follows links because that
 // flow authenticated the candidate. The flow runs in a frame of its own, so the End-User names the
 // account as in any other sign-in: the email claim this connection maps onto username does not
@@ -151,6 +164,7 @@ func (s *FederatedMappingSuite) TestLinksAfterPasswordVerification() {
 	email, existingID := s.linkTarget()
 	user, config := s.matchingIdentity(email)
 	appID := s.passwordLinkingApp("federated-verified")
+	s.Require().NoError(s.audit.Reset())
 
 	step, err := s.authenticate(appID, config, user)
 	s.Require().NoError(err, "the matched identity should reach the linking prompt")
@@ -175,6 +189,15 @@ func (s *FederatedMappingSuite) TestLinksAfterPasswordVerification() {
 	s.Require().NoError(err, "failed to decode the assertion")
 	s.Equal(existingID, claims.Sub, "the assertion should be issued for the verified account")
 
+	link, err := s.audit.Await(func(line testutils.AuditLine) bool {
+		return line.Event == "user.linked_account.create" && line.Target.ID == existingID
+	})
+	s.Require().NoError(err, "the link write should be audited")
+	s.Equal(map[string]string{"result": "succeeded"}, link.Outcome)
+	s.Equal(testutils.AuditRef{Type: "user", ID: existingID}, link.Actor, "the verified account made the link")
+	s.Equal(map[string]string{"connection_id": s.idpID}, link.Details)
+	s.NotContains(link.Raw, user.Sub, "the subject at the connection is never recorded")
+
 	repeat, err := s.authenticate(appID, config, user)
 	s.Require().NoError(err, "the linked identity should authenticate again")
 	s.Require().Equal("COMPLETE", repeat.FlowStatus,
@@ -187,6 +210,7 @@ func (s *FederatedMappingSuite) TestLinkingRejectsAWrongPassword() {
 	email, _ := s.linkTarget()
 	user, config := s.matchingIdentity(email)
 	appID := s.passwordLinkingApp("federated-verified-wrong")
+	s.Require().NoError(s.audit.Reset())
 
 	step, err := s.authenticate(appID, config, user)
 	s.Require().NoError(err, "the matched identity should reach the linking prompt")
@@ -206,6 +230,7 @@ func (s *FederatedMappingSuite) TestLinkingRejectsAWrongPassword() {
 	s.Empty(final.Assertion, "an unproven account must not issue an assertion")
 	s.True(common.HasInput(final.Data.Inputs, "password"),
 		"the candidate should be asked again rather than dropped, got %+v", final.Data.Inputs)
+	s.requireNoLinkAudit()
 }
 
 // BL3: a refusal skips verification, drops the candidate and carries on as a new user. Provisioning
@@ -216,6 +241,7 @@ func (s *FederatedMappingSuite) TestLinkingRefusalIsStoppedByUniqueness() {
 	email, existingID := s.linkTarget()
 	user, config := s.matchingIdentity(email)
 	appID := s.passwordLinkingApp("federated-verified-refused")
+	s.Require().NoError(s.audit.Reset())
 
 	step, err := s.authenticate(appID, config, user)
 	s.Require().NoError(err, "the matched identity should reach the linking prompt")
@@ -229,6 +255,7 @@ func (s *FederatedMappingSuite) TestLinkingRefusalIsStoppedByUniqueness() {
 	s.Equal(provisioningConflictCode, final.Error.Code,
 		"the duplicate should be refused by the uniqueness rule, got %+v", final.Error)
 	s.Empty(final.Assertion, "a refused match must not issue an assertion")
+	s.requireNoLinkAudit()
 
 	// The refusal must not have linked the identity either: the account it declined is untouched,
 	// so a repeat sign-in is offered the same choice rather than resolving straight through.
@@ -629,4 +656,50 @@ func (s *FederatedMappingSuite) TestLinksThePendingIdentityWhenVerifiedAtAnother
 	s.Require().NoError(err, "the linked identity should authenticate again")
 	s.Require().Equal("COMPLETE", repeat.FlowStatus,
 		"the identity the flow started with should be the one linked, got %+v", repeat)
+}
+
+// fedUnsettledLinkingFlow is the strict graph with a way around verification: the linking prompt has a
+// skip action that goes straight to provisioning, as a careless graph or a tampered action could.
+func fedUnsettledLinkingFlow(idpID string) testutils.Flow {
+	flow := fedVerifiedLinkingFlow(idpID, "unused")
+	flow.Name = "Federated Unsettled Linking Flow"
+	flow.Handle = "auth_flow_federated_linking_unsettled"
+	var nodes []map[string]interface{}
+	for _, node := range flow.Nodes.([]map[string]interface{}) {
+		switch node["id"] {
+		case "verify_account":
+			continue
+		case "linking_prompt":
+			node["prompts"] = []map[string]interface{}{
+				{"action": map[string]interface{}{"ref": "action_skip", "nextNode": "provisioning"}},
+			}
+		}
+		nodes = append(nodes, node)
+	}
+	flow.Nodes = nodes
+	return flow
+}
+
+// FET-1095: provisioning refuses to run while a match is unsettled, so skipping the verification
+// neither creates an account nor signs in the matched one.
+func (s *FederatedMappingSuite) TestProvisioningRefusesAnUnverifiedMatch() {
+	email, existingID := s.linkTarget()
+	user, config := s.matchingIdentity(email)
+	appID := s.createScenarioApp(fedUnsettledLinkingFlow(s.idpID), "federated-unsettled")
+
+	step, err := s.authenticate(appID, config, user)
+	s.Require().NoError(err, "the matched identity should reach the linking prompt")
+	s.requireLinkingPrompt(step, email)
+
+	final, err := common.CompleteFlow(step.ExecutionID, nil, "action_skip", step.ChallengeToken)
+	s.Require().NoError(err, "a failed flow is still a 200 carrying its error, got %v", err)
+	s.Require().Equal("ERROR", final.FlowStatus, "skipping verification must not complete, got %+v", final)
+	s.Require().NotNil(final.Error, "the terminal step should carry its error, got %+v", final)
+	s.Equal("FET-1095", final.Error.Code, "expected the unverified-candidate error, got %+v", final.Error)
+	s.Empty(final.Assertion, "an unverified match must not issue an assertion")
+
+	found, err := testutils.FindUserByAttribute("email", email)
+	s.Require().NoError(err, "failed to look up the account holding the matched address")
+	s.Require().NotNil(found)
+	s.Equal(existingID, found.ID, "no second account should hold the address")
 }

@@ -99,6 +99,9 @@ Every event shares one envelope:
 | `AGENT_REACTIVATED` | An update brings back an expired agent. It follows the matching `AGENT_LIFESPAN_EXTENDED` |
 | `AGENT_LIFESPAN_UPDATE_FAILED` | A lifespan change is refused or fails, with the class `not_authorized`, `invalid_lifespan`, `read_only`, or `operation_failed` |
 | `SERVER_CONFIG_UPDATED`, `SERVER_CONFIG_UPDATE_FAILED` | A server configuration section is written, or the write is rejected. The value is not recorded |
+| `ACCOUNT_LINKED` | A federated identity is linked to a verified account, or to the account provisioned for it. It carries `idp_id`, `link_method` (`verified` or `provisioned`), and `sub` for the local account. A verified link also carries `candidate_count` |
+| `ACCOUNT_LINK_REJECTED` | A user refuses to link the matched account |
+| `ACCOUNT_LINK_FAILED` | A verification attempt ends without a link: nobody authenticated, an account that is not a candidate verified, or the link write is rejected or fails. A flow that offers a retry can report it and then `ACCOUNT_LINKED`. The federated subject is never recorded |
 | `FLOW_STARTED`, `FLOW_COMPLETED`, `FLOW_FAILED` | A flow execution starts, succeeds, or fails |
 | `FLOW_NODE_EXECUTION_STARTED`, `FLOW_NODE_EXECUTION_COMPLETED`, `FLOW_NODE_EXECUTION_FAILED` | A single flow node runs |
 | `FLOW_USER_INPUT_REQUIRED` | A flow pauses for user input |

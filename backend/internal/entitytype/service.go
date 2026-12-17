@@ -1286,6 +1286,10 @@ func validateEntityTypeDefinition(
 		return invalidEntityTypeRequestErr(category, err.Error())
 	}
 
+	if name := reservedRuntimeAttribute(schema.Schema); name != "" {
+		return invalidEntityTypeRequestErr(category, fmt.Sprintf("attribute name '%s' is reserved", name))
+	}
+
 	systemAttrs, svcErr := validateSystemAttributes(category, compiledSchema, schema.SystemAttributes)
 	if svcErr != nil {
 		return svcErr

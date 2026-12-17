@@ -1257,8 +1257,8 @@ var (
 		},
 	}
 
-	// ErrUnverifiedLinkingCandidate is returned when provisioning is reached with a linking
-	// candidate resolved and nobody authenticated.
+	// ErrUnverifiedLinkingCandidate is returned when provisioning is reached while a linking
+	// verification is unsettled, whether or not somebody authenticated.
 	ErrUnverifiedLinkingCandidate = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "FET-1095",

@@ -19,6 +19,7 @@ import (
 
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
+	flowcm "github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	sysContext "github.com/thunder-id/thunderid/internal/system/context"
@@ -513,6 +514,9 @@ func (h *httpRequestExecutor) processResponse(ctx *providers.NodeContext, config
 	// Apply response mapping if configured
 	if len(config.ResponseMapping) > 0 {
 		for targetKey, sourcePath := range config.ResponseMapping {
+			if flowcm.IsReservedRuntimeKey(targetKey) {
+				continue
+			}
 			value := h.extractValueFromPath(responseData, sourcePath)
 			if value != nil {
 				execResp.RuntimeData[targetKey] = fmt.Sprintf("%v", value)
