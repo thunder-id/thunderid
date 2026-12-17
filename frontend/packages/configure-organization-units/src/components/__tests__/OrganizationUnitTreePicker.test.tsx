@@ -283,6 +283,48 @@ describe('OrganizationUnitTreePicker', () => {
     });
   });
 
+  it('should show the new name of a renamed organization unit once the list is refetched', async () => {
+    const childOUResponse: OrganizationUnitListResponse = {
+      totalResults: 1,
+      startIndex: 1,
+      count: 1,
+      organizationUnits: [
+        {id: 'ou-child-1', handle: 'child1', name: 'Fetched Child', description: null, parent: 'ou-1'},
+      ],
+    };
+    mockHttpRequest.mockResolvedValue({data: childOUResponse});
+
+    const {rerender} = renderWithProviders(<OrganizationUnitTreePicker {...defaultProps} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Root Organization')).toBeInTheDocument();
+    });
+    fireEvent.click(document.querySelectorAll('.MuiTreeItem-iconContainer')[0]);
+    await waitFor(() => {
+      expect(screen.getByText('Fetched Child')).toBeInTheDocument();
+    });
+
+    mockUseGetOrganizationUnits.mockReturnValue({
+      data: {
+        ...mockOUData,
+        organizationUnits: [
+          {...mockOUData.organizationUnits[0], name: 'Renamed Organization', handle: 'renamed'},
+          mockOUData.organizationUnits[1],
+        ],
+      },
+      isLoading: false,
+      error: null,
+    });
+    rerender(<OrganizationUnitTreePicker {...defaultProps} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Renamed Organization')).toBeInTheDocument();
+    });
+    expect(screen.getByText('renamed')).toBeInTheDocument();
+    expect(screen.queryByText('Root Organization')).not.toBeInTheDocument();
+    expect(screen.getByText('Fetched Child')).toBeInTheDocument();
+  });
+
   it('should show "no children" placeholder when expanded node has no children', async () => {
     const emptyChildResponse: OrganizationUnitListResponse = {
       totalResults: 0,
@@ -715,6 +757,43 @@ describe('OrganizationUnitTreePicker', () => {
         expect(screen.getByText('Child One')).toBeInTheDocument();
         expect(screen.getByText('Child Two')).toBeInTheDocument();
       });
+    });
+
+    it('should show the new names of a renamed root OU and child once they are refetched', async () => {
+      mockUseGetOrganizationUnit.mockReturnValue({data: rootOu, isLoading: false, error: null});
+      mockUseGetChildOrganizationUnits.mockReturnValue({data: childOUsResponse, isLoading: false, error: null});
+
+      const {rerender} = renderWithProviders(<OrganizationUnitTreePicker {...defaultProps} rootOuId="root-ou-1" />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Child One')).toBeInTheDocument();
+      });
+
+      mockUseGetOrganizationUnit.mockReturnValue({
+        data: {...rootOu, name: 'Renamed Root'},
+        isLoading: false,
+        error: null,
+      });
+      mockUseGetChildOrganizationUnits.mockReturnValue({
+        data: {
+          ...childOUsResponse,
+          organizationUnits: [
+            {...childOUsResponse.organizationUnits[0], name: 'Renamed Child'},
+            childOUsResponse.organizationUnits[1],
+          ],
+        },
+        isLoading: false,
+        error: null,
+      });
+      rerender(<OrganizationUnitTreePicker {...defaultProps} rootOuId="root-ou-1" />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Renamed Root')).toBeInTheDocument();
+      });
+      expect(screen.getByText('Renamed Child')).toBeInTheDocument();
+      expect(screen.queryByText('Root OU')).not.toBeInTheDocument();
+      expect(screen.queryByText('Child One')).not.toBeInTheDocument();
+      expect(screen.getByText('Child Two')).toBeInTheDocument();
     });
 
     it('should render only the root OU children when the root is hidden', async () => {
