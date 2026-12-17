@@ -6,6 +6,7 @@ package resource
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/thunder-id/thunderid/internal/system/security"
 )
@@ -79,4 +80,25 @@ func (*DefaultResourceServerConfigHandler) Default() any {
 func (*DefaultResourceServerConfigHandler) IsReadOnly(readOnly any) bool {
 	ro, ok := readOnly.(DefaultResourceServerConfig)
 	return ok && ro.ResourceServerID != ""
+}
+
+// clearDefaultResourceServer empties the writable default resource server while it still names the resource
+// server, so a default another write set in the meantime is kept. cleared says whether the last update it worked
+// out emptied the setting.
+type clearDefaultResourceServer struct {
+	resourceServerID string
+	cleared          bool
+}
+
+// Update implements serverconfig.ConfigUpdater.
+func (u *clearDefaultResourceServer) Update(current any) (any, error) {
+	cfg, ok := current.(DefaultResourceServerConfig)
+	if !ok {
+		return nil, fmt.Errorf("unexpected default resource server section %T", current)
+	}
+	u.cleared = cfg.ResourceServerID == u.resourceServerID
+	if u.cleared {
+		return DefaultResourceServerConfig{}, nil
+	}
+	return cfg, nil
 }

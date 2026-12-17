@@ -20,6 +20,7 @@ import (
 	flowcommon "github.com/thunder-id/thunderid/internal/flow/common"
 	oupkg "github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/revocation"
+	"github.com/thunder-id/thunderid/internal/serverconfig"
 	"github.com/thunder-id/thunderid/internal/sharing"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
@@ -164,6 +165,7 @@ type ResourceServiceInterface interface {
 	SetDependencyRegistry(r resourcedependency.Registry)
 	GetResourceDependencies(
 		ctx context.Context, resourceType, id string) ([]resourcedependency.ResourceDependency, error)
+	CascadeDeleteDependencies(ctx context.Context, resourceType, id string) (int, error)
 }
 
 // resourceService is the default implementation of ResourceServiceInterface.
@@ -188,6 +190,9 @@ type resourceService struct {
 	// managed says which resource servers a control plane deployed, which stay read only here with their
 	// resources and actions. Nil where nothing is deployed from one.
 	managed managedresource.StoreInterface
+	// serverConfig is nil until the service manager injects it with SetServerConfigProvider. While it is nil, a
+	// resource server cannot be deleted, since the default resource server setting cannot be checked.
+	serverConfig serverConfigProvider
 }
 
 // projectOUValidator checks the project of a resource scoped to a project, and that its organization unit exists.
@@ -200,6 +205,14 @@ type projectOUValidator interface {
 type systemFlowProvider interface {
 	ExecuteSystemFlow(ctx context.Context, sysCtx *flowcommon.SystemFlowContext) (*flowcommon.SystemFlowResult,
 		*tidcommon.ServiceError)
+}
+
+// serverConfigProvider reads and updates the server configuration sections. The server config service implements it.
+type serverConfigProvider interface {
+	GetConfig(ctx context.Context, name serverconfig.ConfigName) (
+		serverconfig.ServerConfigLayers, *tidcommon.ServiceError)
+	UpdateConfig(ctx context.Context, name serverconfig.ConfigName,
+		updater serverconfig.ConfigUpdater) *tidcommon.ServiceError
 }
 
 // authZENPDPConnectionLookup retrieves AuthZEN PDP connections for resource-server validation.
@@ -268,9 +281,9 @@ func (rs *resourceService) cascadeDeleteDependents(ctx context.Context, resource
 // GetResourceDependencies implements resourcedependency.Provider. A resource server is blocked from
 // deletion while it still has resources or resource-server-level actions; a resource is blocked while
 // it still has sub-resources or actions. These dependents live in the same store, so their existence
-// is resolved directly and reported as a single restrict usage. Other resource types have no
-// dependencies here, except an organization unit, which is blocked from deletion while it owns resource
-// servers.
+// is resolved directly and reported as a single restrict usage. A resource server is also reported with the
+// default resource server setting when that names it. Other resource types have no dependencies here, except an
+// organization unit, which is blocked from deletion while it owns resource servers.
 func (rs *resourceService) GetResourceDependencies(
 	ctx context.Context, resourceType, id string) ([]resourcedependency.ResourceDependency, error) {
 	var hasDeps bool
@@ -288,15 +301,55 @@ func (rs *resourceService) GetResourceDependencies(
 	if err != nil {
 		return nil, err
 	}
-	if !hasDeps {
-		return []resourcedependency.ResourceDependency{}, nil
+
+	deps := make([]resourcedependency.ResourceDependency, 0, 2)
+	if hasDeps {
+		deps = append(deps, resourcedependency.ResourceDependency{
+			ResourceType:     resourcedependency.ResourceTypeResource,
+			ID:               id,
+			BehaviorOnDelete: resourcedependency.BehaviorRestrict,
+		})
+	}
+	if resourceType == resourcedependency.ResourceTypeResourceServer {
+		defaultUsages, err := rs.defaultResourceServerUsages(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		deps = append(deps, defaultUsages...)
+	}
+	return deps, nil
+}
+
+// CascadeDeleteDependencies implements resourcedependency.CascadeDeleter. It clears the default resource server
+// setting when it names the deleted resource server. It does not trust the cached setting to say whether it does:
+// the update is conditional on what the database holds, so a node that has not yet seen another node's write still
+// clears it. A setting that a declarative document sets is left alone, since runtime writes to it are refused: the
+// document blocks the deletion when it names the resource server. It returns how many settings it cleared.
+func (rs *resourceService) CascadeDeleteDependencies(ctx context.Context, resourceType, id string) (int, error) {
+	if resourceType != resourcedependency.ResourceTypeResourceServer {
+		return 0, nil
+	}
+	readOnly, _, err := rs.defaultResourceServerLayers(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if readOnly.ResourceServerID != "" {
+		return 0, nil
 	}
 
-	return []resourcedependency.ResourceDependency{{
-		ResourceType:     resourcedependency.ResourceTypeResource,
-		ID:               id,
-		BehaviorOnDelete: resourcedependency.BehaviorRestrict,
-	}}, nil
+	clearing := &clearDefaultResourceServer{resourceServerID: id}
+	if svcErr := rs.serverConfig.UpdateConfig(ctx, serverconfig.ConfigNameDefaultResourceServer,
+		clearing); svcErr != nil {
+		// A server that keeps its configuration only in declarative documents has no writable setting to clear.
+		if svcErr.Code == serverconfig.ErrorDeclarativeConfig.Code {
+			return 0, nil
+		}
+		return 0, fmt.Errorf("failed to clear the default resource server: %s", svcErr.Error.DefaultValue)
+	}
+	if clearing.cleared {
+		return 1, nil
+	}
+	return 0, nil
 }
 
 // organizationUnitUsages reports the resource servers an organization unit owns. The number scanned is bounded
@@ -317,6 +370,54 @@ func (rs *resourceService) organizationUnitUsages(
 		})
 	}
 	return deps, nil
+}
+
+// defaultResourceServerUsages reports the default resource server setting as a dependent of the resource server it
+// names. A setting that a declarative document sets cannot be cleared at runtime, so it blocks the deletion of the
+// resource server it names; otherwise the writable setting is cleared with it (see CascadeDeleteDependencies).
+func (rs *resourceService) defaultResourceServerUsages(
+	ctx context.Context, id string) ([]resourcedependency.ResourceDependency, error) {
+	readOnly, writable, err := rs.defaultResourceServerLayers(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	behavior := ""
+	switch {
+	case readOnly.ResourceServerID != "":
+		if readOnly.ResourceServerID == id {
+			behavior = resourcedependency.BehaviorRestrict
+		}
+	case writable.ResourceServerID == id:
+		behavior = resourcedependency.BehaviorCascade
+	}
+	if behavior == "" {
+		return nil, nil
+	}
+	return []resourcedependency.ResourceDependency{{
+		ResourceType:     resourcedependency.ResourceTypeServerConfig,
+		ID:               string(serverconfig.ConfigNameDefaultResourceServer),
+		DisplayName:      string(serverconfig.ConfigNameDefaultResourceServer),
+		BehaviorOnDelete: behavior,
+	}}, nil
+}
+
+// defaultResourceServerLayers reads the read-only (declarative) and then the writable layer of the default
+// resource server section.
+func (rs *resourceService) defaultResourceServerLayers(
+	ctx context.Context) (DefaultResourceServerConfig, DefaultResourceServerConfig, error) {
+	if rs.serverConfig == nil {
+		rs.logger.Error(ctx, "Server config provider not set; cannot read the default resource server")
+		return DefaultResourceServerConfig{}, DefaultResourceServerConfig{}, errServerConfigProviderNotSet
+	}
+	section, svcErr := rs.serverConfig.GetConfig(ctx, serverconfig.ConfigNameDefaultResourceServer)
+	if svcErr != nil {
+		return DefaultResourceServerConfig{}, DefaultResourceServerConfig{},
+			fmt.Errorf("failed to read the default resource server: %s", svcErr.Error.DefaultValue)
+	}
+	readOnly, _ := section.ReadOnly.(DefaultResourceServerConfig)
+	writable, _ := section.Writable.(DefaultResourceServerConfig)
+	return readOnly, writable, nil
 }
 
 // newResourceService creates a new instance of ResourceService.

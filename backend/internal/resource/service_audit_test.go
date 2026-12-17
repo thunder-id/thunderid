@@ -129,6 +129,7 @@ func (s *ResourceServiceAuditTestSuite) newService(bus eventbus.EventBusInterfac
 		allowAllAuthz(s.T()), s.sharing)
 	s.Require().NoError(err)
 	service.SetDependencyRegistry(resourcedependency.Initialize(service))
+	s.Require().NoError(SetServerConfigProvider(service, emptyServerConfigProvider{}))
 	return service
 }
 

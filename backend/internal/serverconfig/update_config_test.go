@@ -60,6 +60,12 @@ func (m *memStore) ReplaceServerConfigIf(_ context.Context, cfg ServerConfig, ex
 // objectSection returns a section handler, built on the generated mock, that decodes a JSON object with def
 // as its default (none when def is nil) and is locked while its declarative layer sets anything.
 func objectSection(t *testing.T, def map[string]any) *ServerConfigHandlerInterfaceMock {
+	return validatingObjectSection(t, def, nil)
+}
+
+// validatingObjectSection is objectSection with a validation that refuses what validate returns an error for.
+func validatingObjectSection(t *testing.T, def map[string]any,
+	validate func(incoming any) error) *ServerConfigHandlerInterfaceMock {
 	handler := NewServerConfigHandlerInterfaceMock(t)
 	handler.EXPECT().Decode(mock.Anything).RunAndReturn(func(raw json.RawMessage) (any, error) {
 		value := map[string]any{}
@@ -69,7 +75,13 @@ func objectSection(t *testing.T, def map[string]any) *ServerConfigHandlerInterfa
 		err := json.Unmarshal(raw, &value)
 		return value, err
 	}).Maybe()
-	handler.EXPECT().Validate(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
+	handler.EXPECT().Validate(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, incoming, _, _ any) error {
+			if validate == nil {
+				return nil
+			}
+			return validate(incoming)
+		}).Maybe()
 	handler.EXPECT().IsReadOnly(mock.Anything).RunAndReturn(func(readOnly any) bool {
 		ro, _ := readOnly.(map[string]any)
 		return len(ro) > 0
@@ -196,4 +208,76 @@ func TestAnUpdateStopsWaitingWhenItsRequestEnds(t *testing.T) {
 
 	assert.Equal(t, &ErrorConfigWriteConflict, svc.UpdateConfig(ctx, ConfigNameCORS, setKey{"a", "1"}))
 	assert.Equal(t, 1, busy.writes, "it tried again after its request ended")
+}
+
+// refGone is a section whose ref names a target that no longer exists: validation refuses any section that names it.
+func refGone(incoming any) error {
+	if section, _ := incoming.(map[string]any); section["ref"] == "gone" {
+		return errors.New("the target does not exist")
+	}
+	return nil
+}
+
+func newRefService(t *testing.T, store *memStore) ServerConfigService {
+	return newServerConfigService(store,
+		map[ConfigName]ServerConfigHandlerInterface{ConfigNameCORS: validatingObjectSection(t, nil, refGone)}, nil,
+		discardingBus{}, nil, false)
+}
+
+// clearRef empties the ref while it names value, and otherwise leaves the section as it is.
+type clearRef struct{ value string }
+
+func (u clearRef) Update(current any) (any, error) {
+	section := current.(map[string]any)
+	if section["ref"] != u.value {
+		return section, nil
+	}
+	return map[string]any{}, nil
+}
+
+// setRefInPlace sets the ref on the section it is given and returns that same section.
+type setRefInPlace struct{ value string }
+
+func (u setRefInPlace) Update(current any) (any, error) {
+	section := current.(map[string]any)
+	section["ref"] = u.value
+	return section, nil
+}
+
+// An update that changes nothing is not validated again, so a ref to a target removed since does not stop an
+// update that leaves it alone.
+func TestAnUnchangedUpdateIsNotValidatedAgain(t *testing.T) {
+	store := &memStore{layers: map[ConfigName]json.RawMessage{ConfigNameCORS: json.RawMessage(`{"ref":"gone"}`)}}
+
+	svcErr := newRefService(t, store).UpdateConfig(context.Background(), ConfigNameCORS, clearRef{value: "other"})
+
+	require.Nil(t, svcErr)
+	assert.JSONEq(t, `{"ref":"gone"}`, string(store.layers[ConfigNameCORS]))
+	assert.Equal(t, 1, store.writes, "the write is still conditional on what the database holds")
+}
+
+// An update that changes the section is validated, including one that changes the layer it was given in place.
+func TestAnUpdateThatChangesTheSectionIsValidated(t *testing.T) {
+	for _, updater := range []ConfigUpdater{setKey{"ref", "gone"}, setRefInPlace{"gone"}} {
+		store := &memStore{layers: map[ConfigName]json.RawMessage{ConfigNameCORS: json.RawMessage(`{}`)}}
+
+		svcErr := newRefService(t, store).UpdateConfig(context.Background(), ConfigNameCORS, updater)
+
+		assert.Equal(t, &ErrorInvalidConfigValue, svcErr)
+		assert.JSONEq(t, `{}`, string(store.layers[ConfigNameCORS]))
+		assert.Zero(t, store.writes)
+	}
+}
+
+// A read that was behind another node's write, of a ref to a target removed since, is found by the conditional write
+// and read again, so the update then sees the section as it is.
+func TestAnUnchangedUpdateOfAStaleReadReadsAgain(t *testing.T) {
+	store := &memStore{layers: map[ConfigName]json.RawMessage{ConfigNameCORS: json.RawMessage(`{"ref":"gone"}`)}}
+	store.beforeWrite = func() { store.layers[ConfigNameCORS] = json.RawMessage(`{"ref":"live"}`) }
+
+	svcErr := newRefService(t, store).UpdateConfig(context.Background(), ConfigNameCORS, clearRef{value: "live"})
+
+	require.Nil(t, svcErr)
+	assert.JSONEq(t, `{}`, string(store.layers[ConfigNameCORS]))
+	assert.Equal(t, 2, store.writes)
 }

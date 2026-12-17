@@ -4,6 +4,7 @@
 package serverconfig
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"math/rand/v2"
@@ -295,6 +296,11 @@ func (s *serverConfigService) updateConfig(ctx context.Context, name ConfigName,
 				log.String("name", string(name)))
 			return &ErrorDeclarativeConfig
 		}
+		// Taken before the update, since an updater may change the decoded layer it is given.
+		current, err := json.Marshal(writable)
+		if err != nil {
+			return &common.InternalServerError
+		}
 		next, err := updater.Update(writable)
 		if err != nil {
 			s.logger.Debug(ctx, "Config update refused", log.String("name", string(name)), log.Error(err))
@@ -304,13 +310,19 @@ func (s *serverConfigService) updateConfig(ctx context.Context, name ConfigName,
 		if err != nil {
 			return &common.InternalServerError
 		}
-		incoming, err := handler.Decode(value)
-		if err != nil {
-			return &ErrorInvalidConfigValue
-		}
-		if err := handler.Validate(ctx, incoming, readOnly, writable); err != nil {
-			s.logger.Debug(ctx, "Config value validation failed", log.String("name", string(name)), log.Error(err))
-			return &ErrorInvalidConfigValue
+		// An update that changes nothing is not a new value, so it is not validated again: it was valid when it was
+		// written, and what it refers to may have been removed since. The conditional write below still compares with
+		// the database, so a read that was behind is found and read again.
+		if !bytes.Equal(current, value) {
+			incoming, err := handler.Decode(value)
+			if err != nil {
+				return &ErrorInvalidConfigValue
+			}
+			if err := handler.Validate(ctx, incoming, readOnly, writable); err != nil {
+				s.logger.Debug(ctx, "Config value validation failed",
+					log.String("name", string(name)), log.Error(err))
+				return &ErrorInvalidConfigValue
+			}
 		}
 		written, err := s.store.ReplaceServerConfigIf(ctx, ServerConfig{Name: name, Value: value}, rawLayers.Writable)
 		if err != nil {

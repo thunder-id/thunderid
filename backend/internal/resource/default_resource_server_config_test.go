@@ -109,3 +109,30 @@ func (suite *DefaultResourceServerConfigHandlerTestSuite) TestMergeBothEmpty() {
 		Merge(DefaultResourceServerConfig{}, DefaultResourceServerConfig{})
 	assert.Equal(suite.T(), DefaultResourceServerConfig{}, merged)
 }
+
+func (suite *DefaultResourceServerConfigHandlerTestSuite) TestClearDefaultResourceServerEmptiesTheServerItNames() {
+	updater := &clearDefaultResourceServer{resourceServerID: "rs-1"}
+
+	cleared, err := updater.Update(DefaultResourceServerConfig{ResourceServerID: "rs-1"})
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), DefaultResourceServerConfig{}, cleared)
+	assert.True(suite.T(), updater.cleared)
+}
+
+// A default another write set after the section was read is kept.
+func (suite *DefaultResourceServerConfigHandlerTestSuite) TestClearDefaultResourceServerKeepsAnotherDefault() {
+	updater := &clearDefaultResourceServer{resourceServerID: "rs-1"}
+
+	kept, err := updater.Update(DefaultResourceServerConfig{ResourceServerID: "rs-2"})
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), DefaultResourceServerConfig{ResourceServerID: "rs-2"}, kept)
+	assert.False(suite.T(), updater.cleared)
+}
+
+func (suite *DefaultResourceServerConfigHandlerTestSuite) TestClearDefaultResourceServerRejectsAnotherSectionType() {
+	_, err := (&clearDefaultResourceServer{resourceServerID: "rs-1"}).Update("unexpected")
+
+	assert.Error(suite.T(), err)
+}

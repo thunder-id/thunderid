@@ -6596,6 +6596,12 @@ const translations = {
     'delete.disclaimer':
       'Warning: All associated resources, actions, and permission strings will be permanently removed.',
     'delete.error': 'Failed to delete resource server. Please try again.',
+    'delete.defaultWarning':
+      'This is the default resource server. If you delete it, there will be no default until you choose a new one, and requests that ask for permissions without naming a resource will fail in the meantime.',
+    'delete.defaultLockedWarning':
+      "This is the default resource server, and it is set in a configuration file, so it can't be deleted here. To delete it, first change the default in that file.",
+    'delete.defaultUnknownWarning':
+      "We couldn't check whether this is the default resource server. If it is, deleting it leaves you with no default until you choose a new one.",
     'create.steps.type': 'Type',
     'create.steps.name': 'Details',
     'create.steps.separator': 'Permission settings',
@@ -6796,7 +6802,8 @@ const translations = {
     'errors.RES-1003': 'This resource server no longer exists. It may have already been deleted.',
     'errors.RES-1004': 'A resource server with the same name already exists.',
     'errors.RES-1005': 'The specified parent resource does not exist.',
-    'errors.RES-1006': 'This cannot be deleted because it still has resources or actions. Remove them first.',
+    'errors.RES-1006':
+      "This can't be deleted while something still depends on it, such as its resources and actions, or a default set in a configuration file.",
     'errors.RES-1008': 'This resource no longer exists. It may have already been deleted.',
     'errors.RES-1009': 'This action no longer exists. It may have already been deleted.',
     'errors.RES-1010': 'The specified organization unit does not exist.',

@@ -314,6 +314,8 @@ curl -kL -X DELETE https://localhost:8090/resource-servers/<resource-server-id> 
 You must delete all child resources and actions before you can delete a resource server.
 :::
 
+Deleting the default resource server clears the `defaultResourceServer` setting in the same request, and the Console warns about it in the delete dialog. Until you set another default, a request that contains permission scopes fails with `invalid_target` unless it names a resource with the `resource` parameter. In the authorization code flow, the authorization request can name the resource instead of the token request. When a declarative `defaultResourceServer.yaml` sets the default instead, the resource server it names cannot be deleted. The request fails with `RES-1018` for a declarative resource server and with `RES-1006` for one created at runtime. See [Default Resource Server](../deployment/configuration.mdx#default-resource-server).
+
 ## Manage Resources
 
 ### List Resources

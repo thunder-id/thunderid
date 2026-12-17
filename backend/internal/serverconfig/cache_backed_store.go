@@ -10,6 +10,7 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/system/cache"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/transaction"
 )
 
 const serverConfigCacheName = "ServerConfigByNameCache"
@@ -19,7 +20,8 @@ const serverConfigCacheName = "ServerConfigByNameCache"
 const serverConfigCacheTTL = 30 * time.Second
 
 // cachedBackStore wraps a serverConfigStoreInterface with an in-memory cache for GetServerConfig.
-// Writes invalidate the affected cache entry.
+// Writes invalidate the affected cache entry, and a write inside a transaction invalidates it again once the
+// transaction ends.
 type cachedBackStore struct {
 	configCache cache.CacheInterface[*ServerConfig]
 	inner       serverConfigStoreInterface
@@ -54,7 +56,7 @@ func (c *cachedBackStore) UpsertServerConfig(ctx context.Context, cfg ServerConf
 	if err := c.inner.UpsertServerConfig(ctx, cfg); err != nil {
 		return err
 	}
-	c.invalidateServerConfig(ctx, cfg.Name)
+	c.invalidateAfterWrite(ctx, cfg.Name)
 	return nil
 }
 
@@ -63,7 +65,7 @@ func (c *cachedBackStore) UpsertServerConfig(ctx context.Context, cfg ServerConf
 func (c *cachedBackStore) ReplaceServerConfigIf(ctx context.Context, cfg ServerConfig,
 	expected json.RawMessage) (bool, error) {
 	written, err := c.inner.ReplaceServerConfigIf(ctx, cfg, expected)
-	c.invalidateServerConfig(ctx, cfg.Name)
+	c.invalidateAfterWrite(ctx, cfg.Name)
 	return written, err
 }
 
@@ -77,6 +79,14 @@ func (c *cachedBackStore) cacheServerConfig(ctx context.Context, cfg ServerConfi
 	if err := c.configCache.Set(ctx, cache.CacheKey{Key: string(cfg.Name)}, &cfg); err != nil {
 		logger.Error(ctx, "Failed to cache server config", log.String("name", string(cfg.Name)), log.Error(err))
 	}
+}
+
+// invalidateAfterWrite drops the cached layer, and drops it again once the transaction the write ran in ends.
+// A read between the write and its commit can cache the layer as it was, and a read inside the transaction can
+// cache a layer that is rolled back, so neither is left to outlive the transaction.
+func (c *cachedBackStore) invalidateAfterWrite(ctx context.Context, name ConfigName) {
+	c.invalidateServerConfig(ctx, name)
+	transaction.OnTransactionEnd(ctx, func() { c.invalidateServerConfig(context.WithoutCancel(ctx), name) })
 }
 
 func (c *cachedBackStore) invalidateServerConfig(ctx context.Context, name ConfigName) {

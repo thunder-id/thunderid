@@ -561,8 +561,13 @@ paths:
         - Resource Servers
       summary: Delete a resource server by id
       description: |
-        Deletes a resource server. Cannot delete if it has resources or actions. The sharing policies
-        recorded for the resource server are deleted with it.
+        Deletes a resource server. It cannot be deleted while something still depends on it, such as its
+        resources or actions, or a default set in a declarative configuration file. The sharing policies
+        recorded for the resource server are deleted with it. When it is the default resource server, the
+        `defaultResourceServer` server configuration section is cleared in the same request. When a
+        declarative `defaultResourceServer.yaml` sets the default, the resource server it names cannot be
+        deleted: the request fails with `RES-1018` for a declarative resource server and with `RES-1006` for
+        one created at runtime.
       parameters:
         - in: path
           name: id
@@ -590,15 +595,15 @@ paths:
                       key: "error.resourceservice.missing_id_description"
                       defaultValue: "Resource server ID is required"
                 cannot-delete:
-                  summary: Cannot delete resource server
+                  summary: Cannot delete resource server while something depends on it
                   value:
                     code: "RES-1006"
                     message:
                       key: "error.resourceservice.cannot_delete"
-                      defaultValue: "Cannot delete resource server"
+                      defaultValue: "Cannot delete"
                     description:
                       key: "error.resourceservice.cannot_delete_description"
-                      defaultValue: "Cannot delete resource server that has resources or actions"
+                      defaultValue: "Cannot delete resource server/resource that has dependencies"
                 immutable-resource-server:
                   summary: Cannot delete declarative resource server
                   value:
