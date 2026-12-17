@@ -1586,6 +1586,13 @@ func (s *flowMgtService) tryInferRegistrationFlow(ctx context.Context, authFlowI
 		return
 	}
 
+	// An authenticator app step runs only after a sign-in step authenticated the user, which a registration flow
+	// has not, so an inferred registration flow would always fail there. The sign-in flow sets the app up itself.
+	if hasTOTPAuthExecutor(authFlowDef) {
+		logger.Debug(ctx, "Authentication flow contains TOTPAuthExecutor, skipping registration inference")
+		return
+	}
+
 	logger.Debug(ctx, "Inferring registration flow from authentication flow",
 		log.String("flowName", authFlowDef.Name))
 
@@ -1637,6 +1644,13 @@ func (s *flowMgtService) hasPasskeyRegistrationModes(flowDef *FlowDefinition) bo
 	}
 
 	return hasRegStart && hasRegFinish
+}
+
+// hasTOTPAuthExecutor reports whether the flow contains an authenticator app step.
+func hasTOTPAuthExecutor(flowDef *FlowDefinition) bool {
+	return slices.ContainsFunc(flowDef.Nodes, func(node providers.NodeDefinition) bool {
+		return node.Executor != nil && node.Executor.Name == executormeta.ExecutorNameTOTPAuth
+	})
 }
 
 // ---------------------------------------------------------------------------

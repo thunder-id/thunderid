@@ -19,6 +19,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/authn/openid4vp"
 	"github.com/thunder-id/thunderid/internal/authn/otp"
 	"github.com/thunder-id/thunderid/internal/authn/passkey"
+	"github.com/thunder-id/thunderid/internal/authn/totp"
 	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	"github.com/thunder-id/thunderid/internal/entity"
 	"github.com/thunder-id/thunderid/internal/identitygovernance"
@@ -32,6 +33,7 @@ type defaultAuthnProvider struct {
 	otpService       otp.OTPAuthnServiceInterface
 	magicLinkService magiclink.MagicLinkAuthnServiceInterface
 	openid4vpService openid4vp.OpenID4VPServiceInterface
+	totpService      totp.TOTPServiceInterface
 	federatedAuths   map[providers.IDPType]authncommon.FederatedAuthenticator
 	governance       identitygovernance.IdentityGovernanceServiceInterface
 	verification     attributeverification.AttributeVerificationServiceInterface
@@ -43,6 +45,7 @@ func newDefaultAuthnProvider(entitySvc entity.EntityServiceInterface,
 	passkeyService passkey.PasskeyServiceInterface, otpService otp.OTPAuthnServiceInterface,
 	magicLinkService magiclink.MagicLinkAuthnServiceInterface,
 	openid4vpService openid4vp.OpenID4VPServiceInterface,
+	totpService totp.TOTPServiceInterface,
 	federatedAuths map[providers.IDPType]authncommon.FederatedAuthenticator,
 	governance identitygovernance.IdentityGovernanceServiceInterface,
 	verification attributeverification.AttributeVerificationServiceInterface) providers.AuthnProviderInterface {
@@ -52,6 +55,7 @@ func newDefaultAuthnProvider(entitySvc entity.EntityServiceInterface,
 		otpService:       otpService,
 		magicLinkService: magicLinkService,
 		openid4vpService: openid4vpService,
+		totpService:      totpService,
 		federatedAuths:   federatedAuths,
 		governance:       governance,
 		verification:     verification,
@@ -70,6 +74,8 @@ func (p *defaultAuthnProvider) InitiateAuthentication(
 	case authnprovidercm.CredentialTypePasskey:
 		// Expect initData to be a PasskeyAuthenticationStartRequest struct
 		return p.initiateAuthenticationWithPasskey(ctx, initData)
+	case authnprovidercm.CredentialTypeTOTP:
+		return p.initiateAuthenticationWithTOTP(ctx, initData)
 	default:
 		return nil, p.logAndReturnServerError(ctx, "Unsupported credential type for authentication initiation",
 			log.String("credentialType", credentialType))
@@ -223,6 +229,8 @@ func (p *defaultAuthnProvider) InitiateEnrollment(
 	case authnprovidercm.CredentialTypePasskey:
 		// Expect initData to be a PasskeyRegistrationStartRequest struct
 		return p.initiateEnrollmentWithPasskey(ctx, initData)
+	case authnprovidercm.CredentialTypeTOTP:
+		return p.initiateEnrollmentWithTOTP(ctx, initData)
 	default:
 		return nil, p.logAndReturnServerError(ctx, "Unsupported credential type for enrollment initiation",
 			log.String("credentialType", credentialType))
@@ -334,6 +342,9 @@ func (p *defaultAuthnProvider) enrollWithCredential(
 	if passkeyCredential, ok := credentials[authnprovidercm.CredentialTypePasskey]; ok {
 		return p.enrollWithPasskey(ctx, passkeyCredential)
 	}
+	if totpCredential, ok := credentials[authnprovidercm.CredentialTypeTOTP]; ok {
+		return p.enrollWithTOTP(ctx, totpCredential)
+	}
 	return nil, p.logAndReturnServerError(ctx, "Unsupported credential type for enrollment",
 		log.String("credentialTypes", fmt.Sprintf("%v", reflect.ValueOf(credentials).MapKeys())))
 }
@@ -360,6 +371,74 @@ func (p *defaultAuthnProvider) enrollWithPasskey(
 		return nil, p.logAndReturnServerError(ctx, "Passkey enrollment failed with server error",
 			log.String("error", svcErr.Error.DefaultValue),
 			log.String("errorDescription", svcErr.ErrorDescription.DefaultValue))
+	}
+	return result, nil
+}
+
+// initiateAuthenticationWithTOTP starts an authenticator app sign-in, which has no challenge to send: it returns
+// the issuer the user's app was enrolled with, or the not-enrolled error for a user with no app. The init data is
+// expected to be a totp.AuthenticationStartRequest.
+func (p *defaultAuthnProvider) initiateAuthenticationWithTOTP(ctx context.Context,
+	initData any) (any, *tidcommon.ServiceError) {
+	req, ok := initData.(*totp.AuthenticationStartRequest)
+	if !ok || req == nil {
+		return nil, newClientError(authnprovidercm.ErrorCodeInvalidRequest,
+			"Invalid authenticator app sign-in init payload", "The provided sign-in init data is invalid")
+	}
+	enrollment, svcErr := p.totpService.GetEnrollment(ctx, req.EntityID)
+	if svcErr != nil {
+		return nil, totpProviderError(svcErr, authnprovidercm.ErrorCodeAuthenticationFailed)
+	}
+	if !enrollment.Enrolled {
+		return nil, totpProviderError(&totp.ErrorNotEnrolled, authnprovidercm.ErrorCodeAuthenticationFailed)
+	}
+	return &totp.AuthenticationStartData{Issuer: enrollment.Issuer}, nil
+}
+
+// initiateEnrollmentWithTOTP starts an authenticator app enrollment for a totp.EnrollmentStartRequest, or, for a
+// totp.EnrollmentResumeRequest, returns the QR code of the pending one again.
+func (p *defaultAuthnProvider) initiateEnrollmentWithTOTP(ctx context.Context,
+	initData any) (any, *tidcommon.ServiceError) {
+	var result *totp.EnrollmentStartData
+	var svcErr *tidcommon.ServiceError
+	switch req := initData.(type) {
+	case *totp.EnrollmentStartRequest:
+		if req == nil {
+			return nil, invalidTOTPEnrollmentInit()
+		}
+		result, svcErr = p.totpService.StartEnrollment(ctx, req)
+	case *totp.EnrollmentResumeRequest:
+		if req == nil {
+			return nil, invalidTOTPEnrollmentInit()
+		}
+		result, svcErr = p.totpService.ResumeEnrollment(ctx, req)
+	default:
+		return nil, invalidTOTPEnrollmentInit()
+	}
+	if svcErr != nil {
+		return nil, totpProviderError(svcErr, authnprovidercm.ErrorCodeEnrollmentFailed)
+	}
+	return result, nil
+}
+
+// invalidTOTPEnrollmentInit is the error for authenticator app enrollment init data of another type.
+func invalidTOTPEnrollmentInit() *tidcommon.ServiceError {
+	return newClientError(authnprovidercm.ErrorCodeInvalidRequest,
+		"Invalid authenticator app enrollment init payload", "The provided enrollment init data is invalid")
+}
+
+// enrollWithTOTP finishes an authenticator app enrollment. The raw credential is expected to be a
+// totp.EnrollmentFinishRequest.
+func (p *defaultAuthnProvider) enrollWithTOTP(ctx context.Context,
+	raw interface{}) (*authncommon.AuthnResult, *tidcommon.ServiceError) {
+	req, ok := raw.(*totp.EnrollmentFinishRequest)
+	if !ok || req == nil {
+		return nil, newClientError(authnprovidercm.ErrorCodeInvalidRequest,
+			"Invalid authenticator app enrollment payload", "The provided enrollment data is invalid")
+	}
+	result, svcErr := p.totpService.FinishEnrollment(ctx, req)
+	if svcErr != nil {
+		return nil, totpProviderError(svcErr, authnprovidercm.ErrorCodeEnrollmentFailed)
 	}
 	return result, nil
 }
@@ -535,6 +614,10 @@ func (p *defaultAuthnProvider) authenticateWithCredential(
 		res, failure, svcErr := p.authenticateWithOTP(ctx, otpCredential)
 		return res, providers.AuthenticationMethodOTP, failure, svcErr
 	}
+	if totpCredential, ok := credentials[authnprovidercm.CredentialTypeTOTP]; ok {
+		res, failure, svcErr := p.authenticateWithTOTP(ctx, totpCredential)
+		return res, providers.AuthenticationMethodTOTP, failure, svcErr
+	}
 	if fedCred, ok := credentials[authnprovidercm.CredentialTypeFederated]; ok {
 		res, svcErr := p.authenticateWithFederated(ctx, fedCred)
 		return res, providers.AuthenticationMethodFederated, nil, svcErr
@@ -589,6 +672,27 @@ func (p *defaultAuthnProvider) authenticateWithPasskey(
 			authErr.Error.DefaultValue, authErr.ErrorDescription.DefaultValue)
 	}
 	return result, nil
+}
+
+// authenticateWithTOTP checks an authenticator app code. The raw credential is expected to be a
+// totp.AuthenticationRequest. A wrong or reused code is a failure attributed to the user, so it counts toward the
+// totp lockout.
+func (p *defaultAuthnProvider) authenticateWithTOTP(ctx context.Context, raw interface{}) (
+	*authncommon.AuthnResult, *attributedFailure, *tidcommon.ServiceError) {
+	req, ok := raw.(*totp.AuthenticationRequest)
+	if !ok || req == nil {
+		return nil, nil, newClientError(authnprovidercm.ErrorCodeInvalidRequest,
+			"Invalid authenticator app payload", "The provided authenticator app code is invalid")
+	}
+	result, svcErr := p.totpService.Authenticate(ctx, req)
+	if svcErr != nil {
+		if svcErr.Code == totp.ErrorInvalidCode.Code {
+			return nil, credentialFailureOf(req.EntityID),
+				totpProviderError(svcErr, authnprovidercm.ErrorCodeAuthenticationFailed)
+		}
+		return nil, nil, totpProviderError(svcErr, authnprovidercm.ErrorCodeAuthenticationFailed)
+	}
+	return result, nil, nil
 }
 
 // authenticateWithOTP authenticates the user using the OTP service.

@@ -2080,6 +2080,38 @@ func (s *FlowMgtServiceTestSuite) TestTryInferRegistrationFlow_SkipsPasskeyRegis
 	mockExecutorRegistry.AssertNotCalled(s.T(), "GetExecutor")
 }
 
+// An authenticator app step needs a user a sign-in step authenticated, so a flow with one is not copied into a
+// registration flow, where it would always fail.
+func (s *FlowMgtServiceTestSuite) TestTryInferRegistrationFlow_SkipsTOTP() {
+	config.ResetServerRuntime()
+	_ = config.InitializeServerRuntime("test", &config.Config{
+		Flow: engineconfig.FlowConfig{AutoInferRegistration: true},
+	})
+	service := newFlowMgtService(s.mockStore, s.mockInference, s.mockGraphBuilder,
+		executormock.NewExecutorRegistryInterfaceMock(s.T()),
+		interceptormock.NewInterceptorRegistryInterfaceMock(s.T()),
+		NewFlowValidatorInterfaceMock(s.T()), nil, &stubTransactioner{}, nil, nil, nil, nil, s.mockSharing, nil,
+		discardingBus{}, nil, allowAllAuthz(s.T()))
+	authFlowDef := &FlowDefinition{
+		Handle:   "auth-flow-totp",
+		Name:     "Auth Flow With TOTP",
+		FlowType: providers.FlowTypeAuthentication,
+		Nodes: []providers.NodeDefinition{
+			{ID: "start", Type: "START", OnSuccess: "basic_auth"},
+			{ID: "basic_auth", Type: "TASK_EXECUTION",
+				Executor: &providers.ExecutorDefinition{Name: "CredentialsAuthExecutor"}, OnSuccess: "totp_challenge"},
+			{ID: "totp_challenge", Type: "TASK_EXECUTION",
+				Executor: &providers.ExecutorDefinition{Name: "TOTPAuthExecutor", Mode: "challenge"}, OnSuccess: "end"},
+			{ID: "end", Type: "END"},
+		},
+	}
+
+	service.tryInferRegistrationFlow(context.Background(), "auth-flow-id", authFlowDef)
+
+	s.mockInference.AssertNotCalled(s.T(), "InferRegistrationFlow")
+	s.mockStore.AssertNotCalled(s.T(), "CreateFlow")
+}
+
 // Immutability enforcement tests with composite mode disabled
 // Note: These tests verify behavior when compositeStore is nil (composite mode not enabled).
 // When composite mode is disabled, flows are always treated as mutable.

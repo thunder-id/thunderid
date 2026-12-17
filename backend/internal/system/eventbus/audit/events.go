@@ -404,7 +404,7 @@ var auditedEvents = map[string][]string{
 	EventUserUpdate: nil,
 	EventUserDelete: nil,
 
-	EventUserCredentialEnroll:     nil,
+	EventUserCredentialEnroll:     {DetailCredentialType},
 	EventUserCredentialUpdate:     nil,
 	EventUserCredentialInvalidate: {DetailCredentialType},
 

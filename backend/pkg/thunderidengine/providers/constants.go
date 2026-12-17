@@ -473,6 +473,9 @@ const (
 	// AuthenticationMethodPasskey is the passkey method.
 	AuthenticationMethodPasskey AuthenticationMethod = "passkey"
 
+	// AuthenticationMethodTOTP is the authenticator app (TOTP) method.
+	AuthenticationMethodTOTP AuthenticationMethod = "totp"
+
 	// AuthenticationMethodFederated is the external identity provider.
 	AuthenticationMethodFederated AuthenticationMethod = "federated"
 
@@ -767,6 +770,7 @@ const (
 	NamespaceVCIOffer       RuntimeStoreNamespace = "vci:offer"
 	NamespaceVPState        RuntimeStoreNamespace = "vp:state"
 	NamespaceWebAuthn       RuntimeStoreNamespace = "webauthn:session"
+	NamespaceTOTPEnrollment RuntimeStoreNamespace = "totp:enroll"
 )
 
 // Error constants

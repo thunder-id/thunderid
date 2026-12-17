@@ -399,7 +399,7 @@ func (m *authnProviderManager) Enroll(ctx context.Context, identifiers, credenti
 	authUser providers.AuthUser) (providers.AuthUser, providers.AuthenticatedClaims, *tidcommon.ServiceError) {
 	var stored *providers.AuthnResult
 	authUser, claims, svcErr := m.enroll(ctx, identifiers, credentials, metadata, authUser, &stored)
-	m.publishEnrollment(ctx, stored, svcErr)
+	m.publishEnrollment(ctx, credentials, stored, svcErr)
 	return authUser, claims, svcErr
 }
 
@@ -455,9 +455,10 @@ func (m *authnProviderManager) enroll(ctx context.Context, identifiers, credenti
 // publishEnrollment publishes the audit event of an attempt to enroll a credential. A credential the
 // provider stored is recorded as enrolled even when the call then fails, since the credential stays.
 // The actor is set here rather than read from the request, since the enrollment endpoints are public: it
-// is the enrolled user once a credential is stored, and anonymous otherwise.
-func (m *authnProviderManager) publishEnrollment(ctx context.Context, stored *providers.AuthnResult,
-	svcErr *tidcommon.ServiceError) {
+// is the enrolled user once a credential is stored, and anonymous otherwise. A request that names one credential
+// type records it, as a credential removal does.
+func (m *authnProviderManager) publishEnrollment(ctx context.Context, credentials map[string]interface{},
+	stored *providers.AuthnResult, svcErr *tidcommon.ServiceError) {
 	target := audit.Ref{Type: audit.TargetTypeUser}
 	actor := audit.Actor{Type: audit.ActorTypeAnonymous}
 	if stored != nil {
@@ -470,6 +471,11 @@ func (m *authnProviderManager) publishEnrollment(ctx context.Context, stored *pr
 	payload := audit.ChangePayload(ctx, target, audit.ActionEnroll, svcErr)
 	if svcErr != nil && svcErr.Code == ErrorAccountSuspended.Code {
 		payload = audit.NewPayload(ctx, target, audit.ActionEnroll, audit.OutcomeDenied(auditReasonAccountSuspended))
+	}
+	if len(credentials) == 1 {
+		for credentialType := range credentials {
+			payload = payload.WithDetails(map[string]string{audit.DetailCredentialType: credentialType})
+		}
 	}
 	eventbus.TryPublish(ctx, m.bus,
 		eventbus.NewEvent(ctx, audit.EventUserCredentialEnroll).With(payload.WithActor(actor)))

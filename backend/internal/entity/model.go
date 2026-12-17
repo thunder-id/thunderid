@@ -109,6 +109,12 @@ type entityRuntimeData struct {
 	Revision   int64
 }
 
+// lastUsedStepRuntimeAttributes is the member of an entity's runtime attributes that holds, per authentication
+// method, the step of the last accepted one-time code.
+type lastUsedStepRuntimeAttributes struct {
+	LastUsedSteps map[providers.AuthenticationMethod]uint64 `json:"lastUsedSteps"`
+}
+
 // clearedVerification names a verified attribute a write invalidated.
 type clearedVerification struct {
 	attribute string

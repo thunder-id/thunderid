@@ -972,7 +972,7 @@ func (s *ServiceTestSuite) TestUpdateSystemCredentials_Delegates() {
 	creds := json.RawMessage(`{"token":"x"}`)
 	// Fetch existing (empty), hash new, merge, store.
 	existingEntity := testEntity("e1")
-	s.store.On("GetEntityWithCredentials", mock.Anything, "e1").
+	s.store.On("LockEntityWithCredentials", mock.Anything, "e1").
 		Return(&entityWithCredentials{Entity: existingEntity, SchemaCredentials: nil, SystemCredentials: nil}, nil)
 	s.store.On("UpdateSystemCredentials", mock.Anything, "e1", mock.IsType(json.RawMessage(nil))).Return(nil)
 	s.NoError(s.svc.UpdateSystemCredentials(s.ctx, "e1", creds))
@@ -1341,7 +1341,7 @@ func (s *ServiceTestSuite) TestValidateCredentialRemoval() {
 // A client secret rotation stamps the entity, in the same transaction as the credential write.
 func (s *ServiceTestSuite) TestUpdateSystemCredentials_StampsOnClientSecretRotation() {
 	e := testEntity("e-cs")
-	s.store.On("GetEntityWithCredentials", mock.Anything, e.ID).
+	s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).
 		Return(&entityWithCredentials{Entity: e}, nil)
 	s.store.On("UpdateSystemCredentials", mock.Anything, e.ID, mock.IsType(json.RawMessage(nil))).
 		Return(nil)
@@ -1361,7 +1361,7 @@ func (s *ServiceTestSuite) TestUpdateSystemCredentials_StampsOnClientSecretRotat
 func (s *ServiceTestSuite) TestUpdateSystemCredentials_NoStampForOtherCredentialTypes() {
 	for _, creds := range []string{`{"passkey":[{"value":"v1"}]}`, `{"flowSecret":"rotated"}`} {
 		e := testEntity("e-other")
-		s.store.On("GetEntityWithCredentials", mock.Anything, e.ID).
+		s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).
 			Return(&entityWithCredentials{Entity: e}, nil).Once()
 		s.store.On("UpdateSystemCredentials", mock.Anything, e.ID, mock.IsType(json.RawMessage(nil))).
 			Return(nil).Once()
@@ -2684,7 +2684,7 @@ func (s *ServiceTestSuite) TestUpdateSystemCredentials_StampsOverLockedBlob() {
 	cached := testEntity("e-cs-lock")
 	locked := *cached
 	locked.SystemAttributes = json.RawMessage(`{"linkedIds":{"idp-a":{"sub-1":{}}}}`)
-	s.store.On("GetEntityWithCredentials", mock.Anything, cached.ID).
+	s.store.On("LockEntityWithCredentials", mock.Anything, cached.ID).
 		Return(&entityWithCredentials{Entity: cached}, nil)
 	s.store.On("UpdateSystemCredentials", mock.Anything, cached.ID, mock.Anything).Return(nil)
 	s.store.On("LockEntity", mock.Anything, cached.ID).Return(locked, nil)
@@ -3215,7 +3215,7 @@ func (s *ServiceTestSuite) TestSuspendedEntityStillAcceptsWrites() {
 	e := suspendedEntity("e-held")
 	s.store.On("GetEntity", mock.Anything, e.ID).Return(*e, nil).Maybe()
 	s.store.On("LockEntity", mock.Anything, e.ID).Return(*e, nil)
-	s.store.On("GetEntityWithCredentials", mock.Anything, e.ID).
+	s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).
 		Return(&entityWithCredentials{Entity: e}, nil).Maybe()
 	s.store.On("UpdateSystemAttributes", mock.Anything, e.ID, mock.Anything).Return(nil)
 	s.store.On("UpdateSystemCredentials", mock.Anything, e.ID, mock.Anything).Return(nil)
@@ -5057,4 +5057,228 @@ func (s *ServiceTestSuite) TestVerificationInvalidatedEventNamesAnAgent() {
 
 	s.Equal(event.PrincipalTypeAgent, evt.Data[event.DataKey.SubjectType])
 	s.Equal("owner", evt.Data[event.DataKey.Attribute])
+}
+
+const testTOTPEntries = `[{"storageAlgo":"","storageAlgoParams":{},"value":"sealed"}]`
+
+// testEnrollmentStart is when the enrollment whose credential is stored started.
+var testEnrollmentStart = time.Date(2026, 12, 1, 10, 0, 0, 500, time.UTC)
+
+// The entries are stored as given beside the entity's other system credentials, under the entity lock.
+func (s *ServiceTestSuite) TestAddSystemCredentialIfUnchanged_StoresWhenAbsent() {
+	e := testEntity("e-totp-add")
+	s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).Return(&entityWithCredentials{Entity: e,
+		SystemCredentials: json.RawMessage(`{"passkey":[{"value":"pk"}]}`)}, nil).Once()
+	var written json.RawMessage
+	s.store.On("UpdateSystemCredentials", mock.Anything, e.ID, mock.IsType(json.RawMessage(nil))).
+		Run(func(args mock.Arguments) { written, _ = args.Get(2).(json.RawMessage) }).Return(nil).Once()
+
+	added, err := s.svc.AddSystemCredentialIfUnchanged(s.ctx, e.ID, "totp", json.RawMessage(testTOTPEntries),
+		testEnrollmentStart)
+
+	s.Require().NoError(err)
+	s.True(added)
+	s.JSONEq(`{"passkey":[{"value":"pk"}],"totp":`+testTOTPEntries+`}`, string(written))
+	s.hashService.AssertNotCalled(s.T(), "Generate", mock.Anything)
+}
+
+func (s *ServiceTestSuite) TestAddSystemCredentialIfUnchanged_StoresWhenTheEntityHasNoSystemCredentials() {
+	e := testEntity("e-totp-first")
+	s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).Return(&entityWithCredentials{Entity: e}, nil).Once()
+	s.store.On("UpdateSystemCredentials", mock.Anything, e.ID,
+		mock.MatchedBy(func(creds json.RawMessage) bool {
+			return string(creds) == `{"totp":`+testTOTPEntries+`}`
+		})).Return(nil).Once()
+
+	added, err := s.svc.AddSystemCredentialIfUnchanged(s.ctx, e.ID, "totp", json.RawMessage(testTOTPEntries),
+		testEnrollmentStart)
+
+	s.Require().NoError(err)
+	s.True(added)
+}
+
+// A credential of that type already held, by a concurrent enrollment or an earlier one, is kept.
+func (s *ServiceTestSuite) TestAddSystemCredentialIfUnchanged_KeepsAHeldCredential() {
+	e := testEntity("e-totp-held")
+	s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).Return(&entityWithCredentials{Entity: e,
+		SystemCredentials: json.RawMessage(`{"totp":[{"value":"first"}]}`)}, nil).Once()
+
+	added, err := s.svc.AddSystemCredentialIfUnchanged(s.ctx, e.ID, "totp", json.RawMessage(testTOTPEntries),
+		testEnrollmentStart)
+
+	s.Require().NoError(err)
+	s.False(added)
+	s.store.AssertNotCalled(s.T(), "UpdateSystemCredentials", mock.Anything, mock.Anything, mock.Anything)
+}
+
+// A credential change after the enrollment started, such as a removal, ends it. A change before it, at the same
+// instant, or none at all leaves it to finish.
+func (s *ServiceTestSuite) TestAddSystemCredentialIfUnchanged_ChecksTheCredentialMarker() {
+	marked := func(at time.Time, layout string) string {
+		return `{"` + authnprovidercm.SystemAttrCredentialUpdatedAt + `":"` + at.Format(layout) + `"}`
+	}
+	for name, tc := range map[string]struct {
+		systemAttributes string
+		added            bool
+	}{
+		"changed after the start":     {marked(testEnrollmentStart.Add(time.Nanosecond), time.RFC3339Nano), false},
+		"changed at the start":        {marked(testEnrollmentStart, time.RFC3339Nano), true},
+		"changed before the start":    {marked(testEnrollmentStart.Add(-time.Second), time.RFC3339), true},
+		"other attributes, no marker": {`{"linkedIds":{}}`, true},
+		"no system attributes":        {"", true},
+	} {
+		s.Run(name, func() {
+			s.SetupTest()
+			e := testEntity("e-totp-marker")
+			if tc.systemAttributes != "" {
+				e.SystemAttributes = json.RawMessage(tc.systemAttributes)
+			}
+			s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).
+				Return(&entityWithCredentials{Entity: e}, nil).Once()
+			if tc.added {
+				s.store.On("UpdateSystemCredentials", mock.Anything, e.ID, mock.Anything).Return(nil).Once()
+			}
+
+			added, err := s.svc.AddSystemCredentialIfUnchanged(s.ctx, e.ID, "totp", json.RawMessage(testTOTPEntries),
+				testEnrollmentStart)
+
+			s.Require().NoError(err)
+			s.Equal(tc.added, added)
+			if !tc.added {
+				s.store.AssertNotCalled(s.T(), "UpdateSystemCredentials", mock.Anything, mock.Anything, mock.Anything)
+			}
+		})
+	}
+}
+
+func (s *ServiceTestSuite) TestAddSystemCredentialIfUnchanged_Failures() {
+	e := testEntity("e-totp-fail")
+	s.Run("lock", func() {
+		s.SetupTest()
+		s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).Return(nil, s.testErr).Once()
+		added, err := s.svc.AddSystemCredentialIfUnchanged(s.ctx, e.ID, "totp", json.RawMessage(testTOTPEntries),
+			testEnrollmentStart)
+		s.ErrorIs(err, s.testErr)
+		s.False(added)
+	})
+	s.Run("unreadable existing credentials", func() {
+		s.SetupTest()
+		s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).Return(&entityWithCredentials{Entity: e,
+			SystemCredentials: json.RawMessage(`[`)}, nil).Once()
+		added, err := s.svc.AddSystemCredentialIfUnchanged(s.ctx, e.ID, "totp", json.RawMessage(testTOTPEntries),
+			testEnrollmentStart)
+		s.Error(err)
+		s.False(added)
+	})
+	for name, systemAttributes := range map[string]string{
+		"unreadable system attributes": `[`,
+		"unreadable credential marker": `{"` + authnprovidercm.SystemAttrCredentialUpdatedAt + `":"yesterday"}`,
+	} {
+		s.Run(name, func() {
+			s.SetupTest()
+			marked := testEntity("e-totp-fail")
+			marked.SystemAttributes = json.RawMessage(systemAttributes)
+			s.store.On("LockEntityWithCredentials", mock.Anything, marked.ID).
+				Return(&entityWithCredentials{Entity: marked}, nil).Once()
+			added, err := s.svc.AddSystemCredentialIfUnchanged(s.ctx, marked.ID, "totp",
+				json.RawMessage(testTOTPEntries), testEnrollmentStart)
+			s.Error(err)
+			s.False(added)
+			s.store.AssertNotCalled(s.T(), "UpdateSystemCredentials", mock.Anything, mock.Anything, mock.Anything)
+		})
+	}
+	s.Run("entries that are not JSON", func() {
+		s.SetupTest()
+		s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).Return(&entityWithCredentials{Entity: e},
+			nil).Once()
+		added, err := s.svc.AddSystemCredentialIfUnchanged(s.ctx, e.ID, "totp", json.RawMessage(`{`),
+			testEnrollmentStart)
+		s.Error(err)
+		s.False(added)
+		s.store.AssertNotCalled(s.T(), "UpdateSystemCredentials", mock.Anything, mock.Anything, mock.Anything)
+	})
+	s.Run("write", func() {
+		s.SetupTest()
+		s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).Return(&entityWithCredentials{Entity: e},
+			nil).Once()
+		s.store.On("UpdateSystemCredentials", mock.Anything, e.ID, mock.Anything).Return(s.testErr).Once()
+		added, err := s.svc.AddSystemCredentialIfUnchanged(s.ctx, e.ID, "totp", json.RawMessage(testTOTPEntries),
+			testEnrollmentStart)
+		s.ErrorIs(err, s.testErr)
+		s.False(added)
+	})
+}
+
+func (s *ServiceTestSuite) TestGetLastUsedStep_ReadsTheStep() {
+	e := testEntity("e-totp-step")
+	s.governedRead(e, providers.EntityStateActive, `{"accessState":{},"lastUsedSteps":{"otp":5,"totp":37037037}}`)
+
+	step, err := s.svc.GetLastUsedStep(s.ctx, e.ID, providers.AuthenticationMethodTOTP)
+
+	s.Require().NoError(err)
+	s.Equal(uint64(37037037), step)
+}
+
+func (s *ServiceTestSuite) TestGetLastUsedStep_IsZeroWhenNoneWasAccepted() {
+	e := testEntity("e-totp-none")
+	s.governedRead(e, providers.EntityStateActive, `{}`)
+
+	step, err := s.svc.GetLastUsedStep(s.ctx, e.ID, providers.AuthenticationMethodTOTP)
+
+	s.Require().NoError(err)
+	s.Zero(step)
+}
+
+// A missing runtime row is created, so the guarded write that follows has a row to update.
+func (s *ServiceTestSuite) TestGetLastUsedStep_SeedsAMissingRow() {
+	svc, runtime := s.newServiceWithRuntimeMock()
+	e := testEntity("e-totp-seed")
+	s.store.On("GetEntity", mock.Anything, e.ID).Return(*e, nil).Once()
+	runtime.On("GetRuntimeData", mock.Anything, []string{e.ID}).Return(map[string]entityRuntimeData{}, nil).Once()
+	runtime.On("InitializeRuntimeData", mock.Anything, mock.Anything).Return(nil).Once()
+	runtime.On("GetRuntimeData", mock.Anything, []string{e.ID}).Return(map[string]entityRuntimeData{
+		e.ID: {ID: e.ID, State: providers.EntityStateActive, Attributes: json.RawMessage(`{}`)}}, nil).Once()
+
+	step, err := svc.GetLastUsedStep(s.ctx, e.ID, providers.AuthenticationMethodTOTP)
+
+	s.Require().NoError(err)
+	s.Zero(step)
+}
+
+func (s *ServiceTestSuite) TestGetLastUsedStep_Failures() {
+	s.Run("unknown entity", func() {
+		s.SetupTest()
+		s.store.On("GetEntity", mock.Anything, "missing").Return(providers.Entity{}, ErrEntityNotFound).Once()
+		_, err := s.svc.GetLastUsedStep(s.ctx, "missing", providers.AuthenticationMethodTOTP)
+		s.ErrorIs(err, ErrEntityNotFound)
+	})
+	s.Run("runtime read", func() {
+		s.SetupTest()
+		svc, runtime := s.newServiceWithRuntimeMock()
+		e := testEntity("e-totp-read")
+		s.store.On("GetEntity", mock.Anything, e.ID).Return(*e, nil).Once()
+		runtime.On("GetRuntimeData", mock.Anything, []string{e.ID}).Return(nil, s.testErr).Once()
+		_, err := svc.GetLastUsedStep(s.ctx, e.ID, providers.AuthenticationMethodTOTP)
+		s.ErrorIs(err, s.testErr)
+	})
+	s.Run("unreadable attributes", func() {
+		s.SetupTest()
+		e := testEntity("e-totp-bad")
+		s.governedRead(e, providers.EntityStateActive, `{"lastUsedSteps":{"totp":"soon"}}`)
+		_, err := s.svc.GetLastUsedStep(s.ctx, e.ID, providers.AuthenticationMethodTOTP)
+		s.Error(err)
+	})
+}
+
+func (s *ServiceTestSuite) TestSetLastUsedStepIfUnchanged_PassesTheExpectedStepThrough() {
+	svc, runtime := s.newServiceWithRuntimeMock()
+	expected := uint64(37037036)
+	runtime.On("SetLastUsedStepIfUnchanged", mock.Anything, "e1", providers.AuthenticationMethodTOTP,
+		uint64(37037037), expected).Return(false, nil).Once()
+
+	written, err := svc.SetLastUsedStepIfUnchanged(s.ctx, "e1", providers.AuthenticationMethodTOTP, 37037037,
+		expected)
+
+	s.Require().NoError(err)
+	s.False(written)
 }

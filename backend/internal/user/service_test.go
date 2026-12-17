@@ -2697,6 +2697,7 @@ func TestUserService_MoreErrorCases(t *testing.T) {
 func TestCredentialType_Methods(t *testing.T) {
 	t.Run("IsSystemManaged", func(t *testing.T) {
 		require.True(t, CredentialTypePasskey.IsSystemManaged())
+		require.True(t, CredentialTypeTOTP.IsSystemManaged())
 		require.False(t, CredentialType("password").IsSystemManaged())
 		require.False(t, CredentialType("pin").IsSystemManaged())
 		require.False(t, CredentialType("invalid").IsSystemManaged())

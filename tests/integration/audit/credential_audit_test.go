@@ -288,7 +288,8 @@ func (ts *AuditLogTestSuite) TestEveryPasskeyRegistrationRecordsItsOutcome() {
 		}
 		ts.Nil(line.Client, "%s: a loopback peer is not recorded", tc.name)
 		ts.requireNoCredentialValue(line, tc.name)
-		ts.Nil(ts.details(line), "%s: an enrolment event carries no details", tc.name)
+		ts.Equal(map[string]string{"credential_type": "passkey"}, ts.details(line),
+			"%s: an enrolment event records the credential type", tc.name)
 		ts.NotContains(line.Raw, suspendedID, "%s: a refused registration names no user", tc.name)
 		for _, value := range sensitive {
 			ts.NotContains(line.Raw, value, "%s: no passkey data or identifier is recorded", tc.name)
