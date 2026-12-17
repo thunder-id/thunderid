@@ -1,13 +1,17 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {FormHelperText, FormLabel, Stack} from '@wso2/oxygen-ui';
+import {IdMultiSelect} from '@thunderid/components';
+import {Alert, FormHelperText, Stack} from '@wso2/oxygen-ui';
 import {useContext, useMemo, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ROLE_EXECUTOR_MODES} from './constants';
-import DraftTextField from './DraftTextField';
 import ModeSelectorProperties from './ModeSelectorProperties';
 import type {CommonResourcePropertiesPropsInterface} from './types';
+import {toOptions} from './utils';
+import VariableBinding from './VariableBinding';
+import {TEXT_VARIABLES} from './variableBindingTypes';
+import useGetAllRoles from '../../../../api/useGetAllRoles';
 import FlowTypeContext from '../../../../context/FlowTypeContext';
 import {FlowType} from '../../../../models/flows';
 import type {StepData} from '../../../../models/steps';
@@ -22,6 +26,61 @@ const INVITATION_MODES: readonly string[] = ['role_selection', 'role_assignment'
  */
 const SIGN_UP_MODES: readonly string[] = ['role_assignment'];
 
+interface RolesFieldProps {
+  /**
+   * The role IDs stored on the node, separated by spaces.
+   */
+  value: string;
+
+  /**
+   * Called with the selected role IDs, separated by spaces.
+   */
+  onChange: (value: string) => void;
+
+  /**
+   * The text shown under the field.
+   */
+  hint: string;
+}
+
+/**
+ * Picks the roles a Role Executor node names, by name from the roles that exist, and stores their IDs.
+ */
+function RolesField({value, onChange, hint}: RolesFieldProps): ReactNode {
+  const {t} = useTranslation();
+  const rolesQuery = useGetAllRoles();
+  const roleOptions = useMemo(() => toOptions(rolesQuery.data), [rolesQuery.data]);
+
+  return (
+    <>
+      <IdMultiSelect
+        id="role-executor-roles"
+        value={value.split(/\s+/).filter(Boolean)}
+        onChange={(ids) => onChange(ids.join(' '))}
+        options={roleOptions}
+        loading={rolesQuery.isLoading}
+        error={rolesQuery.error}
+        onRetry={() => void rolesQuery.refetch()}
+        placeholder={t('flows:core.executions.roleExecutor.roles.placeholder', 'Select roles')}
+        noOptionsText={t('flows:core.executions.roleExecutor.roles.noOptions', 'No roles found')}
+        unavailableLabel={(id) =>
+          t('flows:core.executions.roleExecutor.roles.unavailable', 'Unavailable: {{id}}', {id})
+        }
+        errorFallback={{
+          key: 'flows:core.executions.roleExecutor.roles.loadError',
+          defaultValue: 'Failed to load roles.',
+        }}
+      />
+      {rolesQuery.isSuccess && roleOptions.length === 0 && (
+        <Alert severity="warning" sx={{mt: 1}}>
+          {t('flows:core.executions.roleExecutor.roles.noneExist', 'No roles exist. Create one, then select it here.')}
+        </Alert>
+      )}
+      <FormHelperText>{hint}</FormHelperText>
+    </>
+  );
+}
+
 /**
  * Selects the role change a Role Executor node makes. An invitation flow is offered selecting and assigning
  * roles, a sign-up flow assigning the roles the node names, and any other flow the revocation plan modes.
@@ -32,7 +91,6 @@ function RoleExecutorProperties({resource, onChange}: CommonResourcePropertiesPr
   const flowType = useContext(FlowTypeContext);
   const stepData = resource?.data as StepData | undefined;
   const currentMode = (stepData?.action?.executor as {mode?: string} | undefined)?.mode;
-  const configuredRoles = stepData?.properties?.['roles'];
   const invitation = flowType === FlowType.INVITATION;
   const signUp = flowType === FlowType.REGISTRATION;
   const namesRoles = currentMode === 'role_selection' || (signUp && currentMode === 'role_assignment');
@@ -72,30 +130,33 @@ function RoleExecutorProperties({resource, onChange}: CommonResourcePropertiesPr
         }
       />
       {namesRoles && (
-        <div>
-          <FormLabel htmlFor="role-executor-roles">
-            {t('flows:core.executions.roleExecutor.roles.label', 'Roles')}
-          </FormLabel>
-          <DraftTextField
-            id="role-executor-roles"
-            value={typeof configuredRoles === 'string' ? configuredRoles : ''}
-            onCommit={(value) => onChange('data.properties.roles', value.trim(), resource)}
-            placeholder="role-id-1 role-id-2"
-            fullWidth
-            size="small"
-          />
-          <FormHelperText>
-            {signUp
-              ? t(
-                  'flows:core.executions.roleExecutor.roles.signUpHint',
-                  'IDs of the roles assigned to the new user, separated by spaces. Each role must be assignable in the organization unit: owned by it, or shared with it with assignments editable.',
-                )
-              : t(
-                  'flows:core.executions.roleExecutor.roles.hint',
-                  'IDs of the roles to assign, separated by spaces. When set, the admin is not asked to pick roles, and the step fails if the admin may not assign one of them.',
-                )}
-          </FormHelperText>
-        </div>
+        <VariableBinding
+          resource={resource}
+          onChange={onChange}
+          propertyKey="roles"
+          accepts={TEXT_VARIABLES}
+          showLabel
+          htmlFor="role-executor-roles"
+          label={t('flows:core.executions.roleExecutor.roles.label', 'Roles')}
+        >
+          {({commit, value}) => (
+            <RolesField
+              value={typeof value === 'string' ? value : ''}
+              onChange={commit}
+              hint={
+                signUp
+                  ? t(
+                      'flows:core.executions.roleExecutor.roles.signUpHint',
+                      'The roles assigned to the new user. Each role must be assignable in the organization unit: owned by it, or shared with it with assignments editable.',
+                    )
+                  : t(
+                      'flows:core.executions.roleExecutor.roles.hint',
+                      'The roles to assign. When set, the admin is not asked to pick roles, and the step fails if the admin may not assign one of them.',
+                    )
+              }
+            />
+          )}
+        </VariableBinding>
       )}
     </Stack>
   );
