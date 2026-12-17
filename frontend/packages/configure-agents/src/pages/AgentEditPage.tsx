@@ -15,7 +15,9 @@ import {
 import {useGetAgentType, useGetAllAgentTypes} from '@thunderid/configure-agent-types';
 import {
   OAuth2GrantTypes,
+  type OAuth2ConfigIssue,
   getBackchannelLogoutUriServerError,
+  getOAuth2ConfigIssues,
   hasUserAccess,
   isIdJagEnabled,
   validateBackchannelLogoutUri,
@@ -97,6 +99,23 @@ export interface AgentEditPageProps {
    */
   renderSessions?: (agentId: string) => ReactNode;
 }
+
+/** Page wording for each rule the OAuth2 configuration can break, as fragments of the "Before saving" sentence. */
+const OAUTH2_ISSUE_MESSAGES: Record<OAuth2ConfigIssue, readonly [key: string, fallback: string]> = {
+  publicClientWithClientCredentials: [
+    'agents:edit.page.validation.publicClientWithClientCredentials',
+    'remove the client credentials grant, because a public client cannot use it',
+  ],
+  publicClientWithJwtBearer: [
+    'agents:edit.page.validation.publicClientWithJwtBearer',
+    'remove the JWT bearer grant, because a public client cannot use it',
+  ],
+  publicClientWithCiba: [
+    'agents:edit.page.validation.publicClientWithCiba',
+    'remove the CIBA grant, because a public client cannot use it',
+  ],
+  missingCibaFlow: ['agents:edit.page.validation.missingCibaFlow', 'select a CIBA flow'],
+};
 
 export default function AgentEditPage({renderSessions = undefined}: AgentEditPageProps): JSX.Element {
   const routes = useAgentRoutes();
@@ -359,6 +378,8 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
     hasUserAccess(oauth2Config?.grantTypes) &&
     (backchannelLogoutUriInvalid ||
       !validateBackchannelLogoutUri(oauth2Config?.backchannelLogoutUri, oauth2Config?.publicClient ?? false).valid);
+  // Rules the server refuses on save, whether the configuration was stored earlier or edited here.
+  const oauth2Issues = getOAuth2ConfigIssues(oauth2Config, {cibaFlowId: editedAgent.cibaFlowId ?? agent.cibaFlowId});
   // The Identity assertions card shows only in Delegated mode, so a hidden config never blocks
   // saving. An enabled config needs an allowed audience, checked here from state, and the card also
   // reports a validity period it has not committed because it is invalid.
@@ -381,6 +402,7 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
     isMissingCertificate ||
     isMissingDeviceGrantFlow ||
     isInvalidBackchannelLogoutUri ||
+    oauth2Issues.length > 0 ||
     isInvalidIdentityAssertions ||
     isInvalidLifespan;
 
@@ -416,6 +438,7 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
       t('agents:edit.page.validation.invalidBackchannelLogoutUri', 'fix the back-channel logout URI'),
     );
   }
+  oauth2Issues.forEach((issue) => validationIssues.push(t(...OAUTH2_ISSUE_MESSAGES[issue])));
   if (isInvalidIdentityAssertions) {
     validationIssues.push(
       t('agents:edit.page.validation.invalidIdentityAssertions', 'fix the identity assertions (ID-JAG) settings'),

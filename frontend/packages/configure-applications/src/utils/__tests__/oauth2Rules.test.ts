@@ -13,6 +13,7 @@ import {
   getCimdGrantRestriction,
   getPkceCaption,
   getPublicClientCaption,
+  getPublicClientGrantRestriction,
   hasClientAccess,
   hasUserAccess,
   isGrantItemDisabled,
@@ -72,8 +73,17 @@ describe('deriveOAuth2Flags', () => {
     expect(flags.isPublicClientDisabledByGrants).toBe(true);
   });
 
+  it('disables public client when the CIBA grant is present', () => {
+    const flags = deriveOAuth2Flags(
+      baseConfig({grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE, OAuth2GrantTypes.CIBA]}),
+    );
+    expect(flags.hasCibaGrant).toBe(true);
+    expect(flags.isPublicClientDisabledByGrants).toBe(true);
+  });
+
   it('keeps public client available for an authorization_code-only client', () => {
     const flags = deriveOAuth2Flags(baseConfig({grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE]}));
+    expect(flags.hasCibaGrant).toBe(false);
     expect(flags.hasJwtBearerGrant).toBe(false);
     expect(flags.isPublicClientDisabledByGrants).toBe(false);
     expect(flags.isPublicClientDisabledByIdJag).toBe(false);
@@ -210,6 +220,66 @@ describe('applyGrantTypesChange', () => {
     );
     expect(updates.publicClient).toBeUndefined();
     expect(updates.tokenEndpointAuthMethod).toBeUndefined();
+  });
+
+  it('turns off public client and reverts token method when the CIBA grant is added', () => {
+    const updates = applyGrantTypesChange(
+      baseConfig({
+        grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE],
+        publicClient: true,
+        tokenEndpointAuthMethod: TokenEndpointAuthMethods.NONE,
+      }),
+      [OAuth2GrantTypes.AUTHORIZATION_CODE, OAuth2GrantTypes.CIBA],
+    );
+    expect(updates.publicClient).toBe(false);
+    expect(updates.tokenEndpointAuthMethod).toBe(TokenEndpointAuthMethods.CLIENT_SECRET_BASIC);
+  });
+
+  it.each([OAuth2GrantTypes.CLIENT_CREDENTIALS, OAuth2GrantTypes.JWT_BEARER, OAuth2GrantTypes.CIBA])(
+    'keeps the client type when an unrelated grant is added to a public client that already holds %s',
+    (heldGrant) => {
+      const updates = applyGrantTypesChange(
+        baseConfig({
+          grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE, heldGrant],
+          publicClient: true,
+          tokenEndpointAuthMethod: TokenEndpointAuthMethods.NONE,
+        }),
+        [OAuth2GrantTypes.AUTHORIZATION_CODE, heldGrant, OAuth2GrantTypes.REFRESH_TOKEN],
+      );
+      expect(updates.grantTypes).toEqual([
+        OAuth2GrantTypes.AUTHORIZATION_CODE,
+        heldGrant,
+        OAuth2GrantTypes.REFRESH_TOKEN,
+      ]);
+      expect(updates.publicClient).toBeUndefined();
+      expect(updates.tokenEndpointAuthMethod).toBeUndefined();
+    },
+  );
+
+  it('leaves a confidential client untouched when the CIBA grant is added', () => {
+    const updates = applyGrantTypesChange(
+      baseConfig({
+        grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE],
+        publicClient: false,
+        tokenEndpointAuthMethod: TokenEndpointAuthMethods.CLIENT_SECRET_BASIC,
+      }),
+      [OAuth2GrantTypes.AUTHORIZATION_CODE, OAuth2GrantTypes.CIBA],
+    );
+    expect(updates.publicClient).toBeUndefined();
+    expect(updates.tokenEndpointAuthMethod).toBeUndefined();
+  });
+
+  it('turns off public client and reverts token method when the authorization_code grant is removed', () => {
+    const updates = applyGrantTypesChange(
+      baseConfig({
+        grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE],
+        publicClient: true,
+        tokenEndpointAuthMethod: TokenEndpointAuthMethods.NONE,
+      }),
+      [],
+    );
+    expect(updates.publicClient).toBe(false);
+    expect(updates.tokenEndpointAuthMethod).toBe(TokenEndpointAuthMethods.CLIENT_SECRET_BASIC);
   });
 
   it("adds 'code' response type when authorization_code is added", () => {
@@ -362,6 +432,87 @@ describe('isGrantLockedByIdJag', () => {
   });
 });
 
+describe('getPublicClientGrantRestriction', () => {
+  const pinnedPublic = {readOnly: true, value: true};
+  const authCodeOnly = {grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE], publicClient: true};
+  const templateMessages: Record<string, string[]> = {
+    [OAuth2GrantTypes.CIBA]: [
+      'applications:edit.advanced.grantTypes.cibaUnavailableForPublicTemplate',
+      'CIBA needs a confidential client, and this template sets a public client.',
+    ],
+    [OAuth2GrantTypes.CLIENT_CREDENTIALS]: [
+      'applications:edit.advanced.grantTypes.clientCredentialsUnavailableForPublicTemplate',
+      'Client credentials needs a confidential client, and this template sets a public client.',
+    ],
+    [OAuth2GrantTypes.JWT_BEARER]: [
+      'applications:edit.advanced.grantTypes.jwtBearerUnavailableForPublicTemplate',
+      'JWT bearer needs a confidential client, and this template sets a public client.',
+    ],
+  };
+  const clientMessages: Record<string, string[]> = {
+    [OAuth2GrantTypes.CIBA]: [
+      'applications:edit.advanced.grantTypes.cibaUnavailableForPublicClient',
+      'CIBA needs a confidential client. Turn off Public client to add it.',
+    ],
+    [OAuth2GrantTypes.CLIENT_CREDENTIALS]: [
+      'applications:edit.advanced.grantTypes.clientCredentialsUnavailableForPublicClient',
+      'Client credentials needs a confidential client. Turn off Public client to add it.',
+    ],
+    [OAuth2GrantTypes.JWT_BEARER]: [
+      'applications:edit.advanced.grantTypes.jwtBearerUnavailableForPublicClient',
+      'JWT bearer needs a confidential client. Turn off Public client to add it.',
+    ],
+  };
+  const confidentialOnly = [OAuth2GrantTypes.CIBA, OAuth2GrantTypes.CLIENT_CREDENTIALS, OAuth2GrantTypes.JWT_BEARER];
+
+  it.each(confidentialOnly)('should not offer %s when the template fixes the client as public', (grant) => {
+    expect(getPublicClientGrantRestriction(grant, authCodeOnly, pinnedPublic)).toEqual(templateMessages[grant]);
+  });
+
+  it.each(confidentialOnly)('should not offer %s while the client is set to public, with its own message', (grant) => {
+    expect(getPublicClientGrantRestriction(grant, authCodeOnly, undefined)).toEqual(clientMessages[grant]);
+  });
+
+  it('should put the template rule ahead of the client setting when both apply', () => {
+    expect(getPublicClientGrantRestriction(OAuth2GrantTypes.CIBA, authCodeOnly, pinnedPublic)).toEqual(
+      templateMessages[OAuth2GrantTypes.CIBA],
+    );
+  });
+
+  it('should offer the grants again once the client is confidential and no template fixes it as public', () => {
+    const confidential = {grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE], publicClient: false};
+    confidentialOnly.forEach((grant) => {
+      expect(getPublicClientGrantRestriction(grant, confidential, undefined)).toBeUndefined();
+      expect(getPublicClientGrantRestriction(grant, confidential, {readOnly: false, value: true})).toBeUndefined();
+      expect(getPublicClientGrantRestriction(grant, confidential, {readOnly: true, value: false})).toBeUndefined();
+    });
+  });
+
+  it('should not restrict a confidential client, even when a template pins the client as public', () => {
+    const confidential = {grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE], publicClient: false};
+    confidentialOnly.forEach((grant) => {
+      expect(getPublicClientGrantRestriction(grant, confidential, pinnedPublic)).toBeUndefined();
+    });
+  });
+
+  it('should keep a confidential-only grant removable when the client already holds it', () => {
+    expect(
+      getPublicClientGrantRestriction(
+        OAuth2GrantTypes.CIBA,
+        {grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE, OAuth2GrantTypes.CIBA], publicClient: true},
+        pinnedPublic,
+      ),
+    ).toBeUndefined();
+  });
+
+  it('should leave the grants a public client can hold alone', () => {
+    expect(getPublicClientGrantRestriction(OAuth2GrantTypes.REFRESH_TOKEN, authCodeOnly, pinnedPublic)).toBeUndefined();
+    expect(
+      getPublicClientGrantRestriction(OAuth2GrantTypes.AUTHORIZATION_CODE, {publicClient: true}, pinnedPublic),
+    ).toBeUndefined();
+  });
+});
+
 describe('isIdJagEnabled', () => {
   it('is true only when the ID-JAG config is enabled', () => {
     expect(isIdJagEnabled(baseConfig({token: idJagToken(true)}))).toBe(true);
@@ -414,6 +565,20 @@ describe('getPublicClientCaption', () => {
 
   it('keeps the cc-incompatible key when both client_credentials and JWT bearer are selected', () => {
     const config = baseConfig({grantTypes: [OAuth2GrantTypes.CLIENT_CREDENTIALS, OAuth2GrantTypes.JWT_BEARER]});
+    expect(getPublicClientCaption(deriveOAuth2Flags(config), config)[0]).toBe(
+      'applications:edit.advanced.publicClient.incompatibleWithClientCredentials',
+    );
+  });
+
+  it('points to the CIBA key when the CIBA grant is selected', () => {
+    const config = baseConfig({grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE, OAuth2GrantTypes.CIBA]});
+    const [key, fallback] = getPublicClientCaption(deriveOAuth2Flags(config), config);
+    expect(key).toBe('applications:edit.advanced.publicClient.incompatibleWithCiba');
+    expect(fallback).toBe('Not available with the CIBA grant, which requires a confidential client.');
+  });
+
+  it('keeps the cc-incompatible key when both client_credentials and CIBA are selected', () => {
+    const config = baseConfig({grantTypes: [OAuth2GrantTypes.CLIENT_CREDENTIALS, OAuth2GrantTypes.CIBA]});
     expect(getPublicClientCaption(deriveOAuth2Flags(config), config)[0]).toBe(
       'applications:edit.advanced.publicClient.incompatibleWithClientCredentials',
     );

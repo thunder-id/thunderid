@@ -65,6 +65,8 @@ import getTemplateFieldConstraints from '../utils/getTemplateFieldConstraints';
 import getTemplateMetadata from '../utils/getTemplateMetadata';
 import isSystemConsoleClient from '../utils/isSystemConsoleClient';
 import isValidRedirectUriFormat from '../utils/isValidRedirectUriFormat';
+import {getOAuth2ConfigIssues} from '../utils/oauth2Issues';
+import type {OAuth2ConfigIssue} from '../utils/oauth2Issues';
 import {hasUserAccess} from '../utils/oauth2Rules';
 import validateBackchannelLogoutUri from '../utils/validateBackchannelLogoutUri';
 
@@ -109,6 +111,26 @@ export interface ApplicationEditPageProps {
    */
   renderSessions?: (applicationId: string) => React.ReactNode;
 }
+
+/** Page wording for each rule the OAuth2 configuration can break, as full sentences. */
+const OAUTH2_ISSUE_MESSAGES: Record<OAuth2ConfigIssue, readonly [key: string, fallback: string]> = {
+  publicClientWithClientCredentials: [
+    'applications:edit.page.validation.publicClientWithClientCredentials',
+    'A public client cannot use the client credentials grant. Remove the grant to save.',
+  ],
+  publicClientWithJwtBearer: [
+    'applications:edit.page.validation.publicClientWithJwtBearer',
+    'A public client cannot use the JWT bearer grant. Remove the grant to save.',
+  ],
+  publicClientWithCiba: [
+    'applications:edit.page.validation.publicClientWithCiba',
+    'A public client cannot use the CIBA grant. Remove the grant to save.',
+  ],
+  missingCibaFlow: [
+    'applications:edit.page.validation.missingCibaFlow',
+    'Select a CIBA flow in the Flows tab before saving.',
+  ],
+};
 
 export default function ApplicationEditPage({renderSessions = undefined}: ApplicationEditPageProps) {
   const routes = useApplicationRoutes();
@@ -417,6 +439,10 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
   const isInvalidBackchannelLogoutUri =
     hasUserAccess(grantTypes) &&
     !validateBackchannelLogoutUri(oauth2Config?.backchannelLogoutUri, oauth2Config?.publicClient ?? false).valid;
+  // Rules the server refuses on save, whether the configuration was stored earlier or edited here.
+  const oauth2Issues = getOAuth2ConfigIssues(oauth2Config, {
+    cibaFlowId: editedApp.cibaFlowId ?? application.cibaFlowId,
+  });
 
   // Each issue is a full, standalone sentence so the message needs no grammar assembly and stays
   // translatable; multiple issues read as consecutive sentences.
@@ -445,6 +471,7 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
       t('applications:edit.page.validation.invalidBackchannelLogoutUri', 'The back-channel logout URI is not valid.'),
     );
   }
+  oauth2Issues.forEach((issue) => validationIssues.push(t(...OAUTH2_ISSUE_MESSAGES[issue])));
 
   const unsavedChangesMessage =
     validationIssues.length > 0 ? validationIssues.join(' ') : t('applications:edit.page.unsavedChanges');
@@ -973,6 +1000,7 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
             isMissingDeviceGrantFlow ||
             isInvalidBackchannelLogoutUri ||
             isMissingCertificate ||
+            oauth2Issues.length > 0 ||
             isReadOnly
           }
           error={

@@ -16,6 +16,7 @@ export interface OAuth2Flags {
   hasAuthorizationCodeGrant: boolean;
   hasClientCredentialsGrant: boolean;
   hasJwtBearerGrant: boolean;
+  hasCibaGrant: boolean;
   isPublicClient: boolean;
   isPkceDisabledByGrants: boolean;
   isPkceForcedByPublicClient: boolean;
@@ -49,17 +50,20 @@ export function deriveOAuth2Flags(config: OAuth2Config): OAuth2Flags {
   const hasAuthorizationCodeGrant = grantTypes.includes(OAuth2GrantTypes.AUTHORIZATION_CODE);
   const hasClientCredentialsGrant = grantTypes.includes(OAuth2GrantTypes.CLIENT_CREDENTIALS);
   const hasJwtBearerGrant = grantTypes.includes(OAuth2GrantTypes.JWT_BEARER);
+  const hasCibaGrant = grantTypes.includes(OAuth2GrantTypes.CIBA);
   const isPublicClient = config.publicClient === true;
 
   return {
     hasAuthorizationCodeGrant,
     hasClientCredentialsGrant,
     hasJwtBearerGrant,
+    hasCibaGrant,
     isPublicClient,
     isPkceDisabledByGrants: !hasAuthorizationCodeGrant,
     isPkceForcedByPublicClient: isPublicClient,
-    // client_credentials and the JWT bearer grant both require a confidential client.
-    isPublicClientDisabledByGrants: hasClientCredentialsGrant || hasJwtBearerGrant || !hasAuthorizationCodeGrant,
+    // client_credentials, the JWT bearer grant and CIBA all require a confidential client.
+    isPublicClientDisabledByGrants:
+      hasClientCredentialsGrant || hasJwtBearerGrant || hasCibaGrant || !hasAuthorizationCodeGrant,
     // Issuing identity assertions (ID-JAG) requires a confidential client.
     isPublicClientDisabledByIdJag: isIdJagEnabled(config),
     // PAR is an authorization-endpoint feature, so it only applies when the authorization code grant
@@ -118,7 +122,11 @@ function hasTokenIssuingGrant(grants: string[]): boolean {
  * - refresh_token requires a token-issuing grant (authorization_code or ciba)
  * - PKCE requires authorization_code
  * - PAR (requirePushedAuthorizationRequests) requires authorization_code
- * - public client is incompatible with client_credentials and jwt-bearer, and requires authorization_code
+ * - public client is incompatible with client_credentials, jwt-bearer and ciba, and requires authorization_code.
+ *   Adding one of those grants, or dropping authorization_code, switches a public client to confidential. The
+ *   application grant picker does not offer those grants to a public client, and an unrelated grant edit on a
+ *   client that already holds one leaves its client type alone. The agent picker relies on this switch, since an
+ *   agent has no Public client switch.
  * - response type 'code' is added/removed alongside the authorization_code grant
  */
 export function applyGrantTypesChange(current: OAuth2Config, selected: string[]): Partial<OAuth2Config> {
@@ -129,8 +137,12 @@ export function applyGrantTypesChange(current: OAuth2Config, selected: string[])
 
   const updates: Partial<OAuth2Config> = {grantTypes: nextGrantTypes};
   const nextHasAuthzCode = nextGrantTypes.includes(OAuth2GrantTypes.AUTHORIZATION_CODE);
-  const nextHasCC = nextGrantTypes.includes(OAuth2GrantTypes.CLIENT_CREDENTIALS);
-  const nextHasJwtBearer = nextGrantTypes.includes(OAuth2GrantTypes.JWT_BEARER);
+  const heldGrantTypes = current.grantTypes ?? [];
+  const addsConfidentialOnlyGrant = [
+    OAuth2GrantTypes.CLIENT_CREDENTIALS,
+    OAuth2GrantTypes.JWT_BEARER,
+    OAuth2GrantTypes.CIBA,
+  ].some((grant) => nextGrantTypes.includes(grant) && !heldGrantTypes.includes(grant));
   const currentResponseTypes = current.responseTypes ?? [];
 
   if (current.pkceRequired && !nextHasAuthzCode) {
@@ -141,7 +153,7 @@ export function applyGrantTypesChange(current: OAuth2Config, selected: string[])
     updates.requirePushedAuthorizationRequests = false;
   }
 
-  if (current.publicClient && (nextHasCC || nextHasJwtBearer || !nextHasAuthzCode)) {
+  if (current.publicClient && (addsConfidentialOnlyGrant || !nextHasAuthzCode)) {
     updates.publicClient = false;
     if (current.tokenEndpointAuthMethod === TokenEndpointAuthMethods.NONE) {
       updates.tokenEndpointAuthMethod = TokenEndpointAuthMethods.CLIENT_SECRET_BASIC;
@@ -221,6 +233,73 @@ export function isGrantItemDisabled(grant: string, currentGrants: string[], idJa
 export type CaptionTuple = readonly [key: string, fallback: string];
 
 /**
+ * Why each grant that needs a confidential client is not offered while the client is public: `template` when
+ * the template fixes it as public, `client` when it was set to public on this application.
+ */
+const PUBLIC_CLIENT_GRANT_RESTRICTIONS: ReadonlyMap<string, {template: CaptionTuple; client: CaptionTuple}> = new Map([
+  [
+    OAuth2GrantTypes.CLIENT_CREDENTIALS,
+    {
+      template: [
+        'applications:edit.advanced.grantTypes.clientCredentialsUnavailableForPublicTemplate',
+        'Client credentials needs a confidential client, and this template sets a public client.',
+      ],
+      client: [
+        'applications:edit.advanced.grantTypes.clientCredentialsUnavailableForPublicClient',
+        'Client credentials needs a confidential client. Turn off Public client to add it.',
+      ],
+    },
+  ],
+  [
+    OAuth2GrantTypes.JWT_BEARER,
+    {
+      template: [
+        'applications:edit.advanced.grantTypes.jwtBearerUnavailableForPublicTemplate',
+        'JWT bearer needs a confidential client, and this template sets a public client.',
+      ],
+      client: [
+        'applications:edit.advanced.grantTypes.jwtBearerUnavailableForPublicClient',
+        'JWT bearer needs a confidential client. Turn off Public client to add it.',
+      ],
+    },
+  ],
+  [
+    OAuth2GrantTypes.CIBA,
+    {
+      template: [
+        'applications:edit.advanced.grantTypes.cibaUnavailableForPublicTemplate',
+        'CIBA needs a confidential client, and this template sets a public client.',
+      ],
+      client: [
+        'applications:edit.advanced.grantTypes.cibaUnavailableForPublicClient',
+        'CIBA needs a confidential client. Turn off Public client to add it.',
+      ],
+    },
+  ],
+]);
+
+/**
+ * Returns why a grant cannot be added while the client is public, or undefined when it can. Client_credentials,
+ * jwt-bearer and CIBA need a confidential client, so they are not offered to a public client, whether the
+ * template fixes it as public (the template rule comes first) or it was set to public here. The application
+ * picker never switches the client behind the user's back: turn off Public client first. A client that is
+ * confidential is not restricted, whatever the template pins. A grant the client already holds stays
+ * removable, and each grant and each cause has its own message.
+ */
+export function getPublicClientGrantRestriction(
+  grant: string,
+  config: Partial<Pick<OAuth2Config, 'publicClient' | 'grantTypes'>>,
+  publicClientConstraint: {readOnly?: boolean; value?: boolean} | undefined,
+): CaptionTuple | undefined {
+  if ((config.grantTypes ?? []).includes(grant)) return undefined;
+  const restriction = PUBLIC_CLIENT_GRANT_RESTRICTIONS.get(grant);
+  if (!restriction || config.publicClient !== true) return undefined;
+  return publicClientConstraint?.readOnly && publicClientConstraint.value === true
+    ? restriction.template
+    : restriction.client;
+}
+
+/**
  * Grant types a client registered from a client ID metadata document can hold. Token exchange and JWT
  * bearer are among them only for a client that authenticates with private_key_jwt.
  */
@@ -292,6 +371,12 @@ export function getPublicClientCaption(flags: OAuth2Flags, config: OAuth2Config)
     return [
       'applications:edit.advanced.publicClient.incompatibleWithJwtBearer',
       'Not available with the JWT bearer grant, which requires a confidential client.',
+    ];
+  }
+  if (flags.hasCibaGrant) {
+    return [
+      'applications:edit.advanced.publicClient.incompatibleWithCiba',
+      'Not available with the CIBA grant, which requires a confidential client.',
     ];
   }
   if (flags.isPublicClientDisabledByIdJag) {

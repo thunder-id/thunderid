@@ -576,6 +576,56 @@ func (suite *CIBAServiceTestSuite) TestInitiate_UnauthorizedClient() {
 	suite.Equal(oauth2const.ErrorUnauthorizedClient, cibaErr.Code)
 }
 
+func (suite *CIBAServiceTestSuite) TestInitiate_PublicClientRefused() {
+	app := &providers.OAuthClient{
+		ID:                      "app-1",
+		ClientID:                "client-1",
+		GrantTypes:              []providers.GrantType{providers.GrantTypeAuthorizationCode, providers.GrantTypeCIBA},
+		PublicClient:            true,
+		TokenEndpointAuthMethod: providers.TokenEndpointAuthMethodNone,
+	}
+	// The refusal comes before the request is validated, so a request without a hint is refused the same way.
+	cases := []struct {
+		name    string
+		request *BackchannelAuthRequest
+	}{
+		{"with login hint", &BackchannelAuthRequest{LoginHint: "alice", Scope: "openid"}},
+		{"without login hint", &BackchannelAuthRequest{Scope: "openid"}},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			resp, cibaErr := suite.service.InitiateBackchannelAuth(context.Background(), tc.request, app)
+
+			suite.Nil(resp)
+			suite.Require().NotNil(cibaErr)
+			suite.Equal(oauth2const.ErrorInvalidClient, cibaErr.Code)
+		})
+	}
+}
+
+func (suite *CIBAServiceTestSuite) TestInitiate_AuthenticatingClientMethodsAccepted() {
+	methods := []providers.TokenEndpointAuthMethod{
+		providers.TokenEndpointAuthMethodClientSecretBasic,
+		providers.TokenEndpointAuthMethodClientSecretPost,
+		providers.TokenEndpointAuthMethodPrivateKeyJWT,
+	}
+	for _, method := range methods {
+		suite.Run(string(method), func() {
+			suite.oauthApp.TokenEndpointAuthMethod = method
+			suite.expectFlowInitiateSuccess()
+			suite.expectStoreAddSuccess()
+
+			resp, cibaErr := suite.service.InitiateBackchannelAuth(context.Background(), &BackchannelAuthRequest{
+				LoginHint: "alice",
+				Scope:     "openid",
+			}, suite.oauthApp)
+
+			suite.Nil(cibaErr)
+			suite.NotNil(resp)
+		})
+	}
+}
+
 func (suite *CIBAServiceTestSuite) TestInitiate_MissingLoginHint() {
 	resp, cibaErr := suite.service.InitiateBackchannelAuth(context.Background(), &BackchannelAuthRequest{
 		Scope: "openid",

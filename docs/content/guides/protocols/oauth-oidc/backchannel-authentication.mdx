@@ -49,7 +49,7 @@ The flow proceeds in three phases:
 | Backchannel authentication endpoint | `POST /oauth2/bc-authorize` |
 | Token endpoint | `POST /oauth2/token` |
 | Grant type | `urn:openid:params:grant-type:ciba` |
-| Client type | Confidential clients only |
+| Client type | Confidential clients only. <ProductName /> does not save a public client (the `none` authentication method) with the CIBA grant, and `POST /oauth2/bc-authorize` refuses a `none` client with `401 invalid_client`. |
 | User hint | Exactly one of `login_hint` or `id_token_hint` must be provided. The specification also defines `login_hint_token`, but it is not yet supported; the server returns `invalid_request` when provided. |
 | Poll mode | Only poll mode is supported; push mode is not implemented |
 | Default `expires_in` | 120 seconds |
@@ -69,25 +69,28 @@ The flow proceeds in three phases:
 
 ## Enable CIBA on a Client
 
-A client with the CIBA grant needs a CIBA flow. <ProductName /> refuses to save the grant without one, so [create the CIBA flow](#create-a-ciba-flow) first, then enable the grant and select the flow in the same save.
+A client with the CIBA grant must be a confidential client and needs a CIBA flow. CIBA lets a client start a sign-in request for a user it names, so the client must authenticate itself. <ProductName /> refuses to save the grant on a public client or without a flow, so [create the CIBA flow](#create-a-ciba-flow) first, then enable the grant and select the flow in the same save.
 
 <Tabs groupId="client-registration">
 <TabItem value="console" label="Console" default>
 
 1. Open **Applications** or **Agents** in the <ProductName /> Console and select your client.
 2. Open the **Advanced** tab.
-3. Under **Grant types**, select `urn:openid:params:grant-type:ciba`.
-4. Choose a confidential **Token Endpoint Authentication** method. See [Client Authentication Methods](../client-authentication-methods).
-5. Open the **Flows** tab and select the CIBA flow under **CIBA flow**.
-6. Save.
+3. On an application, if **Public client** is on, turn it off. The Console does not offer the CIBA grant to a public client.
+4. Set **Client authentication method** to `client_secret_basic`, `client_secret_post`, or `private_key_jwt`. On an agent that was made public through the API, this also makes it a confidential client. See [Client Authentication Methods](../client-authentication-methods).
+5. Under **Grant types**, select **CIBA (Client-Initiated Backchannel Authentication)**.
+6. Open the **Flows** tab and select the CIBA flow under **CIBA flow**.
+7. Save.
 
 </TabItem>
 <TabItem value="api" label="API">
 
-Add `urn:openid:params:grant-type:ciba` to `grantTypes` and set `cibaFlowId` to the flow's ID, in the same request, on the application or agent. Without a CIBA flow the request is refused with `APP-1072` for an application or `AGT-1071` for an agent.
+Add `urn:openid:params:grant-type:ciba` to `grantTypes`, set `cibaFlowId` to the flow's ID, and set `tokenEndpointAuthMethod` to `client_secret_basic`, `client_secret_post`, or `private_key_jwt`, in the same request, on the application or agent. A request without a CIBA flow is refused with `APP-1072` for an application or `AGT-1071` for an agent. A request that combines the CIBA grant with the `none` method is refused with `APP-1024` for an application or `AGT-1021` for an agent.
 
 </TabItem>
 </Tabs>
+
+A **Browser app** or **Mobile app** is a public client, so it cannot hold the CIBA grant. Use a **Full-stack app** or a **Custom App** for a client that starts CIBA requests.
 
 [Dynamic Client Registration](../dynamic-client-registration) cannot register a client with the CIBA grant, because it cannot set a CIBA flow.
 

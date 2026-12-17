@@ -364,6 +364,8 @@ Send a backchannel authentication request to `POST /oauth2/bc-authorize` and ret
 
 The endpoint URL is discovered automatically from the OIDC discovery document. Scopes are sourced from the `scopes` field you supplied to `initialize()`.
 
+The client must be confidential. Supply `clientSecret` to `initialize()` on a server-side runtime where the secret stays private. A client configured without a secret is refused with `invalid_client`.
+
 ```ts
 const { authReqId, interval, expiresIn } = await client.initiateCIBA({
   loginHint: 'user@example.com',

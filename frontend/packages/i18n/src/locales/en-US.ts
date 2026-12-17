@@ -1430,6 +1430,12 @@ const translations = {
     'edit.page.validation.deviceGrantFlowQueryFailed': 'retry loading the Device Grant flow list',
     'edit.page.validation.missingDeviceGrantFlow': 'select a Device Grant flow',
     'edit.page.validation.invalidBackchannelLogoutUri': 'fix the back-channel logout URI',
+    'edit.page.validation.publicClientWithClientCredentials':
+      'remove the client credentials grant, because a public client cannot use it',
+    'edit.page.validation.publicClientWithJwtBearer':
+      'remove the JWT bearer grant, because a public client cannot use it',
+    'edit.page.validation.publicClientWithCiba': 'remove the CIBA grant, because a public client cannot use it',
+    'edit.page.validation.missingCibaFlow': 'select a CIBA flow',
     'edit.page.validation.invalidIdentityAssertions': 'fix the identity assertions (ID-JAG) settings',
     'edit.page.validation.tokenSettings': 'fix the token settings',
     'edit.page.validation.invalidLifespan': 'choose a lifespan end in the future',
@@ -1612,7 +1618,6 @@ const translations = {
       'Defines how this agent authenticates at protected endpoints.',
     'edit.credentials.tokenEndpointAuthMethod.placeholder': 'Select an auth method',
     'edit.credentials.tokenEndpointAuthMethod.hint': 'How this agent proves its identity at protected endpoints.',
-    'edit.credentials.tokenEndpointAuthMethod.lockedHint': 'Set to "none" because this agent is a public client.',
     'edit.credentials.certificate.title': 'Certificate',
     'edit.credentials.certificate.description':
       'Used to verify signed requests from this agent when it authenticates with private_key_jwt.',
@@ -3743,6 +3748,8 @@ const translations = {
     'edit.advanced.publicClient.incompatibleWithClientCredentials': 'Not available for machine-to-machine clients.',
     'edit.advanced.publicClient.incompatibleWithJwtBearer':
       'Not available with the JWT bearer grant, which requires a confidential client.',
+    'edit.advanced.publicClient.incompatibleWithCiba':
+      'Not available with the CIBA grant, which requires a confidential client.',
     'edit.advanced.publicClient.incompatibleWithIdJag':
       'Not available while identity assertions (ID-JAG) are on, since they require a confidential client.',
     'edit.advanced.responseTypes.codeRequiredHint': 'Required for the authorization code flow.',
@@ -3847,6 +3854,12 @@ const translations = {
     'edit.page.validation.missingRedirectUri': 'A redirect URI is required.',
     'edit.page.validation.missingCertificate': 'A certificate is required.',
     'edit.page.validation.invalidBackchannelLogoutUri': 'The back-channel logout URI is not valid.',
+    'edit.page.validation.publicClientWithClientCredentials':
+      'A public client cannot use the client credentials grant. Remove the grant to save.',
+    'edit.page.validation.publicClientWithJwtBearer':
+      'A public client cannot use the JWT bearer grant. Remove the grant to save.',
+    'edit.page.validation.publicClientWithCiba': 'A public client cannot use the CIBA grant. Remove the grant to save.',
+    'edit.page.validation.missingCibaFlow': 'Select a CIBA flow in the Flows tab before saving.',
     'edit.page.reset': 'Reset',
     'edit.page.save': 'Save',
     'edit.page.saving': 'Saving...',
@@ -4281,10 +4294,23 @@ const translations = {
     'edit.advanced.grantTypes.labels.tokenExchange': 'Token exchange',
     'edit.advanced.grantTypes.labels.jwtBearer': 'JWT bearer',
     'edit.advanced.grantTypes.requiredByIdJag': 'Required by identity assertions (ID-JAG)',
+    'edit.advanced.grantTypes.requiresTokenIssuingGrant': 'Needs the authorization code or CIBA grant',
     'edit.advanced.grantTypes.requiredByMetadataDocument': 'Required for a client registered from a metadata document',
     'edit.advanced.grantTypes.requiresPrivateKeyJwt':
       'Requires a metadata document that declares private key JWT authentication',
     'edit.advanced.grantTypes.followsIdJag': 'Turned on and off with identity assertions (ID-JAG)',
+    'edit.advanced.grantTypes.cibaUnavailableForPublicTemplate':
+      'CIBA needs a confidential client, and this template sets a public client.',
+    'edit.advanced.grantTypes.clientCredentialsUnavailableForPublicTemplate':
+      'Client credentials needs a confidential client, and this template sets a public client.',
+    'edit.advanced.grantTypes.jwtBearerUnavailableForPublicTemplate':
+      'JWT bearer needs a confidential client, and this template sets a public client.',
+    'edit.advanced.grantTypes.cibaUnavailableForPublicClient':
+      'CIBA needs a confidential client. Turn off Public client to add it.',
+    'edit.advanced.grantTypes.clientCredentialsUnavailableForPublicClient':
+      'Client credentials needs a confidential client. Turn off Public client to add it.',
+    'edit.advanced.grantTypes.jwtBearerUnavailableForPublicClient':
+      'JWT bearer needs a confidential client. Turn off Public client to add it.',
     'edit.advanced.grantTypes.metadataDocumentHint':
       'Only the grant types a metadata document client can hold are offered. Token exchange and JWT bearer need a document that declares private key JWT authentication, and token exchange comes with identity assertions (ID-JAG).',
     'edit.advanced.idJag.title': 'Identity assertions (ID-JAG)',

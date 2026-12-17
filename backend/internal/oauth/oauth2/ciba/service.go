@@ -89,6 +89,18 @@ func newCIBAService(
 	}
 }
 
+// refusePublicClient returns the refusal for a client that authenticates with the none method, because CIBA
+// requires a confidential client. It returns nil for any other client.
+func refusePublicClient(oauthApp *providers.OAuthClient) *CIBAError {
+	if oauthApp == nil || oauthApp.TokenEndpointAuthMethod != providers.TokenEndpointAuthMethodNone {
+		return nil
+	}
+	return &CIBAError{
+		Code:    oauth2const.ErrorInvalidClient,
+		Message: "The CIBA grant type requires a confidential client",
+	}
+}
+
 // InitiateBackchannelAuth validates the request, resolves the user, initiates an authentication flow,
 // persists a CIBA request, and returns the auth_req_id with polling metadata.
 func (s *cibaService) InitiateBackchannelAuth(
@@ -99,6 +111,9 @@ func (s *cibaService) InitiateBackchannelAuth(
 			Code:    oauth2const.ErrorUnauthorizedClient,
 			Message: "The client is not authorized to use the CIBA grant type",
 		}
+	}
+	if cibaErr := refusePublicClient(oauthApp); cibaErr != nil {
+		return nil, cibaErr
 	}
 
 	scopes := utils.ParseStringArray(request.Scope, " ")

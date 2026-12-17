@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -52,6 +53,14 @@ const (
 	// cibaNoGrantClientID/Secret is an application without the CIBA grant type.
 	cibaNoGrantClientID     = "ciba_test_client_no_grant"
 	cibaNoGrantClientSecret = "ciba_test_secret_no_grant"
+	// cibaPublicClientID is a public application that holds the CIBA grant type.
+	cibaPublicClientID = "ciba_test_client_public"
+	// cibaUpdateClientID/Secret is a CIBA application that a test tries to update into a public client.
+	cibaUpdateClientID     = "ciba_test_client_update"
+	cibaUpdateClientSecret = "ciba_test_secret_update"
+	// cibaStoredPublicClientID/Secret is a CIBA application a test turns into a stored public client.
+	cibaStoredPublicClientID     = "ciba_test_client_stored_public"
+	cibaStoredPublicClientSecret = "ciba_test_secret_stored_public"
 	// cibaIDHintClientID/Secret is bound to a flow whose identify node resolves directly by user ID,
 	// so it can be driven purely via id_token_hint.
 	cibaIDHintClientID     = "ciba_test_client_idhint"
@@ -694,6 +703,134 @@ func (ts *CIBATestSuite) TestCIBAAuthReqIDNotTransferableAcrossClients() {
 	ts.Require().Equal(http.StatusBadRequest, noGrantStatus)
 	ts.Require().Equal("unauthorized_client", noGrantResp.ErrorCode,
 		"a client without the CIBA grant type must be rejected before any flow is initiated")
+}
+
+// TestCIBAPublicClientCannotBeSaved verifies that an application cannot be saved as a public client
+// that holds the CIBA grant type.
+func (ts *CIBATestSuite) TestCIBAPublicClientCannotBeSaved() {
+	appID, err := testutils.CreateApplication(testutils.Application{
+		OUID:       ts.ouID,
+		Name:       "CIBAPublicTestApp",
+		Type:       "browser",
+		AuthFlowID: ts.flowID,
+		CIBAFlowID: ts.cibaFlowID,
+		InboundAuthConfig: []map[string]interface{}{
+			{
+				"type": "oauth2",
+				"config": map[string]interface{}{
+					"clientId":                cibaPublicClientID,
+					"redirectUris":            []string{"https://localhost:3000/callback"},
+					"grantTypes":              []string{"authorization_code", cibaGrantType},
+					"responseTypes":           []string{"code"},
+					"tokenEndpointAuthMethod": "none",
+					"publicClient":            true,
+					"pkceRequired":            true,
+				},
+			},
+		},
+	})
+	if appID != "" {
+		_ = testutils.DeleteApplication(appID)
+	}
+	ts.Require().Error(err, "a public client must not be saved with the CIBA grant type")
+	ts.Contains(err.Error(), "got 400")
+	ts.Contains(err.Error(), "requires a confidential client")
+}
+
+// TestCIBAApplicationCannotBeUpdatedToPublicClient verifies that an existing CIBA application cannot be
+// updated into a public client.
+func (ts *CIBATestSuite) TestCIBAApplicationCannotBeUpdatedToPublicClient() {
+	appID := ts.createCIBAApp("CIBAUpdateToPublicApp", cibaUpdateClientID, cibaUpdateClientSecret,
+		[]string{cibaGrantType}, ts.flowID, ts.cibaFlowID)
+	defer func() { _ = testutils.DeleteApplication(appID) }()
+
+	err := testutils.UpdateApplication(appID, testutils.Application{
+		OUID:             ts.ouID,
+		Name:             "CIBAUpdateToPublicApp",
+		Type:             "fullstack",
+		AuthFlowID:       ts.flowID,
+		CIBAFlowID:       ts.cibaFlowID,
+		AllowedUserTypes: []string{"ciba-test-person"},
+		InboundAuthConfig: []map[string]interface{}{
+			{
+				"type": "oauth2",
+				"config": map[string]interface{}{
+					"clientId":                cibaUpdateClientID,
+					"redirectUris":            []string{"https://localhost:3000"},
+					"grantTypes":              []string{"authorization_code", cibaGrantType},
+					"responseTypes":           []string{"code"},
+					"tokenEndpointAuthMethod": "none",
+					"publicClient":            true,
+					"pkceRequired":            true,
+				},
+			},
+		},
+	})
+	ts.Require().Error(err, "an application must not be updated into a public client with the CIBA grant type")
+	ts.Contains(err.Error(), "status 400")
+	ts.Contains(err.Error(), "requires a confidential client")
+}
+
+// TestCIBAStoredPublicClientIsRefusedAtRuntime verifies that a client stored as a public client is
+// refused at the backchannel endpoint, when polling for a CIBA token and for the client credentials
+// grant, even though it holds those grants. The API cannot save such a client, so the test changes
+// the stored definition of a confidential application in the SQLite config database. The definition
+// is read from the database on first use, so nothing may read the application before the change.
+func (ts *CIBATestSuite) TestCIBAStoredPublicClientIsRefusedAtRuntime() {
+	if testutils.GetDBType() != "sqlite" {
+		ts.T().Skip("the stored definition is changed with the sqlite3 CLI")
+	}
+
+	appID := ts.createCIBAApp("CIBAStoredPublicApp", cibaStoredPublicClientID, cibaStoredPublicClientSecret,
+		[]string{cibaGrantType, "client_credentials"}, ts.flowID, ts.cibaFlowID)
+	defer func() { _ = testutils.DeleteApplication(appID) }()
+
+	_, err := testutils.QueryConfigDB(fmt.Sprintf(`UPDATE "OAUTH_INBOUND_PROFILE" `+
+		`SET OAUTH_CONFIG = json_set(OAUTH_CONFIG, '$.tokenEndpointAuthMethod', 'none', '$.publicClient', json('true')) `+
+		`WHERE ENTITY_ID = '%s';`, appID))
+	ts.Require().NoError(err, "Failed to store the application as a public client")
+
+	// The refusal does not depend on the request, so a request without a hint is refused the same way.
+	for name, form := range map[string]url.Values{
+		"no hint":    {"scope": {"openid"}},
+		"login hint": {"scope": {"openid"}, "login_hint": {cibaTestUsername}},
+	} {
+		ts.Run("bc-authorize with "+name, func() {
+			status, body := ts.postAsPublicClient(cibaBackchannelEndpoint, form)
+			ts.Equal(http.StatusUnauthorized, status)
+			ts.Equal("invalid_client", body["error"])
+		})
+	}
+
+	ts.Run("CIBA token poll", func() {
+		status, body := ts.postAsPublicClient(cibaTokenEndpoint,
+			url.Values{"grant_type": {cibaGrantType}, "auth_req_id": {"not-an-issued-request"}})
+		ts.Equal(http.StatusBadRequest, status)
+		ts.Equal("invalid_client", body["error"])
+	})
+
+	ts.Run("client_credentials token request", func() {
+		status, body := ts.postAsPublicClient(cibaTokenEndpoint, url.Values{"grant_type": {"client_credentials"}})
+		ts.Equal(http.StatusBadRequest, status)
+		ts.Equal("invalid_client", body["error"])
+	})
+}
+
+// postAsPublicClient posts the form to the endpoint as the stored public client, which sends its client_id
+// and no credential, and returns the HTTP status and the decoded JSON body.
+func (ts *CIBATestSuite) postAsPublicClient(endpoint string, form url.Values) (int, map[string]interface{}) {
+	form.Set("client_id", cibaStoredPublicClientID)
+	req, err := http.NewRequest("POST", testutils.TestServerURL+endpoint, strings.NewReader(form.Encode()))
+	ts.Require().NoError(err)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	resp, err := ts.client.Do(req)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+
+	var body map[string]interface{}
+	_ = json.NewDecoder(resp.Body).Decode(&body)
+	return resp.StatusCode, body
 }
 
 // TestCIBABindingMessageDeliveredToUser verifies that a client-supplied binding_message reaches the
