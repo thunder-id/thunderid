@@ -20,13 +20,14 @@ Browser  →  POST /api/flow  →  (Next.js server)  →  POST https://localhost
 
 - [`src/app/api/flow/route.ts`](../src/app/api/flow/route.ts) is the proxy. On flow *initiation* (a request with no `executionId`), it pins the `applicationId` from server-side env, rather than trusting whatever the client sent, and attaches the `Flow-Secret` header from [`src/lib/server/thunderid.ts`](../src/lib/server/thunderid.ts). Continuation requests (carrying `executionId`) are forwarded unchanged; the flow execution guard only runs on initiation, so no secret is needed there.
 - When SSO is enabled on a flow, the server tracks it with its own per-flow, httpOnly cookie. Node's `fetch` has no cookie jar of its own, unlike a browser, so the proxy relays it explicitly in both directions: the browser's incoming `Cookie` header is forwarded to the upstream call, and every `Set-Cookie` the upstream call returns is copied onto the response handed back to the browser. This is what lets `signOutNatively()` in [`src/services/authService.ts`](../src/services/authService.ts) end that session through the same proxy.
-- When a flow completes with an assertion, the route captures it into an httpOnly, secure cookie via [`src/lib/server/session.ts`](../src/lib/server/session.ts) and **strips it from the JSON returned to the browser**, replacing it with `assertionIssued: true` so the client can still tell a completed sign-in apart from a registration-only completion with no auto-login.
-- [`src/app/api/session/route.ts`](../src/app/api/session/route.ts) reports whether a session cookie exists and hands back the assertion's *decoded* (non-secret) claims for display; the raw, replayable JWT string itself never leaves the server. See [`src/lib/server/jwt.ts`](../src/lib/server/jwt.ts).
-- [`src/app/api/profile/route.ts`](../src/app/api/profile/route.ts) and [`src/app/api/profile/password/route.ts`](../src/app/api/profile/password/route.ts) proxy profile reads/updates, attaching the session's assertion as the `Authorization: Bearer` header server-side.
+- When a flow completes with an assertion, the route exchanges it for an access token at `POST /oauth2/token` (RFC 8693 token exchange, authenticating as the application's OAuth client; see `exchangeAssertion` in [`src/lib/server/thunderid.ts`](../src/lib/server/thunderid.ts)), stores both in httpOnly, secure cookies via [`src/lib/server/session.ts`](../src/lib/server/session.ts), and **strips the assertion from the JSON returned to the browser**, replacing it with `assertionIssued: true` so the client can still tell a completed sign-in apart from a registration-only completion with no auto-login. The server spends an assertion when it is exchanged, so the exchange happens once, at sign-in, not on every API call.
+- [`src/app/api/session/route.ts`](../src/app/api/session/route.ts) reports a session only when both cookies exist, and hands back the assertion's *decoded* (non-secret) claims for display; the raw, replayable JWT string itself never leaves the server. See [`src/lib/server/jwt.ts`](../src/lib/server/jwt.ts). Signing out revokes the access token at `POST /oauth2/revoke` (RFC 7009) before clearing the cookies.
+- [`src/app/api/profile/route.ts`](../src/app/api/profile/route.ts) and [`src/app/api/profile/password/route.ts`](../src/app/api/profile/password/route.ts) proxy profile reads/updates, attaching the session's access token as the `Authorization: Bearer` header server-side. The users API accepts only access tokens: an auth assertion sent as a bearer token is rejected with `401`. When the users API rejects the access token itself, as it does once the token is revoked or expired, the proxy ends the session and the app asks the user to sign in again.
+- Changing the password revokes the user's tokens, this session's included, so the Profile page signs the user out after a password change and asks them to sign in with the new password.
 
 The WebAuthn ceremony itself (`navigator.credentials.create`/`get`) still runs in the browser (it has to, since it needs the platform authenticator), but the credential/assertion payloads it produces are submitted the same way as any other flow input, through `/api/flow`.
 
-Because the underlying declarative application has no OAuth 2.0 profile (see below), this same app **cannot** also sign users in through the redirect model: one application is either app-native or redirect-based, not both. If you need both, see [`react-sdk-sample`](../../react-sdk-sample) for the redirect side.
+Because the underlying declarative application's OAuth 2.0 profile allows only token exchange (see below), this same app **cannot** also sign users in through the redirect model: one application is either app-native or redirect-based, not both. If you need both, see [`react-sdk-sample`](../../react-sdk-sample) for the redirect side.
 
 ## Configuration Scenarios
 
@@ -44,6 +45,7 @@ Required environment values:
 | Variable | Description |
 |----------|-------------|
 | `SAMPLE_APP_FLOW_SECRET` | Flow Secret presented by this server when initiating a flow |
+| `SAMPLE_APP_CLIENT_SECRET` | Client secret this server presents when exchanging the auth assertion for an access token |
 
 ### `multi-auth/`
 
@@ -58,6 +60,7 @@ Required environment values:
 | Variable | Description |
 |----------|-------------|
 | `SAMPLE_APP_FLOW_SECRET` | Flow Secret presented by this server when initiating a flow |
+| `SAMPLE_APP_CLIENT_SECRET` | Client secret this server presents when exchanging the auth assertion for an access token |
 | `SAMPLE_APP_GOOGLE_CLIENT_ID` | Google OAuth app client ID |
 | `SAMPLE_APP_GOOGLE_CLIENT_SECRET` | Google OAuth app client secret |
 | `SAMPLE_APP_GOOGLE_REDIRECT_URI` | Redirect URI registered in Google (e.g. `https://localhost:3000/`) |
@@ -68,7 +71,7 @@ Required environment values:
 
 `SAMPLE_APP_SMS_SENDER_ID` must reference a sender already configured on the server; the YAML does not create it, and importing with a made-up value does not fail until the SMS OTP flow actually runs. There's no default sender shipped with the server, so you need to create one first:
 
-- **Console UI** (`https://localhost:8090/console` → Connections): only Twilio and Vonage are available today, both requiring a real account with that provider.
+- **Console UI** (`https://localhost:8095/console` with the CLI, or `https://localhost:8090/console` with Docker Compose → Connections): only Twilio and Vonage are available today, both requiring a real account with that provider.
 - **Direct API call**, for local testing with no real SMS provider: create an `sms-gateway` connection, which posts the OTP to any HTTP endpoint you control (e.g. [webhook.site](https://webhook.site) for a quick, disposable inbox) instead of sending a real text.
   ```bash
   curl -sk -X POST https://localhost:8090/connections/sms-gateway \
@@ -83,7 +86,7 @@ Required environment values:
   ```
   `$ADMIN_TOKEN` is a bearer token for an admin session (e.g. sign in to the Console and copy the `Authorization` header from any authenticated request in your browser's network tab). The response's `id` (a UUID) is the value to use for `SAMPLE_APP_SMS_SENDER_ID`. When the SMS OTP step runs, the OTP appears in the request body posted to your webhook URL rather than a real phone.
 
-In both scenarios, the application resource declares `type: fullstack` with **no `inboundAuthConfig`**: no OAuth 2.0 profile means it's treated as an embedded application, which is what makes it eligible for a Flow Secret in the first place. See `flowSecret: {{.SAMPLE_APP_FLOW_SECRET}}` in each `thunderid-config.yaml`.
+In both scenarios, the application resource declares `type: fullstack` with an `inboundAuthConfig` whose OAuth 2.0 client (`VANILLA_SAMPLE`) allows only the token-exchange grant. An application that does not sign in by redirect and has the token-exchange grant is treated as a backend application, which is what makes it eligible for a Flow Secret. The OAuth client has to belong to this same application, because the assertion names the application in its `aud` claim and only that application's client may exchange it. See `flowSecret: {{.SAMPLE_APP_FLOW_SECRET}}` and `clientSecret: {{.SAMPLE_APP_CLIENT_SECRET}}` in each `thunderid-config.yaml`.
 
 ## Supported Authentication Methods
 
@@ -106,6 +109,8 @@ Server-side only, read from `.env.local` (see `.env.example`):
 | `THUNDERID_SERVER_URL` | Base URL of the server (e.g. `https://localhost:8090`) |
 | `THUNDERID_APPLICATION_ID` | The application ID registered on the server |
 | `THUNDERID_FLOW_SECRET` | The Flow Secret issued to that application |
+| `THUNDERID_CLIENT_ID` | The client ID of that application's OAuth client (`VANILLA_SAMPLE`) |
+| `THUNDERID_CLIENT_SECRET` | The client secret of that OAuth client, used to exchange the auth assertion for an access token |
 | `THUNDERID_SERVER_CA_CERT` | Path to the server's certificate, if it's self-signed (see below) |
 
 None of these are prefixed with `NEXT_PUBLIC_`, so Next.js never bundles them into client-side JavaScript.
@@ -192,4 +197,4 @@ Any other `ref` value is rendered as a plain button using the `ref` text as the 
 
 ## Hosting
 
-This app cannot be exported as static files: `/api/flow`, `/api/session`, and `/api/profile` run as server routes holding the Flow Secret and the session cookie. Deploy it anywhere that runs a Node.js server (`npm run build && npm run start`, or a platform with native Next.js support), and set `THUNDERID_SERVER_URL`, `THUNDERID_APPLICATION_ID`, and `THUNDERID_FLOW_SECRET` as server-side environment variables there.
+This app cannot be exported as static files: `/api/flow`, `/api/session`, and `/api/profile` run as server routes holding the Flow Secret, the client secret, and the session cookies. Deploy it anywhere that runs a Node.js server (`npm run build && npm run start`, or a platform with native Next.js support), and set `THUNDERID_SERVER_URL`, `THUNDERID_APPLICATION_ID`, `THUNDERID_FLOW_SECRET`, `THUNDERID_CLIENT_ID`, and `THUNDERID_CLIENT_SECRET` as server-side environment variables there.

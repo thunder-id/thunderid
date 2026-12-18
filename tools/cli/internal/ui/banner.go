@@ -181,9 +181,9 @@ func PrintBanner() {
 
 // StatusBoxString returns a bordered box showing the backend and console URLs
 // for a running server, styled to match the rest of the intro/banner chrome.
-// dataPlaneURL is the quickstart's Data Plane, whose console is listed too;
-// pass "" for an install that runs a single server.
-func StatusBoxString(baseURL, dataPlaneURL string) string {
+// dataPlaneURL is the quickstart's Data Plane, listed too, with its console when
+// dataPlaneConsole says it serves one; pass "" for an install that runs a single server.
+func StatusBoxString(baseURL, dataPlaneURL string, dataPlaneConsole bool) string {
 	dot := greenStyle.Render("●")
 	width := 9
 	if dataPlaneURL != "" {
@@ -196,7 +196,10 @@ func StatusBoxString(baseURL, dataPlaneURL string) string {
 		dot + " " + label.Render("Console") + CyanStyle.Render(baseURL+"/console"),
 	}
 	if dataPlaneURL != "" {
-		lines = append(lines, dot+" "+label.Render("Data Plane")+CyanStyle.Render(dataPlaneURL+"/console"))
+		if dataPlaneConsole {
+			dataPlaneURL += "/console"
+		}
+		lines = append(lines, dot+" "+label.Render("Data Plane")+CyanStyle.Render(dataPlaneURL))
 	}
 	rows := lipgloss.JoinVertical(lipgloss.Left, lines...)
 

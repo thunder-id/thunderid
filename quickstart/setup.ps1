@@ -119,7 +119,7 @@ function Get-AccountCredentials {
     return $generated
 }
 
-$adminPasswordGenerated = Get-AccountCredentials -Label "admin (signs into the Data Plane and the Control Plane console)" `
+$adminPasswordGenerated = Get-AccountCredentials -Label "admin (signs into the Control Plane console, at the Data Plane)" `
     -DefaultUser "admin" -UserVar "ADMIN_USERNAME" -PassVar "ADMIN_PASSWORD"
 $ADMIN_USERNAME = $env:ADMIN_USERNAME
 $ADMIN_PASSWORD = $env:ADMIN_PASSWORD
@@ -190,6 +190,6 @@ Write-Host ""
 Write-Host "[OK] Setup complete. Run .\start.ps1 to start the quickstart." -ForegroundColor Green
 Write-Host ""
 Write-Host "  Account:"
-Write-Host "    admin (signs into the Data Plane and the Control Plane console)"
+Write-Host "    admin (signs into the Control Plane console, at the Data Plane)"
 Write-Host "      Username: $ADMIN_USERNAME"
 if ($adminPasswordGenerated) { Write-Host "      Password: $ADMIN_PASSWORD (generated)" }

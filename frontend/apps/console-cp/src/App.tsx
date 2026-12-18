@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {CapabilityGuard, PageLoader} from '@thunderid/components';
+import {CapabilityGuard, PageLoader, PageLoadingAnimation} from '@thunderid/components';
 import {PROJECT_HANDLE_PARAM} from '@thunderid/configure-projects';
 import {
   AdministrationModes,
@@ -90,6 +90,7 @@ const NotificationTemplateCreatePage = lazy(
 const UserAddPage = lazy(() => import('@thunderid/configure-users/pages/UserAddRoute'));
 const UserEditPage = lazy(() => import('@thunderid/configure-users/pages/UserEditPage'));
 const UsersListPage = lazy(() => import('@thunderid/configure-users/pages/UsersListPage'));
+const SessionsPanel = lazy(() => import('@thunderid/configure-sessions/components/SessionsPanel'));
 const ResourceServersListPage = lazy(
   () => import('@thunderid/configure-resource-servers/pages/ResourceServersListPage'),
 );
@@ -228,7 +229,14 @@ function projectDashboardRoutes(createInProjectsOnly: boolean): JSX.Element {
         path={`${ROUTE_SEGMENTS.agents}/:agentId`}
         element={
           <RuntimeEnvironmentsProvider>
-            <AgentEditPage />
+            {/* An agent's sessions are the runtime's, which the page runs against. */}
+            <AgentEditPage
+              renderSessions={(agentId) => (
+                <Suspense fallback={<PageLoadingAnimation />}>
+                  <SessionsPanel key={agentId} filter={{agentId}} />
+                </Suspense>
+              )}
+            />
           </RuntimeEnvironmentsProvider>
         }
       />
@@ -242,18 +250,31 @@ function projectDashboardRoutes(createInProjectsOnly: boolean): JSX.Element {
       <Route path={ROUTE_SEGMENTS.roles} element={<RolesListPage />} />
       <Route path={`${ROUTE_SEGMENTS.roles}/:roleId`} element={<RoleEditPage />} />
       <Route path={ROUTE_SEGMENTS.users} element={<UsersListPage />} />
-      <Route path={`${ROUTE_SEGMENTS.users}/:userId`} element={<UserEditPage />} />
+      {/* A user's sessions are the runtime's, which the page runs against. */}
+      <Route
+        path={`${ROUTE_SEGMENTS.users}/:userId`}
+        element={
+          <UserEditPage
+            renderSessions={(userId) => (
+              // Its own boundary, so loading the panel doesn't swap the whole console for the page loader.
+              <Suspense fallback={<PageLoadingAnimation />}>
+                <SessionsPanel key={userId} filter={{userId}} />
+              </Suspense>
+            )}
+          />
+        }
+      />
       <Route path={ROUTE_SEGMENTS.groups} element={<GroupsListPage />} />
       <Route path={`${ROUTE_SEGMENTS.groups}/:groupId`} element={<GroupEditPage />} />
       <Route path={ROUTE_SEGMENTS.flows} element={<FlowsListPage createInProjectsOnly={createInProjectsOnly} />} />
       <Route
         path={ROUTE_SEGMENTS.verifiablePresentations}
-        element={<VerifiablePresentationsListPage createInProjectsOnly={createInProjectsOnly} />}
+        element={<VerifiablePresentationsListPage createInProjectsOnly={createInProjectsOnly} showWalletQr />}
       />
       <Route path={`${ROUTE_SEGMENTS.verifiablePresentations}/:vpId`} element={<VerifiablePresentationEditPage />} />
       <Route
         path={ROUTE_SEGMENTS.verifiableCredentials}
-        element={<VerifiableCredentialsListPage createInProjectsOnly={createInProjectsOnly} />}
+        element={<VerifiableCredentialsListPage createInProjectsOnly={createInProjectsOnly} showWalletQr />}
       />
       <Route path={`${ROUTE_SEGMENTS.verifiableCredentials}/:vcId`} element={<VerifiableCredentialEditPage />} />
       <Route path={`${ROUTE_SEGMENTS.deployTargets}/:gatewayId`} element={<OrganizationGatewayPage />} />

@@ -676,8 +676,12 @@ if ($SILENT_MODE) {
     Write-Host "Setup completed successfully!"
     Write-Host "========================================="
     Write-Host ""
-    Write-Host "Console URL: ${PUBLIC_URL}/console"
-    Write-Host ""
+    # A pack whose console is another deployment's, such as the quickstart's Data Plane, ships none.
+    # The console's folder is CONSOLE_APP_DIST_DIR in build.sh; the CLI's DataPlaneHasConsole probes the same file.
+    if (Test-Path ".\apps\console\index.html") {
+        Write-Host "Console URL: ${PUBLIC_URL}/console"
+        Write-Host ""
+    }
     Show-AdminCredentialsNotice
     Show-DirectAuthSecretNotice
     Show-CertificatesNotice

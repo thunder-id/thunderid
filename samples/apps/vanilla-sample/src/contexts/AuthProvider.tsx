@@ -6,7 +6,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { ReactNode } from 'react';
 import AuthContext, { type DecodedAssertion } from './AuthContext';
-import { getCurrentUserProfile, type UserProfile } from '../services/userProfileService';
+import { getCurrentUserProfile, isSessionEnded, type UserProfile } from '../services/userProfileService';
 
 /**
  * AuthProvider component to manage authentication state.
@@ -58,12 +58,15 @@ const AuthProvider = ({ children }: { children: ReactNode }) => {
             if (requestIdRef.current !== requestId) return null;
             setUserProfile(profile);
             return profile;
-        } catch {
+        } catch (error) {
             if (requestIdRef.current !== requestId) return null;
             setUserProfile(null);
+            if (isSessionEnded(error)) {
+                void completeAuthentication();
+            }
             return null;
         }
-    }, [isAuthenticated]);
+    }, [isAuthenticated, completeAuthentication]);
 
     useEffect(() => {
         if (!isAuthenticated) {

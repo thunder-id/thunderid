@@ -10,6 +10,7 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/system/cache"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/transaction"
 )
 
 const serverConfigCacheName = "ServerConfigByNameCache"
@@ -59,11 +60,14 @@ func (c *cachedBackStore) UpsertServerConfig(ctx context.Context, cfg ServerConf
 }
 
 // ReplaceServerConfigIf writes through to the database, and drops the cached layer whether or not it
-// wrote: a write that lost read a stale layer, so the next read goes to the database.
+// wrote: a write that lost read a stale layer, so the next read goes to the database. Inside a
+// transaction, a read between the write and its commit can cache the layer as it was, so the layer is
+// dropped again once the transaction ends.
 func (c *cachedBackStore) ReplaceServerConfigIf(ctx context.Context, cfg ServerConfig,
 	expected json.RawMessage) (bool, error) {
 	written, err := c.inner.ReplaceServerConfigIf(ctx, cfg, expected)
 	c.invalidateServerConfig(ctx, cfg.Name)
+	transaction.OnTransactionEnd(ctx, func() { c.invalidateServerConfig(context.WithoutCancel(ctx), cfg.Name) })
 	return written, err
 }
 

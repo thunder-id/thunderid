@@ -443,6 +443,18 @@ func TestInstallPorts_QuickstartListsEveryServer(t *testing.T) {
 	assert.True(t, setup.HasFixedPorts(dir))
 }
 
+// A quickstart is managed from its Control Plane console; only a pack that ships the Data Plane's own
+// console names it.
+func TestDataPlaneHasConsole_OnlyWhenThePackShipsIt(t *testing.T) {
+	dir := quickstartPack(t)
+	assert.False(t, setup.DataPlaneHasConsole(dir))
+
+	writeFiles(t, dir, map[string]string{"dp/apps/console/index.html": "console"})
+	assert.True(t, setup.DataPlaneHasConsole(dir))
+
+	assert.False(t, setup.DataPlaneHasConsole(dataPlanePack(t)))
+}
+
 func TestInstallPorts_SinglePlaneListsItsPort(t *testing.T) {
 	dir := dataPlanePack(t)
 	assert.Equal(t, []int{9000}, setup.InstallPorts(dir, 9000))

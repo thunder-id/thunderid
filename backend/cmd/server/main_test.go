@@ -520,7 +520,7 @@ func TestRegisterStaticFileHandlers(t *testing.T) {
 
 	t.Run("registers handlers for existing directories", func(t *testing.T) {
 		mux := http.NewServeMux()
-		registerStaticFileHandlers(context.Background(), logger, mux, tmpDir)
+		assert.True(t, registerStaticFileHandlers(context.Background(), logger, mux, tmpDir))
 
 		// Test gate handler
 		req := httptest.NewRequest(http.MethodGet, "/gate/", nil)
@@ -585,8 +585,26 @@ func TestRegisterStaticFileHandlers(t *testing.T) {
 	t.Run("handles missing directories gracefully", func(t *testing.T) {
 		emptyTmpDir := t.TempDir()
 		mux := http.NewServeMux()
-		// Should not panic
-		registerStaticFileHandlers(context.Background(), logger, mux, emptyTmpDir)
+		assert.False(t, registerStaticFileHandlers(context.Background(), logger, mux, emptyTmpDir))
+
+		req := httptest.NewRequest(http.MethodGet, "/console/", nil)
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+		assert.Equal(t, http.StatusNotFound, rr.Code)
+	})
+
+	t.Run("reports the console as not served when only the gate is shipped", func(t *testing.T) {
+		gateOnlyDir := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(gateOnlyDir, "apps", "gate"), 0o750))
+		requireWriteFile(t, filepath.Join(gateOnlyDir, "apps", "gate", "index.html"), []byte("gate app"))
+		mux := http.NewServeMux()
+
+		assert.False(t, registerStaticFileHandlers(context.Background(), logger, mux, gateOnlyDir))
+
+		req := httptest.NewRequest(http.MethodGet, "/gate/", nil)
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+		assert.Equal(t, http.StatusOK, rr.Code)
 	})
 }
 
