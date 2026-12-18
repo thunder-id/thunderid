@@ -4,6 +4,7 @@
 import {useDoc} from '@docusaurus/plugin-content-docs/client';
 import Heading from '@theme/Heading';
 import MDXContent from '@theme/MDXContent';
+import {Box} from '@wso2/oxygen-ui';
 import {type ReactNode, useEffect, useRef} from 'react';
 import GettingStartedJourney from '@site/src/components/GettingStartedJourney';
 import {getGettingStartedStepIndex} from '@site/src/components/GettingStartedSteps';
@@ -50,7 +51,25 @@ export default function DocItemContent({children}: {children: ReactNode}): React
   }, [currentJourneyStep, metadata.id]);
 
   return (
-    <div ref={containerRef} className="theme-doc-markdown markdown doc-content-with-copy-btn">
+    <Box
+      ref={containerRef}
+      className="theme-doc-markdown markdown doc-content-with-copy-btn"
+      sx={{
+        "& code:not([class*='language-']):not(pre code)": {
+          display: 'inline-block',
+          maxWidth: '100%',
+          lineHeight: 1.35,
+          verticalAlign: 'baseline',
+          overflowWrap: 'anywhere',
+          fontVariantLigatures: 'none',
+        },
+        "&.theme-doc-markdown.markdown table:where(:not(.apis-page table)) td code:not([class*='language-'])": {
+          display: 'inline',
+          lineHeight: 'inherit',
+          verticalAlign: 'middle',
+        },
+      }}
+    >
       {syntheticTitle && (
         <header>
           <Heading as="h1">{syntheticTitle}</Heading>
@@ -62,6 +81,6 @@ export default function DocItemContent({children}: {children: ReactNode}): React
         </div>
       )}
       <MDXContent>{children}</MDXContent>
-    </div>
+    </Box>
   );
 }
