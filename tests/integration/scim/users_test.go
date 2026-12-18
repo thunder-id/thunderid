@@ -272,6 +272,77 @@ func (ts *SCIMUsersTestSuite) TestReplaceCoreSchemaUserWithoutExtensionURN() {
 	ts.Contains(replaced["schemas"], ts.coreExtensionURN, "the user should keep the core user type")
 }
 
+func (ts *SCIMUsersTestSuite) TestCreateCoreSchemaUserStoresPrimaryEmail() {
+	body, err := json.Marshal(map[string]interface{}{
+		"schemas":  []string{scimCoreUserSchemaURN},
+		"userName": "scim.it.core-primary",
+		"emails": []map[string]interface{}{
+			{"value": "scim.it.core-primary-home@example.com", "type": "home"},
+			{"value": "scim.it.core-primary-work@example.com", "type": "work", "primary": true},
+		},
+	})
+	ts.Require().NoError(err)
+
+	status, respBody, err := scimRequest(http.MethodPost, "/Users", body, nil)
+	ts.Require().NoError(err)
+	ts.Require().Equal(http.StatusCreated, status, "expected 201, got body: %s", respBody)
+
+	var created map[string]interface{}
+	ts.Require().NoError(json.Unmarshal(respBody, &created))
+	id, _ := created["id"].(string)
+	ts.Require().NotEmpty(id)
+	ts.createdUserIDs = append(ts.createdUserIDs, id)
+
+	gotEmail, ok := firstEmailValue(created)
+	ts.Require().True(ok, "response should include the core-mapped emails field")
+	ts.Equal("scim.it.core-primary-work@example.com", gotEmail)
+}
+
+func (ts *SCIMUsersTestSuite) TestReplaceCoreSchemaUserStoresPrimaryEmail() {
+	id := ts.createCoreOnlyUser("scim.it.core-primary-replace", "scim.it.core-primary-replace@example.com")
+
+	body, err := json.Marshal(map[string]interface{}{
+		"schemas":  []string{scimCoreUserSchemaURN},
+		"userName": "scim.it.core-primary-replace",
+		"emails": []map[string]interface{}{
+			{"value": "scim.it.core-primary-replace-work@example.com", "type": "work"},
+			{"value": "scim.it.core-primary-replace-home@example.com", "type": "home", "primary": true},
+		},
+	})
+	ts.Require().NoError(err)
+
+	status, respBody, err := scimRequest(http.MethodPut, "/Users/"+id, body, nil)
+	ts.Require().NoError(err)
+	ts.Require().Equal(http.StatusOK, status, "replace failed: %s", respBody)
+
+	var replaced map[string]interface{}
+	ts.Require().NoError(json.Unmarshal(respBody, &replaced))
+	gotEmail, ok := firstEmailValue(replaced)
+	ts.Require().True(ok, "response should include the core-mapped emails field")
+	ts.Equal("scim.it.core-primary-replace-home@example.com", gotEmail)
+}
+
+func (ts *SCIMUsersTestSuite) TestCreateCoreSchemaUserMultiplePrimaryEmailsRejected() {
+	body, err := json.Marshal(map[string]interface{}{
+		"schemas":  []string{scimCoreUserSchemaURN},
+		"userName": "scim.it.core-two-primaries",
+		"emails": []map[string]interface{}{
+			{"value": "scim.it.core-two-primaries-a@example.com", "primary": true},
+			{"value": "scim.it.core-two-primaries-b@example.com", "primary": true},
+		},
+	})
+	ts.Require().NoError(err)
+
+	status, respBody, err := scimRequest(http.MethodPost, "/Users", body, nil)
+	ts.Require().NoError(err)
+	ts.Require().Equal(http.StatusBadRequest, status, "expected 400, got body: %s", respBody)
+
+	var errResp scimErrorResponse
+	ts.Require().NoError(json.Unmarshal(respBody, &errResp))
+	ts.Equal("invalidValue", errResp.ScimType)
+	ts.Contains(errResp.Detail, `"emails"`)
+}
+
 // createCoreOnlyUser creates a user with only the core User schema URN and returns its ID.
 func (ts *SCIMUsersTestSuite) createCoreOnlyUser(userName, email string) string {
 	body, err := json.Marshal(map[string]interface{}{

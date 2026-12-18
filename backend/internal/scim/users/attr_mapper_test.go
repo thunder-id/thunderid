@@ -441,9 +441,9 @@ func (suite *AttrMapperTestSuite) TestReverseMapCoreAttrsForSchema_MultiComplex_
 	require.Equal(t, true, got["primary"])
 }
 
-// TestReverseMapCoreAttrsForSchema_MultiComplex_SingleObject_TakesFirstEntry tests Reverse Map Core Attrs For
-// Schema for Multi Complex Single Object Takes First Entry.
-func (suite *AttrMapperTestSuite) TestReverseMapCoreAttrsForSchema_MultiComplex_SingleObject_TakesFirstEntry() {
+// TestReverseMapCoreAttrsForSchema_MultiComplex_SingleObject_TakesPrimaryEntry tests Reverse Map Core Attrs For
+// Schema for Multi Complex Single Object Takes Primary Entry.
+func (suite *AttrMapperTestSuite) TestReverseMapCoreAttrsForSchema_MultiComplex_SingleObject_TakesPrimaryEntry() {
 	t := suite.T()
 	schema := json.RawMessage(`{
 		"email":{"type":"object","properties":{
@@ -604,6 +604,195 @@ func (suite *AttrMapperTestSuite) TestReverseMapCoreAttrsForSchema_AddressArrayO
 	require.Len(t, got, 1)
 	require.Equal(t, "456 Tech Park", got[0]["street"])
 	require.Equal(t, "Colombo", got[0]["city"])
+}
+
+func (suite *AttrMapperTestSuite) TestReverseMapCoreAttrsForSchema_PrimaryEntry() {
+	email := `{"email":{"type":"email"}}`
+	emailObject := `{"email":{"type":"object","properties":{"value":{"type":"string"}}}}`
+	locality := `{"locality":{"type":"string"}}`
+	cases := []struct {
+		name   string
+		schema string
+		attrs  map[string]string
+		want   map[string]string
+	}{
+		{
+			name:   "scalar takes the primary value",
+			schema: email,
+			attrs: map[string]string{"emails": `[{"value":"home@example.com","type":"home"},` +
+				`{"value":"work@example.com","type":"work","primary":true}]`},
+			want: map[string]string{"email": `"work@example.com"`},
+		},
+		{
+			name:   "scalar with no primary takes the first value",
+			schema: `{"phone_number":{"type":"mobile"}}`,
+			attrs:  map[string]string{"phoneNumbers": `[{"value":"+94771234567"},{"value":"+94112345678"}]`},
+			want:   map[string]string{"phone_number": `"+94771234567"`},
+		},
+		{
+			name:   "scalar skips an empty primary",
+			schema: email,
+			attrs:  map[string]string{"emails": `[{"value":"a@example.com"},{"value":"","primary":true}]`},
+			want:   map[string]string{"email": `"a@example.com"`},
+		},
+		{
+			name:   "scalar skips a null primary",
+			schema: email,
+			attrs:  map[string]string{"emails": `[{"value":"a@example.com"},{"value":null,"primary":true}]`},
+			want:   map[string]string{"email": `"a@example.com"`},
+		},
+		{
+			name:   "primary key in another case",
+			schema: email,
+			attrs:  map[string]string{"emails": `[{"value":"a@example.com"},{"value":"b@example.com","Primary":true}]`},
+			want:   map[string]string{"email": `"b@example.com"`},
+		},
+		{
+			name:   "value key in another case",
+			schema: email,
+			attrs:  map[string]string{"emails": `[{"Value":"a@example.com","primary":true},{"value":"b@example.com"}]`},
+			want:   map[string]string{"email": `"a@example.com"`},
+		},
+		{
+			name:   "lower-case key wins when a key comes in two cases",
+			schema: email,
+			attrs: map[string]string{"emails": `[{"value":"a@example.com"},` +
+				`{"value":"b@example.com","primary":true,"Primary":false}]`},
+			want: map[string]string{"email": `"b@example.com"`},
+		},
+		{
+			name:   "object takes the primary entry",
+			schema: emailObject,
+			attrs:  map[string]string{"emails": `[{"value":"a@example.com"},{"value":"b@example.com","primary":true}]`},
+			want:   map[string]string{"email": `{"value":"b@example.com","primary":true}`},
+		},
+		{
+			name:   "object keeps one lower-case primary key",
+			schema: emailObject,
+			attrs:  map[string]string{"emails": `[{"value":"a@example.com"},{"value":"b@example.com","Primary":true}]`},
+			want:   map[string]string{"email": `{"value":"b@example.com","primary":true}`},
+		},
+		{
+			name:   "object skips an empty primary",
+			schema: emailObject,
+			attrs:  map[string]string{"emails": `[{"value":"a@example.com"},{"value":"","primary":true}]`},
+			want:   map[string]string{"email": `{"value":"a@example.com","primary":true}`},
+		},
+		{
+			name:   "object skips a null primary",
+			schema: emailObject,
+			attrs:  map[string]string{"emails": `[{"value":"a@example.com"},{"value":null,"primary":true}]`},
+			want:   map[string]string{"email": `{"value":"a@example.com","primary":true}`},
+		},
+		{
+			name:   "string array lists the primary value first",
+			schema: `{"email":{"type":"array","items":{"type":"string"}}}`,
+			attrs: map[string]string{"emails": `[{"value":"a@example.com"},{"value":"b@example.com"},` +
+				`{"value":"c@example.com","primary":true}]`},
+			want: map[string]string{"email": `["c@example.com","a@example.com","b@example.com"]`},
+		},
+		{
+			name:   "address parts come from the primary address",
+			schema: locality,
+			attrs:  map[string]string{"addresses": `[{"locality":"Kandy"},{"locality":"Colombo","primary":true}]`},
+			want:   map[string]string{"locality": `"Colombo"`},
+		},
+		{
+			name:   "address value and parts both come from the primary address",
+			schema: `{"address":{"type":"string"},"locality":{"type":"string"}}`,
+			attrs:  map[string]string{"addresses": `[{"formatted":"K"},{"locality":"Colombo","primary":true}]`},
+			want:   map[string]string{"locality": `"Colombo"`},
+		},
+		{
+			name:   "scalar skips a primary with no value",
+			schema: email,
+			attrs:  map[string]string{"emails": `[{"value":"a@example.com"},{"display":"Work","primary":true}]`},
+			want:   map[string]string{"email": `"a@example.com"`},
+		},
+		{
+			name:   "address list left out when the primary address has no value",
+			schema: `{"address":{"type":"array","items":{"type":"string"}},"locality":{"type":"string"}}`,
+			attrs:  map[string]string{"addresses": `[{"formatted":"K"},{"locality":"Colombo","primary":true}]`},
+			want:   map[string]string{"locality": `"Colombo"`},
+		},
+		{
+			name:   "address list starts with the primary address",
+			schema: `{"address":{"type":"array","items":{"type":"string"}},"locality":{"type":"string"}}`,
+			attrs: map[string]string{"addresses": `[{"formatted":"K","locality":"Kandy"},` +
+				`{"formatted":"C","locality":"Colombo","primary":true}]`},
+			want: map[string]string{"address": `["C","K"]`, "locality": `"Colombo"`},
+		},
+		{
+			name:   "formatted key in another case on the primary address",
+			schema: `{"address":{"type":"string"}}`,
+			attrs:  map[string]string{"addresses": `[{"formatted":"K"},{"Formatted":"C","primary":true}]`},
+			want:   map[string]string{"address": `"C"`},
+		},
+		{
+			name:   "address holding only primary is skipped",
+			schema: locality,
+			attrs:  map[string]string{"addresses": `[{"locality":"Kandy"},{"primary":true}]`},
+			want:   map[string]string{"locality": `"Kandy"`},
+		},
+		{
+			name:   "address holding only Primary is skipped",
+			schema: locality,
+			attrs:  map[string]string{"addresses": `[{"locality":"Kandy"},{"Primary":true}]`},
+			want:   map[string]string{"locality": `"Kandy"`},
+		},
+		{
+			name:   "address with an empty part is skipped",
+			schema: locality,
+			attrs:  map[string]string{"addresses": `[{"locality":"Kandy"},{"locality":"","primary":true}]`},
+			want:   map[string]string{"locality": `"Kandy"`},
+		},
+		{
+			name:   "address with a null part is skipped",
+			schema: locality,
+			attrs:  map[string]string{"addresses": `[{"locality":"Kandy"},{"locality":null,"primary":true}]`},
+			want:   map[string]string{"locality": `"Kandy"`},
+		},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			t := suite.T()
+			coreAttrs := map[string]json.RawMessage{}
+			for k, v := range tc.attrs {
+				coreAttrs[k] = json.RawMessage(v)
+			}
+			result, undeclared, err := reverseMapCoreAttrsForSchema(coreAttrs, json.RawMessage(tc.schema))
+			require.NoError(t, err)
+			require.Empty(t, undeclared)
+			require.Len(t, result, len(tc.want))
+			for k, v := range tc.want {
+				require.JSONEq(t, v, string(result[k]))
+			}
+		})
+	}
+}
+
+func (suite *AttrMapperTestSuite) TestAddressPartsRoundTripOnPrimaryEntry() {
+	t := suite.T()
+	schema := json.RawMessage(`{
+		"address":{"type":"array","items":{"type":"object","properties":{"formatted":{"type":"string"}}}},
+		"locality":{"type":"string"}
+	}`)
+	coreAttrs := map[string]json.RawMessage{"addresses": json.RawMessage(`[
+		{"formatted":"K","locality":"Kandy"},
+		{"formatted":"C","locality":"Colombo","primary":true}
+	]`)}
+	stored, undeclared, err := reverseMapCoreAttrsForSchema(coreAttrs, schema)
+	require.NoError(t, err)
+	require.Empty(t, undeclared)
+	require.JSONEq(t, `"Colombo"`, string(stored["locality"]))
+
+	storedJSON, err := json.Marshal(stored)
+	require.NoError(t, err)
+	out := mapToCoreAttrs(storedJSON)
+	require.JSONEq(t, `[
+		{"formatted":"K","locality":"Kandy"},
+		{"formatted":"C","locality":"Colombo","primary":true}
+	]`, string(out["addresses"]))
 }
 
 // --- findCandidateValue ---
@@ -827,6 +1016,18 @@ func (suite *AttrMapperTestSuite) TestHasPrimary_Missing() {
 	t := suite.T()
 	arr := []map[string]interface{}{{}}
 	require.False(t, hasPrimary(arr))
+}
+
+func (suite *AttrMapperTestSuite) TestPrimaryFirst() {
+	t := suite.T()
+	arr := []map[string]any{{"value": "a"}, {"value": "b"}, {"value": "c", "primary": true}}
+	out := primaryFirst(arr)
+	require.Equal(t, []string{"c", "a", "b"}, []string{
+		out[0]["value"].(string), out[1]["value"].(string), out[2]["value"].(string)})
+	require.Equal(t, "a", arr[0]["value"])
+
+	noPrimary := []map[string]any{{"value": "a"}, {"value": "b"}}
+	require.Equal(t, noPrimary, primaryFirst(noPrimary))
 }
 
 // --- translateSCIMFilterAttr ---
