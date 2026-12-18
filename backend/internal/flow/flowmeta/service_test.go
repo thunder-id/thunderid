@@ -107,7 +107,11 @@ func (suite *FlowMetaServiceTestSuite) expectInboundLookup(
 		SystemAttributes: sysAttrs,
 	}
 	suite.mockInboundClient.On("GetInboundClientByEntityID", mock.Anything, appID).Return(client, nil)
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, appID).
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, appID).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return(entity, (*entityprovider.EntityProviderError)(nil))
 }
 

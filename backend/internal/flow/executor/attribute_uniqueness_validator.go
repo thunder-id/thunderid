@@ -4,7 +4,6 @@
 package executor
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/thunder-id/thunderid/internal/entityprovider"
@@ -74,12 +73,22 @@ func (e *attributeUniquenessValidator) Execute(ctx *providers.NodeContext) (*pro
 		return execResp, nil
 	}
 
+<<<<<<< HEAD
 	categoryName := ctx.RuntimeData[categoryNameKey]
 	entityType := ctx.RuntimeData[categoryTypeKey]
 	if categoryName == "" || entityType == "" {
 		logger.Debug(ctx.Context, "No category or entity type in runtime data, nothing to check uniqueness against")
 		execResp.Status = providers.ExecComplete
 		return execResp, nil
+=======
+	userType := ctx.RuntimeData[userTypeKey]
+
+	svcCtx := security.WithRuntimeContext(ctx.Context)
+	uniqueAttrs, svcErr := e.entityTypeService.GetUniqueAttributes(svcCtx, entitytype.TypeCategoryUser, userType)
+	if svcErr != nil {
+		return nil, fmt.Errorf("failed to retrieve unique attributes from schema for user type %s: %s",
+			userType, svcErr.Error.DefaultValue)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	}
 
 	category := entitytype.TypeCategory(categoryName)
@@ -102,7 +111,11 @@ func (e *attributeUniquenessValidator) Execute(ctx *providers.NodeContext) (*pro
 			continue
 		}
 
+<<<<<<< HEAD
 		userID, svcErr := e.entityProvider.IdentifyEntity(identifyCtx, map[string]interface{}{attr: value})
+=======
+		userID, svcErr := e.entityProvider.IdentifyEntity(ctx.Context, map[string]interface{}{attr: value})
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		if svcErr != nil {
 			if svcErr.Code == entityprovider.ErrorCodeEntityNotFound {
 				continue

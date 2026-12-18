@@ -3197,7 +3197,11 @@ func (suite *AuthAssertExecutorTestSuite) TestResolveUserAttributes_SessionOnlyM
 
 	suite.mockEntityProvider.On("GetTransitiveEntityGroups", mock.Anything, "user-123").
 		Return([]providers.EntityGroup{}, nil)
+<<<<<<< HEAD
 	suite.mockRoleService.On("GetUserRoles", mock.Anything, "user-123", []string{}, "").Return([]string{}, nil)
+=======
+	suite.mockRoleService.On("GetUserRoles", mock.Anything, "user-123", []string{}).Return([]string{}, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	suite.mockRoleService.On("GetRolesByIDs", mock.Anything, []string{"mapped-role"}).
 		Return(map[string]*role.Role(nil), &tidcommon.InternalServerError)
 

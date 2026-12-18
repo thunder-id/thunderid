@@ -17,17 +17,37 @@ type EntityProviderInterface interface {
 	IdentifyEntity(ctx context.Context, filters map[string]interface{}) (*string, *EntityProviderError)
 
 	// SearchEntities searches for all entities matching the given filters.
+<<<<<<< HEAD
 	SearchEntities(ctx context.Context, filters map[string]interface{}) ([]*providers.Entity, *EntityProviderError)
 
 	// GetLinkedEntities returns the entities linked to a subject at a connection, with OUHandle set.
 	GetLinkedEntities(ctx context.Context, idpID, sub string) ([]*providers.Entity, *EntityProviderError)
+=======
+	SearchEntities(
+		ctx context.Context, filters map[string]interface{},
+	) ([]*providers.Entity, *EntityProviderError)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	// GetEntity retrieves an entity by ID. Credentials are never returned.
 	GetEntity(ctx context.Context, entityID string) (*providers.Entity, *EntityProviderError)
 
+<<<<<<< HEAD
 	// GetEntityProfile retrieves an entity's profile by ID, without its runtime state. State is empty.
 	// Use it whenever the caller does not need the entity's status.
 	GetEntityProfile(ctx context.Context, entityID string) (*providers.Entity, *EntityProviderError)
+=======
+	// CreateEntity creates a new entity.
+	CreateEntity(ctx context.Context, entity *providers.Entity,
+		systemCredentials json.RawMessage) (*providers.Entity, *EntityProviderError)
+
+	// UpdateEntity updates an existing entity's core fields.
+	UpdateEntity(
+		ctx context.Context, entityID string, entity *providers.Entity,
+	) (*providers.Entity, *EntityProviderError)
+
+	// DeleteEntity deletes an entity by ID. Cascades to identifiers.
+	DeleteEntity(ctx context.Context, entityID string) *EntityProviderError
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	// UpdateCredentials updates schema-defined credentials for an entity.
 	UpdateCredentials(ctx context.Context, entityID string,
@@ -45,6 +65,15 @@ type EntityProviderInterface interface {
 	UpdateSystemCredentials(ctx context.Context, entityID string,
 		credentials json.RawMessage) *EntityProviderError
 
+<<<<<<< HEAD
+=======
+	// SyncFederatedEntity writes what a federated sign-in syncs to a returning entity, and returns the
+	// attributes written.
+	SyncFederatedEntity(
+		ctx context.Context, entityID string, sync providers.FederatedEntitySync,
+	) (map[string]interface{}, *EntityProviderError)
+
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	// GetTransitiveEntityGroups retrieves all groups an entity belongs to, including inherited groups.
 	GetTransitiveEntityGroups(ctx context.Context, entityID string) ([]providers.EntityGroup, *EntityProviderError)
 

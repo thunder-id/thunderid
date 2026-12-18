@@ -181,10 +181,18 @@ func (e *credentialSetter) set(ctx *providers.NodeContext, logger *log.Logger) (
 		return execResp, nil
 	}
 
+<<<<<<< HEAD
 	entity, providerErr := e.entityProvider.GetEntity(ctx.Context, userID)
 	if providerErr != nil {
 		logger.Debug(ctx.Context, "Failed to get the entity", log.MaskedString(log.LoggerKeyUserID, userID),
 			log.Error(providerErr))
+=======
+	// Update user credentials
+	svcErr := e.entityProvider.UpdateCredentials(ctx.Context, userID, credentials)
+	if svcErr != nil {
+		logger.Debug(ctx.Context, "Failed to update user credentials",
+			log.MaskedString(log.LoggerKeyUserID, userID))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		execResp.Status = providers.ExecFailure
 		execResp.Error = &ErrCredentialSetFailed
 		return execResp, nil

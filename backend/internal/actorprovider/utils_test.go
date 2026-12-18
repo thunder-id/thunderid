@@ -55,8 +55,12 @@ func (s *UtilsTestSuite) TestBuildApplication_Success() {
 	entity := &providers.Entity{ID: "app-1", SystemAttributes: attrs}
 
 	s.mockInbound.On("GetInboundClientByEntityID", mock.Anything, "app-1").Return(client, nil)
+<<<<<<< HEAD
 	s.mockEntity.On("GetEntityProfile", mock.Anything, "app-1").
 		Return(entity, (*entityprovider.EntityProviderError)(nil))
+=======
+	s.mockEntity.On("GetEntity", mock.Anything, "app-1").Return(entity, (*entityprovider.EntityProviderError)(nil))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	app, svcErr := BuildApplication(context.Background(), s.provider, "app-1")
 
@@ -82,7 +86,11 @@ func (s *UtilsTestSuite) TestBuildApplication_NilClient() {
 func (s *UtilsTestSuite) TestBuildApplication_EntityLoadError() {
 	client := &inboundmodel.InboundClient{ID: "app-1"}
 	s.mockInbound.On("GetInboundClientByEntityID", mock.Anything, "app-1").Return(client, nil)
+<<<<<<< HEAD
 	s.mockEntity.On("GetEntityProfile", mock.Anything, "app-1").Return(
+=======
+	s.mockEntity.On("GetEntity", mock.Anything, "app-1").Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		(*providers.Entity)(nil),
 		entityprovider.NewEntityProviderError("INTERNAL_ERROR", "boom", ""))
 
@@ -95,7 +103,11 @@ func (s *UtilsTestSuite) TestBuildApplication_EntityLoadError() {
 func (s *UtilsTestSuite) TestBuildApplication_EntityNotFound() {
 	client := &inboundmodel.InboundClient{ID: "app-1", AllowedUserTypes: []string{"customer"}}
 	s.mockInbound.On("GetInboundClientByEntityID", mock.Anything, "app-1").Return(client, nil)
+<<<<<<< HEAD
 	s.mockEntity.On("GetEntityProfile", mock.Anything, "app-1").Return(
+=======
+	s.mockEntity.On("GetEntity", mock.Anything, "app-1").Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		(*providers.Entity)(nil),
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "missing", ""))
 

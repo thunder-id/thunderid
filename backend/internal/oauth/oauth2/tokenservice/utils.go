@@ -544,6 +544,17 @@ func BuildClientAttributes(
 ) (map[string]interface{}, error) {
 	claims := make(map[string]interface{})
 
+<<<<<<< HEAD
+=======
+	ouClaims, err := resolveClientOUAttributes(ctx, oauthApp, ouService)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range ouClaims {
+		claims[k] = v
+	}
+
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	entity, err := fetchClientEntity(ctx, oauthApp, actorProvider)
 	if err != nil {
 		return nil, err
@@ -807,7 +818,11 @@ func resolveClientGroupRoleClaims(
 		return nil, nil
 	}
 
+<<<<<<< HEAD
 	allGroups, svcErr := actorProvider.GetActorGroups(ctx, oauthApp.ID)
+=======
+	groups, svcErr := actorProvider.GetActorGroups(ctx, oauthApp.ID)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	if svcErr != nil {
 		return nil, fmt.Errorf("failed to fetch groups for client %s: %s", oauthApp.ID, svcErr.Error)
 	}
@@ -839,7 +854,11 @@ func resolveClientGroupRoleClaims(
 				groupIDs = append(groupIDs, g.ID)
 			}
 		}
+<<<<<<< HEAD
 		roles, roleErr := actorRolesInOU(ctx, actorProvider, oauthApp.ID, groupIDs, oauthApp.OUID)
+=======
+		roles, roleErr := actorProvider.GetActorRoles(ctx, oauthApp.ID, groupIDs)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		if roleErr != nil {
 			return nil, fmt.Errorf("failed to fetch roles for client %s: %s", oauthApp.ID, roleErr.Error)
 		}
@@ -964,7 +983,11 @@ func ApplyMappedAuthorization(
 			ErrorDescription: "Failed to generate token",
 		}
 	}
+<<<<<<< HEAD
 	groupIDs, err := ExpandMappedGroupAncestors(ctx, actorProvider, groupIDs)
+=======
+	groupIDs, err := expandMappedGroupAncestors(ctx, actorProvider, groupIDs)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	if err != nil {
 		logger.Error(ctx, "Failed to resolve ancestors of a mapped group", log.Error(err))
 		return nil, &model.ErrorResponse{
@@ -998,7 +1021,11 @@ func ApplyMappedAuthorization(
 
 // ExpandMappedGroupAncestors adds each mapped group's ancestor groups. Fails closed, like
 // resolveMappedAuthorization above.
+<<<<<<< HEAD
 func ExpandMappedGroupAncestors(
+=======
+func expandMappedGroupAncestors(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	ctx context.Context, actorProvider providers.ActorProvider, groupIDs []string,
 ) ([]string, error) {
 	if actorProvider == nil || len(groupIDs) == 0 {

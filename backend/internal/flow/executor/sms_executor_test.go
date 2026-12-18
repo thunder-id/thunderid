@@ -717,11 +717,16 @@ func (suite *SMSExecutorTestSuite) TestExecute_SendMode_IdentifiedUserGetsTheSto
 		suite.Run(name, func() {
 			suite.SetupTest()
 			entityProvider := entityprovidermock.NewEntityProviderInterfaceMock(suite.T())
+<<<<<<< HEAD
 			// An empty profile means the case resolves the number before reading the profile.
 			if test.profile != "" {
 				entityProvider.On("GetEntityProfile", mock.Anything, "test-user-id").Return(
 					&providers.Entity{ID: "test-user-id", Attributes: []byte(test.profile)}, nil)
 			}
+=======
+			entityProvider.On("GetEntity", mock.Anything, "test-user-id").Return(
+				&providers.Entity{ID: "test-user-id", Attributes: []byte(test.profile)}, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 			suite.executor.entityProvider = entityProvider
 			ctx := &providers.NodeContext{
 				ExecutionID:  "test-flow-id",
@@ -769,7 +774,11 @@ func (suite *SMSExecutorTestSuite) TestExecute_SendMode_IdentifiedUserProfileLoo
 			suite.SetupTest()
 			if !test.noProvider {
 				entityProvider := entityprovidermock.NewEntityProviderInterfaceMock(suite.T())
+<<<<<<< HEAD
 				entityProvider.On("GetEntityProfile", mock.Anything, "test-user-id").Return(nil, test.providerErr)
+=======
+				entityProvider.On("GetEntity", mock.Anything, "test-user-id").Return(nil, test.providerErr)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 				suite.executor.entityProvider = entityProvider
 			}
 			ctx := &providers.NodeContext{
@@ -829,7 +838,11 @@ func (suite *SMSExecutorTestSuite) TestExecute_SendMode_AuthenticatedUserGetsThe
 	authnProvider.On("GetEntityReference", mock.Anything, authUser).
 		Return(authUser, &providers.EntityReference{EntityID: "test-user-id"}, (*tidcommon.ServiceError)(nil))
 	entityProvider := entityprovidermock.NewEntityProviderInterfaceMock(suite.T())
+<<<<<<< HEAD
 	entityProvider.On("GetEntityProfile", mock.Anything, "test-user-id").Return(
+=======
+	entityProvider.On("GetEntity", mock.Anything, "test-user-id").Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		&providers.Entity{ID: "test-user-id", Attributes: []byte(`{"mobile_number":"+94711111111"}`)}, nil)
 	suite.executor.authnProvider = authnProvider
 	suite.executor.entityProvider = entityProvider
@@ -864,7 +877,11 @@ func (suite *SMSExecutorTestSuite) TestExecute_SendMode_UserWithoutAStoredMobile
 		suite.Run(name, func() {
 			suite.SetupTest()
 			entityProvider := entityprovidermock.NewEntityProviderInterfaceMock(suite.T())
+<<<<<<< HEAD
 			entityProvider.On("GetEntityProfile", mock.Anything, "test-user-id").Return(
+=======
+			entityProvider.On("GetEntity", mock.Anything, "test-user-id").Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 				&providers.Entity{ID: "test-user-id", Attributes: []byte(`{"username":"testuser"}`)}, nil)
 			suite.executor.entityProvider = entityProvider
 			ctx := &providers.NodeContext{
@@ -914,7 +931,11 @@ func (suite *SMSExecutorTestSuite) TestExecute_SendMode_SignedInUserLookupFailsF
 			authnProvider.On("GetEntityReference", mock.Anything, authUser).
 				Return(authUser, (*providers.EntityReference)(nil), svcErr)
 			entityProvider := entityprovidermock.NewEntityProviderInterfaceMock(suite.T())
+<<<<<<< HEAD
 			entityProvider.On("GetEntityProfile", mock.Anything, "test-user-id").Return(
+=======
+			entityProvider.On("GetEntity", mock.Anything, "test-user-id").Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 				&providers.Entity{ID: "test-user-id", Attributes: []byte(`{"username":"testuser"}`)}, nil)
 			suite.executor.authnProvider = authnProvider
 			suite.executor.entityProvider = entityProvider

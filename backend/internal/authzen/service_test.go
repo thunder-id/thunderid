@@ -53,6 +53,7 @@ func (s *ServiceTestSuite) SetupTest() {
 }
 
 func (s *ServiceTestSuite) mockValidSubject() {
+<<<<<<< HEAD
 	s.mockValidSubjectProfile()
 	s.mockNoHold(testSubjectID)
 }
@@ -60,6 +61,9 @@ func (s *ServiceTestSuite) mockValidSubject() {
 // mockValidSubjectProfile makes the test subject resolve to a user profile.
 func (s *ServiceTestSuite) mockValidSubjectProfile() {
 	s.entityProviderMock.On("GetEntityProfile", mock.Anything, testSubjectID).Return(&providers.Entity{
+=======
+	s.entityProviderMock.On("GetEntity", mock.Anything, testSubjectID).Return(&providers.Entity{
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		ID:       testSubjectID,
 		Category: providers.EntityCategory(testSubjectType),
 	}, nil)
@@ -92,7 +96,10 @@ func (s *ServiceTestSuite) TestEvaluateAccessAllowed() {
 	s.mockValidSubject()
 	s.mockResourceServerIdentifier("booking")
 	s.mockValidAction(testBookingReadAction)
+<<<<<<< HEAD
 	s.mockValidSubject()
+=======
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	s.entityProviderMock.On("GetTransitiveEntityGroups", mock.Anything, "user1").Return([]providers.EntityGroup{
 		{ID: "group1"},
 		{ID: "group1"},
@@ -202,7 +209,11 @@ func (s *ServiceTestSuite) TestEvaluateAccessProviderNotImplementedUsesEmptyGrou
 		Action:   Action{Name: "report:read"},
 	}
 
+<<<<<<< HEAD
 	s.entityProviderMock.On("GetEntityProfile", mock.Anything, "app1").Return(
+=======
+	s.entityProviderMock.On("GetEntity", mock.Anything, "app1").Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		(*providers.Entity)(nil),
 		entityprovider.NewEntityProviderError(
 			entityprovider.ErrorCodeNotImplemented, "not implemented", "not implemented"),
@@ -370,7 +381,11 @@ func (s *ServiceTestSuite) TestEvaluateAccessInvalidSubjectType() {
 		Action:   Action{Name: testBookingReadAction},
 	}
 
+<<<<<<< HEAD
 	s.entityProviderMock.On("GetEntityProfile", mock.Anything, "user1").Return(&providers.Entity{
+=======
+	s.entityProviderMock.On("GetEntity", mock.Anything, "user1").Return(&providers.Entity{
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		ID:       "user1",
 		Category: providers.EntityCategoryUser,
 	}, nil)
@@ -444,7 +459,11 @@ func (s *ServiceTestSuite) TestEvaluateAccessBatchPreservesOrder() {
 		},
 	}
 
+<<<<<<< HEAD
 	s.entityProviderMock.On("GetEntityProfile", mock.Anything, testSubjectID).Return(&providers.Entity{
+=======
+	s.entityProviderMock.On("GetEntity", mock.Anything, testSubjectID).Return(&providers.Entity{
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		ID:       testSubjectID,
 		Category: providers.EntityCategoryUser,
 	}, nil).Once()
@@ -497,6 +516,7 @@ func (s *ServiceTestSuite) TestEvaluateAccessBatchInfersSubjectTypeOnce() {
 		},
 	}
 
+<<<<<<< HEAD
 	s.mockValidSubject()
 	s.mockResourceServerIdentifier("booking")
 	s.mockValidAction(testBookingReadAction)
@@ -758,6 +778,9 @@ func (s *ServiceTestSuite) TestEvaluateAccessBatchInvalidActionReturnsFalse() {
 	}
 
 	s.entityProviderMock.On("GetEntityProfile", mock.Anything, "user1").Return(&providers.Entity{
+=======
+	s.entityProviderMock.On("GetEntity", mock.Anything, "user1").Return(&providers.Entity{
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		ID:       "user1",
 		Category: providers.EntityCategoryUser,
 	}, nil).Once()
@@ -767,8 +790,13 @@ func (s *ServiceTestSuite) TestEvaluateAccessBatchInvalidActionReturnsFalse() {
 	s.resourceMock.On("ValidatePermissions", mock.Anything, testResourceServerID, []string{"booking:archive"}).
 		Return([]string{"booking:archive"}, nil)
 	s.mockValidAction("booking:delete")
+<<<<<<< HEAD
 	s.entityProviderMock.On("GetTransitiveEntityGroups", mock.Anything, "user1").
 		Return([]providers.EntityGroup{}, nil).Once()
+=======
+	s.entityProviderMock.On("GetTransitiveEntityGroups", mock.Anything, "user1").Return([]providers.EntityGroup{}, nil).
+		Once()
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	s.authzMock.On("EvaluateAccessBatch", mock.Anything,
 		mock.MatchedBy(func(req providers.AccessEvaluationsRequest) bool {
 			return len(req.Evaluations) == 2 &&
@@ -811,15 +839,24 @@ func (s *ServiceTestSuite) TestEvaluateAccessBatchInvalidSubjectReturnsItemError
 		},
 	}
 
+<<<<<<< HEAD
 	s.entityProviderMock.On("GetEntityProfile", mock.Anything, "agent1").Return(&providers.Entity{
+=======
+	s.entityProviderMock.On("GetEntity", mock.Anything, "agent1").Return(&providers.Entity{
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		ID:       "agent1",
 		Category: providers.EntityCategoryUser,
 	}, nil).Once()
 	s.mockValidSubject()
 	s.mockResourceServerIdentifier("booking")
 	s.mockValidAction(testBookingReadAction)
+<<<<<<< HEAD
 	s.entityProviderMock.On("GetTransitiveEntityGroups", mock.Anything, "user1").
 		Return([]providers.EntityGroup{}, nil).Once()
+=======
+	s.entityProviderMock.On("GetTransitiveEntityGroups", mock.Anything, "user1").Return([]providers.EntityGroup{}, nil).
+		Once()
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	s.authzMock.On("EvaluateAccessBatch", mock.Anything,
 		mock.MatchedBy(func(req providers.AccessEvaluationsRequest) bool {
 			return len(req.Evaluations) == 1 &&
@@ -858,11 +895,19 @@ func (s *ServiceTestSuite) TestEvaluateAccessBatchGroupResolutionFailureReturnsI
 		},
 	}
 
+<<<<<<< HEAD
 	s.entityProviderMock.On("GetEntityProfile", mock.Anything, "user1").Return(&providers.Entity{
 		ID:       "user1",
 		Category: providers.EntityCategoryUser,
 	}, nil).Once()
 	s.entityProviderMock.On("GetEntityProfile", mock.Anything, "user2").Return(&providers.Entity{
+=======
+	s.entityProviderMock.On("GetEntity", mock.Anything, "user1").Return(&providers.Entity{
+		ID:       "user1",
+		Category: providers.EntityCategoryUser,
+	}, nil).Once()
+	s.entityProviderMock.On("GetEntity", mock.Anything, "user2").Return(&providers.Entity{
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		ID:       "user2",
 		Category: providers.EntityCategoryUser,
 	}, nil).Once()
@@ -914,15 +959,24 @@ func (s *ServiceTestSuite) TestEvaluateAccessBatchMissingActionReturnsItemError(
 		},
 	}
 
+<<<<<<< HEAD
 	s.entityProviderMock.On("GetEntityProfile", mock.Anything, "user1").Return(&providers.Entity{
+=======
+	s.entityProviderMock.On("GetEntity", mock.Anything, "user1").Return(&providers.Entity{
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		ID:       "user1",
 		Category: providers.EntityCategoryUser,
 	}, nil).Once()
 	s.mockNoHold("user1")
 	s.mockResourceServerIdentifier("booking")
 	s.mockValidAction(testBookingReadAction)
+<<<<<<< HEAD
 	s.entityProviderMock.On("GetTransitiveEntityGroups", mock.Anything, "user1").
 		Return([]providers.EntityGroup{}, nil).Once()
+=======
+	s.entityProviderMock.On("GetTransitiveEntityGroups", mock.Anything, "user1").Return([]providers.EntityGroup{}, nil).
+		Once()
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	s.authzMock.On("EvaluateAccessBatch", mock.Anything,
 		mock.MatchedBy(func(req providers.AccessEvaluationsRequest) bool {
 			return len(req.Evaluations) == 1 &&
@@ -961,7 +1015,11 @@ func (s *ServiceTestSuite) TestEvaluateAccessBatchAllInvalidActionsReturnsFalseW
 		},
 	}
 
+<<<<<<< HEAD
 	s.entityProviderMock.On("GetEntityProfile", mock.Anything, "user1").Return(&providers.Entity{
+=======
+	s.entityProviderMock.On("GetEntity", mock.Anything, "user1").Return(&providers.Entity{
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		ID:       "user1",
 		Category: providers.EntityCategoryUser,
 	}, nil).Once()
@@ -999,7 +1057,10 @@ func (s *ServiceTestSuite) TestSearchActionsReturnsAuthorizedActions() {
 		Resource: Resource{Type: "booking", ID: testBookingResourceID},
 	}
 
+<<<<<<< HEAD
 	s.mockValidSubject()
+=======
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	s.entityProviderMock.On("GetTransitiveEntityGroups", mock.Anything, "user1").Return([]providers.EntityGroup{
 		{ID: "group1"},
 	}, nil)
@@ -1090,7 +1151,10 @@ func (s *ServiceTestSuite) TestSearchActionsPaginatesResourceServerActions() {
 		Resource: Resource{Type: "booking", ID: testBookingResourceID},
 	}
 
+<<<<<<< HEAD
 	s.mockValidSubject()
+=======
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	s.entityProviderMock.On("GetTransitiveEntityGroups", mock.Anything, "user1").Return([]providers.EntityGroup{}, nil)
 	s.mockResourceServerIdentifier("booking")
 	s.resourceMock.On("GetActionList", mock.Anything, testResourceServerID, (*string)(nil),
@@ -1142,7 +1206,10 @@ func (s *ServiceTestSuite) TestSearchActionsReturnsEmptyResultsWhenDenied() {
 		Resource: Resource{Type: "booking", ID: testBookingResourceID},
 	}
 
+<<<<<<< HEAD
 	s.mockValidSubject()
+=======
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	s.entityProviderMock.On("GetTransitiveEntityGroups", mock.Anything, "user1").Return([]providers.EntityGroup{}, nil)
 	s.mockResourceServerIdentifier("booking")
 	s.resourceMock.On("GetActionList", mock.Anything, testResourceServerID, (*string)(nil),
@@ -1222,7 +1289,10 @@ func (s *ServiceTestSuite) TestSearchActionsResourceServiceError() {
 		Resource: Resource{Type: "booking", ID: testBookingResourceID},
 	}
 
+<<<<<<< HEAD
 	s.mockValidSubject()
+=======
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	s.entityProviderMock.On("GetTransitiveEntityGroups", mock.Anything, "user1").Return([]providers.EntityGroup{}, nil)
 	s.mockResourceServerIdentifier("booking")
 	s.resourceMock.On("GetActionList", mock.Anything, testResourceServerID, (*string)(nil),
@@ -1242,7 +1312,10 @@ func (s *ServiceTestSuite) TestSearchActionsAuthorizationServiceError() {
 		Resource: Resource{Type: "booking", ID: testBookingResourceID},
 	}
 
+<<<<<<< HEAD
 	s.mockValidSubject()
+=======
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	s.entityProviderMock.On("GetTransitiveEntityGroups", mock.Anything, "user1").Return([]providers.EntityGroup{}, nil)
 	s.mockResourceServerIdentifier("booking")
 	s.resourceMock.On("GetActionList", mock.Anything, testResourceServerID, (*string)(nil),

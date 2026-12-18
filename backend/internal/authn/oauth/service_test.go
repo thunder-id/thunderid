@@ -506,6 +506,135 @@ func (suite *OAuthAuthnServiceTestSuite) TestFetchUserInfoWithClientConfigEmptyA
 	suite.Equal(ErrorEmptyAccessToken.Code, err.Code)
 }
 
+<<<<<<< HEAD
+=======
+func (suite *OAuthAuthnServiceTestSuite) TestGetInternalUserSuccess() {
+	svcImpl := suite.service.(*oAuthAuthnService)
+
+	userID := testUserID
+	user := &providers.Entity{
+		ID:   userID,
+		Type: "person",
+		OUID: "test-ou",
+	}
+
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.MatchedBy(
+		func(filters map[string]interface{}) bool {
+			return filters["sub"] == testSub
+		}),
+	).Return(&userID, nil)
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, userID).Return(user, nil)
+
+	result, err := svcImpl.GetInternalUser(context.Background(), testSub)
+	suite.Nil(err)
+	suite.NotNil(result)
+	suite.Equal(userID, result.ID)
+}
+
+func (suite *OAuthAuthnServiceTestSuite) TestGetInternalUserWithError_EmptySub() {
+	svcImpl := suite.service.(*oAuthAuthnService)
+
+	result, err := svcImpl.GetInternalUser(context.Background(), "")
+	suite.Nil(result)
+	suite.NotNil(err)
+	suite.Equal(ErrorEmptySubClaim.Code, err.Code)
+}
+
+func (suite *OAuthAuthnServiceTestSuite) TestGetInternalUserWithError_UserNotFound() {
+	svcImpl := suite.service.(*oAuthAuthnService)
+
+	upErr := &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeEntityNotFound}
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil, upErr)
+
+	result, err := svcImpl.GetInternalUser(context.Background(), testSub)
+	suite.Nil(result)
+	suite.NotNil(err)
+	suite.Equal(common.ErrorUserNotFound.Code, err.Code)
+}
+
+func (suite *OAuthAuthnServiceTestSuite) TestGetInternalUserWithError_AmbiguousUser() {
+	svcImpl := suite.service.(*oAuthAuthnService)
+
+	upErr := &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeAmbiguousEntity}
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil, upErr)
+
+	result, err := svcImpl.GetInternalUser(context.Background(), testSub)
+	suite.Nil(result)
+	suite.NotNil(err)
+	suite.Equal(common.ErrorAmbiguousUser.Code, err.Code)
+}
+
+func (suite *OAuthAuthnServiceTestSuite) TestGetInternalUserWithServiceError() {
+	tests := []struct {
+		name            string
+		mockSetup       func(m *entityprovidermock.EntityProviderInterfaceMock)
+		expectedErrCode string
+	}{
+		{
+			name: "IdentifyServerError",
+			mockSetup: func(m *entityprovidermock.EntityProviderInterfaceMock) {
+				serverErr := &entityprovider.EntityProviderError{
+					Code:    entityprovider.ErrorCodeSystemError,
+					Message: "Database unavailable",
+				}
+				m.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil, serverErr)
+			},
+			expectedErrCode: tidcommon.InternalServerError.Code,
+		},
+		{
+			name: "GetUserServerError",
+			mockSetup: func(m *entityprovidermock.EntityProviderInterfaceMock) {
+				userID := testUserID
+				serverErr := &entityprovider.EntityProviderError{
+					Code:    entityprovider.ErrorCodeSystemError,
+					Message: "Database unavailable",
+				}
+				m.On("IdentifyEntity", mock.Anything, mock.Anything).Return(&userID, nil)
+				m.On("GetEntity", mock.Anything, userID).Return(nil, serverErr)
+			},
+			expectedErrCode: tidcommon.InternalServerError.Code,
+		},
+		{
+			name: "GetUserNotFound",
+			mockSetup: func(m *entityprovidermock.EntityProviderInterfaceMock) {
+				userID := testUserID
+				notFoundErr := &entityprovider.EntityProviderError{
+					Code: entityprovider.ErrorCodeEntityNotFound,
+				}
+				m.On("IdentifyEntity", mock.Anything, mock.Anything).Return(&userID, nil)
+				m.On("GetEntity", mock.Anything, userID).Return(nil, notFoundErr)
+			},
+			expectedErrCode: common.ErrorUserNotFound.Code,
+		},
+		{
+			name: "IdentifyNilUserID",
+			mockSetup: func(m *entityprovidermock.EntityProviderInterfaceMock) {
+				m.On("IdentifyEntity", mock.Anything, mock.Anything).
+					Return(nil, (*entityprovider.EntityProviderError)(nil))
+			},
+			expectedErrCode: common.ErrorUserNotFound.Code,
+		},
+	}
+
+	for _, tc := range tests {
+		suite.Run(tc.name, func() {
+			freshUserMock := entityprovidermock.NewEntityProviderInterfaceMock(suite.T())
+			svcImpl := suite.service.(*oAuthAuthnService)
+			svcImpl.entityProvider = freshUserMock
+
+			if tc.mockSetup != nil {
+				tc.mockSetup(freshUserMock)
+			}
+
+			result, err := svcImpl.GetInternalUser(context.Background(), testSub)
+			suite.Nil(result)
+			suite.NotNil(err)
+			suite.Equal(tc.expectedErrCode, err.Code)
+		})
+	}
+}
+
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 func (suite *OAuthAuthnServiceTestSuite) TestValidateTokenResponseSuccess() {
 	tokenResp := &TokenResponse{
 		AccessToken: "access_token_123",
@@ -952,6 +1081,7 @@ func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultKeepsVerifi
 		}},
 	}
 	suite.mockIDPService.On("GetIdentityProvider", mock.Anything, testIDPID).Return(idpDTO, nil)
+<<<<<<< HEAD
 
 	result, svcErr := suite.service.BuildFederatedAuthResult(
 		context.Background(), testIDPID, testSub, map[string]interface{}{"email": "victim@example.com"})
@@ -972,6 +1102,10 @@ func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultNilClaimsCa
 func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultNamesTheIdentity() {
 	idpDTO := createTestIDPDTO()
 	suite.mockIDPService.On("GetIdentityProvider", mock.Anything, testIDPID).Return(idpDTO, nil)
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"sub": testSub}).Return(nil, errEntityNotFound)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	result, svcErr := suite.service.BuildFederatedAuthResult(
 		context.Background(), testIDPID, testSub, map[string]interface{}{"email": "user@example.com"})
@@ -981,14 +1115,44 @@ func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultNamesTheIde
 	suite.NotContains(result.Token, common.UserAttributeUserID)
 }
 
+<<<<<<< HEAD
 // The linking lookups travel in the token under their own key so the Account Linking node can match
 // on them.
 func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultCarriesLinkingFilters() {
+=======
+func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultPrefersSubWhenResolved() {
+	// When sub resolves an existing user, the configured account-linking attributes are not consulted.
+	idpDTO := createTestIDPDTO()
+	idpDTO.AttributeConfiguration = &providers.AttributeConfiguration{
+		AccountLinking: &providers.AccountLinking{Attributes: []string{"email"}},
+	}
+	suite.mockIDPService.On("GetIdentityProvider", mock.Anything, testIDPID).Return(idpDTO, nil)
+	resolvedID := testUserID
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"sub": testSub}).Return(&resolvedID, nil)
+
+	result, svcErr := suite.service.BuildFederatedAuthResult(
+		context.Background(), testIDPID, testSub, map[string]interface{}{"email": "user@example.com"})
+	suite.Nil(svcErr)
+	suite.Equal(testUserID, result.Token[common.UserAttributeUserID])
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity",
+		map[string]interface{}{"email": "user@example.com"})
+}
+
+func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultCombinesLinkedAttributes() {
+	// All configured account-linking attributes with a value are combined into a single filter, so
+	// the caller's lookup resolves a unique user by all of them together.
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	idpDTO := createTestIDPDTO()
 	idpDTO.AttributeConfiguration = &providers.AttributeConfiguration{
 		AccountLinking: &providers.AccountLinking{Attributes: []string{"email", "username"}},
 	}
 	suite.mockIDPService.On("GetIdentityProvider", mock.Anything, testIDPID).Return(idpDTO, nil)
+<<<<<<< HEAD
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"sub": testSub}).Return(nil, errEntityNotFound)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	result, svcErr := suite.service.BuildFederatedAuthResult(context.Background(), testIDPID, testSub,
 		map[string]interface{}{"email": "user@example.com", "username": "jdoe"})
@@ -1005,6 +1169,15 @@ func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultOmitsLinkin
 		AccountLinking: &providers.AccountLinking{Attributes: []string{"email"}},
 	}
 	suite.mockIDPService.On("GetIdentityProvider", mock.Anything, testIDPID).Return(idpDTO, nil)
+<<<<<<< HEAD
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"sub": testSub}).Return(nil, errEntityNotFound)
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"family_name": "sadil@example.com"}).Return(nil, errEntityNotFound)
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"email": "sadil@example.com"}).Return(nil, errEntityNotFound)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	result, svcErr := suite.service.BuildFederatedAuthResult(
 		context.Background(), testIDPID, testSub, map[string]interface{}{"name": "Jane"})
@@ -1012,9 +1185,195 @@ func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultOmitsLinkin
 	suite.NotContains(result.Token, authnprovidercm.AccountLinkingFiltersKey)
 }
 
+<<<<<<< HEAD
 // A linking attribute named by its external claim matches on the local attribute the mapping declares
 // and, since mappings copy, on the local attribute of its own name.
 func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultMatchesMappedAndSameNamedAttribute() {
+=======
+func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultResolvesSeveralLinkingFilters() {
+	// Linking attributes that match on several local attributes combine into several filters. They are
+	// all resolved, and only one user matched by every filter that finds one is linked.
+	type lookup struct {
+		filter map[string]interface{}
+		userID string
+		err    *entityprovider.EntityProviderError
+	}
+	ambiguousErr := &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeAmbiguousEntity}
+	serverErr := &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeSystemError}
+	mailToEmail := providers.AttributeMapping{ExternalAttribute: "mail", LocalAttribute: "email"}
+	mailToUsername := providers.AttributeMapping{ExternalAttribute: "mail", LocalAttribute: "username"}
+	ambiguousToken := map[string]interface{}{authnprovidercm.AccountLinkingAmbiguousKey: true}
+	userToken := map[string]interface{}{common.UserAttributeUserID: testUserID}
+
+	testCases := []struct {
+		name          string
+		mappings      []providers.AttributeMapping
+		linking       []string
+		claims        map[string]interface{}
+		lookups       []lookup
+		expectedToken map[string]interface{}
+		expectedErr   string
+	}{
+		{
+			name: "claim feeding its own name and another attribute links on both",
+			mappings: []providers.AttributeMapping{
+				{ExternalAttribute: "email", LocalAttribute: "username"},
+				{ExternalAttribute: "email", LocalAttribute: "email"},
+			},
+			linking: []string{"email"},
+			claims:  map[string]interface{}{"email": "a@abc.com"},
+			lookups: []lookup{
+				{filter: map[string]interface{}{"username": "a@abc.com"}, err: errEntityNotFound},
+				{filter: map[string]interface{}{"email": "a@abc.com"}, userID: testUserID},
+			},
+			expectedToken: userToken,
+		},
+		{
+			name:     "filters matching different users are ambiguous",
+			mappings: []providers.AttributeMapping{mailToEmail, mailToUsername},
+			linking:  []string{"mail"},
+			claims:   map[string]interface{}{"mail": "a@abc.com"},
+			lookups: []lookup{
+				{filter: map[string]interface{}{"email": "a@abc.com"}, userID: testUserID},
+				{filter: map[string]interface{}{"username": "a@abc.com"}, userID: "other-user"},
+			},
+			expectedToken: ambiguousToken,
+		},
+		{
+			name:     "filters matching different users are ambiguous in reverse mapping order",
+			mappings: []providers.AttributeMapping{mailToUsername, mailToEmail},
+			linking:  []string{"mail"},
+			claims:   map[string]interface{}{"mail": "a@abc.com"},
+			lookups: []lookup{
+				{filter: map[string]interface{}{"username": "a@abc.com"}, userID: "other-user"},
+				{filter: map[string]interface{}{"email": "a@abc.com"}, userID: testUserID},
+			},
+			expectedToken: ambiguousToken,
+		},
+		{
+			name:     "filters matching the same user link it",
+			mappings: []providers.AttributeMapping{mailToEmail, mailToUsername},
+			linking:  []string{"mail"},
+			claims:   map[string]interface{}{"mail": "a@abc.com"},
+			lookups: []lookup{
+				{filter: map[string]interface{}{"email": "a@abc.com"}, userID: testUserID},
+				{filter: map[string]interface{}{"username": "a@abc.com"}, userID: testUserID},
+				{filter: map[string]interface{}{"mail": "a@abc.com"}, err: errEntityNotFound},
+			},
+			expectedToken: userToken,
+		},
+		{
+			name:     "an ambiguous filter makes the match ambiguous",
+			mappings: []providers.AttributeMapping{mailToEmail, mailToUsername},
+			linking:  []string{"mail"},
+			claims:   map[string]interface{}{"mail": "a@abc.com"},
+			lookups: []lookup{
+				{filter: map[string]interface{}{"email": "a@abc.com"}, err: ambiguousErr},
+			},
+			expectedToken: ambiguousToken,
+		},
+		{
+			name:     "no filter matching returns the first for the caller to report",
+			mappings: []providers.AttributeMapping{mailToEmail, mailToUsername},
+			linking:  []string{"mail"},
+			claims:   map[string]interface{}{"mail": "a@abc.com"},
+			lookups: []lookup{
+				{filter: map[string]interface{}{"email": "a@abc.com"}, err: errEntityNotFound},
+				{filter: map[string]interface{}{"username": "a@abc.com"}, err: errEntityNotFound},
+				{filter: map[string]interface{}{"mail": "a@abc.com"}, err: errEntityNotFound},
+			},
+			expectedToken: map[string]interface{}{"email": "a@abc.com"},
+		},
+		{
+			name:     "a server error on a filter is surfaced",
+			mappings: []providers.AttributeMapping{mailToEmail, mailToUsername},
+			linking:  []string{"mail"},
+			claims:   map[string]interface{}{"mail": "a@abc.com"},
+			lookups: []lookup{
+				{filter: map[string]interface{}{"email": "a@abc.com"}, err: serverErr},
+			},
+			expectedErr: tidcommon.InternalServerError.Code,
+		},
+		{
+			name: "one of two linking attributes fanning out combines with the other",
+			mappings: []providers.AttributeMapping{
+				{ExternalAttribute: "mail", LocalAttribute: "email"},
+				{ExternalAttribute: "mail", LocalAttribute: "username"},
+				{ExternalAttribute: "phone", LocalAttribute: "mobileNumber"},
+			},
+			linking: []string{"phone", "mail"},
+			claims:  map[string]interface{}{"mail": "a@abc.com", "phone": "0771234567"},
+			lookups: []lookup{
+				{filter: map[string]interface{}{"mobileNumber": "0771234567", "email": "a@abc.com"},
+					err: errEntityNotFound},
+				{filter: map[string]interface{}{"mobileNumber": "0771234567", "username": "a@abc.com"},
+					userID: testUserID},
+				{filter: map[string]interface{}{"mobileNumber": "0771234567", "mail": "a@abc.com"},
+					err: errEntityNotFound},
+				{filter: map[string]interface{}{"phone": "0771234567", "email": "a@abc.com"},
+					err: errEntityNotFound},
+				{filter: map[string]interface{}{"phone": "0771234567", "username": "a@abc.com"},
+					err: errEntityNotFound},
+				{filter: map[string]interface{}{"phone": "0771234567", "mail": "a@abc.com"},
+					err: errEntityNotFound},
+			},
+			expectedToken: userToken,
+		},
+		{
+			name: "a name fed by another claim links only on its own mappings",
+			mappings: []providers.AttributeMapping{
+				{ExternalAttribute: "mail", LocalAttribute: "email"},
+				{ExternalAttribute: "email", LocalAttribute: "username"},
+			},
+			linking:       []string{"email"},
+			claims:        map[string]interface{}{"mail": "a@abc.com", "email": "b@abc.com"},
+			expectedToken: map[string]interface{}{"username": "b@abc.com"},
+		},
+	}
+
+	for _, tc := range testCases {
+		suite.Run(tc.name, func() {
+			suite.SetupTest()
+			idpDTO := createTestIDPDTO()
+			idpDTO.AttributeConfiguration = &providers.AttributeConfiguration{
+				UserTypeResolution: &providers.UserTypeResolution{Default: "Person"},
+				UserTypeAttributeMappings: []providers.UserTypeAttributeMapping{
+					{UserType: "Person", Attributes: tc.mappings},
+				},
+				AccountLinking: &providers.AccountLinking{Attributes: tc.linking},
+			}
+			suite.mockIDPService.On("GetIdentityProvider", mock.Anything, testIDPID).Return(idpDTO, nil)
+			suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+				map[string]interface{}{"sub": testSub}).Return(nil, errEntityNotFound).Once()
+			for _, l := range tc.lookups {
+				if l.err != nil {
+					suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, l.filter).Return(nil, l.err).Once()
+					continue
+				}
+				userID := l.userID
+				suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, l.filter).Return(&userID, nil).Once()
+			}
+
+			result, svcErr := suite.service.BuildFederatedAuthResult(
+				context.Background(), testIDPID, testSub, tc.claims)
+			if tc.expectedErr != "" {
+				suite.Nil(result)
+				suite.Require().NotNil(svcErr)
+				suite.Equal(tc.expectedErr, svcErr.Code)
+				return
+			}
+			suite.Nil(svcErr)
+			suite.Equal(tc.expectedToken, result.Token)
+			suite.mockEntityProvider.AssertExpectations(suite.T())
+		})
+	}
+}
+
+func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultAmbiguousSubFallsBackToSubWhenNoAttributeValue() {
+	// An ambiguous sub match does not short-circuit; account-linking attributes are still tried. With
+	// none of them having a value here, the original sub filter is returned, so the ambiguity is
+	// surfaced when the caller looks it up.
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	idpDTO := createTestIDPDTO()
 	idpDTO.AttributeConfiguration = &providers.AttributeConfiguration{
 		AccountLinking:     &providers.AccountLinking{Attributes: []string{"email"}},
@@ -1027,6 +1386,30 @@ func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultMatchesMapp
 		}},
 	}
 	suite.mockIDPService.On("GetIdentityProvider", mock.Anything, testIDPID).Return(idpDTO, nil)
+<<<<<<< HEAD
+=======
+	ambiguousErr := &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeAmbiguousEntity}
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"sub": testSub}).Return(nil, ambiguousErr)
+
+	result, svcErr := suite.service.BuildFederatedAuthResult(context.Background(), testIDPID, testSub, nil)
+	suite.Nil(svcErr)
+	suite.Equal(testSub, result.Token["sub"])
+	suite.NotContains(result.Token, common.UserAttributeUserID)
+}
+
+func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultAmbiguousSubFallsThroughToAccountLinking() {
+	// An ambiguous sub match must not skip account-linking resolution: a configured attribute that
+	// would uniquely identify the user still gets a chance to resolve the login.
+	idpDTO := createTestIDPDTO()
+	idpDTO.AttributeConfiguration = &providers.AttributeConfiguration{
+		AccountLinking: &providers.AccountLinking{Attributes: []string{"email"}},
+	}
+	suite.mockIDPService.On("GetIdentityProvider", mock.Anything, testIDPID).Return(idpDTO, nil)
+	ambiguousErr := &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeAmbiguousEntity}
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"sub": testSub}).Return(nil, ambiguousErr)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	result, svcErr := suite.service.BuildFederatedAuthResult(
 		context.Background(), testIDPID, testSub, map[string]interface{}{"email": "user@example.com"})
@@ -1049,14 +1432,38 @@ func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultLinkingCann
 		}},
 	}
 	suite.mockIDPService.On("GetIdentityProvider", mock.Anything, testIDPID).Return(idpDTO, nil)
+<<<<<<< HEAD
+=======
+	serverErr := &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeSystemError}
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{"sub": testSub}).
+		Return(nil, serverErr)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	result, svcErr := suite.service.BuildFederatedAuthResult(context.Background(), testIDPID, testSub,
 		map[string]interface{}{"userID": "victim-id", "email": "user@example.com"})
 	suite.Nil(svcErr)
+<<<<<<< HEAD
 	suite.Equal(testSub, result.Token[authnprovidercm.ClaimSub])
 	suite.Equal(testIDPID, result.Token[authnprovidercm.UserAttributeFederatedIdpID])
 	suite.NotContains(result.Token, authnprovidercm.UserAttributeUserID)
 	suite.NotContains(result.Token, authnprovidercm.AccountLinkingFiltersKey)
+=======
+	suite.Equal(testSub, result.Token["sub"])
+}
+
+func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultFallsBackToSubWhenAttributeMissing() {
+	idpDTO := createTestIDPDTO()
+	idpDTO.AttributeConfiguration = &providers.AttributeConfiguration{
+		AccountLinking: &providers.AccountLinking{Attributes: []string{"email"}},
+	}
+	suite.mockIDPService.On("GetIdentityProvider", mock.Anything, testIDPID).Return(idpDTO, nil)
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil, errEntityNotFound)
+
+	result, svcErr := suite.service.BuildFederatedAuthResult(
+		context.Background(), testIDPID, testSub, map[string]interface{}{"name": "no-email"})
+	suite.Nil(svcErr)
+	suite.Equal(testSub, result.Token["sub"])
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 }
 
 func (suite *OAuthAuthnServiceTestSuite) TestBuildFederatedAuthResultClientError() {

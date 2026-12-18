@@ -110,11 +110,17 @@ func (suite *AttributeUniquenessValidatorTestSuite) TestExecute_NoConflict_Retur
 		Return([]string{"email", "username"}, nil)
 
 	freeID := (*string)(nil)
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
 		map[string]interface{}{"email": "free@example.com"}).
 		Return(freeID, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "not found", ""))
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
 		map[string]interface{}{"username": "newuser"}).
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{"email": "free@example.com"}).
+		Return(freeID, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "not found", ""))
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{"username": "newuser"}).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return(freeID, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "not found", ""))
 
 	resp, err := suite.executor.Execute(ctx)
@@ -149,8 +155,13 @@ func (suite *AttributeUniquenessValidatorTestSuite) TestExecute_AttributeConflic
 				Return([]string{tt.attribute}, nil).Once()
 
 			existingUserID := testExistingUserID
+<<<<<<< HEAD
 			suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
 				map[string]interface{}{tt.attribute: tt.value}).
+=======
+			suite.mockEntityProvider.On("IdentifyEntity",
+				mock.Anything, map[string]interface{}{tt.attribute: tt.value}).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 				Return(&existingUserID, nil).Once()
 
 			resp, err := suite.executor.Execute(ctx)
@@ -380,8 +391,12 @@ func (suite *AttributeUniquenessValidatorTestSuite) TestExecute_UniqueAttrNotInI
 		Return([]string{"email", "username"}, nil)
 
 	freeID := (*string)(nil)
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
 		map[string]interface{}{"username": "newuser"}).
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{"username": "newuser"}).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return(freeID, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "not found", ""))
 
 	resp, err := suite.executor.Execute(ctx)
@@ -429,8 +444,12 @@ func (suite *AttributeUniquenessValidatorTestSuite) TestExecute_IdentifyEntitySy
 	suite.mockEntityTypeService.On("GetUniqueAttributes", mock.Anything, mock.Anything, testUniquenessUserType).
 		Return([]string{"email"}, nil)
 
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
 		map[string]interface{}{"email": "test@example.com"}).
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{"email": "test@example.com"}).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeSystemError, "db error", ""))
 
 	resp, err := suite.executor.Execute(ctx)

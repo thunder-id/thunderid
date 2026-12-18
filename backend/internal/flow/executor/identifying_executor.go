@@ -90,7 +90,11 @@ func (i *identifyingExecutor) IdentifyEntity(ctx context.Context, filters map[st
 	logger.Debug(ctx, "Identifying entity with filters")
 
 	if entityID, ok := filters[userAttributeUserID].(string); ok && entityID != "" {
+<<<<<<< HEAD
 		entity, epErr := i.entityProvider.GetEntityProfile(ctx, entityID)
+=======
+		entity, epErr := i.entityProvider.GetEntity(ctx, entityID)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		if epErr != nil {
 			if epErr.Code == entityprovider.ErrorCodeEntityNotFound {
 				execResp.Error = errForEntityCategory(ErrEntityNotFound, category)
@@ -111,7 +115,11 @@ func (i *identifyingExecutor) IdentifyEntity(ctx context.Context, filters map[st
 		}
 	}
 
+<<<<<<< HEAD
 	entityID, err := i.entityProvider.IdentifyEntity(ctx, searchableFilter)
+=======
+	userID, err := i.entityProvider.IdentifyEntity(ctx, searchableFilter)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	if err != nil {
 		switch err.Code {
 		case entityprovider.ErrorCodeEntityNotFound:

@@ -100,6 +100,7 @@ type ActorProvider interface {
 	GetActorGroups(ctx context.Context, actorID string) ([]EntityGroup, *common.ServiceError)
 	GetActorRoles(ctx context.Context, actorID string, groupIDs []string) ([]string, *common.ServiceError)
 	GetTransitiveGroupAncestors(ctx context.Context, groupID string) ([]string, *common.ServiceError)
+<<<<<<< HEAD
 }
 
 // AgentMgtProvider provisions agents on behalf of runtime capabilities. The rules and semantics of an
@@ -142,6 +143,8 @@ type PermissionProvider interface {
 	// GetEntityPermissions returns the permissions the entity holds now, directly and through its
 	// groups, keyed by resource server ID.
 	GetEntityPermissions(ctx context.Context, entityID string) (map[string][]string, error)
+=======
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 }
 
 // I18nProvider defines the interface for the i18n provider.
