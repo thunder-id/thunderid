@@ -1,16 +1,11 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import {ScrollStrip} from '@thunderid/components';
 import type {RuntimeEnvironment} from '@thunderid/contexts';
-import {Box, IconButton, ToggleButton, ToggleButtonGroup, Tooltip} from '@wso2/oxygen-ui';
-import {ChevronLeft, ChevronRight} from '@wso2/oxygen-ui-icons-react';
-import {useEffect, useRef, useState, type JSX} from 'react';
+import {Box, ToggleButton, ToggleButtonGroup, Tooltip} from '@wso2/oxygen-ui';
+import {useEffect, useRef, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
-
-/** How far in from an edge the environments fade out where more of them lie beyond it. */
-const FADE_WIDTH = 48;
-/** How much of that is clear of them altogether, for the arrow that sits there. */
-const ARROW_WIDTH = 20;
 
 /**
  * Props for the {@link EnvironmentPicker} component.
@@ -38,80 +33,21 @@ export default function EnvironmentPicker({
   notDeployedIds = [],
 }: EnvironmentPickerProps): JSX.Element {
   const {t} = useTranslation();
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const [hidden, setHidden] = useState({start: false, end: false});
-
-  const measure = (): void => {
-    const scroller = scrollerRef.current;
-    if (!scroller) return;
-    const start = scroller.scrollLeft > 1;
-    const end = scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1;
-    setHidden((current) => (current.start === start && current.end === end ? current : {start, end}));
-  };
-
-  // Which edges have more beyond them changes with the room the picker has and with its environments.
-  useEffect(() => {
-    const scroller = scrollerRef.current;
-    if (!scroller) return undefined;
-    const observer = new ResizeObserver(measure);
-    observer.observe(scroller);
-    if (scroller.firstElementChild) observer.observe(scroller.firstElementChild);
-    const frame = requestAnimationFrame(measure);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-    };
-  }, [environments]);
+  const trackRef = useRef<HTMLDivElement>(null);
 
   // The chosen environment is brought into view, as when it is chosen while partly scrolled out.
   useEffect(() => {
-    scrollerRef.current
+    trackRef.current
       ?.querySelector('[aria-pressed="true"]')
       ?.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'});
   }, [selectedId]);
 
-  const scrollBy = (direction: 1 | -1): void => {
-    const scroller = scrollerRef.current;
-    scroller?.scrollBy({left: direction * scroller.clientWidth * 0.8, behavior: 'smooth'});
-  };
-  const arrow = (direction: 1 | -1): JSX.Element => {
-    const label =
-      direction < 0
-        ? t('applications:edit.overview.environments.scrollPrevious', 'Show earlier environments')
-        : t('applications:edit.overview.environments.scrollNext', 'Show later environments');
-    return (
-      <Tooltip title={label}>
-        <IconButton
-          size="small"
-          aria-label={label}
-          onClick={() => scrollBy(direction)}
-          sx={{
-            position: 'absolute',
-            top: '50%',
-            transform: 'translateY(-50%)',
-            p: 0.25,
-            ...(direction < 0 ? {left: 0.5} : {right: 0.5}),
-          }}
-        >
-          {direction < 0 ? <ChevronLeft size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
-        </IconButton>
-      </Tooltip>
-    );
-  };
-
   return (
     // A segmented control: one outlined track, with the chosen environment filled inside it.
-    <Box sx={{position: 'relative', border: 1, borderColor: 'divider', borderRadius: 1, p: 0.5}}>
-      <Box
-        ref={scrollerRef}
-        onScroll={measure}
-        sx={{
-          overflowX: 'auto',
-          scrollbarWidth: 'none',
-          '&::-webkit-scrollbar': {display: 'none'},
-          // The mask's black is what stays visible, not a color that is shown.
-          maskImage: `linear-gradient(to right, ${hidden.start ? `transparent ${ARROW_WIDTH}px` : 'black'}, black ${FADE_WIDTH}px, black calc(100% - ${FADE_WIDTH}px), ${hidden.end ? `transparent calc(100% - ${ARROW_WIDTH}px)` : 'black'})`,
-        }}
+    <Box ref={trackRef} sx={{border: 1, borderColor: 'divider', borderRadius: 1, p: 0.5}}>
+      <ScrollStrip
+        scrollPreviousLabel={t('applications:edit.overview.environments.scrollPrevious', 'Show earlier environments')}
+        scrollNextLabel={t('applications:edit.overview.environments.scrollNext', 'Show later environments')}
       >
         <ToggleButtonGroup
           exclusive
@@ -173,7 +109,7 @@ export default function EnvironmentPicker({
                     flex: '1 0 auto',
                     width: 'auto',
                     // Brought into view clear of the fade.
-                    scrollMarginInline: `${FADE_WIDTH}px`,
+                    scrollMarginInline: (theme) => theme.spacing(3),
                   }}
                 >
                   {color && (
@@ -203,9 +139,7 @@ export default function EnvironmentPicker({
             );
           })}
         </ToggleButtonGroup>
-      </Box>
-      {hidden.start && arrow(-1)}
-      {hidden.end && arrow(1)}
+      </ScrollStrip>
     </Box>
   );
 }
