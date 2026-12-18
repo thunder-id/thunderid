@@ -10,7 +10,7 @@ description: Create an email provider connection, such as an SMTP server, in {{P
 
 Magic links, user invitations, password recovery links, and other emails from your flows reach users through an email provider. An email provider is a connection in the `email-provider` category. It tells <ProductName /> which service delivers your email and how to reach it.
 
-Each email step in a flow picks the provider it sends through, so you can run several providers side by side, such as one for customers and one for staff. There is no deployment-wide default, so a flow cannot send email until its email steps name a provider.
+Each email step in a flow can pick the provider it sends through, so you can run several providers side by side, such as one for customers and one for staff. A step that picks none sends through the [default email sender](../../../deployment/configuration#notification-defaults). The Console makes the first email provider you create the default.
 
 <ProductName /> currently delivers email over [SMTP](#smtp), so you can use any service that accepts SMTP, such as Gmail, Amazon SES, SendGrid, or your own mail server. Create providers through the Connections API, or declare them as resources alongside the rest of your configuration. To see the email providers in a deployment, call `GET /connections` with the `email-provider` category.
 
@@ -137,7 +137,7 @@ To update a connection, send the full connection to `PUT /connections/email-smtp
 
 ## Select the Provider on an Email Step
 
-Each **Send Email** step (`EmailExecutor`) sends through the provider named in its `senderId` node property. Set `senderId` to your provider's `id` on every email step:
+Each **Send Email** step (`EmailExecutor`) sends through the provider named in its `senderId` node property, or through the default email sender when it has none. To send through a specific provider, set `senderId` to the provider's `id`:
 
 ```json
 {
@@ -156,11 +156,9 @@ Each **Send Email** step (`EmailExecutor`) sends through the provider named in i
 }
 ```
 
-The flow designer does not have a sender field for email steps, so set `senderId` in the flow definition. Use the Flow Management API (`/flows`) or a declarative flow file.
+In the flow designer, select the provider in **Email provider** on the **Send Email** step. Its first option, **Default email sender**, leaves `senderId` empty. You can also set `senderId` through the Flow Management API (`/flows`) or a declarative flow file.
 
-The executor schema lists `senderId` as optional, because the built-in flows include email steps before any provider exists. A step still needs it to send email:
-
-- If `senderId` is missing or empty, does not match a connection, or points to a connection that is not an email provider, the step fails with the flow error `FET-1038` (**Email provider is not configured**).
+- If the step has no `senderId` and no default email sender is set, or `senderId` does not match a connection or points to a connection that is not an email provider, the step fails with the flow error `FET-1038` (**Email provider is not configured**). With neither set, the server also logs a warning.
 - If the SMTP server is unreachable, rejects the credentials, or does not offer STARTTLS in `starttls` mode, the step fails with **Email could not be delivered**. The cause is in the server log.
 
 For the full executor reference, see [Send Email](../../flows/advanced-configurations#executor-details-and-configuration).

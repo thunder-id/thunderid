@@ -2421,7 +2421,7 @@ var defaultMessages = map[string]string{
 	"flows.executor.errors.email_delivery_failed": "Email could not be delivered",
 	"flows.executor.errors.email_delivery_failed_description": "The email provider did not accept the email. Try again later",
 	"flows.executor.errors.email_provider_not_configured": "Email provider is not configured",
-	"flows.executor.errors.email_provider_not_configured_desc": "The email notification provider has not been configured",
+	"flows.executor.errors.email_provider_not_configured_desc": "The Send Email step has no usable email provider. Select one on the step, or set a default email sender",
 	"flows.executor.errors.email_recipient_missing": "Email recipient is required",
 	"flows.executor.errors.email_recipient_missing_desc": "An email recipient must be provided to send the notification",
 	"flows.executor.errors.entity_already_exists": "The {{param(entity)}} already exists",

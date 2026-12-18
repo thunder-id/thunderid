@@ -15,7 +15,6 @@ const SENDER_ID_PLACEHOLDER = '{{SENDER_ID}}';
 export interface AvailableConnections {
   identityProviders?: {id: string; type: string}[];
   smsProviders?: {id: string}[];
-  emailProviders?: {id: string}[];
 }
 
 const isUnresolved = (value: unknown, placeholder: string): boolean =>
@@ -24,7 +23,7 @@ const isUnresolved = (value: unknown, placeholder: string): boolean =>
 /**
  * Picks the connection for an executor whose connection property is unset or still a template placeholder.
  *
- * The Email executor takes the first provider, since an email step is unusable without one. The SMS and
+ * The Email executor's placeholder is cleared, so the step sends through the default email sender. The SMS and
  * federated executors take a connection only when exactly one of the matching kind exists.
  *
  * @param executorName - The executor's name.
@@ -37,11 +36,10 @@ export const resolveConnectionProperty = (
   properties: Record<string, unknown> | undefined,
   connections: AvailableConnections,
 ): Record<string, string> | null => {
-  const {emailProviders, smsProviders, identityProviders} = connections;
+  const {smsProviders, identityProviders} = connections;
 
   if (executorName === ExecutionTypes.EmailExecutor) {
-    if (!isUnresolved(properties?.['senderId'], SENDER_ID_PLACEHOLDER) || !emailProviders?.length) return null;
-    return {senderId: emailProviders[0].id};
+    return properties?.['senderId'] === SENDER_ID_PLACEHOLDER ? {senderId: ''} : null;
   }
 
   if (executorName === ExecutionTypes.SMSExecutor) {

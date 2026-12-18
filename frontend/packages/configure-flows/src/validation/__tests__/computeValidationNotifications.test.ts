@@ -521,7 +521,7 @@ describe('computeValidationNotifications', () => {
       ['no senderId', {}],
       ['an empty senderId', {senderId: ''}],
       ['the {{SENDER_ID}} placeholder', {senderId: '{{SENDER_ID}}'}],
-    ])('should report an email executor with %s as an error', (_label, properties) => {
+    ])('should not report an email executor with %s, which sends through the default sender', (_label, properties) => {
       const nodes = [
         createNode({
           id: 'email-step-1',
@@ -534,8 +534,7 @@ describe('computeValidationNotifications', () => {
 
       const result = computeValidationNotifications(nodes, VALIDATION_RULES, t);
 
-      expect(result.has('email-step-1_EMAIL_NO_SENDER')).toBe(true);
-      expect(result.get('email-step-1_EMAIL_NO_SENDER')!.getType()).toBe(NotificationType.ERROR);
+      expect([...result.values()].filter((n) => n.getType() === NotificationType.ERROR)).toHaveLength(0);
     });
 
     const executorWithInputs = (inputs: Record<string, unknown>[], extra: Record<string, unknown> = {}) => [
@@ -619,7 +618,7 @@ describe('computeValidationNotifications', () => {
 
       const result = computeValidationNotifications(nodes, VALIDATION_RULES, t);
 
-      expect(result.has('email-step-1_EMAIL_NO_SENDER')).toBe(false);
+      expect([...result.values()].filter((n) => n.getType() === NotificationType.ERROR)).toHaveLength(0);
     });
   });
 

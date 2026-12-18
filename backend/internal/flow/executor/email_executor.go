@@ -6,6 +6,7 @@ package executor
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -16,7 +17,9 @@ import (
 	"github.com/thunder-id/thunderid/internal/flow/core"
 	"github.com/thunder-id/thunderid/internal/notification"
 	notifcm "github.com/thunder-id/thunderid/internal/notification/common"
+	notificationconfig "github.com/thunder-id/thunderid/internal/notification/config"
 	"github.com/thunder-id/thunderid/internal/notificationtemplate"
+	"github.com/thunder-id/thunderid/internal/serverconfig"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	systemutils "github.com/thunder-id/thunderid/internal/system/utils"
 )
@@ -29,6 +32,8 @@ type emailExecutor struct {
 	templateRenderer notificationTemplateRenderer
 	entityProvider   entityprovider.EntityProviderInterface
 	authnProvider    providers.AuthnProviderManager
+	// serverConfig reads the notification section's default email sender.
+	serverConfig serverconfig.ServerConfigService
 }
 
 // newEmailExecutor creates a new instance of the email executor.
@@ -36,7 +41,8 @@ func newEmailExecutor(flowFactory core.FlowFactoryInterface,
 	notifSenderSvc notification.NotificationSenderServiceInterface,
 	templateRenderer notificationTemplateRenderer,
 	entityProvider entityprovider.EntityProviderInterface,
-	authnProvider providers.AuthnProviderManager) *emailExecutor {
+	authnProvider providers.AuthnProviderManager,
+	serverConfig serverconfig.ServerConfigService) *emailExecutor {
 	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "EmailExecutor"))
 	base := flowFactory.CreateExecutor(
 		ExecutorNameEmailExecutor,
@@ -49,10 +55,7 @@ func newEmailExecutor(flowFactory core.FlowFactoryInterface,
 			SupportedModes: []string{ExecutorModeSend},
 			SupportedProperties: []providers.ExecutorSupportedProperties{
 				{Property: propertyKeyEmailTemplate, IsRequired: true},
-				// A node must name the provider it sends through: providers are managed through
-				// /connections/email-smtp and there is no deployment-wide default to fall back
-				// to. It is not marked required, because the shipped flows declare their email
-				// steps before any provider exists. Sending without one fails at execution.
+				// A node without a sender sends through the default email sender.
 				{Property: propertyKeyNotificationSenderID},
 				{Property: propertyKeyBestEffort},
 			},
@@ -65,6 +68,7 @@ func newEmailExecutor(flowFactory core.FlowFactoryInterface,
 		templateRenderer: templateRenderer,
 		entityProvider:   entityProvider,
 		authnProvider:    authnProvider,
+		serverConfig:     serverConfig,
 	}
 }
 
@@ -145,9 +149,25 @@ func (e *emailExecutor) executeSend(ctx *providers.NodeContext) (*providers.Exec
 		return failOrSkip(fmt.Errorf("missing required property: %s", propertyKeyEmailTemplate))
 	}
 
+	// failStep ends a node that could not send with the given flow error, or completes a best-effort one.
+	failStep := func(failure *tidcommon.ServiceError) (*providers.ExecutorResponse, error) {
+		if bestEffort {
+			return bestEffortResponse(execResp), nil
+		}
+		execResp.AdditionalData[common.DataEmailSent] = dataValueFalse
+		execResp.Status = providers.ExecFailure
+		execResp.Error = failure
+		withUndeliveredInviteLink(ctx, execResp)
+		return execResp, nil
+	}
+
 	senderID, err := e.resolveSenderID(ctx)
 	if err != nil {
 		return failOrSkip(err)
+	}
+	if senderID == "" {
+		logger.Warn(ctx.Context, "Email not sent: no email provider on the step and no default email sender set")
+		return failStep(&ErrEmailProviderNotConfigured)
 	}
 
 	templateData := e.resolveTemplateData(ctx)
@@ -187,14 +207,7 @@ func (e *emailExecutor) executeSend(ctx *providers.NodeContext) (*providers.Exec
 		}
 		logger.Debug(ctx.Context, "Email not sent", log.String("senderID", senderID),
 			log.String("reason", failure.Code))
-		if bestEffort {
-			return bestEffortResponse(execResp), nil
-		}
-		execResp.AdditionalData[common.DataEmailSent] = dataValueFalse
-		execResp.Status = providers.ExecFailure
-		execResp.Error = failure
-		withUndeliveredInviteLink(ctx, execResp)
-		return execResp, nil
+		return failStep(failure)
 	}
 
 	logger.Debug(ctx.Context, "Email sent successfully", log.MaskedString("recipient", recipient))
@@ -224,19 +237,36 @@ func bestEffortResponse(execResp *providers.ExecutorResponse) *providers.Executo
 	return execResp
 }
 
-// resolveSenderID reads the notification sender from the node properties. An absent property
-// yields an empty ID, which SendEmail rejects: a node must name the provider it sends through.
+// resolveSenderID returns the sender the node names, or the default email sender when it names none.
+// It returns an empty ID when neither is set.
 func (e *emailExecutor) resolveSenderID(ctx *providers.NodeContext) (string, error) {
-	raw, ok := ctx.NodeProperties[propertyKeyNotificationSenderID]
+	if raw, ok := ctx.NodeProperties[propertyKeyNotificationSenderID]; ok {
+		senderID, ok := raw.(string)
+		if !ok {
+			return "", fmt.Errorf("invalid type for %s: expected string, got %T with value %v",
+				propertyKeyNotificationSenderID, raw, raw)
+		}
+		if senderID = strings.TrimSpace(senderID); senderID != "" {
+			return senderID, nil
+		}
+	}
+	return e.defaultSenderID(ctx)
+}
+
+// defaultSenderID reads the default email sender from the notification section, or "" when none is set.
+func (e *emailExecutor) defaultSenderID(ctx *providers.NodeContext) (string, error) {
+	if e.serverConfig == nil {
+		return "", nil
+	}
+	value, svcErr := e.serverConfig.GetMergedConfig(ctx.Context, string(serverconfig.ConfigNameNotification))
+	if svcErr != nil {
+		return "", fmt.Errorf("failed to read the default email sender: %s", svcErr.Code)
+	}
+	section, ok := value.(notificationconfig.NotificationSectionConfig)
 	if !ok {
 		return "", nil
 	}
-	senderID, ok := raw.(string)
-	if !ok {
-		return "", fmt.Errorf("invalid type for %s: expected string, got %T with value %v",
-			propertyKeyNotificationSenderID, raw, raw)
-	}
-	return senderID, nil
+	return strings.TrimSpace(section.DefaultEmailSenderID), nil
 }
 
 // resolveRecipientEmail resolves the address the email is sent to.

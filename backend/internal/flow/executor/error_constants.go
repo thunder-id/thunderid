@@ -528,7 +528,7 @@ var (
 		},
 	}
 
-	// ErrEmailProviderNotConfigured is returned when no email provider is configured.
+	// ErrEmailProviderNotConfigured is returned when an email step has no usable email provider.
 	ErrEmailProviderNotConfigured = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "FET-1038",
@@ -537,8 +537,9 @@ var (
 			DefaultValue: "Email provider is not configured",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "flows.executor.errors.email_provider_not_configured_desc",
-			DefaultValue: "The email notification provider has not been configured",
+			Key: "flows.executor.errors.email_provider_not_configured_desc",
+			DefaultValue: "The Send Email step has no usable email provider. " +
+				"Select one on the step, or set a default email sender",
 		},
 	}
 

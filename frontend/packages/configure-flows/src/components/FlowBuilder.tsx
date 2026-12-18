@@ -7,7 +7,7 @@ import {
   QueryErrorNotice,
   ResourceDeployStatus,
 } from '@thunderid/components';
-import {useEmailProviders, useIdentityProviders, useSMSProviders} from '@thunderid/configure-connections';
+import {useIdentityProviders, useSMSProviders} from '@thunderid/configure-connections';
 import {useOrganizationAccess} from '@thunderid/configure-resource-sharing';
 import {useProjectScope} from '@thunderid/configure-projects';
 import {isRecordLocked, useCapabilitiesContext} from '@thunderid/contexts';
@@ -182,7 +182,6 @@ function FlowBuilder() {
   // Auto-assign connections for executor nodes with placeholder IDP/sender IDs
   const {data: identityProviders, isPending: isIdentityProvidersPending} = useIdentityProviders();
   const {data: smsProviders, isPending: isSMSProvidersPending} = useSMSProviders();
-  const {data: emailProviders, isPending: isEmailProvidersPending} = useEmailProviders();
   const hasAutoAssignedRef = useRef<boolean>(false);
 
   useEffect(() => {
@@ -192,7 +191,7 @@ function FlowBuilder() {
 
     // Wait until every data source has settled. A source whose read failed has no data, and each
     // branch below skips its executors in that case, so one failed read cannot block the others.
-    if (isIdentityProvidersPending || isSMSProvidersPending || isEmailProvidersPending) {
+    if (isIdentityProvidersPending || isSMSProvidersPending) {
       return;
     }
 
@@ -209,7 +208,6 @@ function FlowBuilder() {
         const resolved = resolveConnectionProperty(executorName, stepData?.properties, {
           identityProviders,
           smsProviders,
-          emailProviders,
         });
         if (!resolved) return node;
 
@@ -233,10 +231,8 @@ function FlowBuilder() {
   }, [
     identityProviders,
     smsProviders,
-    emailProviders,
     isIdentityProvidersPending,
     isSMSProvidersPending,
-    isEmailProvidersPending,
     nodes.length,
     setNodes,
   ]);
@@ -343,9 +339,8 @@ function FlowBuilder() {
       isLoadingExistingFlow ||
       isIdentityProvidersPending ||
       isSMSProvidersPending ||
-      isEmailProvidersPending ||
       hasUnpositionedNodes(nodes);
-  }, [isLoadingExistingFlow, isIdentityProvidersPending, isSMSProvidersPending, isEmailProvidersPending, nodes]);
+  }, [isLoadingExistingFlow, isIdentityProvidersPending, isSMSProvidersPending, nodes]);
 
   const hasInteractedRef = useRef<boolean>(false);
   // How many interactions there have been, and how many there were when the last save was sent, so an

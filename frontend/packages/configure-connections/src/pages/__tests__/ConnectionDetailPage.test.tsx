@@ -1755,7 +1755,7 @@ describe('ConnectionDetailPage default email sender', () => {
   it('describes what deleting an email provider affects instead of logins', () => {
     render(<ConnectionDetailPage />);
     fireEvent.click(screen.getByTestId('connection-tab-advanced'));
-    expect(screen.getByText(/It cannot be deleted while a flow sends email through it/)).toBeInTheDocument();
+    expect(screen.getByText(/It cannot be deleted while a flow step selects it/)).toBeInTheDocument();
     expect(screen.queryByText(/stop accepting logins/)).not.toBeInTheDocument();
   });
 });
