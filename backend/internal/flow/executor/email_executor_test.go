@@ -19,12 +19,15 @@ import (
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/notification"
 	notifcm "github.com/thunder-id/thunderid/internal/notification/common"
+	notificationconfig "github.com/thunder-id/thunderid/internal/notification/config"
 	"github.com/thunder-id/thunderid/internal/notificationtemplate"
+	"github.com/thunder-id/thunderid/internal/serverconfig"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/tests/mocks/authnprovider/managermock"
 	"github.com/thunder-id/thunderid/tests/mocks/entityprovidermock"
 	"github.com/thunder-id/thunderid/tests/mocks/flow/coremock"
 	"github.com/thunder-id/thunderid/tests/mocks/notification/notificationmock"
+	"github.com/thunder-id/thunderid/tests/mocks/serverconfigmock"
 )
 
 // Flow template property values (used directly as template handles).
@@ -33,6 +36,7 @@ const (
 	emailUserInviteHandle   = "user-invite"
 	emailSelfRegProperty    = "self-registration"
 	emailSelfRegHandle      = "self-registration"
+	testDefaultSenderID     = "default-sender"
 )
 
 type EmailExecutorTestSuite struct {
@@ -42,6 +46,7 @@ type EmailExecutorTestSuite struct {
 	mockTemplateRenderer *notificationTemplateRendererMock
 	mockEntityProvider   *entityprovidermock.EntityProviderInterfaceMock
 	mockAuthnProvider    *managermock.AuthnProviderManagerMock
+	mockServerConfig     *serverconfigmock.ServerConfigServiceMock
 	executor             *emailExecutor
 }
 
@@ -52,6 +57,9 @@ func (suite *EmailExecutorTestSuite) SetupTest() {
 	suite.mockTemplateRenderer = newNotificationTemplateRendererMock(suite.T())
 	suite.mockEntityProvider = entityprovidermock.NewEntityProviderInterfaceMock(suite.T())
 	suite.mockAuthnProvider = managermock.NewAuthnProviderManagerMock(suite.T())
+	suite.mockServerConfig = serverconfigmock.NewServerConfigServiceMock(suite.T())
+	suite.mockServerConfig.On("GetMergedConfig", mock.Anything, string(serverconfig.ConfigNameNotification)).
+		Return(notificationconfig.NotificationSectionConfig{DefaultEmailSenderID: testDefaultSenderID}, nil).Maybe()
 
 	suite.mockFlowFactory.On("CreateExecutor",
 		ExecutorNameEmailExecutor,
@@ -69,6 +77,7 @@ func (suite *EmailExecutorTestSuite) SetupTest() {
 		suite.mockTemplateRenderer,
 		suite.mockEntityProvider,
 		suite.mockAuthnProvider,
+		suite.mockServerConfig,
 	)
 }
 
@@ -111,7 +120,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_UserInviteTemplate_Suc
 		Body:    "<html><body>Complete Registration</body></html>",
 		IsHTML:  true,
 	}
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", expectedEmail).
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, expectedEmail).
 		Return((*tidcommon.ServiceError)(nil))
 
 	resp, err := suite.executor.Execute(ctx)
@@ -160,7 +169,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_SelfRegistration_Invit
 		Body:    "<html><body>Click to register</body></html>",
 		IsHTML:  true,
 	}
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", expectedEmail).
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, expectedEmail).
 		Return((*tidcommon.ServiceError)(nil))
 
 	resp, err := suite.executor.Execute(ctx)
@@ -211,7 +220,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_UsesRuntimeRecipientOv
 		Body:    "<html><body>Complete Registration</body></html>",
 		IsHTML:  true,
 	}
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", expectedEmail).
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, expectedEmail).
 		Return((*tidcommon.ServiceError)(nil))
 
 	resp, err := suite.executor.Execute(ctx)
@@ -258,7 +267,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_EmailFromRuntimeData()
 		Body:    "<html><body>Complete Registration</body></html>",
 		IsHTML:  true,
 	}
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", expectedEmail).
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, expectedEmail).
 		Return((*tidcommon.ServiceError)(nil))
 
 	resp, err := suite.executor.Execute(ctx)
@@ -323,7 +332,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_MissingInviteLink() {
 		Body:    "<html><body>Complete Registration</body></html>",
 		IsHTML:  true,
 	}
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", expectedEmail).
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, expectedEmail).
 		Return((*tidcommon.ServiceError)(nil))
 
 	resp, err := suite.executor.Execute(ctx)
@@ -365,7 +374,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_SelfRegistration_Missi
 		Body:    "<html><body>Click to register</body></html>",
 		IsHTML:  true,
 	}
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", expectedEmail).
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, expectedEmail).
 		Return((*tidcommon.ServiceError)(nil))
 
 	resp, err := suite.executor.Execute(ctx)
@@ -499,7 +508,8 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_NilTemplateRenderer() 
 		mock.Anything,
 	).Return(mockBaseExecutor)
 
-	noServiceExecutor := newEmailExecutor(mockFactory, suite.mockNotifSenderSvc, nil, suite.mockEntityProvider, nil)
+	noServiceExecutor := newEmailExecutor(mockFactory, suite.mockNotifSenderSvc, nil, suite.mockEntityProvider,
+		nil, nil)
 
 	ctx := &providers.NodeContext{
 		ExecutionID:  "test-execution-id",
@@ -564,7 +574,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_ClientError() {
 		Body:    "<html><body>Complete Registration</body></html>",
 		IsHTML:  true,
 	}
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", expectedEmail).
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, expectedEmail).
 		Return(&notification.ErrorInvalidProvider)
 
 	resp, err := suite.executor.Execute(ctx)
@@ -595,7 +605,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_BestEffortCompletesWhe
 	suite.mockTemplateRenderer.On("Resolve", mock.Anything, notificationtemplate.ChannelTypeEmail,
 		emailUserInviteHandle, mock.Anything).
 		Return(&notificationtemplate.ResolvedContent{Subject: "s", Body: "b"}, nil)
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", mock.Anything).
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, mock.Anything).
 		Return(&notification.ErrorMessageDeliveryFailed)
 
 	resp, err := suite.executor.Execute(ctx)
@@ -608,17 +618,19 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_BestEffortCompletesWhe
 }
 
 func (suite *EmailExecutorTestSuite) TestExecute_SendMode_BestEffortCompletesWithoutAUsableProvider() {
-	for name, senderID := range map[string]string{"no sender named": "", "named sender unusable": "sender-1"} {
+	for name, senderID := range map[string]string{"default sender unusable": "", "named sender unusable": "sender-1"} {
 		suite.Run(name, func() {
 			suite.SetupTest()
 			properties := map[string]interface{}{"emailTemplate": emailUserInviteProperty, "bestEffort": true}
+			wantSender := testDefaultSenderID
 			if senderID != "" {
 				properties["senderId"] = senderID
+				wantSender = senderID
 			}
 			suite.mockTemplateRenderer.On("Resolve", mock.Anything, notificationtemplate.ChannelTypeEmail,
 				emailUserInviteHandle, mock.Anything).
 				Return(&notificationtemplate.ResolvedContent{Subject: "s", Body: "b"}, nil)
-			suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, senderID, mock.Anything).
+			suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, wantSender, mock.Anything).
 				Return(&notification.ErrorInvalidProvider).Once()
 
 			resp, err := suite.executor.Execute(bestEffortContext(properties))
@@ -695,7 +707,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_WithoutBestEffortASend
 	suite.mockTemplateRenderer.On("Resolve", mock.Anything, notificationtemplate.ChannelTypeEmail,
 		emailUserInviteHandle, mock.Anything).
 		Return(&notificationtemplate.ResolvedContent{Subject: "s", Body: "b"}, nil)
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", mock.Anything).
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, mock.Anything).
 		Return(&notification.ErrorInvalidProvider)
 
 	resp, err := suite.executor.Execute(ctx)
@@ -757,7 +769,8 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_ClientErrorsBecomeProv
 				Body:    "<html><body>Complete Registration</body></html>",
 				IsHTML:  true,
 			}
-			suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", expectedEmail).Return(tc.sendErr)
+			suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, expectedEmail).
+				Return(tc.sendErr)
 
 			resp, err := suite.executor.Execute(ctx)
 
@@ -808,7 +821,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_DeliveryFailureFailsTh
 		Body:    "<html><body>Complete Registration</body></html>",
 		IsHTML:  true,
 	}
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", expectedEmail).
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, expectedEmail).
 		Return(&notification.ErrorMessageDeliveryFailed)
 
 	resp, err := suite.executor.Execute(ctx)
@@ -827,7 +840,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_ServerErrorReturnsErro
 	suite.mockTemplateRenderer.On("Resolve", mock.Anything, notificationtemplate.ChannelTypeEmail,
 		emailUserInviteHandle, mock.Anything).
 		Return(&notificationtemplate.ResolvedContent{Subject: "s", Body: "b"}, nil)
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", mock.Anything).
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, mock.Anything).
 		Return(&tidcommon.InternalServerError)
 
 	resp, err := suite.executor.Execute(ctx)
@@ -862,7 +875,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_NoProviderConfigured_R
 		mock.Anything,
 	).Return(&notificationtemplate.ResolvedContent{Subject: "s", Body: "b"}, nil)
 
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", mock.Anything).
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, mock.Anything).
 		Return(&notification.ErrorSenderNotFound)
 
 	resp, err := suite.executor.Execute(ctx)
@@ -917,7 +930,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_NoProviderConfigured_U
 			suite.mockTemplateRenderer.On("Resolve", ctx.Context, notificationtemplate.ChannelTypeEmail,
 				emailUserInviteHandle, mock.Anything).
 				Return(&notificationtemplate.ResolvedContent{Subject: "s", Body: "b"}, nil)
-			suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", mock.Anything).
+			suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, mock.Anything).
 				Return(&notification.ErrorSenderNotFound)
 
 			resp, err := suite.executor.Execute(ctx)
@@ -960,7 +973,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_MissingRecipient_Undel
 	}
 }
 
-// A configured senderId is passed through to the sender service verbatim.
+// A configured senderId is used instead of the default sender.
 func (suite *EmailExecutorTestSuite) TestExecute_SendMode_ConfiguredSenderID() {
 	ctx := &providers.NodeContext{
 		ExecutionID:  "test-execution-id",
@@ -992,6 +1005,71 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_ConfiguredSenderID() {
 	suite.NoError(err)
 	suite.Equal(providers.ExecComplete, resp.Status)
 	suite.Equal(dataValueTrue, resp.AdditionalData[common.DataEmailSent])
+	suite.mockServerConfig.AssertNotCalled(suite.T(), "GetMergedConfig", mock.Anything, mock.Anything)
+}
+
+func (suite *EmailExecutorTestSuite) TestExecute_SendMode_BlankSenderIDUsesTheDefaultSender() {
+	ctx := bestEffortContext(map[string]interface{}{"emailTemplate": emailUserInviteProperty, "senderId": "  "})
+	suite.mockTemplateRenderer.On("Resolve", mock.Anything, notificationtemplate.ChannelTypeEmail,
+		emailUserInviteHandle, mock.Anything).
+		Return(&notificationtemplate.ResolvedContent{Subject: "s", Body: "b"}, nil)
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, mock.Anything).
+		Return((*tidcommon.ServiceError)(nil)).Once()
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecComplete, resp.Status)
+	suite.Equal(dataValueTrue, resp.AdditionalData[common.DataEmailSent])
+}
+
+func (suite *EmailExecutorTestSuite) TestExecute_SendMode_NoSenderAndNoDefaultSender() {
+	sections := map[string]any{
+		"default sender empty":       notificationconfig.NotificationSectionConfig{},
+		"notification section unset": nil,
+	}
+	for name, section := range sections {
+		for _, bestEffort := range []bool{false, true} {
+			suite.Run(fmt.Sprintf("%s, bestEffort %t", name, bestEffort), func() {
+				suite.SetupTest()
+				suite.mockServerConfig.ExpectedCalls = nil
+				suite.mockServerConfig.On("GetMergedConfig", mock.Anything,
+					string(serverconfig.ConfigNameNotification)).Return(section, nil).Once()
+				ctx := bestEffortContext(map[string]interface{}{
+					"emailTemplate": emailUserInviteProperty, "bestEffort": bestEffort})
+
+				resp, err := suite.executor.Execute(ctx)
+
+				suite.Require().NoError(err)
+				suite.Equal(dataValueFalse, resp.AdditionalData[common.DataEmailSent])
+				if bestEffort {
+					suite.Equal(providers.ExecComplete, resp.Status)
+					suite.Nil(resp.Error)
+				} else {
+					suite.Equal(providers.ExecFailure, resp.Status)
+					suite.Equal(ErrEmailProviderNotConfigured.Code, resp.Error.Code)
+				}
+				suite.mockTemplateRenderer.AssertNotCalled(suite.T(), "Resolve",
+					mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+				suite.mockNotifSenderSvc.AssertNotCalled(suite.T(), "SendEmail",
+					mock.Anything, mock.Anything, mock.Anything)
+			})
+		}
+	}
+}
+
+func (suite *EmailExecutorTestSuite) TestExecute_SendMode_DefaultSenderReadFails() {
+	suite.mockServerConfig.ExpectedCalls = nil
+	suite.mockServerConfig.On("GetMergedConfig", mock.Anything, string(serverconfig.ConfigNameNotification)).
+		Return(nil, &tidcommon.InternalServerError).Once()
+
+	ctx := bestEffortContext(map[string]interface{}{"emailTemplate": emailUserInviteProperty})
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.Error(err)
+	suite.Nil(resp)
+	suite.mockNotifSenderSvc.AssertNotCalled(suite.T(), "SendEmail", mock.Anything, mock.Anything, mock.Anything)
 }
 
 func (suite *EmailExecutorTestSuite) TestExecute_SendMode_NonStringSenderID_ReturnsError() {
@@ -1030,7 +1108,8 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_NilSenderService_Retur
 		mock.Anything,
 	).Return(mockBaseExecutor)
 
-	noSenderExecutor := newEmailExecutor(mockFactory, nil, suite.mockTemplateRenderer, suite.mockEntityProvider, nil)
+	noSenderExecutor := newEmailExecutor(mockFactory, nil, suite.mockTemplateRenderer, suite.mockEntityProvider,
+		nil, nil)
 
 	ctx := &providers.NodeContext{
 		ExecutionID:  "test-execution-id",
@@ -1110,9 +1189,10 @@ func (suite *EmailExecutorTestSuite) assertExecuteSendSuccess(ctx *providers.Nod
 	}, nil)
 
 	var sentEmail notifcm.EmailData
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", mock.Anything).Run(func(args mock.Arguments) {
-		sentEmail = args.Get(2).(notifcm.EmailData)
-	}).Return(nil)
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, mock.Anything).
+		Run(func(args mock.Arguments) {
+			sentEmail = args.Get(2).(notifcm.EmailData)
+		}).Return(nil)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -1232,7 +1312,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_ResolvesEmailFromForwa
 		Body:    "<html><body>Complete Registration</body></html>",
 		IsHTML:  true,
 	}
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", expectedEmail).
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, expectedEmail).
 		Return((*tidcommon.ServiceError)(nil))
 
 	resp, err := suite.executor.Execute(ctx)
@@ -1282,7 +1362,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_UsesNodePropertiesAndF
 		Body:    "<html><body>Magic Link</body></html>",
 		IsHTML:  true,
 	}
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", expectedEmail).
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, expectedEmail).
 		Return((*tidcommon.ServiceError)(nil))
 
 	resp, err := suite.executor.Execute(ctx)
@@ -1329,7 +1409,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_ResolvesEmailUsingConf
 		Body:    "<html><body>Complete Registration</body></html>",
 		IsHTML:  true,
 	}
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", expectedEmail).
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, expectedEmail).
 		Return((*tidcommon.ServiceError)(nil))
 
 	resp, err := suite.executor.Execute(ctx)
@@ -1381,7 +1461,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_ResolvesEmailFromEntit
 		Body:    "<html><body>Complete Registration</body></html>",
 		IsHTML:  true,
 	}
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", expectedEmail).
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID, expectedEmail).
 		Return((*tidcommon.ServiceError)(nil))
 
 	resp, err := suite.executor.Execute(ctx)
@@ -1528,7 +1608,8 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_NilEntityProvider_Retu
 		mock.Anything,
 	).Return(mockBaseExecutor)
 
-	noProviderExecutor := newEmailExecutor(mockFactory, suite.mockNotifSenderSvc, suite.mockTemplateRenderer, nil, nil)
+	noProviderExecutor := newEmailExecutor(mockFactory, suite.mockNotifSenderSvc, suite.mockTemplateRenderer,
+		nil, nil, nil)
 
 	ctx := &providers.NodeContext{
 		ExecutionID:  "test-execution-id",
@@ -1603,9 +1684,10 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_MissingEmailInputConfi
 		Body:    "Welcome",
 	}, nil)
 
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", mock.MatchedBy(func(d notifcm.EmailData) bool {
-		return len(d.To) == 1 && d.To[0] == "user@example.com"
-	})).Return(nil)
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID,
+		mock.MatchedBy(func(d notifcm.EmailData) bool {
+			return len(d.To) == 1 && d.To[0] == "user@example.com"
+		})).Return(nil)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -1645,9 +1727,10 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_ApplicationNameInTempl
 		Body:    "Welcome to Test App",
 	}, nil)
 
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", mock.MatchedBy(func(d notifcm.EmailData) bool {
-		return len(d.To) == 1 && d.To[0] == "user@example.com"
-	})).Return(nil)
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID,
+		mock.MatchedBy(func(d notifcm.EmailData) bool {
+			return len(d.To) == 1 && d.To[0] == "user@example.com"
+		})).Return(nil)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -1899,9 +1982,10 @@ func (suite *EmailExecutorTestSuite) expectEmail(recipient string) {
 	suite.mockTemplateRenderer.On("Resolve", mock.Anything, notificationtemplate.ChannelTypeEmail,
 		mock.Anything, mock.Anything).
 		Return(&notificationtemplate.ResolvedContent{Subject: "Code", Body: "code"}, nil).Once()
-	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", mock.MatchedBy(func(email notifcm.EmailData) bool {
-		return len(email.To) == 1 && email.To[0] == recipient
-	})).Return((*tidcommon.ServiceError)(nil)).Once()
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, testDefaultSenderID,
+		mock.MatchedBy(func(email notifcm.EmailData) bool {
+			return len(email.To) == 1 && email.To[0] == recipient
+		})).Return((*tidcommon.ServiceError)(nil)).Once()
 }
 
 // testDeliveryEmail is the address the delivered-recipients tests send to.

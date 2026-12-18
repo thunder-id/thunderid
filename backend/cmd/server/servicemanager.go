@@ -522,6 +522,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 			AuthzDetailProvider:    authzDetailService,
 			SharingService:         sharingService,
 			DeviceCodeVerifier:     deviceCodeVerifier,
+			ServerConfig:           serverConfigService,
 			OutboundClients:        outboundClients,
 		},
 		interceptor.InterceptorDependencies{},

@@ -82,9 +82,12 @@ vi.mock('../../../../hooks/useValidationStatus', () => ({
 const mockIdentityProviders = vi.fn<() => {data: unknown[]; isLoading: boolean}>();
 const mockSMSProviders = vi.fn<() => {data: unknown[]; isLoading: boolean}>();
 const mockEmailProviders = vi.fn<() => {data?: unknown[]; isLoading: boolean; isError?: boolean}>();
+const mockNotificationConfig =
+  vi.fn<() => {data?: {merged?: {defaultEmailSenderId?: string}}; isLoading: boolean; isError: boolean}>();
 vi.mock('@thunderid/configure-connections', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/configure-connections')>()),
   useEmailProviders: () => mockEmailProviders(),
+  useGetNotificationConfig: () => mockNotificationConfig(),
   useIdentityProviders: () => mockIdentityProviders(),
   useSMSProviders: () => mockSMSProviders(),
   useConnectionInstances: () => ({data: [], isLoading: false, isSuccess: true, error: null, refetch: vi.fn()}),
@@ -172,6 +175,7 @@ describe('ExecutionExtendedProperties', () => {
       data: [],
       isLoading: false,
     });
+    mockNotificationConfig.mockReturnValue({data: {merged: {}}, isLoading: false, isError: false});
   });
 
   describe('Google Federation Executor', () => {
@@ -1029,6 +1033,89 @@ describe('ExecutionExtendedProperties', () => {
 
       expect(screen.getByText('flows:core.executions.email.sender.noSenders')).toBeInTheDocument();
       expect(screen.queryByText('flows:core.executions.email.sender.loadError')).not.toBeInTheDocument();
+    });
+
+    describe('default email sender', () => {
+      const providers = [
+        {id: 'smtp-1', name: 'Main SMTP'},
+        {id: 'smtp-2', name: 'Backup SMTP'},
+      ];
+      const withSender = (senderId: string) =>
+        ({
+          ...emailResource,
+          data: {
+            ...(emailResource as unknown as {data: object}).data,
+            properties: {emailTemplate: '', senderId},
+          },
+        }) as unknown as Resource;
+
+      beforeEach(() => {
+        mockEmailProviders.mockReturnValue({data: providers, isLoading: false});
+      });
+
+      it('should name the default sender a step without a provider uses', () => {
+        mockNotificationConfig.mockReturnValue({
+          data: {merged: {defaultEmailSenderId: 'smtp-1'}},
+          isLoading: false,
+          isError: false,
+        });
+
+        render(<ExecutionExtendedProperties resource={emailResource} onChange={mockOnChange} />);
+
+        expect(screen.getByText('flows:core.executions.email.sender.defaultNamed')).toBeInTheDocument();
+        expect(screen.queryByText('flows:core.executions.email.sender.noDefaultSender')).not.toBeInTheDocument();
+      });
+
+      it('should warn that a step without a provider sends nothing when no default sender is set', () => {
+        render(<ExecutionExtendedProperties resource={emailResource} onChange={mockOnChange} />);
+
+        expect(screen.getByText('flows:core.executions.email.sender.defaultNotSet')).toBeInTheDocument();
+        expect(screen.getByText('flows:core.executions.email.sender.noDefaultSender')).toBeInTheDocument();
+      });
+
+      it('should not claim the default is unset when it names a provider the list does not hold', () => {
+        mockNotificationConfig.mockReturnValue({
+          data: {merged: {defaultEmailSenderId: 'smtp-9'}},
+          isLoading: false,
+          isError: false,
+        });
+
+        render(<ExecutionExtendedProperties resource={emailResource} onChange={mockOnChange} />);
+
+        expect(screen.getByText('flows:core.executions.email.sender.default')).toBeInTheDocument();
+        expect(screen.queryByText('flows:core.executions.email.sender.noDefaultSender')).not.toBeInTheDocument();
+      });
+
+      it('should not warn when the step names its own provider', () => {
+        render(<ExecutionExtendedProperties resource={withSender('smtp-2')} onChange={mockOnChange} />);
+
+        expect(screen.getByText('Backup SMTP')).toBeInTheDocument();
+        expect(screen.queryByText('flows:core.executions.email.sender.noDefaultSender')).not.toBeInTheDocument();
+      });
+
+      it('should not claim the default is unset when it cannot be read', () => {
+        mockNotificationConfig.mockReturnValue({data: undefined, isLoading: false, isError: true});
+
+        render(<ExecutionExtendedProperties resource={emailResource} onChange={mockOnChange} />);
+
+        expect(screen.getByText('flows:core.executions.email.sender.default')).toBeInTheDocument();
+        expect(screen.queryByText('flows:core.executions.email.sender.noDefaultSender')).not.toBeInTheDocument();
+      });
+
+      it('should clear the step provider when the default sender is chosen', async () => {
+        mockNotificationConfig.mockReturnValue({
+          data: {merged: {defaultEmailSenderId: 'smtp-1'}},
+          isLoading: false,
+          isError: false,
+        });
+        const resource = withSender('smtp-2');
+        render(<ExecutionExtendedProperties resource={resource} onChange={mockOnChange} />);
+
+        await userEvent.click(screen.getByText('Backup SMTP'));
+        await userEvent.click(screen.getByRole('option', {name: 'flows:core.executions.email.sender.defaultNamed'}));
+
+        expect(mockOnChange).toHaveBeenCalledWith('data.properties.senderId', '', resource);
+      });
     });
 
     it('should preserve a template handle it does not know about', async () => {

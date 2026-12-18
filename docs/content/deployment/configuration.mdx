@@ -1055,7 +1055,7 @@ Treat `attribute_cache.encryption.enabled` as a set-once value. It is applied on
 If you are upgrading from an earlier release, remove the `email.smtp` block from `deployment.yaml`, or `configuration.email.smtp` from your Helm values. The server does not start while `deployment.yaml` has an `email` block, and the Helm chart does not render while `configuration.email.smtp.host` is set. To move those settings to an email provider, see [Migrate From `email.smtp`](../../guides/notifications/email-providers#migrate-from-emailsmtp).
 :::
 
-Server-sent email that is not part of a flow, such as the automatic account-lock notice, goes through the default email sender. See [Notification Defaults](#notification-defaults).
+Server-sent email that is not part of a flow, such as the automatic account-lock notice, goes through the default email sender. So does email from a flow step that selects no provider. See [Notification Defaults](#notification-defaults).
 
 ## Notification Configuration
 
@@ -1353,7 +1353,7 @@ If the agent onboarding default is absent, or its flow cannot be found, the Cons
 
 ## Notification Defaults
 
-Names the email provider for server-sent email that no flow node sends, such as the automatic account-lock notice. Flow email nodes still select their own provider. The setting is stored in the server-config `notification` section, not in `deployment.yaml`, and is separate from the `notification.otp` settings in [Notification Configuration](#notification-configuration).
+Names the default email sender. It sends server-sent email that no flow node sends, such as the automatic account-lock notice, and the email of every flow email node that selects no provider. A node that selects a provider sends through that one. The setting is stored in the server-config `notification` section, not in `deployment.yaml`, and is separate from the `notification.otp` settings in [Notification Configuration](#notification-configuration).
 
 | Field | Description |
 |-------|-------------|
@@ -1361,7 +1361,7 @@ Names the email provider for server-sent email that no flow node sends, such as 
 
 The section has no other field. A runtime update with an unknown field is rejected with `SCF-1003`, and a declarative document with one stops the server at startup.
 
-<ProductName /> ships no default sender. Until one is set, server-sent email is not delivered and the server logs a warning, but the action that triggered it, such as a lock, is unaffected. The value is read each time an email is sent, so a runtime update applies without a restart; a declarative change applies after a restart. To create a provider and find its ID, see [Configure an Email Provider](../../guides/notifications/email-providers).
+<ProductName /> ships no default sender. Until one is set, server-sent email is not delivered and the server logs a warning, but the action that triggered it, such as a lock, is unaffected. A flow email node that selects no provider also sends nothing and logs a warning; see [Notifications](../../guides/flows/advanced-configurations#notifications) for what the flow does then. The value is read each time an email is sent, so a runtime update applies without a restart; a declarative change applies after a restart. To create a provider and find its ID, see [Configure an Email Provider](../../guides/notifications/email-providers).
 
 Set it in either of these ways:
 

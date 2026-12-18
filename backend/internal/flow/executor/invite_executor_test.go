@@ -597,7 +597,7 @@ func (suite *InviteExecutorTestSuite) TestExecute_PinnedContactRecordsOnlyAfterV
 	invite := newInviteExecutor(factory)
 	sender := notificationmock.NewNotificationSenderServiceInterfaceMock(suite.T())
 	renderer := newNotificationTemplateRendererMock(suite.T())
-	email := newEmailExecutor(factory, sender, renderer, nil, nil)
+	email := newEmailExecutor(factory, sender, renderer, nil, nil, nil)
 	pin := providers.AttributeVerificationPin{Subject: "user-a", Attribute: "workEmail",
 		Value: "User@example.com", Channel: providers.VerificationChannelEmail}
 	provider.On("PrepareAttributeVerification", mock.Anything, existingRequest(pin.Subject, pin.Attribute)).
@@ -605,7 +605,7 @@ func (suite *InviteExecutorTestSuite) TestExecute_PinnedContactRecordsOnlyAfterV
 	provider.On("RecordAttributeVerification", mock.Anything, pin).Return(nil).Once()
 	renderer.On("Resolve", mock.Anything, notificationtemplate.ChannelTypeEmail, "verify-email", mock.Anything).
 		Return(&notificationtemplate.ResolvedContent{Subject: "Verify", Body: "link"}, nil).Once()
-	sender.On("SendEmail", mock.Anything, "", mock.MatchedBy(func(sent notifcm.EmailData) bool {
+	sender.On("SendEmail", mock.Anything, "smtp-1", mock.MatchedBy(func(sent notifcm.EmailData) bool {
 		return len(sent.To) == 1 && sent.To[0] == pin.Value
 	})).Return((*tidcommon.ServiceError)(nil)).Once()
 	ctx := selfPrepareContext(pin.Subject, map[string]string{"attribute": pin.Attribute}, map[string]string{})
@@ -628,7 +628,8 @@ func (suite *InviteExecutorTestSuite) TestExecute_PinnedContactRecordsOnlyAfterV
 	suite.NotContains(generated.AdditionalData, common.DataInviteLink)
 
 	ctx.ExecutorMode = ExecutorModeSend
-	ctx.NodeProperties = map[string]interface{}{propertyKeyEmailTemplate: "verify-email"}
+	ctx.NodeProperties = map[string]interface{}{propertyKeyEmailTemplate: "verify-email",
+		propertyKeyNotificationSenderID: "smtp-1"}
 	delivered, err := email.Execute(ctx)
 	suite.Require().NoError(err)
 	suite.Require().Equal(providers.ExecComplete, delivered.Status, "the link must go to the pinned address")

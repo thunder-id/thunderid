@@ -16,7 +16,6 @@ import {getInputIdentifier, INPUT_ELEMENT_TYPES} from '../utils/inputTypeMapping
 import {isParentOrganizationUnitUnset} from '../utils/parentOrganizationUnit';
 
 /** Placeholder a flow template carries until a sender is assigned. */
-const SENDER_ID_PLACEHOLDER = '{{SENDER_ID}}';
 
 /**
  * A single field that must have a non-empty value on a resource.
@@ -190,35 +189,6 @@ export const VALIDATION_RULES: ValidationRuleDefinition[] = [
       {name: 'data.properties.connectionId', errorMessageKey: 'flows:core.validation.fields.input.connectionId'},
     ],
     generalMessageKey: 'flows:core.validation.fields.executor.general',
-  },
-  // Email executor. A node without a provider cannot send: email providers are configured only
-  // through the connections API and there is no deployment-wide default. A plain field rule would
-  // miss the unresolved {{SENDER_ID}} placeholder that shipped templates carry, so check both.
-  {
-    match: (r) => (r as {data?: StepData}).data?.action?.executor?.name === ExecutionTypes.EmailExecutor,
-    fields: [],
-    generalMessageKey: 'flows:core.validation.fields.executor.general',
-    customValidator: (resource: Resource): Notification | null => {
-      const senderId = ((resource as {data?: StepData}).data?.properties as {senderId?: string} | undefined)?.senderId;
-
-      if (senderId && senderId !== SENDER_ID_PLACEHOLDER) {
-        return null;
-      }
-
-      const notification = new Notification(
-        `${resource.id}_EMAIL_NO_SENDER`,
-        createElement(Trans, {
-          i18nKey: 'flows:core.validation.fields.email.noSender',
-          values: {id: resource.id},
-          components: {code: createElement('code')},
-        }),
-        NotificationType.ERROR,
-      );
-
-      notification.addResource(resource);
-
-      return notification;
-    },
   },
   // OTP executor
   {
