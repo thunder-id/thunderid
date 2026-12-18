@@ -51,6 +51,11 @@ on:
         required: false
         type: boolean
         default: true
+      previous_release:
+        description: 'Explicit previous release tag to base release notes on (e.g. v2.0.0-m1). Overrides automatic ancestry-based selection.'
+        required: false
+        type: string
+        default: ''
 
 # Add permissions to allow pushing tags and packages
 permissions:
@@ -1139,63 +1144,88 @@ jobs:
         with:
           script: |
             const currentTag = '${{ needs.resolve.outputs.version }}';
+            const overrideInput = '${{ github.event.inputs.previous_release }}';
 
             try {
-              // Get only the 2 most recent releases (current + previous)
-              const { data: releases } = await github.rest.repos.listReleases({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                per_page: 2
-              });
-
-              console.log(`Found ${releases.length} recent release(s)`);
-
-              // Find the previous release (skip the current one if it exists)
-              let previousTag = null;
-
-              if (releases.length === 0) {
-                console.log('No previous releases found - this is the first release');
-              } else if (releases.length === 1) {
-                // Only one release exists
-                if (releases[0].tag_name === currentTag) {
-                  console.log('Current release found, but no previous release exists');
-                } else {
-                  previousTag = releases[0].tag_name;
-                  console.log(`Previous release tag: ${previousTag}`);
-                }
-              } else {
-                // Two or more releases exist
-                if (releases[0].tag_name === currentTag) {
-                  // Current release is the most recent, use the second one
-                  previousTag = releases[1].tag_name;
-                  console.log(`Current release found at position 0, using position 1: ${previousTag}`);
-                } else {
-                  // Current release doesn't exist yet or is not the most recent
-                  previousTag = releases[0].tag_name;
-                  console.log(`Using most recent release: ${previousTag}`);
-                }
+              // Fetch all releases (paginated)
+              const allReleases = [];
+              let page = 1;
+              const perPage = 100;
+              while (true) {
+                const { data: releases } = await github.rest.repos.listReleases({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  per_page: perPage,
+                  page: page
+                });
+                if (releases.length === 0) break;
+                allReleases.push(...releases);
+                if (releases.length < perPage) break;
+                page++;
               }
 
-              if (previousTag !== null && previousTag !== undefined) {
+              console.log(`Found ${allReleases.length} release(s) total`);
+
+              // Determine previous tag
+              let previousTag = null;
+              let source = 'ancestry';
+
+              // If override provided, verify it exists and use it
+              if (overrideInput && overrideInput.trim()) {
+                const overrideTag = overrideInput.trim();
+                const exists = allReleases.some(r => r.tag_name === overrideTag);
+                if (!exists) {
+                  core.setFailed(`Override previous_release "${overrideTag}" does not exist in the release list`);
+                  return '';
+                }
+                previousTag = overrideTag;
+                source = 'override';
+              } else {
+                // Filter releases that are ancestors of HEAD (current commit)
+                const { execSync } = require('child_process');
+                const ancestorReleases = [];
+                for (const release of allReleases) {
+                  if (release.tag_name === currentTag) continue;
+                  try {
+                    // git merge-base --is-ancestor <tag> HEAD returns 0 if tag is ancestor
+                    execSync(`git merge-base --is-ancestor ${release.tag_name} HEAD`, { stdio: 'ignore' });
+                    ancestorReleases.push(release);
+                  } catch {
+                    // Not an ancestor, skip
+                  }
+                }
+
+                console.log(`Ancestor releases: ${ancestorReleases.map(r => r.tag_name).join(', ') || 'none'}`);
+
+                if (ancestorReleases.length > 0) {
+                  // Sort by semver (highest first) to pick closest earlier ancestor
+                  ancestorReleases.sort((a, b) => compareSemver(b.tag_name, a.tag_name));
+                  previousTag = ancestorReleases[0].tag_name;
+                }
+                // If no ancestors, previousTag stays null (generate notes from beginning)
+              }
+
+              // Log the chosen base prominently
+              if (previousTag) {
+                console.log(`Base release for release notes: ${previousTag} (source: ${source})`);
                 console.log(`Will compare ${previousTag}...${currentTag}`);
+              } else {
+                console.log(`Base release for release notes: (none - generating from beginning)`);
               }
 
               // Generate release notes
-              // Build the request parameters conditionally
               const releaseNotesParams = {
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 tag_name: currentTag,
               };
 
-              // Only include previous_tag_name if it exists
-              if (previousTag !== null && previousTag !== undefined) {
+              if (previousTag) {
                 releaseNotesParams.previous_tag_name = previousTag;
               }
 
               const { data } = await github.rest.repos.generateReleaseNotes(releaseNotesParams);
 
-              // Only save to file if we have actual content
               const releaseNotesBody = data.body || '';
               if (releaseNotesBody.trim().length > 0) {
                 const fs = require('fs');
@@ -1209,8 +1239,41 @@ jobs:
               return releaseNotesBody;
             } catch (error) {
               console.log('⚠️ Could not generate release notes:', error.message);
-              // Return empty string if generation fails (e.g., for first release)
               return '';
+            }
+
+            // Semver comparison: returns >0 if a > b, <0 if a < b, 0 if equal
+            function compareSemver(a, b) {
+              // Strip leading 'v'
+              a = a.replace(/^v/, '');
+              b = b.replace(/^v/, '');
+
+              // Parse major.minor.patch[-prerelease]
+              const parse = (v) => {
+                const match = v.match(/^(\d+)\.(\d+)\.(\d+)(?:-([^+]+))?/);
+                if (!match) return { major: 0, minor: 0, patch: 0, pre: '' };
+                return {
+                  major: parseInt(match[1], 10),
+                  minor: parseInt(match[2], 10),
+                  patch: parseInt(match[3], 10),
+                  pre: match[4] || ''
+                };
+              };
+
+              const A = parse(a);
+              const B = parse(b);
+
+              if (A.major !== B.major) return A.major - B.major;
+              if (A.minor !== B.minor) return A.minor - B.minor;
+              if (A.patch !== B.patch) return A.patch - B.patch;
+
+              // Prerelease handling: stable > prerelease
+              // Among prereleases, compare alphanumerically
+              if (A.pre && !B.pre) return -1;
+              if (!A.pre && B.pre) return 1;
+              if (A.pre && B.pre) return A.pre.localeCompare(B.pre, undefined, { numeric: true, sensitivity: 'base' });
+
+              return 0;
             }
 
       - name: 📝 Extract README Content for Release
