@@ -292,6 +292,10 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	fatalOnError(ctx, logger, err, "Failed to initialize server config service")
 	exporters = append(exporters, serverConfigExporter)
 
+	// The resource service clears the default resource server section when it deletes the resource server it names.
+	err = resource.SetServerConfigProvider(resourceService, serverConfigService)
+	fatalOnError(ctx, logger, err, "Failed to inject the server config provider into the resource service")
+
 	// CORS origins come from the server-config cors section.
 	cors.InitializeDynamicMatcher(serverConfigService)
 

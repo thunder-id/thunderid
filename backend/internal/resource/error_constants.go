@@ -558,6 +558,10 @@ var (
 	// dependency registry has been injected.
 	errDependencyRegistryNotSet = errors.New("dependency registry not set")
 
+	// errServerConfigProviderNotSet is returned when a resource server is deleted before the server config
+	// provider is injected, since the default resource server setting cannot be checked.
+	errServerConfigProviderNotSet = errors.New("server config provider not set")
+
 	// errNilEventBus is returned when the service is initialized without the event bus it audits on.
 	errNilEventBus = errors.New("the resource service needs an event bus")
 

@@ -21,6 +21,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/connection/authzenpdp"
 	oupkg "github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/revocation"
+	"github.com/thunder-id/thunderid/internal/serverconfig"
 	"github.com/thunder-id/thunderid/internal/sharing"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
@@ -31,6 +32,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 	"github.com/thunder-id/thunderid/tests/mocks/oumock"
 	"github.com/thunder-id/thunderid/tests/mocks/resourcedependencymock"
+	"github.com/thunder-id/thunderid/tests/mocks/serverconfigmock"
 	"github.com/thunder-id/thunderid/tests/mocks/sharingmock"
 	"github.com/thunder-id/thunderid/tests/mocks/sysauthzmock"
 )
@@ -177,6 +179,7 @@ func (suite *ResourceServiceTestSuite) SetupTest() {
 		allowAllAuthz(suite.T()), suite.mockSharing,
 	)
 	suite.NoError(err)
+	suite.useServerConfig(emptyServerConfigProvider{})
 	// The resource service is its own dependency provider: deletion consults the registry, which
 	// resolves resource/action dependents back through the service.
 	suite.service.SetDependencyRegistry(resourcedependency.Initialize(suite.service))
@@ -6567,6 +6570,407 @@ func (suite *ResourceServiceTestSuite) TestGetResourceDependencies_OUWithoutReso
 	suite.NoError(err)
 	suite.NotNil(deps)
 	suite.Empty(deps)
+}
+
+// emptyServerConfigProvider reports no default resource server and accepts every update, for the tests that do not
+// look at the default resource server setting.
+type emptyServerConfigProvider struct{}
+
+func (emptyServerConfigProvider) GetConfig(
+	context.Context, serverconfig.ConfigName) (serverconfig.ServerConfigLayers, *tidcommon.ServiceError) {
+	return serverconfig.ServerConfigLayers{
+		ReadOnly: DefaultResourceServerConfig{},
+		Writable: DefaultResourceServerConfig{},
+	}, nil
+}
+
+func (emptyServerConfigProvider) UpdateConfig(
+	context.Context, serverconfig.ConfigName, serverconfig.ConfigUpdater) *tidcommon.ServiceError {
+	return nil
+}
+
+// useServerConfig binds provider as the service's server config provider.
+func (suite *ResourceServiceTestSuite) useServerConfig(provider serverConfigProvider) {
+	suite.Require().NoError(SetServerConfigProvider(suite.service, provider))
+}
+
+func (suite *ResourceServiceTestSuite) TestSetServerConfigProvider() {
+	suite.NoError(SetServerConfigProvider(suite.service, emptyServerConfigProvider{}))
+	suite.Error(SetServerConfigProvider(NewResourceServiceInterfaceMock(suite.T()), emptyServerConfigProvider{}))
+	suite.Error(SetServerConfigProvider(suite.service, nil))
+}
+
+// clearing matches the updater that clears the default resource server setting for the resource server id.
+func clearing(id string) any {
+	return mock.MatchedBy(func(updater serverconfig.ConfigUpdater) bool {
+		clear, ok := updater.(*clearDefaultResourceServer)
+		return ok && clear.resourceServerID == id
+	})
+}
+
+// serverConfigWithDefault injects a server config service whose default resource server section holds the given
+// declarative (read-only) and runtime (writable) layers.
+func (suite *ResourceServiceTestSuite) serverConfigWithDefault(
+	readOnly, writable string) *serverconfigmock.ServerConfigServiceMock {
+	configService := serverconfigmock.NewServerConfigServiceMock(suite.T())
+	configService.On("GetConfig", mock.Anything, serverconfig.ConfigNameDefaultResourceServer).
+		Return(serverconfig.ServerConfigLayers{
+			ReadOnly: DefaultResourceServerConfig{ResourceServerID: readOnly},
+			Writable: DefaultResourceServerConfig{ResourceServerID: writable},
+		}, nil)
+	suite.useServerConfig(configService)
+	return configService
+}
+
+// inTransactionKey marks a context that recordingTransactioner handed to a transaction function.
+type inTransactionKey struct{}
+
+// inTransaction reports whether ctx belongs to a transaction recordingTransactioner ran.
+func inTransaction(ctx context.Context) bool {
+	inTx, _ := ctx.Value(inTransactionKey{}).(bool)
+	return inTx
+}
+
+// recordingTransactioner marks the context it hands to the transaction function, and records whether the
+// function's result commits (nil) or rolls back (an error), as the database transactioner decides.
+type recordingTransactioner struct {
+	ran       bool
+	committed bool
+}
+
+func (r *recordingTransactioner) Transact(ctx context.Context, txFunc func(context.Context) error) error {
+	r.ran = true
+	err := txFunc(context.WithValue(ctx, inTransactionKey{}, true))
+	r.committed = err == nil
+	return err
+}
+
+// useRecordingTransactioner makes the service run its transactions through a recordingTransactioner.
+func (suite *ResourceServiceTestSuite) useRecordingTransactioner() *recordingTransactioner {
+	transactioner := &recordingTransactioner{}
+	suite.service.(*resourceService).transactioner = transactioner
+	return transactioner
+}
+
+// expectResourceServerDelete answers the lookups that precede the deletion of rs-123, a resource server without
+// children.
+func (suite *ResourceServiceTestSuite) expectResourceServerDelete() {
+	suite.mockStore.On("IsResourceServerDeclarative", "rs-123").Return(false)
+	suite.mockStore.On("GetResourceServer", mock.Anything, "rs-123").Return(providers.ResourceServer{}, nil)
+	suite.mockStore.On("CheckResourceServerHasDependencies", mock.Anything, "rs-123").Return(false, nil)
+}
+
+func (suite *ResourceServiceTestSuite) TestGetResourceDependencies_ResourceServerDefaultSetting() {
+	tests := []struct {
+		name         string
+		readOnly     string
+		writable     string
+		wantBehavior string
+	}{
+		{name: "runtime default names the resource server", writable: "rs-1",
+			wantBehavior: resourcedependency.BehaviorCascade},
+		{name: "declared default names the resource server", readOnly: "rs-1",
+			wantBehavior: resourcedependency.BehaviorRestrict},
+		{name: "declared default names the resource server over a runtime one", readOnly: "rs-1", writable: "rs-1",
+			wantBehavior: resourcedependency.BehaviorRestrict},
+		{name: "runtime default names another resource server", writable: "rs-2"},
+		{name: "declared default names another resource server", readOnly: "rs-2"},
+		{name: "runtime default is hidden behind a declared one", readOnly: "rs-2", writable: "rs-1"},
+		{name: "no default is set"},
+	}
+
+	for _, tc := range tests {
+		suite.Run(tc.name, func() {
+			suite.SetupTest()
+			suite.mockStore.On("CheckResourceServerHasDependencies", mock.Anything, "rs-1").Return(false, nil)
+			suite.serverConfigWithDefault(tc.readOnly, tc.writable)
+
+			deps, err := suite.service.GetResourceDependencies(
+				context.Background(), resourcedependency.ResourceTypeResourceServer, "rs-1")
+
+			suite.Require().NoError(err)
+			if tc.wantBehavior == "" {
+				suite.Empty(deps)
+				return
+			}
+			suite.Equal([]resourcedependency.ResourceDependency{{
+				ResourceType:     resourcedependency.ResourceTypeServerConfig,
+				ID:               "defaultResourceServer",
+				DisplayName:      "defaultResourceServer",
+				BehaviorOnDelete: tc.wantBehavior,
+			}}, deps)
+		})
+	}
+}
+
+func (suite *ResourceServiceTestSuite) TestGetResourceDependencies_ResourceServerWithChildrenAndDefaultSetting() {
+	suite.mockStore.On("CheckResourceServerHasDependencies", mock.Anything, "rs-1").Return(true, nil)
+	suite.serverConfigWithDefault("", "rs-1")
+
+	deps, err := suite.service.GetResourceDependencies(
+		context.Background(), resourcedependency.ResourceTypeResourceServer, "rs-1")
+
+	suite.Require().NoError(err)
+	suite.Equal([]resourcedependency.ResourceDependency{
+		{
+			ResourceType:     resourcedependency.ResourceTypeResource,
+			ID:               "rs-1",
+			BehaviorOnDelete: resourcedependency.BehaviorRestrict,
+		},
+		{
+			ResourceType:     resourcedependency.ResourceTypeServerConfig,
+			ID:               "defaultResourceServer",
+			DisplayName:      "defaultResourceServer",
+			BehaviorOnDelete: resourcedependency.BehaviorCascade,
+		},
+	}, deps)
+}
+
+// A resource server cannot be deleted while no server config provider is bound, since its default setting cannot be
+// checked.
+func (suite *ResourceServiceTestSuite) TestGetResourceDependencies_ResourceServerWithoutServerConfigProvider() {
+	suite.mockStore.On("CheckResourceServerHasDependencies", mock.Anything, "rs-1").Return(false, nil)
+	suite.service.(*resourceService).serverConfig = nil
+
+	deps, err := suite.service.GetResourceDependencies(
+		context.Background(), resourcedependency.ResourceTypeResourceServer, "rs-1")
+
+	suite.ErrorIs(err, errServerConfigProviderNotSet)
+	suite.Nil(deps)
+}
+
+func (suite *ResourceServiceTestSuite) TestDeleteResourceServer_WithoutServerConfigProviderIsRefused() {
+	suite.expectResourceServerDelete()
+	suite.service.(*resourceService).serverConfig = nil
+
+	err := suite.service.DeleteResourceServer(context.Background(), "rs-123")
+
+	suite.Require().NotNil(err)
+	suite.Equal(tidcommon.InternalServerError.Code, err.Code)
+	suite.mockStore.AssertNotCalled(suite.T(), "DeleteResourceServer", mock.Anything, mock.Anything)
+}
+
+func (suite *ResourceServiceTestSuite) TestGetResourceDependencies_ResourceServerDefaultSettingReadFailure() {
+	suite.mockStore.On("CheckResourceServerHasDependencies", mock.Anything, "rs-1").Return(false, nil)
+	configService := serverconfigmock.NewServerConfigServiceMock(suite.T())
+	configService.On("GetConfig", mock.Anything, serverconfig.ConfigNameDefaultResourceServer).
+		Return(serverconfig.ServerConfigLayers{}, &tidcommon.InternalServerError)
+	suite.useServerConfig(configService)
+
+	deps, err := suite.service.GetResourceDependencies(
+		context.Background(), resourcedependency.ResourceTypeResourceServer, "rs-1")
+
+	suite.Error(err)
+	suite.Nil(deps)
+}
+
+// Only a resource server is a dependency target of the default setting. The server config service has no
+// expectations, so any read of it fails the test.
+func (suite *ResourceServiceTestSuite) TestGetResourceDependencies_ResourceIgnoresDefaultSetting() {
+	suite.mockStore.On("CheckResourceHasDependencies", mock.Anything, "res-1").Return(true, nil)
+	suite.useServerConfig(serverconfigmock.NewServerConfigServiceMock(suite.T()))
+
+	deps, err := suite.service.GetResourceDependencies(
+		context.Background(), resourcedependency.ResourceTypeResource, "res-1")
+
+	suite.Require().NoError(err)
+	suite.Len(deps, 1)
+	suite.Equal(resourcedependency.BehaviorRestrict, deps[0].BehaviorOnDelete)
+}
+
+// The delete and the clear of the setting run in the same transaction, which commits.
+func (suite *ResourceServiceTestSuite) TestDeleteResourceServer_ClearsTheDefaultSetting() {
+	transactioner := suite.useRecordingTransactioner()
+	suite.expectResourceServerDelete()
+	suite.mockStore.On("DeleteResourceServer", mock.MatchedBy(inTransaction), "rs-123").Return(nil)
+	suite.mockSharing.On("DeletePoliciesForResource", mock.Anything, ResourceServerSharingType, "rs-123").
+		Return(nil)
+	configService := suite.serverConfigWithDefault("", "rs-123")
+	configService.On("UpdateConfig", mock.MatchedBy(inTransaction), serverconfig.ConfigNameDefaultResourceServer,
+		clearing("rs-123")).Return(nil).Once()
+
+	err := suite.service.DeleteResourceServer(context.Background(), "rs-123")
+
+	suite.Nil(err)
+	suite.True(transactioner.committed)
+}
+
+// A default that a declarative document sets locks the setting, so it blocks the deletion instead of being
+// cleared.
+func (suite *ResourceServiceTestSuite) TestDeleteResourceServer_DeclaredDefaultBlocksTheDelete() {
+	suite.expectResourceServerDelete()
+	configService := suite.serverConfigWithDefault("rs-123", "")
+
+	err := suite.service.DeleteResourceServer(context.Background(), "rs-123")
+
+	suite.Require().NotNil(err)
+	suite.Equal(ErrorCannotDelete.Code, err.Code)
+	suite.mockStore.AssertNotCalled(suite.T(), "DeleteResourceServer", mock.Anything, mock.Anything)
+	configService.AssertNotCalled(suite.T(), "UpdateConfig", mock.Anything, mock.Anything, mock.Anything)
+}
+
+// The cached setting may be a node behind another node's write, so the clear is asked for whatever the cached setting
+// says: the update itself compares with the database and keeps a default that names another resource server.
+func (suite *ResourceServiceTestSuite) TestDeleteResourceServer_AsksForTheClearWhateverTheCachedDefaultSays() {
+	tests := []struct {
+		name     string
+		writable string
+	}{
+		{name: "cached default names the resource server", writable: "rs-123"},
+		{name: "cached default names another resource server", writable: "rs-2"},
+		{name: "no default is cached"},
+	}
+
+	for _, tc := range tests {
+		suite.Run(tc.name, func() {
+			suite.SetupTest()
+			suite.expectResourceServerDelete()
+			suite.mockStore.On("DeleteResourceServer", mock.Anything, "rs-123").Return(nil)
+			suite.mockSharing.On("DeletePoliciesForResource", mock.Anything, ResourceServerSharingType, "rs-123").
+				Return(nil)
+			configService := suite.serverConfigWithDefault("", tc.writable)
+			configService.On("UpdateConfig", mock.Anything, serverconfig.ConfigNameDefaultResourceServer,
+				clearing("rs-123")).Return(nil).Once()
+
+			err := suite.service.DeleteResourceServer(context.Background(), "rs-123")
+
+			suite.Nil(err)
+		})
+	}
+}
+
+// A declarative document that sets another default locks the setting, so no update is asked for.
+func (suite *ResourceServiceTestSuite) TestDeleteResourceServer_DeclaredDefaultNamingAnotherServerIsNotUpdated() {
+	suite.expectResourceServerDelete()
+	suite.mockStore.On("DeleteResourceServer", mock.Anything, "rs-123").Return(nil)
+	suite.mockSharing.On("DeletePoliciesForResource", mock.Anything, ResourceServerSharingType, "rs-123").
+		Return(nil)
+	configService := suite.serverConfigWithDefault("rs-2", "rs-123")
+
+	err := suite.service.DeleteResourceServer(context.Background(), "rs-123")
+
+	suite.Nil(err)
+	configService.AssertNotCalled(suite.T(), "UpdateConfig", mock.Anything, mock.Anything, mock.Anything)
+}
+
+// A server that keeps its configuration only in declarative documents refuses every update. It has no writable
+// setting to clear, so the deletion goes ahead.
+func (suite *ResourceServiceTestSuite) TestDeleteResourceServer_DeclarativeOnlyConfigHasNothingToClear() {
+	transactioner := suite.useRecordingTransactioner()
+	suite.expectResourceServerDelete()
+	suite.mockStore.On("DeleteResourceServer", mock.Anything, "rs-123").Return(nil)
+	suite.mockSharing.On("DeletePoliciesForResource", mock.Anything, ResourceServerSharingType, "rs-123").
+		Return(nil)
+	configService := suite.serverConfigWithDefault("", "")
+	configService.On("UpdateConfig", mock.Anything, serverconfig.ConfigNameDefaultResourceServer,
+		clearing("rs-123")).Return(&serverconfig.ErrorDeclarativeConfig).Once()
+
+	err := suite.service.DeleteResourceServer(context.Background(), "rs-123")
+
+	suite.Nil(err)
+	suite.True(transactioner.committed)
+}
+
+// A failed clear rolls the deletion back, so the resource server does not outlive a setting that still names it.
+func (suite *ResourceServiceTestSuite) TestDeleteResourceServer_DefaultSettingClearFailureAbortsDelete() {
+	transactioner := suite.useRecordingTransactioner()
+	suite.expectResourceServerDelete()
+	suite.mockStore.On("DeleteResourceServer", mock.MatchedBy(inTransaction), "rs-123").Return(nil)
+	suite.mockSharing.On("DeletePoliciesForResource", mock.Anything, ResourceServerSharingType, "rs-123").
+		Return(nil)
+	configService := suite.serverConfigWithDefault("", "rs-123")
+	configService.On("UpdateConfig", mock.MatchedBy(inTransaction), serverconfig.ConfigNameDefaultResourceServer,
+		mock.Anything).Return(&serverconfig.ErrorConfigWriteConflict)
+
+	err := suite.service.DeleteResourceServer(context.Background(), "rs-123")
+
+	suite.Require().NotNil(err)
+	suite.Equal(tidcommon.InternalServerError.Code, err.Code)
+	suite.True(transactioner.ran)
+	suite.False(transactioner.committed)
+}
+
+// The clear runs after the resource server is deleted, so a delete that fails leaves the setting as it was and
+// rolls back.
+func (suite *ResourceServiceTestSuite) TestDeleteResourceServer_StoreDeleteFailureLeavesTheDefaultSettingAlone() {
+	transactioner := suite.useRecordingTransactioner()
+	suite.expectResourceServerDelete()
+	suite.mockStore.On("DeleteResourceServer", mock.MatchedBy(inTransaction), "rs-123").
+		Return(errors.New("database error"))
+	configService := suite.serverConfigWithDefault("", "rs-123")
+
+	err := suite.service.DeleteResourceServer(context.Background(), "rs-123")
+
+	suite.Require().NotNil(err)
+	suite.Equal(tidcommon.InternalServerError.Code, err.Code)
+	suite.True(transactioner.ran)
+	suite.False(transactioner.committed)
+	configService.AssertNotCalled(suite.T(), "UpdateConfig", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (suite *ResourceServiceTestSuite) TestCascadeDeleteDependencies_OtherResourceType() {
+	suite.useServerConfig(serverconfigmock.NewServerConfigServiceMock(suite.T()))
+
+	removed, err := suite.service.CascadeDeleteDependencies(
+		context.Background(), resourcedependency.ResourceTypeResource, "res-1")
+
+	suite.NoError(err)
+	suite.Zero(removed)
+}
+
+func (suite *ResourceServiceTestSuite) TestCascadeDeleteDependencies_WithoutServerConfigProvider() {
+	suite.service.(*resourceService).serverConfig = nil
+
+	removed, err := suite.service.CascadeDeleteDependencies(
+		context.Background(), resourcedependency.ResourceTypeResourceServer, "rs-1")
+
+	suite.ErrorIs(err, errServerConfigProviderNotSet)
+	suite.Zero(removed)
+}
+
+func (suite *ResourceServiceTestSuite) TestCascadeDeleteDependencies_ReadFailure() {
+	configService := serverconfigmock.NewServerConfigServiceMock(suite.T())
+	configService.On("GetConfig", mock.Anything, serverconfig.ConfigNameDefaultResourceServer).
+		Return(serverconfig.ServerConfigLayers{}, &tidcommon.InternalServerError)
+	suite.useServerConfig(configService)
+
+	removed, err := suite.service.CascadeDeleteDependencies(
+		context.Background(), resourcedependency.ResourceTypeResourceServer, "rs-1")
+
+	suite.Error(err)
+	suite.Zero(removed)
+}
+
+// The update compares with the database, so the count says whether the setting named the resource server there.
+func (suite *ResourceServiceTestSuite) TestCascadeDeleteDependencies_CountsTheSettingsItCleared() {
+	tests := []struct {
+		name        string
+		stored      string
+		wantCleared int
+	}{
+		{name: "the setting names the resource server", stored: "rs-1", wantCleared: 1},
+		{name: "the setting names another resource server", stored: "rs-2"},
+		{name: "the setting is empty"},
+	}
+
+	for _, tc := range tests {
+		suite.Run(tc.name, func() {
+			suite.SetupTest()
+			configService := suite.serverConfigWithDefault("", "rs-stale")
+			stored := DefaultResourceServerConfig{ResourceServerID: tc.stored}
+			configService.On("UpdateConfig", mock.Anything, serverconfig.ConfigNameDefaultResourceServer,
+				clearing("rs-1")).
+				Run(func(args mock.Arguments) {
+					_, _ = args.Get(2).(serverconfig.ConfigUpdater).Update(stored)
+				}).Return(nil).Once()
+
+			removed, err := suite.service.CascadeDeleteDependencies(
+				context.Background(), resourcedependency.ResourceTypeResourceServer, "rs-1")
+
+			suite.NoError(err)
+			suite.Equal(tc.wantCleared, removed)
+		})
+	}
 }
 
 func (suite *ResourceServiceTestSuite) TestGetResourceDependencies_OUStoreError() {

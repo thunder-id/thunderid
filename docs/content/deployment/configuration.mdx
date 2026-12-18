@@ -1265,8 +1265,10 @@ Set it in either of these ways:
   { "resourceServerId": "<resource-server-id>" }
   ```
 
+Deleting a resource server that a runtime `PUT` set as the default clears the setting in the same request. Until you set another default, a request that contains permission scopes fails with `invalid_target` unless it names a resource with the `resource` parameter. In the authorization code flow, the authorization request can name the resource instead of the token request.
+
 :::note
-A declarative default takes precedence and locks the setting: while `defaultResourceServer.yaml` sets a value, runtime `PUT /server-config/defaultResourceServer` requests are rejected with `SCF-1007`. Remove the declarative value to manage the default at runtime.
+A declarative default takes precedence and locks the setting: while `defaultResourceServer.yaml` sets a value, runtime `PUT /server-config/defaultResourceServer` requests are rejected with `SCF-1007`. The resource server it names cannot be deleted either. `DELETE /resource-servers/<resource-server-id>` fails with `RES-1018` for a declarative resource server and with `RES-1006` for one created at runtime. Remove the declarative value to manage the default at runtime.
 :::
 
 ## Flow Defaults

@@ -22,6 +22,10 @@ export default function useDeleteResourceServer(): UseMutationResult<void, Error
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({queryKey: [ResourceServerQueryKeys.RESOURCE_SERVERS]});
+      // Deleting the default resource server clears the default setting on the server.
+      void queryClient.invalidateQueries({
+        queryKey: [ResourceServerQueryKeys.SERVER_CONFIG, ResourceServerQueryKeys.DEFAULT_RESOURCE_SERVER],
+      });
     },
   });
 }

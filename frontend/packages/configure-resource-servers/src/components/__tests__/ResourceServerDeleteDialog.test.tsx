@@ -27,6 +27,22 @@ vi.mock('../../api/useDeleteResourceServer', () => ({
   default: () => mockUseDeleteResourceServer(),
 }));
 
+const mockUseGetDefaultResourceServer = vi.fn();
+
+vi.mock('../../api/useGetDefaultResourceServer', () => ({
+  default: () => mockUseGetDefaultResourceServer() as unknown,
+}));
+
+const defaultConfig = (readOnly: string, writable: string) => ({
+  data: {
+    readOnly: {resourceServerId: readOnly},
+    writable: {resourceServerId: writable},
+    merged: {resourceServerId: readOnly || writable},
+  },
+  isLoading: false,
+  error: null,
+});
+
 const resourceServer: ResourceServer = {
   id: 'rs-1',
   name: 'Payments API',
@@ -40,6 +56,7 @@ describe('ResourceServerDeleteDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseDeleteResourceServer.mockReturnValue({mutate: mockMutate, isPending: false});
+    mockUseGetDefaultResourceServer.mockReturnValue(defaultConfig('', ''));
   });
 
   it('renders the title and the target server name', () => {
@@ -165,5 +182,93 @@ describe('ResourceServerDeleteDialog', () => {
     fireEvent.click(screen.getByRole('button', {name: 'Cancel'}));
 
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('does not mention the default when the server is not the default', () => {
+    mockUseGetDefaultResourceServer.mockReturnValue(defaultConfig('', 'rs-2'));
+
+    renderWithProviders(
+      <ResourceServerDeleteDialog open resourceServer={resourceServer} onClose={vi.fn()} onSuccess={vi.fn()} />,
+    );
+
+    expect(screen.queryByText(/This is the default resource server/)).not.toBeInTheDocument();
+    expect(screen.getByText('This action cannot be undone.')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Delete'})).toBeEnabled();
+  });
+
+  it('does not mention the default or lock Delete when the deployment configuration names another server', () => {
+    mockUseGetDefaultResourceServer.mockReturnValue(defaultConfig('rs-2', ''));
+
+    renderWithProviders(
+      <ResourceServerDeleteDialog open resourceServer={resourceServer} onClose={vi.fn()} onSuccess={vi.fn()} />,
+    );
+
+    expect(screen.queryByText(/This is the default resource server/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Delete'})).toBeEnabled();
+  });
+
+  it('does not mention the default when no server is the default', () => {
+    renderWithProviders(
+      <ResourceServerDeleteDialog open resourceServer={null} onClose={vi.fn()} onSuccess={vi.fn()} />,
+    );
+
+    expect(screen.queryByText(/This is the default resource server/)).not.toBeInTheDocument();
+  });
+
+  it('warns that deleting the default resource server clears the default, and still allows the delete', () => {
+    mockUseGetDefaultResourceServer.mockReturnValue(defaultConfig('', 'rs-1'));
+
+    renderWithProviders(
+      <ResourceServerDeleteDialog open resourceServer={resourceServer} onClose={vi.fn()} onSuccess={vi.fn()} />,
+    );
+
+    expect(
+      screen.getByText(/If you delete it, there will be no default until you choose a new one/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('This action cannot be undone.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', {name: 'Delete'}));
+
+    expect(mockMutate).toHaveBeenCalledWith('rs-1', expect.any(Object));
+  });
+
+  it('says a default set by deployment configuration blocks the delete, and disables Delete', () => {
+    mockUseGetDefaultResourceServer.mockReturnValue(defaultConfig('rs-1', ''));
+
+    renderWithProviders(
+      <ResourceServerDeleteDialog open resourceServer={resourceServer} onClose={vi.fn()} onSuccess={vi.fn()} />,
+    );
+
+    expect(screen.getByText(/it is set in a configuration file/)).toBeInTheDocument();
+    expect(screen.queryByText(/there will be no default/)).not.toBeInTheDocument();
+    expect(screen.queryByText('This action cannot be undone.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Delete'})).toBeDisabled();
+  });
+
+  it('waits for the default before it allows the delete, and does not mention the default yet', () => {
+    mockUseGetDefaultResourceServer.mockReturnValue({...defaultConfig('', 'rs-1'), isLoading: true});
+
+    renderWithProviders(
+      <ResourceServerDeleteDialog open resourceServer={resourceServer} onClose={vi.fn()} onSuccess={vi.fn()} />,
+    );
+
+    expect(screen.queryByText(/This is the default resource server/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Delete'})).toBeDisabled();
+  });
+
+  it('says it could not check the default when the default failed to load, and still allows the delete', () => {
+    mockUseGetDefaultResourceServer.mockReturnValue({...defaultConfig('', 'rs-1'), error: new Error('nope')});
+
+    renderWithProviders(
+      <ResourceServerDeleteDialog open resourceServer={resourceServer} onClose={vi.fn()} onSuccess={vi.fn()} />,
+    );
+
+    expect(screen.getByText(/We couldn't check whether this is the default resource server/)).toBeInTheDocument();
+    expect(screen.queryByText(/This is the default resource server/)).not.toBeInTheDocument();
+    expect(screen.queryByText('This action cannot be undone.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', {name: 'Delete'}));
+
+    expect(mockMutate).toHaveBeenCalledWith('rs-1', expect.any(Object));
   });
 });
