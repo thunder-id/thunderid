@@ -25,7 +25,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '../components/Layout';
 import useAuth from '../hooks/useAuth';
+import { setSignInNotice, signOut } from '../services/authService';
 import {
+    isSessionEnded,
     updateCurrentUserPassword,
     updateCurrentUserProfile,
 } from '../services/userProfileService';
@@ -89,7 +91,7 @@ const buildFormState = (attributes: Record<string, unknown>) => {
 };
 
 const ProfilePage = () => {
-    const { isAuthenticated, userProfile, refreshUserProfile } = useAuth();
+    const { isAuthenticated, userProfile, refreshUserProfile, completeAuthentication, logout } = useAuth();
     const router = useRouter();
 
     const [formState, setFormState] = useState<Record<string, string>>({});
@@ -213,6 +215,9 @@ const ProfilePage = () => {
             setSuccessMessage('Profile updated successfully.');
         } catch (saveError) {
             setError(saveError instanceof Error ? saveError.message : 'Failed to update user profile.');
+            if (isSessionEnded(saveError)) {
+                void completeAuthentication();
+            }
         } finally {
             setSaving(false);
         }
@@ -258,17 +263,20 @@ const ProfilePage = () => {
 
         try {
             await updateCurrentUserPassword(passwordState.currentPassword, trimmedPassword);
-            setPasswordState({
-                currentPassword: '',
-                newPassword: '',
-                confirmPassword: '',
-            });
-            setSuccessMessage('Password updated successfully.');
         } catch (saveError) {
             setError(saveError instanceof Error ? saveError.message : 'Failed to update password.');
-        } finally {
+            if (isSessionEnded(saveError)) {
+                void completeAuthentication();
+            }
             setSavingPassword(false);
+            return;
         }
+
+        // The server revokes the user's tokens when the password changes, this session's included, so
+        // the user signs in again with the new password.
+        setSignInNotice('Password updated. Sign in with your new password.');
+        await signOut(logout);
+        router.push('/');
     };
 
     const profileHeading = (

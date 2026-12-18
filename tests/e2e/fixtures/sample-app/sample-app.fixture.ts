@@ -8,10 +8,11 @@
  */
 
 import { test as base } from "@playwright/test";
-import { SampleAppLoginPage } from "../../pages/sample-app";
+import { SampleAppLoginPage, VanillaSamplePage } from "../../pages/sample-app";
 
 type SampleAppFixtures = {
   sampleAppLoginPage: SampleAppLoginPage;
+  vanillaSamplePage: VanillaSamplePage;
   /**
    * Client id the sample app should boot as (see constants/sample-apps.ts), overriding the real
    * one baked into its public/runtime.json (samples/apps/react-sdk-sample/src/config.tsx fetches
@@ -51,6 +52,10 @@ export const test = base.extend<SampleAppFixtures>({
   sampleAppLoginPage: async ({ page }, use) => {
     const sampleAppLoginPage = new SampleAppLoginPage(page);
     await use(sampleAppLoginPage);
+  },
+
+  vanillaSamplePage: async ({ page }, use) => {
+    await use(new VanillaSamplePage(page));
   },
 });
 

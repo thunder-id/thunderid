@@ -45,11 +45,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 SAMPLE_APP_DIR="$PROJECT_ROOT/samples/apps/react-sdk-sample"
+VANILLA_SAMPLE_APP_DIR="$PROJECT_ROOT/samples/apps/vanilla-sample"
 WAYFINDER_APP_DIR="$PROJECT_ROOT/samples/apps/wayfinder-sample/frontend"
 SMTP_SERVER_DIR="$PROJECT_ROOT/samples/apps/wayfinder-sample/smtp-server"
 SERVER_URL="${SERVER_URL:-https://localhost:8090}"
 CONSOLE_URL="${BASE_URL:-https://localhost:8095}"
 SAMPLE_URL="${SAMPLE_APP_URL:-https://localhost:3000}"
+VANILLA_SAMPLE_URL="${VANILLA_SAMPLE_APP_URL:-https://localhost:3001}"
 WAYFINDER_URL="${WAYFINDER_APP_URL:-http://localhost:5173}"
 MOCK_SMTP_INBOX_URL="${MOCK_SMTP_INBOX_URL:-http://localhost:8788}"
 # Extracts the port from a URL, falling back to the scheme's default port (443/80) when the URL
@@ -67,6 +69,7 @@ url_port() {
 }
 SERVER_PORT=$(url_port "$SERVER_URL")
 SAMPLE_PORT=$(url_port "$SAMPLE_URL")
+VANILLA_SAMPLE_PORT=$(url_port "$VANILLA_SAMPLE_URL")
 WAYFINDER_PORT=$(url_port "$WAYFINDER_URL")
 MOCK_SMTP_INBOX_PORT=$(url_port "$MOCK_SMTP_INBOX_URL")
 
@@ -139,6 +142,7 @@ kill_pack_ports() {
 cleanup() {
     echo "Cleaning up..."
     kill_port "$SAMPLE_PORT"
+    kill_port "$VANILLA_SAMPLE_PORT"
     kill_port "$WAYFINDER_PORT"
     kill_port "$MOCK_SMTP_INBOX_PORT"
     kill_pack_ports
@@ -278,6 +282,29 @@ start_sample_app() {
     cd "$SCRIPT_DIR"
 }
 
+# Starts the vanilla sample from source, installed with the workspace. It runs the dev server, the only
+# one of its servers that does HTTPS: WebKit drops its Secure session cookies over plain HTTP. It serves
+# with the server's own certificate, also named as the CA so its server-side calls trust the server.
+# Its settings are .env.example's, which match the basic bundle imported above, passed to the process so
+# they win over any .env.local a developer keeps.
+start_vanilla_sample() {
+    echo "Setting up vanilla sample..."
+    local certs="$DIST_HOME/dp/config/certs"
+    cd "$VANILLA_SAMPLE_APP_DIR"
+    (
+        set -a
+        # shellcheck source=/dev/null
+        . ./.env.example
+        set +a
+        export THUNDERID_SERVER_URL="$SERVER_URL"
+        exec pnpm exec next dev -p "$VANILLA_SAMPLE_PORT" --experimental-https \
+            --experimental-https-key "$certs/server.key" --experimental-https-cert "$certs/server.cert" \
+            --experimental-https-ca "$certs/server.cert"
+    ) &
+    wait_for_url "$VANILLA_SAMPLE_URL" "Vanilla sample"
+    cd "$SCRIPT_DIR"
+}
+
 # Starts the standalone Wayfinder sample app (its own npm workspace, not pnpm) for the
 # tests/wayfinder/** tryout specs. A plain Vite dev server, no build step needed.
 start_wayfinder_app() {
@@ -317,6 +344,7 @@ setup_env() {
     export ADMIN_USERNAME="$ADMIN_USER"
     export ADMIN_PASSWORD="$ADMIN_PASS"
     export SAMPLE_APP_URL="$SAMPLE_URL"
+    export VANILLA_SAMPLE_APP_URL="$VANILLA_SAMPLE_URL"
     export WAYFINDER_APP_URL="$WAYFINDER_URL"
     export MANAGEMENT_API_KEY
 }
@@ -369,6 +397,7 @@ if [ -z "$PHASE" ] || [ "$PHASE" = "1" ]; then
     import_config "$SCRIPT_DIR/thunderid-config-sample-apps.yaml" "" "E2E sample-app infrastructure"
 
     start_sample_app
+    start_vanilla_sample
 
     echo "Running Playwright E2E tests (core)..."
     run_phase npx playwright test "$@" --grep-invert @wayfinder --pass-with-no-tests || rc1=$?
@@ -382,6 +411,7 @@ if [ -z "$PHASE" ] || [ "$PHASE" = "2" ]; then
         # Only phase 1's server/sample-app need tearing down when phase 1 just ran in this
         # invocation - a --phase=2 run never started them.
         kill_port "$SAMPLE_PORT"
+        kill_port "$VANILLA_SAMPLE_PORT"
         stop_server
     fi
     start_fresh_server

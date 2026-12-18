@@ -27,6 +27,8 @@ if (serverCaCertPath) {
 
 export const FLOW_ENDPOINT = `${THUNDERID_SERVER_URL}/flow`;
 export const USERS_ENDPOINT = `${THUNDERID_SERVER_URL}/users`;
+const TOKEN_ENDPOINT = `${THUNDERID_SERVER_URL}/oauth2/token`;
+const REVOKE_ENDPOINT = `${THUNDERID_SERVER_URL}/oauth2/revoke`;
 
 // Applied to every upstream fetch so a hung server can't hang the proxy request indefinitely.
 export const UPSTREAM_TIMEOUT_MS = 10_000;
@@ -51,3 +53,75 @@ export const requireApplicationId = (): string => requireEnv('THUNDERID_APPLICAT
  * reaches client-side JavaScript.
  */
 export const requireFlowSecret = (): string => requireEnv('THUNDERID_FLOW_SECRET');
+
+export interface AccessToken {
+    accessToken: string;
+    expiresIn?: number;
+}
+
+/** The headers that authenticate this server as the application's OAuth client (`client_secret_basic`). */
+const clientRequestHeaders = (): Record<string, string> => {
+    const clientId = encodeURIComponent(requireEnv('THUNDERID_CLIENT_ID'));
+    const clientSecret = encodeURIComponent(requireEnv('THUNDERID_CLIENT_SECRET'));
+    return {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+        Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
+    };
+};
+
+/**
+ * Exchanges the auth assertion for an access token (RFC 8693), authenticating as the application's
+ * OAuth client. The users API accepts only access tokens, and the server spends the assertion on
+ * this exchange, so it is done once, when the flow completes.
+ */
+export const exchangeAssertion = async (assertion: string): Promise<AccessToken> => {
+    const response = await fetch(TOKEN_ENDPOINT, {
+        method: 'POST',
+        headers: clientRequestHeaders(),
+        body: new URLSearchParams({
+            grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+            subject_token: assertion,
+            subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
+        }),
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
+
+    const data = await response.json().catch(() => ({})) as {
+        access_token?: unknown;
+        expires_in?: unknown;
+        error?: string;
+        error_description?: string;
+    };
+    if (!response.ok || typeof data.access_token !== 'string') {
+        throw new Error(data.error_description || data.error || `The token endpoint returned ${response.status}.`);
+    }
+    return {
+        accessToken: data.access_token,
+        expiresIn: typeof data.expires_in === 'number' ? data.expires_in : undefined,
+    };
+};
+
+/**
+ * Revokes an access token (RFC 7009), authenticating as the application's OAuth client, so it stops
+ * working before it expires.
+ */
+export const revokeAccessToken = async (accessToken: string): Promise<void> => {
+    const response = await fetch(REVOKE_ENDPOINT, {
+        method: 'POST',
+        headers: clientRequestHeaders(),
+        body: new URLSearchParams({ token: accessToken, token_type_hint: 'access_token' }),
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+        throw new Error(`The revocation endpoint returned ${response.status}.`);
+    }
+};
+
+/**
+ * Whether the users API refused the access token itself, as it does once the token is revoked or
+ * expired. The session cannot continue then. Other 401s, such as a request for a more recent
+ * sign-in, leave the token usable.
+ */
+export const isAccessTokenRejected = (response: Response): boolean =>
+    response.status === 401 && /error="invalid_token"/.test(response.headers.get('www-authenticate') ?? '');
