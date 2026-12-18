@@ -149,6 +149,7 @@ func (suite *DefaultEntityProviderTestSuite) TestGetEntityProfile() {
 }
 
 func (suite *DefaultEntityProviderTestSuite) TestUpdateCredentials() {
+<<<<<<< HEAD
 	suite.allowWrites()
 	cases := []struct {
 		method string
@@ -184,6 +185,10 @@ func (suite *DefaultEntityProviderTestSuite) TestUpdateCredentials() {
 			suite.Equal(ErrorCodeInvalidRequestFormat, err.Code)
 		})
 	}
+=======
+	suite.runUpdateCredentialsCases("UpdateCredentials", json.RawMessage(`{"password":"newpassword"}`),
+		suite.provider.UpdateCredentials)
+>>>>>>> 545577dc8 (Add POST /openid4vp/request endpoint)
 }
 
 func (suite *DefaultEntityProviderTestSuite) TestUpdateCredentials_GrantNotPermitted() {
@@ -247,6 +252,54 @@ func (suite *DefaultEntityProviderTestSuite) TestUpdateSystemAttributes() {
 	suite.Equal(ErrorCodeInvalidRequestFormat, err.Code)
 }
 
+<<<<<<< HEAD
+=======
+func (suite *DefaultEntityProviderTestSuite) TestUpdateSystemCredentials() {
+	suite.runUpdateCredentialsCases("UpdateSystemCredentials", json.RawMessage(`{"clientSecret":"secret"}`),
+		suite.provider.UpdateSystemCredentials)
+}
+
+func (suite *DefaultEntityProviderTestSuite) runUpdateCredentialsCases(
+	method string, creds json.RawMessage,
+	call func(ctx context.Context, id string, creds json.RawMessage) *EntityProviderError) {
+	cases := []struct {
+		name     string
+		svcErr   error
+		wantCode ErrorCode
+	}{
+		{"success", nil, ""},
+		{"not found", entity.ErrEntityNotFound, ErrorCodeEntityNotFound},
+		{"invalid credential", entity.ErrInvalidCredential, ErrorCodeInvalidRequestFormat},
+	}
+	for _, tc := range cases {
+		suite.mockService.On(method, mock.Anything, testEntityID, creds).Return(tc.svcErr).Once()
+		err := call(context.Background(), testEntityID, creds)
+		if tc.wantCode == "" {
+			suite.Nil(err, tc.name)
+			continue
+		}
+		suite.NotNil(err, tc.name)
+		suite.Equal(tc.wantCode, err.Code, tc.name)
+	}
+}
+
+func (suite *DefaultEntityProviderTestSuite) TestSyncFederatedEntity() {
+	sync := providers.FederatedEntitySync{Groups: &providers.MembershipSync{IDs: []string{"g1"}}}
+	written := map[string]interface{}{"email": "new@example.com"}
+	suite.mockService.On("SyncFederatedEntity", mock.Anything, testEntityID, sync).Return(written, nil).Once()
+	got, err := suite.provider.SyncFederatedEntity(context.Background(), testEntityID, sync)
+	suite.Nil(err)
+	suite.Equal(written, got)
+
+	suite.mockService.On("SyncFederatedEntity", mock.Anything, testEntityID, sync).
+		Return(nil, entity.ErrSyncRejected).Once()
+	got, err = suite.provider.SyncFederatedEntity(context.Background(), testEntityID, sync)
+	suite.Nil(got)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeSyncRejected, err.Code)
+}
+
+>>>>>>> 545577dc8 (Add POST /openid4vp/request endpoint)
 func (suite *DefaultEntityProviderTestSuite) TestMapEntityError() {
 	// Verifies the centralized error mapping helper.
 	cases := []struct {

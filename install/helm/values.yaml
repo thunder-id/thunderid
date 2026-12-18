@@ -651,8 +651,13 @@ configuration:
     clientIdScheme: "x509_san_dns"
     # Key ID (from crypto.keys) used to sign the request object. Empty disables OpenID4VP.
     signingKeyId: ""
+<<<<<<< HEAD
     # Ephemeral key ID (from crypto.keys) used for response encryption.
     ephemeralKeyId: "vp-enc"
+=======
+    # HTTP method advertised to wallets for fetching the request object. One of: "get", "post".
+    requestUriMethod: "get"
+>>>>>>> 545577dc8 (Add POST /openid4vp/request endpoint)
     # Supported response encryption (JWE enc) values.
     responseEncValues:
       - "A128GCM"
