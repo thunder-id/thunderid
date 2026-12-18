@@ -213,21 +213,9 @@ func (o *oAuthExecutor) ProcessAuthFlowResponse(ctx *providers.NodeContext,
 		return err
 	}
 
-	existingCtxUserAttributes := make(map[string]interface{})
-	if execResp.AuthUser.IsAuthenticated() {
-		metadata := core.BuildGetAttributesMetadata(ctx)
-		authUser, attributes, err := o.authnProvider.GetUserAttributes(ctx.Context, nil, metadata, execResp.AuthUser)
-		if err != nil {
-			logger.Warn(ctx.Context,
-				"Failed to fetch user attributes for authenticated user, proceeding without attributes")
-		} else {
-			execResp.AuthUser = authUser
-			for key, value := range attributes.Attributes {
-				if value != nil {
-					existingCtxUserAttributes[key] = value.Value
-				}
-			}
-		}
+	existingCtxUserAttributes, err := signedInUserAttributes(ctx, o.authnProvider, execResp)
+	if err != nil || execResp.Status == providers.ExecFailure {
+		return err
 	}
 
 	credentials := map[string]interface{}{
@@ -254,11 +242,8 @@ func (o *oAuthExecutor) ProcessAuthFlowResponse(ctx *providers.NodeContext,
 		return errors.New("federated authentication failed")
 	}
 	execResp.AuthUser = authUser
-	// What the sign-in keeps to the session never reaches the claim record. A sign-in the provider didn't
-	// sync yet keeps nothing, which clears what an earlier sign-in in the flow kept.
-	if err := writeSessionValues(execResp, takeSessionValues(federatedAttributes)); err != nil {
-		return err
-	}
+	// What the sign-in keeps to the session never reaches the claim record.
+	sessionValues := takeSessionValues(federatedAttributes)
 
 	// The consistency check compares the identity on the connection's account-linking attributes, so
 	// it cannot be skipped when the connection fails to load.
@@ -271,6 +256,12 @@ func (o *oAuthExecutor) ProcessAuthFlowResponse(ctx *providers.NodeContext,
 		execResp.Status = providers.ExecFailure
 		execResp.Error = &ErrInvalidFederatedUser
 		return nil
+	}
+
+	// Only a sign-in the check accepts reaches the session. A sign-in the provider didn't sync yet keeps
+	// nothing, which clears what an earlier sign-in in the flow kept.
+	if err := writeSessionValues(execResp, sessionValues); err != nil {
+		return err
 	}
 
 	// Keep the connection id with the subject: the idpId runtime entry is overwritten by any later node

@@ -204,6 +204,47 @@ func (s *TaskExecutionNodeTestSuite) TestExecuteFailureWithOnFailureHandler() {
 	s.Equal("AUTH_FAILED", svcErr217.Error.DefaultValue)
 }
 
+func (s *TaskExecutionNodeTestSuite) TestExecuteFailureKeepsFlowUser() {
+	flowUser := newAuthenticatedAuthUser()
+	var matchedUser providers.AuthUser
+	matchedUser.SetStateFor("default", providers.AuthState{
+		EntityReference: &providers.EntityReference{EntityID: "matched-user"},
+		Attributes:      &providers.AttributesResponse{},
+	})
+
+	cases := []struct {
+		name       string
+		onFailure  string
+		flowUser   providers.AuthUser
+		wantStatus common.NodeStatus
+	}{
+		{"ForwardsToOnFailure", "error-prompt", flowUser, common.NodeStatusForward},
+		{"FailsWithoutOnFailure", "", flowUser, common.NodeStatusFailure},
+		{"NoEarlierUser", "error-prompt", providers.AuthUser{}, common.NodeStatusForward},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			mockExec := NewExecutorInterfaceMock(s.T())
+			mockExec.On("GetName").Return("test-executor").Once()
+			mockExec.On("Execute", mock.Anything).Return(&providers.ExecutorResponse{
+				Status:   providers.ExecFailure,
+				Error:    &tidcommon.ServiceError{Error: tidcommon.I18nMessage{DefaultValue: "AUTH_FAILED"}},
+				AuthUser: matchedUser,
+			}, nil).Once()
+			node := newTaskExecutionNode("task-1", map[string]interface{}{}, false, false)
+			execNode, _ := node.(ExecutorBackedNodeInterface)
+			execNode.SetOnFailure(tc.onFailure)
+			execNode.SetExecutor(mockExec)
+
+			resp, err := node.Execute(&providers.NodeContext{ExecutionID: "test-flow", AuthUser: tc.flowUser})
+
+			s.Nil(err)
+			s.Equal(tc.wantStatus, resp.Status)
+			s.Equal(tc.flowUser, resp.AuthUser)
+		})
+	}
+}
+
 func (s *TaskExecutionNodeTestSuite) TestExecuteExecutorError() {
 	s.mockExecutor.On("GetName").Return("test-executor").Once()
 	s.mockExecutor.On("Execute", mock.Anything).Return(nil, assert.AnError).Once()

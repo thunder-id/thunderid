@@ -160,17 +160,20 @@ func (s *FederatedMappingSuite) authorizeFederatedEntity(
 
 	claims, err := testutils.DecodeJWT(step.Assertion)
 	s.Require().NoError(err, "failed to decode the assertion")
+	return s.authorizedPermissions(claims), entity
+}
 
+// authorizedPermissions returns the permissions in an assertion's authorized_permissions claim. The
+// server leaves the claim out when it grants nothing, so a missing claim returns nil.
+func (s *FederatedMappingSuite) authorizedPermissions(claims *testutils.JWTClaims) []string {
+	s.T().Helper()
 	raw, ok := claims.Additional["authorized_permissions"]
 	if !ok {
-		return nil, entity
+		return nil
 	}
 	str, ok := raw.(string)
 	s.Require().True(ok, "authorized_permissions should be a string claim")
-	if strings.TrimSpace(str) == "" {
-		return []string{}, entity
-	}
-	return strings.Fields(str), entity
+	return strings.Fields(str)
 }
 
 // A1 (multi-valued claims table, list shape): a list-valued claim resolves every element, not the
@@ -576,9 +579,7 @@ func (s *FederatedMappingSuite) TestAuthzMapping_ConsentSurfacesAndCanDeclineMap
 
 	claims, err := testutils.DecodeJWT(completed.Assertion)
 	s.Require().NoError(err, "failed to decode the assertion")
-	raw, ok := claims.Additional["authorized_permissions"]
-	s.Require().True(ok, "authorized_permissions claim should be present")
-	authorized := strings.Fields(raw.(string))
+	authorized := s.authorizedPermissions(claims)
 
 	s.Contains(authorized, "read", "the approved mapped permission should be granted")
 	s.NotContains(authorized, "delete", "the declined mapped permission must not be granted")
@@ -707,7 +708,7 @@ func (s *FederatedMappingSuite) TestAuthzMapping_ProvisioningStoresMappedRolesAn
 	// would produce the same result), so the real signal is the persisted assignment below.
 	claims, err := testutils.DecodeJWT(completed.Assertion)
 	s.Require().NoError(err, "failed to decode the assertion")
-	authorized := strings.Fields(claims.Additional["authorized_permissions"].(string))
+	authorized := s.authorizedPermissions(claims)
 	s.ElementsMatch([]string{"read", "write"}, authorized, "the mapped role and group should both grant on first login")
 
 	roleAssignments, err := testutils.GetRoleAssignments(seedRoleID)
