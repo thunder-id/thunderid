@@ -416,9 +416,25 @@ func (ts *GatewayVersionsTestSuite) TestAppliedConnectionsShowWithTheirSecretsMa
 	ts.NotContains(ts.rawBody(http.MethodGet, "/gateways/"+ts.gatewayID+"/applied-configuration"), secret,
 		"a connection's secret was shown")
 
+	// The fields each environment sets for itself stand as the placeholders the export wrote.
+	environmentFields := map[string]map[string]string{
+		"google": {"clientId": "CLIENT_ID", "redirectUri": "REDIRECT_URI"},
+		"github": {"clientId": "CLIENT_ID", "redirectUri": "REDIRECT_URI"},
+		"oidc": {"clientId": "CLIENT_ID", "redirectUri": "REDIRECT_URI",
+			"authorizationEndpoint": "AUTHORIZATION_ENDPOINT", "tokenEndpoint": "TOKEN_ENDPOINT"},
+		"oauth": {"clientId": "CLIENT_ID", "redirectUri": "REDIRECT_URI",
+			"authorizationEndpoint": "AUTHORIZATION_ENDPOINT", "tokenEndpoint": "TOKEN_ENDPOINT",
+			"userInfoEndpoint": "USER_INFO_ENDPOINT"},
+	}
 	for i, connection := range connections {
 		shown := ts.shown(applied, "connection", ids[i])
-		ts.Equal(ts.read("/connections/"+connection.vendor+"/"+ids[i]), shown.Resource, connection.vendor)
+		read := ts.read("/connections/" + connection.vendor + "/" + ids[i])
+		for field, name := range environmentFields[connection.vendor] {
+			ts.Regexp(`^\{\{\.CONNECTION_[A-Z0-9_]+_`+name+`\}\}$`, shown.Resource[field], connection.vendor)
+			delete(read, field)
+			delete(shown.Resource, field)
+		}
+		ts.Equal(read, shown.Resource, connection.vendor)
 		if connection.masked != "" {
 			ts.Equal("******", shown.Resource[connection.masked], connection.vendor)
 		}

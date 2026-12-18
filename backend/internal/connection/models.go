@@ -8,6 +8,8 @@
 package connection
 
 import (
+	"slices"
+
 	ncommon "github.com/thunder-id/thunderid/internal/notification/common"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth/smtpauth"
@@ -19,17 +21,27 @@ import (
 type idpBackedVendor struct {
 	name    string
 	idpType providers.IDPType
+	// environmentFields are the export model fields each environment sets for itself.
+	environmentFields []string
 }
+
+// clientEnvironmentFields are the client registration fields each environment sets for itself.
+var clientEnvironmentFields = []string{"ClientID", "RedirectURI"}
+
+// oauthEnvironmentFields adds the endpoints of a generic OAuth provider to the client registration fields.
+var oauthEnvironmentFields = append(slices.Clone(clientEnvironmentFields),
+	"AuthorizationEndpoint", "TokenEndpoint", "UserInfoEndpoint")
 
 // idpBackedVendors is the set of connection types backed by the identity-provider service.
 // The generic "oidc" connection covers custom OIDC providers;
 // "oauth" covers OAuth 2.0 providers that don't implement OIDC discovery and have no id_token,
 // taking user attributes from the provider's own profile API instead.
 var idpBackedVendors = []idpBackedVendor{
-	{name: "google", idpType: providers.IDPTypeGoogle},
-	{name: "github", idpType: providers.IDPTypeGitHub},
-	{name: "oidc", idpType: providers.IDPTypeOIDC},
-	{name: "oauth", idpType: providers.IDPTypeOAuth},
+	{name: "google", idpType: providers.IDPTypeGoogle, environmentFields: clientEnvironmentFields},
+	{name: "github", idpType: providers.IDPTypeGitHub, environmentFields: clientEnvironmentFields},
+	{name: "oidc", idpType: providers.IDPTypeOIDC, environmentFields: append(slices.Clone(oauthEnvironmentFields),
+		"JwksEndpoint", "Issuer", "TrustedTokenAudience")},
+	{name: "oauth", idpType: providers.IDPTypeOAuth, environmentFields: oauthEnvironmentFields},
 	{name: "vc-issuer", idpType: providers.IDPTypeVCIssuer},
 }
 

@@ -188,6 +188,27 @@ identifier: {{.RESOURCE_SERVER__0198F3A17C2E7B109A445D3E8F21C6B7__IDENTIFIER}}
 
 Its resources, actions, and delimiter are exported as they are.
 
+## Identity Provider Connections
+
+Each deployment usually trusts its own identity provider and registers its own client with it. So an
+identity provider connection exports these fields as template variables, named like any other field:
+
+| Connection type | Fields exported as variables |
+|---|---|
+| `google`, `github` | `clientId`, `redirectUri` |
+| `oauth` | `clientId`, `redirectUri`, `authorizationEndpoint`, `tokenEndpoint`, `userInfoEndpoint` |
+| `oidc` | The `oauth` fields, plus `issuer`, `jwksEndpoint`, and `trustedTokenAudience` |
+
+A field with no value exports as it is, with no variable. For example, a trusted token issuer
+connection exports:
+
+```yaml
+issuer: {{.CONNECTION__0198F3A17C2E7B109A445D3E8F21C6B7__ISSUER}}
+jwksEndpoint: {{.CONNECTION__0198F3A17C2E7B109A445D3E8F21C6B7__JWKS_ENDPOINT}}
+```
+
+The other fields, such as `scopes`, are exported as they are.
+
 ## Processor Credentials
 
 [Intents](./intents.mdx) export as `authorization_detail_type` documents. Select them with `authorizationDetailTypes` in the export request, for example `"authorizationDetailTypes": ["*"]` for all of them. The schema is written as its JSON, so its properties keep the order of the rows on the consent card. `"*"` leaves out intents loaded from declarative files. Naming one by its ID exports it.

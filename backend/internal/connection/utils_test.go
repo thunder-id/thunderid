@@ -57,12 +57,15 @@ func (s *UtilsTestSuite) TestIDPVendorNameUnregisteredTypeReturnsFalse() {
 	s.Empty(name)
 }
 
-func (s *UtilsTestSuite) TestIsIDPBackedVendorName() {
+func (s *UtilsTestSuite) TestIDPBackedVendorByName() {
 	for _, name := range []string{"google", "github", "oidc", "oauth"} {
-		s.True(isIDPBackedVendorName(name), name)
+		vendor, ok := idpBackedVendorByName(name)
+		s.True(ok, name)
+		s.Equal(name, vendor.name)
 	}
 	// Sender-backed and AuthZEN vendors are registered, but not IdP-backed.
 	for _, name := range []string{"twilio", emailSMTPVendorName, authZENPDPVendorName, ""} {
-		s.False(isIDPBackedVendorName(name), name)
+		_, ok := idpBackedVendorByName(name)
+		s.False(ok, name)
 	}
 }
