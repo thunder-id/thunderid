@@ -11,7 +11,7 @@ import useToast from '../useToast';
 const DEFAULT_DURATION_MS = 6000;
 const LONG_DURATION_MS = 12000;
 
-// Long enough for the snackbar's exit transition to finish and unmount the node.
+// Long enough for a toast's exit transition to finish and unmount the node.
 const EXIT_TRANSITION_MS = 300;
 
 let container: HTMLDivElement;
@@ -31,10 +31,10 @@ function ToastTrigger() {
   return <span data-testid="child">child</span>;
 }
 
-function renderProvider(): void {
+function renderProvider(maxToasts?: number): void {
   act(() => {
     root.render(
-      <ToastProvider>
+      <ToastProvider maxToasts={maxToasts}>
         <ToastTrigger />
       </ToastProvider>,
     );
@@ -53,22 +53,34 @@ function advance(ms: number): void {
   });
 }
 
-// The snackbar renders through a portal, so it lives outside `container`.
+function getAlerts(): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>('.MuiAlert-root'));
+}
+
 function getAlert(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('.MuiAlert-root');
+  return getAlerts()[0] ?? null;
 }
 
 /**
- * The snackbar stays mounted while it transitions out, so presence alone does not mean
- * the toast is still up. Once auto-hide fires, the alert is faded to `opacity: 0`.
+ * A toast stays mounted while it transitions out, so presence alone does not mean
+ * it is still up. Once it hides, the alert is faded to `opacity: 0`.
  */
+function isVisible(alert: HTMLElement | null | undefined): boolean {
+  return alert !== null && alert !== undefined && alert.style.opacity !== '0';
+}
+
 function isToastVisible(): boolean {
-  const alert = getAlert();
-  return alert !== null && alert.style.opacity !== '0';
+  return isVisible(getAlert());
+}
+
+function getVisibleTexts(): string[] {
+  return getAlerts()
+    .filter(isVisible)
+    .map((alert) => alert.querySelector('.MuiAlert-message')?.textContent ?? '');
 }
 
 function getAlertText(): string {
-  return document.querySelector('.MuiAlert-message')?.textContent ?? '';
+  return getVisibleTexts().at(-1) ?? '';
 }
 
 beforeEach(() => {
@@ -116,13 +128,31 @@ describe('ToastProvider', () => {
     expect(getAlert()?.className).toContain('MuiAlert-colorError');
   });
 
-  it('replaces the current toast when a new one is requested', () => {
+  it('stacks a new toast under the one already shown instead of replacing it', () => {
     renderProvider();
     show('Saved successfully.');
     show('Something went wrong.', 'error');
 
-    expect(getAlertText()).toBe('Something went wrong.');
-    expect(getAlert()?.className).toContain('MuiAlert-colorError');
+    expect(getVisibleTexts()).toEqual(['Saved successfully.', 'Something went wrong.']);
+    expect(getAlerts()[1].className).toContain('MuiAlert-colorError');
+  });
+
+  it('drops the oldest toast once more than three are shown', () => {
+    renderProvider();
+    show('First.');
+    show('Second.');
+    show('Third.');
+    show('Fourth.');
+
+    expect(getVisibleTexts()).toEqual(['Second.', 'Third.', 'Fourth.']);
+  });
+
+  it('keeps at most the number of toasts given by maxToasts', () => {
+    renderProvider(1);
+    show('First.');
+    show('Second.');
+
+    expect(getVisibleTexts()).toEqual(['Second.']);
   });
 
   it('auto hides after the default duration when none is given', () => {
@@ -161,15 +191,16 @@ describe('ToastProvider', () => {
     expect(isToastVisible()).toBe(false);
   });
 
-  it('applies the duration of the most recent toast rather than the previous one', () => {
+  it('gives each stacked toast its own duration', () => {
     renderProvider();
     show('Long lived error.', 'error', LONG_DURATION_MS);
     show('Short lived success.');
 
-    expect(getAlertText()).toBe('Short lived success.');
-
     advance(DEFAULT_DURATION_MS);
-    expect(isToastVisible()).toBe(false);
+    expect(getVisibleTexts()).toEqual(['Long lived error.']);
+
+    advance(LONG_DURATION_MS - DEFAULT_DURATION_MS);
+    expect(getVisibleTexts()).toEqual([]);
   });
 
   it('gives a toast shown while another is open its own full duration', () => {
@@ -180,11 +211,22 @@ describe('ToastProvider', () => {
     show('Application unsuspended.');
 
     advance(DEFAULT_DURATION_MS - 1);
-    expect(getAlertText()).toBe('Application unsuspended.');
-    expect(isToastVisible()).toBe(true);
+    expect(getVisibleTexts()).toEqual(['Application unsuspended.']);
 
     advance(1);
-    expect(isToastVisible()).toBe(false);
+    expect(getVisibleTexts()).toEqual([]);
+  });
+
+  it('dismisses only the toast whose close button is clicked', () => {
+    renderProvider();
+    show('Saved successfully.');
+    show('Something went wrong.', 'error');
+
+    act(() => {
+      getAlerts()[0].querySelector<HTMLButtonElement>('.MuiAlert-action button')?.click();
+    });
+
+    expect(getVisibleTexts()).toEqual(['Something went wrong.']);
   });
 
   it('dismisses the toast when the close button is clicked', () => {
@@ -201,12 +243,32 @@ describe('ToastProvider', () => {
     expect(isToastVisible()).toBe(false);
   });
 
-  it('keeps the toast up when the user clicks away from it', () => {
+  it('pauses the auto hide timer while the pointer is over the toast', () => {
+    renderProvider();
+    show('A long error the user is still reading.', 'error');
+
+    act(() => {
+      getAlert()?.dispatchEvent(new MouseEvent('mouseover', {bubbles: true, relatedTarget: document.body}));
+    });
+    advance(DEFAULT_DURATION_MS * 2);
+
+    expect(isToastVisible()).toBe(true);
+  });
+
+  it('closes the toast when Escape is pressed', () => {
     renderProvider();
     show('Saved successfully.');
 
-    // The click-away listener activates on a zero-delay timer, so let that settle first.
-    advance(1);
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    });
+
+    expect(isToastVisible()).toBe(false);
+  });
+
+  it('keeps the toast up when the user clicks away from it', () => {
+    renderProvider();
+    show('Saved successfully.');
 
     act(() => {
       document.body.dispatchEvent(new MouseEvent('click', {bubbles: true}));

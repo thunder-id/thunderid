@@ -148,6 +148,19 @@ vi.mock('../../api/useCreateApplication', () => {
   return {default: useMockCreateApplication};
 });
 
+// Spy on the CORS update hook so tests can check how the wizard configures it
+const mockUseUpdateCorsConfig = vi.hoisted(() => vi.fn());
+vi.mock('@thunderid/configure-settings', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@thunderid/configure-settings')>();
+  return {
+    ...actual,
+    useUpdateCorsConfig: (options?: {showSuccessToast?: boolean}) => {
+      mockUseUpdateCorsConfig(options);
+      return actual.useUpdateCorsConfig(options);
+    },
+  };
+});
+
 // Mock user types API
 vi.mock('@thunderid/configure-user-types', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/configure-user-types')>()),
@@ -868,6 +881,12 @@ describe('ApplicationCreatePage', () => {
       );
 
       expect(screen.queryByTestId('navigate')).not.toBeInTheDocument();
+    });
+
+    it('saves CORS origins without their own success toast, so the create confirmation stays visible', () => {
+      renderWithProviders();
+
+      expect(mockUseUpdateCorsConfig).toHaveBeenCalledWith({showSuccessToast: false});
     });
 
     it('should render the name step by default', () => {

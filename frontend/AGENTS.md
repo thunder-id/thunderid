@@ -162,9 +162,9 @@ page to live.
   mapping only once. This requires `t` to forward an explicit `ns:` prefix, so a per-call-site namespace wrapper must
   pass keys that already carry one straight through.
 - Keep one surface per failure. TanStack Query fires both `useMutation({onError})` and the per-call
-  `mutate(vars, {onError})`, so defining an error surface in both is how duplicates appear. Two toasts for one failure
-  are worse than visibly duplicated: the second silently replaces the first, since `ToastProvider` holds only one
-  message at a time, so the user may never see the specific one.
+  `mutate(vars, {onError})`, so defining an error surface in both is how duplicates appear. `ToastProvider` stacks up to
+  three toasts, so a second toast for one failure shows the same problem twice, and a burst of them pushes out older
+  toasts the user has not read yet.
 - An error from a dialog belongs in that dialog. If the action was fired from a modal, close the modal only in the
   success path and render the `<Alert>` inside it, next to the confirm button. Closing on submit, or rendering the error
   on the surface behind the modal, leaves the user looking at a re-enabled dialog with no explanation. When the parent
