@@ -156,6 +156,37 @@ func provesNoFactor(record *providers.NodeExecutionRecord) bool {
 	return record.ExecutorName == ExecutorNameTOTPAuth && record.ExecutorMode == ExecutorModeChallenge
 }
 
+// authenticationAttempts returns the attempt count of each authentication node in history.
+func authenticationAttempts(history map[string]*providers.NodeExecutionRecord) map[string]int {
+	attempts := make(map[string]int)
+	for nodeID, record := range history {
+		if record != nil && record.ExecutorType == providers.ExecutorTypeAuthentication {
+			attempts[nodeID] = len(record.Executions)
+		}
+	}
+	return attempts
+}
+
+// voidedAttempts returns the attempt counts a linking retry voided, or nil when there are none.
+func voidedAttempts(runtimeData map[string]string) map[string]int {
+	raw := runtimeData[common.RuntimeKeyLinkingVoidedAttempts]
+	if raw == "" {
+		return nil
+	}
+	var voided map[string]int
+	if err := json.Unmarshal([]byte(raw), &voided); err != nil {
+		return nil
+	}
+	return voided
+}
+
+// isVoidedAttempt reports whether the latest attempt of the node's record was made by a non-candidate during
+// linking verification, so it proves no factor.
+func isVoidedAttempt(nodeID string, record *providers.NodeExecutionRecord, voided map[string]int) bool {
+	count, ok := voided[nodeID]
+	return ok && count == len(record.Executions)
+}
+
 // getAuthnServiceName returns the authn service name for an executor.
 // Returns empty string if executor doesn't map to an authn service.
 func getAuthnServiceName(executorName string) string {
@@ -611,6 +642,15 @@ func verificationClaimContacts(ctx context.Context, entityTypeService entitytype
 	}
 
 	return entitytypemodel.VerificationClaims(attributes), nil
+}
+
+// challengeFlowType is the flow type a challenge is checked under. A linking verification segment verifies an
+// existing account, so inside a registration flow it is checked as an authentication.
+func challengeFlowType(ctx *providers.NodeContext) providers.FlowType {
+	if ctx.FlowType == providers.FlowTypeRegistration && !isRegistrationFlow(ctx) {
+		return providers.FlowTypeAuthentication
+	}
+	return ctx.FlowType
 }
 
 // dispatchPlaneFor maps the flow a challenge belongs to onto the plane it is checked at. A lock gives

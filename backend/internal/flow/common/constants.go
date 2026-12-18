@@ -371,6 +371,9 @@ const (
 	// RuntimeKeyLinkingCheckpoint holds, as JSON, the RuntimeData and AuthUser from when the linking
 	// executor asked for verification. It lives as long as RuntimeKeyLinkingVerificationRequested.
 	RuntimeKeyLinkingCheckpoint = "linkingCheckpoint"
+	// RuntimeKeyLinkingVoidedAttempts holds, as JSON, the attempt count of each authentication node whose
+	// attempts a non-candidate made during linking verification. Those attempts prove no factor.
+	RuntimeKeyLinkingVoidedAttempts = "linkingVoidedAttempts"
 	// RuntimeKeyFederatedLoginCompleted marks that a federated identity provider login completed. It
 	// lives in the cross-frame store, so it survives a CALL into another flow. The linking executor
 	// clears it when it asks for verification and reads it to tell whether one completed there.

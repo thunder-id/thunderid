@@ -578,6 +578,31 @@ func (suite *MagicLinkExecutorTestSuite) TestExecute_GenerateMode_RecoveryFlowCh
 	suite.NotEqual(dataValueTrue, resp.RuntimeData[common.RuntimeKeySkipDelivery])
 }
 
+// Linking verification inside a registration flow checks the link at the dispatch plane, as a sign-in does, so a
+// locked candidate gets no link.
+func (suite *MagicLinkExecutorTestSuite) TestExecute_GenerateMode_LinkingVerificationChecksTheDispatchPlane() {
+	suite.executor.accessGuard = newAccessGuard(suite.dispatchDecision(
+		providers.AccessDecision{Reason: providers.AccessRefusalReasonLocked}, nil))
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{
+		userAttributeEmail: magicLinkTestEmail,
+	}).Return(toStringPtr(magicLinkTestUserID), nil).Once()
+
+	resp, err := suite.executor.Execute(&providers.NodeContext{
+		Context:      context.Background(),
+		ExecutionID:  magicLinkTestExecutionID,
+		FlowType:     providers.FlowTypeRegistration,
+		ExecutorMode: ExecutorModeGenerate,
+		Application:  providers.Application{ID: magicLinkTestAppID},
+		UserInputs:   map[string]string{userAttributeEmail: magicLinkTestEmail},
+		RuntimeData:  map[string]string{common.RuntimeKeyLinkingVerificationRequested: dataValueTrue},
+	})
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecFailure, resp.Status)
+	suite.Equal(ErrAccountLocked.Code, resp.Error.Code)
+	suite.mockMagicLinkService.AssertNotCalled(suite.T(), "GenerateMagicLink")
+}
+
 func (suite *MagicLinkExecutorTestSuite) TestExecute_GenerateMode_ClearsAnEarlierSkip() {
 	ctx := &providers.NodeContext{
 		Context:      context.Background(),

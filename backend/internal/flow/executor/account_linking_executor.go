@@ -27,6 +27,8 @@ type linkingCheckpoint struct {
 	AuthUser      providers.AuthUser `json:"authUser"`
 	UserInputs    map[string]string  `json:"userInputs,omitempty"`
 	PromptDetails string             `json:"promptDetails,omitempty"`
+	// AuthenticationAttempts is the attempt count of each authentication node when verification started.
+	AuthenticationAttempts map[string]int `json:"authenticationAttempts,omitempty"`
 }
 
 // accountLinkingExecutor matches a federated identity that has no recorded link against existing
@@ -144,9 +146,10 @@ func (e *accountLinkingExecutor) resolveIdentity(ctx *providers.NodeContext,
 	execResp.RuntimeData[common.RuntimeKeyLinkingCandidateUserIDs] = string(encoded)
 	execResp.RuntimeData[common.RuntimeKeyLinkingVerificationRequested] = dataValueTrue
 	checkpoint := linkingCheckpoint{
-		AuthUser:      ctx.AuthUser,
-		UserInputs:    maps.Clone(ctx.UserInputs),
-		PromptDetails: e.buildPromptDetails(ctx, execResp, candidates, logger),
+		AuthUser:               ctx.AuthUser,
+		UserInputs:             maps.Clone(ctx.UserInputs),
+		PromptDetails:          e.buildPromptDetails(ctx, execResp, candidates, logger),
+		AuthenticationAttempts: authenticationAttempts(ctx.ExecutionHistory),
 	}
 	if err := saveLinkingCheckpoint(ctx.RuntimeData, execResp.RuntimeData, checkpoint); err != nil {
 		return nil, fmt.Errorf("failed to save the linking checkpoint: %w", err)
@@ -258,6 +261,9 @@ func (e *accountLinkingExecutor) retryVerification(ctx *providers.NodeContext,
 	if ctx.UserInputs != nil {
 		replaceEntries(ctx.UserInputs, saved.UserInputs, "")
 	}
+	if err := voidVerificationAttempts(ctx, execResp, saved); err != nil {
+		return err
+	}
 	if saved.PromptDetails != "" {
 		execResp.AdditionalData[common.DataLinkingPromptDetails] = saved.PromptDetails
 	}
@@ -265,6 +271,41 @@ func (e *accountLinkingExecutor) retryVerification(ctx *providers.NodeContext,
 	e.clearFederatedLoginMark(execResp)
 	execResp.Status = providers.ExecUserInputRequired
 	execResp.Error = &ErrNonCandidateVerified
+	return nil
+}
+
+// voidVerificationAttempts marks the authentication attempts made since verification started as proving no
+// factor, so the non-candidate's steps do not count toward the sign-in's assurance. The marks are also saved in
+// the checkpoint, so the next restore keeps them.
+func voidVerificationAttempts(ctx *providers.NodeContext, execResp *providers.ExecutorResponse,
+	saved linkingCheckpoint) error {
+	if saved.AuthenticationAttempts == nil {
+		return nil
+	}
+	voided := voidedAttempts(ctx.RuntimeData)
+	if voided == nil {
+		voided = make(map[string]int)
+	}
+	for nodeID, count := range authenticationAttempts(ctx.ExecutionHistory) {
+		if count > saved.AuthenticationAttempts[nodeID] {
+			voided[nodeID] = count
+		}
+	}
+	if len(voided) == 0 {
+		return nil
+	}
+
+	encoded, err := json.Marshal(voided)
+	if err != nil {
+		return fmt.Errorf("failed to encode the voided verification attempts: %w", err)
+	}
+	execResp.RuntimeData[common.RuntimeKeyLinkingVoidedAttempts] = string(encoded)
+	saved.RuntimeData[common.RuntimeKeyLinkingVoidedAttempts] = string(encoded)
+	checkpoint, err := json.Marshal(&saved)
+	if err != nil {
+		return fmt.Errorf("failed to encode the linking checkpoint: %w", err)
+	}
+	execResp.RuntimeData[common.RuntimeKeyLinkingCheckpoint] = string(checkpoint)
 	return nil
 }
 

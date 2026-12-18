@@ -432,7 +432,8 @@ func (a *authAssertExecutor) generateAuthAssertion(ctx *providers.NodeContext,
 		validityPeriod = ctx.Application.Assertion.ValidityPeriod
 	}
 
-	authenticatorRefs := a.extractAuthenticatorReferences(ctx.ExecutionHistory)
+	authenticatorRefs := a.extractAuthenticatorReferences(ctx.ExecutionHistory,
+		voidedAttempts(ctx.RuntimeData))
 
 	// Generate assertion from engaged authenticators
 	if len(authenticatorRefs) > 0 {
@@ -577,20 +578,21 @@ func resolveSubject(
 	return defaultSub
 }
 
-// extractAuthenticatorReferences extracts authenticator references from execution history.
-func (a *authAssertExecutor) extractAuthenticatorReferences(
-	history map[string]*providers.NodeExecutionRecord) []authncm.AuthenticatorReference {
+// extractAuthenticatorReferences extracts authenticator references from execution history, skipping
+// attempts a linking retry voided.
+func (a *authAssertExecutor) extractAuthenticatorReferences(history map[string]*providers.NodeExecutionRecord,
+	voided map[string]int) []authncm.AuthenticatorReference {
 	refs := make([]authncm.AuthenticatorReference, 0)
 	seenAuthenticators := make(map[string]bool)
 
-	for _, record := range history {
+	for nodeID, record := range history {
 		if record.ExecutorType != providers.ExecutorTypeAuthentication {
 			continue
 		}
 		if record.Status != providers.FlowStatusComplete {
 			continue
 		}
-		if provesNoFactor(record) {
+		if provesNoFactor(record) || isVoidedAttempt(nodeID, record, voided) {
 			continue
 		}
 

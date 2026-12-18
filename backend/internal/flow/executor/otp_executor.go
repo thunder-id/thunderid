@@ -168,7 +168,7 @@ func (e *otpExecutor) executeGenerate(ctx *providers.NodeContext,
 	// code does.
 	skipDelivery := false
 	if recipientAttr == authnprovidercm.UserAttributeUserID {
-		plane := dispatchPlaneFor(ctx.FlowType)
+		plane := dispatchPlaneFor(challengeFlowType(ctx))
 		// A pinned contact's code is a contact proof, which an automatic lock does not hold.
 		if proof != nil {
 			plane = providers.AccessPlaneVerification

@@ -167,6 +167,17 @@ func (suite *SessionExecutorTestSuite) TestFreshSave() {
 // TestFreshSave_PublishesAuthTime covers the save path publishing the session's authentication
 // time. Without it resolveAuthTime falls back to the clock, so the id_token minted by the login
 // reports a different auth_time than a later authorization that reuses the same session.
+// A step a non-candidate passed during linking verification is not kept as a completed step.
+func (suite *SessionExecutorTestSuite) TestBuildCompletedSteps_SkipsVoidedAttempts() {
+	steps := buildCompletedSteps(map[string]*providers.NodeExecutionRecord{
+		"password": completedAuthRecord(ExecutorNameCredentialsAuth, 1),
+		"otp":      completedAuthRecord(ExecutorNameOTPExecutor, 1),
+	}, map[string]int{"password": 1})
+
+	suite.NotContains(steps, "password")
+	suite.Contains(steps, "otp")
+}
+
 func (suite *SessionExecutorTestSuite) TestFreshSave_PublishesAuthTime() {
 	sso := sessionmock.NewServiceMock(suite.T())
 	var in session.SaveCheckpointInput
