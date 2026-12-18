@@ -29,6 +29,10 @@ interface MockDataGridProps {
   loading?: boolean;
   onRowClick?: (params: {row: MockRow}, event: never, details: never) => void;
   getRowId?: (row: MockRow) => string;
+  paginationMode?: string;
+  rowCount?: number;
+  paginationModel?: {page: number; pageSize: number};
+  onPaginationModelChange?: (model: {page: number; pageSize: number}) => void;
   [key: string]: unknown;
 }
 
@@ -42,7 +46,11 @@ vi.mock('@wso2/oxygen-ui', async () => {
       GridRenderCellParams: {} as never,
     },
     ListingTable: {
-      Provider: ({children}: {children: React.ReactNode}): React.ReactElement => children as React.ReactElement,
+      Provider: ({children, loading = false}: {children: React.ReactNode; loading?: boolean}): React.ReactElement => (
+        <div data-testid="listing-table-provider" data-loading={String(loading)}>
+          {children}
+        </div>
+      ),
       Container: ({children}: {children: React.ReactNode}): React.ReactElement => children as React.ReactElement,
       DataGrid: ({
         rows = [],
@@ -50,8 +58,31 @@ vi.mock('@wso2/oxygen-ui', async () => {
         loading = undefined,
         onRowClick = undefined,
         getRowId = undefined,
+        paginationMode = undefined,
+        rowCount = undefined,
+        paginationModel = undefined,
+        onPaginationModelChange = undefined,
       }: MockDataGridProps) => (
-        <div data-testid="data-grid" data-loading={loading}>
+        <div
+          data-testid="data-grid"
+          data-loading={loading}
+          data-pagination-mode={paginationMode}
+          data-row-count={rowCount}
+        >
+          <button
+            type="button"
+            onClick={() =>
+              onPaginationModelChange?.({
+                page: (paginationModel?.page ?? 0) + 1,
+                pageSize: paginationModel?.pageSize ?? 10,
+              })
+            }
+          >
+            Next page
+          </button>
+          <button type="button" onClick={() => onPaginationModelChange?.({page: 0, pageSize: 25})}>
+            25 per page
+          </button>
           {rows.map((row) => {
             const rowId = getRowId ? getRowId(row) : row.id;
             const displayText = row.display ?? rowId;
@@ -163,13 +194,14 @@ vi.mock('@thunderid/logger/react', () => ({
 interface UseGetUsersReturn {
   data: UserListResponse | undefined;
   isLoading: boolean;
+  isPlaceholderData?: boolean;
   error: Error | null;
 }
 
-const mockUseGetUsers = vi.fn<() => UseGetUsersReturn>();
+const mockUseGetUsers = vi.fn<(params?: {limit?: number; offset?: number}) => UseGetUsersReturn>();
 
 vi.mock('@/api/useGetUsers', () => ({
-  default: () => mockUseGetUsers(),
+  default: (params?: {limit?: number; offset?: number}) => mockUseGetUsers(params),
 }));
 
 // The delete flow lives in UserDeleteDialog (covered by its own test). Stub it here so these
@@ -226,6 +258,45 @@ describe('UsersList', () => {
       isLoading: false,
       error: null,
     });
+  });
+
+  it('asks the server for the first page of users', () => {
+    render(<UsersList />);
+
+    expect(mockUseGetUsers).toHaveBeenLastCalledWith(expect.objectContaining({limit: 10, offset: 0}));
+    expect(screen.getByTestId('data-grid')).toHaveAttribute('data-pagination-mode', 'server');
+  });
+
+  it('counts every user on the server, not only the page it holds', () => {
+    mockUseGetUsers.mockReturnValue({
+      data: {...mockUsersData, totalResults: 45},
+      isLoading: false,
+      error: null,
+    });
+
+    render(<UsersList />);
+
+    expect(screen.getByTestId('data-grid')).toHaveAttribute('data-row-count', '45');
+  });
+
+  it('asks the server for the next page when the page changes', async () => {
+    const user = userEvent.setup();
+    render(<UsersList />);
+
+    await user.click(screen.getByRole('button', {name: 'Next page'}));
+    await user.click(screen.getByRole('button', {name: 'Next page'}));
+
+    expect(mockUseGetUsers).toHaveBeenLastCalledWith(expect.objectContaining({limit: 10, offset: 20}));
+  });
+
+  it('asks the server for a page of the chosen size', async () => {
+    const user = userEvent.setup();
+    render(<UsersList />);
+
+    await user.click(screen.getByRole('button', {name: '25 per page'}));
+    await user.click(screen.getByRole('button', {name: 'Next page'}));
+
+    expect(mockUseGetUsers).toHaveBeenLastCalledWith(expect.objectContaining({limit: 25, offset: 25}));
   });
 
   it('renders DataGrid with users', async () => {
@@ -456,6 +527,32 @@ describe('UsersList', () => {
       const grid = screen.getByTestId('data-grid');
       expect(grid).toBeInTheDocument();
     });
+  });
+
+  it('shows the grid as loading while the previous page is kept on screen', () => {
+    mockUseGetUsers.mockReturnValue({
+      data: mockUsersData,
+      isLoading: false,
+      isPlaceholderData: true,
+      error: null,
+    });
+
+    render(<UsersList />);
+
+    expect(screen.getByTestId('listing-table-provider')).toHaveAttribute('data-loading', 'true');
+  });
+
+  it('does not show the grid as loading once the requested page has arrived', () => {
+    mockUseGetUsers.mockReturnValue({
+      data: mockUsersData,
+      isLoading: false,
+      isPlaceholderData: false,
+      error: null,
+    });
+
+    render(<UsersList />);
+
+    expect(screen.getByTestId('listing-table-provider')).toHaveAttribute('data-loading', 'false');
   });
 
   it('falls back to user ID when display is not set', async () => {

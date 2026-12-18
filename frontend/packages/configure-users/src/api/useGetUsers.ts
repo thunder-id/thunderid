@@ -21,6 +21,11 @@ export default function useGetUsers(params?: ApiFilteringParams): UseQueryResult
 
   return useQuery<UserListResponse>({
     queryKey: [UserQueryKeys.USERS, {limit, offset, filter}],
+    // Keep the previous page on screen while paging, but never show one filter's users as another's.
+    placeholderData: (previousData, previousQuery) => {
+      const previous = previousQuery?.queryKey[1] as {filter?: string} | undefined;
+      return previous?.filter === filter ? previousData : undefined;
+    },
     queryFn: async (): Promise<UserListResponse> => {
       const serverUrl: string = getServerUrl();
       const searchParams: URLSearchParams = new URLSearchParams();
