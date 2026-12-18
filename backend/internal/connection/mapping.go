@@ -213,6 +213,16 @@ func senderMappingServiceError(err error) *tidcommon.ServiceError {
 	if errors.Is(err, errUnsupportedAuthenticationType) {
 		return &ErrorInvalidAuthenticationType
 	}
+	if errors.Is(err, errInvalidEmailHTTPAuthentication) {
+		// The description names the rule the payload breaks, as the notification service does
+		// for the provider's other fields.
+		svcErr := notification.ErrorInvalidRequestFormat
+		svcErr.ErrorDescription = tidcommon.I18nMessage{
+			Key:          "error.notificationservice.sender_property_validation_failed_description",
+			DefaultValue: err.Error(),
+		}
+		return &svcErr
+	}
 	if errors.Is(err, errInvalidSMSGatewayAuthentication) {
 		return &notification.ErrorInvalidRequestFormat
 	}

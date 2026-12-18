@@ -50,9 +50,10 @@ func newEmailExecutor(flowFactory core.FlowFactoryInterface,
 			SupportedProperties: []providers.ExecutorSupportedProperties{
 				{Property: propertyKeyEmailTemplate, IsRequired: true},
 				// A node must name the provider it sends through: providers are managed through
-				// /connections/email-smtp and there is no deployment-wide default to fall back
-				// to. It is not marked required, because the shipped flows declare their email
-				// steps before any provider exists. Sending without one fails at execution.
+				// /connections/email-smtp and /connections/email-http, and there is no
+				// deployment-wide default to fall back to. It is not marked required, because the
+				// shipped flows declare their email steps before any provider exists. Sending
+				// without one fails at execution.
 				{Property: propertyKeyNotificationSenderID},
 				{Property: propertyKeyBestEffort},
 			},

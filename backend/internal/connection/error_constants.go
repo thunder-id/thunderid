@@ -16,6 +16,10 @@ var errUnsupportedAuthenticationType = errors.New("unsupported authentication ty
 
 var errInvalidSMSGatewayAuthentication = errors.New("invalid SMS gateway authentication")
 
+// errInvalidEmailHTTPAuthentication reports an HTTP email provider payload whose authentication the
+// mapping refuses. The wrapped reason becomes the error description.
+var errInvalidEmailHTTPAuthentication = errors.New("invalid authentication")
+
 // errInvalidHTTPAuthentication reports an HTTP connection payload whose authentication the request
 // mapping refuses, such as a password sent as the mask.
 var errInvalidHTTPAuthentication = errors.New("invalid HTTP connection authentication")

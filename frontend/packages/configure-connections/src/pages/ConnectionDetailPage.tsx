@@ -53,6 +53,8 @@ import type {
   AuthorizationRuleMapping,
   ConnectionRequest,
   ConnectionType,
+  CredentialReentry,
+  CredentialTargetChange,
   OutboundAuthField,
   OutboundAuthMethod,
   SubjectMappingValues,
@@ -299,7 +301,8 @@ export default function ConnectionDetailPage(): JSX.Element | null {
   const hasStoredOutboundCredential: boolean =
     (values[AUTH_TYPE_FIELD] || AUTH_TYPE_NONE) === data?.authentication?.type &&
     Object.values(data?.authentication?.properties ?? {}).includes(MASKED_SECRET);
-  const reentersCredentialsOnOriginChange: boolean = meta?.reentersCredentialsOnOriginChange ?? false;
+  const credentialReentry: CredentialReentry | undefined = meta?.reentersCredentials;
+  const reentersCredentials: boolean = credentialReentry !== undefined;
   const selectedOutboundMethod: OutboundAuthMethod | undefined = authenticationMethods.find(
     (method) => method.type === (values[AUTH_TYPE_FIELD] || AUTH_TYPE_NONE),
   );
@@ -310,22 +313,29 @@ export default function ConnectionDetailPage(): JSX.Element | null {
     (field) => !field.credential && outboundFieldValue(field) !== (baseline[authPropertyField(field.key)] ?? '').trim(),
   );
   // The stored credentials must not follow the URL to another origin, or an SMTP password to another
-  // server or username, so they are entered again.
+  // server or username, so they are entered again. The HTTP email provider keeps its credential only
+  // while the whole URL and the username are unchanged.
+  const credentialTargetChanged = (change: CredentialTargetChange): boolean => {
+    switch (change) {
+      case 'url':
+        return (baseline['url'] ?? '').trim() !== (values['url'] ?? '').trim() || smtpUsernameChanged;
+      case 'smtp':
+        return smtpServerChanged(baseline, values) || smtpUsernameChanged;
+      default:
+        return urlOriginChanged(baseline['url'] ?? '', values['url'] ?? '');
+    }
+  };
   const credentialsMustBeReentered: boolean =
-    reentersCredentialsOnOriginChange &&
-    hasStoredOutboundCredential &&
-    (connectionType === ConnectionTypes.SMTP
-      ? smtpServerChanged(baseline, values) || smtpUsernameChanged
-      : urlOriginChanged(baseline['url'] ?? '', values['url'] ?? ''));
+    credentialReentry !== undefined && hasStoredOutboundCredential && credentialTargetChanged(credentialReentry.on);
   // A credential typed while the origin gate was engaged stays visible if the URL is changed back.
   const outboundSecretReplacing: boolean =
     secretReplacing ||
-    (reentersCredentialsOnOriginChange &&
+    (reentersCredentials &&
       (credentialsMustBeReentered ||
         selectedOutboundFields.some((field) => field.credential && outboundFieldValue(field) !== '')));
   // A stored additional property still holds the mask, which the server cannot carry to a new origin.
   const outboundAuthenticationIncomplete: boolean =
-    reentersCredentialsOnOriginChange &&
+    reentersCredentials &&
     (selectedOutboundFields.some(
       (field) =>
         field.required &&
@@ -682,17 +692,9 @@ export default function ConnectionDetailPage(): JSX.Element | null {
                   (values['subjectClaim'] ?? '').trim() !== (baseline['subjectClaim'] ?? '').trim() && (
                     <SubjectClaimChangeWarning connectionId={resolvedId} />
                   )}
-                {credentialsMustBeReentered && (
+                {credentialsMustBeReentered && credentialReentry && (
                   <Alert severity="warning" sx={{mt: 2}}>
-                    {connectionType === ConnectionTypes.SMTP
-                      ? t(
-                          'detail.authentication.smtpServerChanged',
-                          'The SMTP host, port, or username changed. Enter the password again under Authentication before saving.',
-                        )
-                      : t(
-                          'detail.authentication.originChanged',
-                          'The URL origin changed. Enter the credentials again under Authentication before saving.',
-                        )}
+                    {t(credentialReentry.alertKey)}
                   </Alert>
                 )}
               </SettingsCard>

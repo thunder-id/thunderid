@@ -113,8 +113,11 @@ export default function ConnectionForm({
     if (field.name === 'name' && nameError) {
       return nameError;
     }
-    // An untouched empty field has nothing to correct yet, so it never shows a "required" error early.
-    const showImmediately = Boolean(field.showErrorImmediately && values[field.name]?.trim());
+    // An untouched empty field has nothing to correct yet, so it never shows a "required" error early,
+    // unless filling another field made it required.
+    const showImmediately =
+      Boolean(field.showErrorImmediately && values[field.name]?.trim()) ||
+      Boolean(field.requiredWhenFilled && values[field.requiredWhenFilled]?.trim());
     if ((showImmediately || touched[field.name]) && errors[field.name]) {
       return t(errors[field.name]);
     }
@@ -127,7 +130,8 @@ export default function ConnectionForm({
       Boolean(field.required) ||
       (requiredWhen !== undefined && values[requiredWhen] === 'true') ||
       (field.requiredWhenValue?.field !== undefined &&
-        values[field.requiredWhenValue.field] === field.requiredWhenValue.value)
+        values[field.requiredWhenValue.field] === field.requiredWhenValue.value) ||
+      (field.requiredWhenFilled !== undefined && (values[field.requiredWhenFilled] ?? '').trim() !== '')
     );
   };
 

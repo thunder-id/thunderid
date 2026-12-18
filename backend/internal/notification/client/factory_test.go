@@ -114,6 +114,18 @@ func (suite *ClientFactoryTestSuite) TestGetClient() {
 			},
 			expected: "Test SMTP",
 		},
+		{
+			name: "email_http",
+			sender: common.NotificationSenderDTO{
+				Name:     "Test HTTP Email Provider",
+				Type:     common.NotificationSenderTypeEmail,
+				Provider: common.NotificationProviderTypeCustom,
+				Properties: []cmodels.Property{
+					createTestProperty(common.CustomPropKeyURL, "https://notify.example.com/email", false),
+				},
+			},
+			expected: "Test HTTP Email Provider",
+		},
 	}
 
 	for _, tc := range cases {

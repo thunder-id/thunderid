@@ -5,6 +5,7 @@ package connection
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 
@@ -537,6 +538,16 @@ func (s *service) updateSender(ctx context.Context, senderType ncommon.Notificat
 			return nil, &notification.ErrorInvalidRequestFormat
 		}
 	}
+	if senderType == ncommon.NotificationSenderTypeEmail && provider == ncommon.NotificationProviderTypeCustom {
+		var err error
+		dto.Properties, err = mergeEmailHTTPProperties(dto.Properties, existing.Properties)
+		if errors.Is(err, errInvalidEmailHTTPAuthentication) {
+			return nil, senderMappingServiceError(err)
+		}
+		if err != nil {
+			return nil, &notification.ErrorInvalidRequestFormat
+		}
+	}
 	if senderType == ncommon.NotificationSenderTypeEmail && provider == ncommon.NotificationProviderTypeSMTP {
 		var err error
 		dto.Properties, err = mergeSMTPAuthentication(dto.Properties, existing.Properties)
@@ -545,7 +556,8 @@ func (s *service) updateSender(ctx context.Context, senderType ncommon.Notificat
 		}
 	}
 	if senderType == ncommon.NotificationSenderTypeMessage && provider == ncommon.NotificationProviderTypeCustom ||
-		senderType == ncommon.NotificationSenderTypeEmail && provider == ncommon.NotificationProviderTypeSMTP {
+		senderType == ncommon.NotificationSenderTypeEmail && provider == ncommon.NotificationProviderTypeSMTP ||
+		senderType == ncommon.NotificationSenderTypeEmail && provider == ncommon.NotificationProviderTypeCustom {
 		storedProperties = make([]cmodels.Property, 0, len(existing.Properties))
 		for _, property := range existing.Properties {
 			if !outboundauth.OwnsPropertyKey(property.GetName()) &&

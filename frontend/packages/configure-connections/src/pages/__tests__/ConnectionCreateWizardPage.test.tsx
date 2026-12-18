@@ -364,6 +364,27 @@ describe('ConnectionCreateWizardPage', () => {
     expect(navigateMock).toHaveBeenCalledWith('/connections/email-smtp/smtp-1');
   });
 
+  it('creates an HTTP email provider connection with the request defaults', () => {
+    render(<ConnectionCreateWizardPage />);
+
+    selectTypeAndName('connection-type-option-email-http', 'Notification Service');
+    fireEvent.click(screen.getByTestId('wizard-create'));
+
+    expect(mutateMock).toHaveBeenCalledTimes(1);
+    expect(mutateMock.mock.calls[0][0]).toEqual({
+      name: 'Notification Service',
+      ouId: 'ou-root',
+      url: 'https://sms.example.com/send',
+      fromAddress: 'noreply@example.com',
+      fromName: 'Acme Support',
+    });
+
+    const {onSuccess} = mutateMock.mock.calls[0][1] as {onSuccess: (data: {id: string}) => void};
+    onSuccess({id: 'eg-1'});
+
+    expect(navigateMock).toHaveBeenCalledWith('/connections/email-http/eg-1');
+  });
+
   it('creates an HTTP endpoint connection from its name and URL alone', () => {
     render(<ConnectionCreateWizardPage />);
 
@@ -723,15 +744,16 @@ describe('ConnectionCreateWizardPage', () => {
     expect(screen.getByRole('progressbar', {name: 'Loading...'})).toBeInTheDocument();
   });
 
-  it('shows eight type cards including trusted-idp, policy decision point, email-smtp, http and vc-issuer', () => {
+  it('shows nine type cards including trusted-idp, policy decision point, email-smtp, email-http, http and vc-issuer', () => {
     render(<ConnectionCreateWizardPage />);
 
-    expect(screen.getAllByTestId(/^connection-type-option-/)).toHaveLength(8);
+    expect(screen.getAllByTestId(/^connection-type-option-/)).toHaveLength(9);
     expect(screen.getByTestId('connection-type-option-vc-issuer')).toBeInTheDocument();
     expect(screen.getByTestId('connection-type-option-http')).toBeInTheDocument();
     expect(screen.getByTestId('connection-type-option-trusted-idp')).toBeInTheDocument();
     expect(screen.getByTestId('connection-type-option-policy-decision-point')).toBeInTheDocument();
     expect(screen.getByTestId('connection-type-option-email-smtp')).toBeInTheDocument();
+    expect(screen.getByTestId('connection-type-option-email-http')).toBeInTheDocument();
   });
 
   describe('first email sender', () => {
@@ -756,6 +778,15 @@ describe('ConnectionCreateWizardPage', () => {
       const {onSuccess} = setDefaultSenderMock.mock.calls[0][1] as {onSuccess: () => void};
       onSuccess();
       expect(navigateMock).toHaveBeenCalledWith('/connections/email-smtp/new-1');
+    });
+
+    it('makes an HTTP email provider the default when it is the only email sender', () => {
+      createSender('email-http');
+
+      expect(setDefaultSenderMock).toHaveBeenCalledWith({defaultEmailSenderId: 'new-1'}, expect.any(Object));
+      const {onSuccess} = setDefaultSenderMock.mock.calls[0][1] as {onSuccess: () => void};
+      onSuccess();
+      expect(navigateMock).toHaveBeenCalledWith('/connections/email-http/new-1');
     });
 
     it('warns and still opens the sender when it cannot be made the default', () => {

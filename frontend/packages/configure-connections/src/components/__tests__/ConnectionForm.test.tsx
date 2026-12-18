@@ -529,6 +529,38 @@ describe('ConnectionForm', () => {
     });
   });
 
+  describe('HTTP email provider sender', () => {
+    const emailHttpProps = {
+      ...baseProps,
+      type: 'email-http' as const,
+      vendorDisplayName: 'Email provider (Custom)',
+      values: {
+        name: '',
+        url: 'https://notify.example.com/email',
+        fromAddress: '',
+        fromName: '',
+        headers: '',
+      },
+    };
+
+    it('leaves the From address optional while no sender name is set', () => {
+      render(<ConnectionForm {...emailHttpProps} />);
+
+      expect(isFieldMarkedRequired('fromAddress')).toBe(false);
+      expect(isFieldMarkedRequired('fromName')).toBe(false);
+      expect(screen.queryByText('This field is required.')).not.toBeInTheDocument();
+    });
+
+    it('requires the From address as soon as a sender name is entered', () => {
+      render(<ControlledConnectionForm {...emailHttpProps} />);
+
+      fireEvent.change(getConnectionField('fromName'), {target: {value: 'Acme Support'}});
+
+      expect(isFieldMarkedRequired('fromAddress')).toBe(true);
+      expect(screen.getByText('This field is required.')).toBeInTheDocument();
+    });
+  });
+
   describe('HTTP endpoint headers', () => {
     const httpProps = {
       ...baseProps,

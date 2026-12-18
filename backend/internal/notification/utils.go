@@ -79,7 +79,8 @@ func validateMessageNotificationSender(sender common.NotificationSenderDTO) *tid
 
 // validateEmailNotificationSender validates an email notification sender.
 func validateEmailNotificationSender(sender common.NotificationSenderDTO) *tidcommon.ServiceError {
-	if sender.Provider != common.NotificationProviderTypeSMTP {
+	if sender.Provider != common.NotificationProviderTypeSMTP &&
+		sender.Provider != common.NotificationProviderTypeCustom {
 		return &ErrorInvalidProvider
 	}
 
@@ -110,6 +111,9 @@ func validateEmailNotificationSenderProperties(sender common.NotificationSenderD
 		}
 	}
 
+	if sender.Provider == common.NotificationProviderTypeCustom {
+		return client.ValidateEmailHTTPProperties(sender.Properties)
+	}
 	return client.ValidateSMTPProperties(sender.Properties)
 }
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {GithubIcon, GoogleIcon, ResourceAvatar} from '@thunderid/components';
-import {BadgeCheck, Mail, MessageSquare, Send, ServerCog, Webhook} from '@wso2/oxygen-ui-icons-react';
+import {BadgeCheck, Mail, Mails, MessageSquare, Send, ServerCog, Webhook} from '@wso2/oxygen-ui-icons-react';
 import {CONNECTION_CATEGORIES} from '../constants/connection-categories';
 import ConnectionConstants from '../constants/connection-constants';
 import {
@@ -140,7 +140,19 @@ export const CONNECTION_VENDOR_META: ConnectionVendorMeta[] = [
     logo: <ResourceAvatar transparent variant="rounded" size={AVATAR_SIZE} fallback={<Mail size={28} />} />,
     categories: ['email'],
     presentation: 'custom',
-    reentersCredentialsOnOriginChange: true,
+    reentersCredentials: {on: 'smtp', alertKey: 'detail.authentication.smtpServerChanged'},
+    generalSettingsCardCopy: 'configuration',
+    deleteDescriptionKey: 'connections:detail.dangerZone.delete.emailDescription',
+  },
+  {
+    key: 'email-http',
+    backendType: ConnectionTypes.EMAIL_HTTP,
+    displayName: 'Email provider (Custom)',
+    descriptionKey: 'connections:vendor.email-http.description',
+    logo: <ResourceAvatar transparent variant="rounded" size={AVATAR_SIZE} fallback={<Mails size={28} />} />,
+    categories: ['email', 'custom'],
+    presentation: 'custom',
+    reentersCredentials: {on: 'url', alertKey: 'detail.authentication.emailHttpUrlChanged'},
     generalSettingsCardCopy: 'configuration',
     deleteDescriptionKey: 'connections:detail.dangerZone.delete.emailDescription',
   },
@@ -152,7 +164,7 @@ export const CONNECTION_VENDOR_META: ConnectionVendorMeta[] = [
     logo: <ResourceAvatar transparent variant="rounded" size={AVATAR_SIZE} fallback={<Webhook size={28} />} />,
     categories: ['custom'],
     presentation: 'custom',
-    reentersCredentialsOnOriginChange: true,
+    reentersCredentials: {on: 'origin', alertKey: 'detail.authentication.originChanged'},
     showsUsages: true,
     generalSettingsCardCopy: 'configuration',
     deleteDescriptionKey: 'connections:detail.dangerZone.delete.httpDescription',
