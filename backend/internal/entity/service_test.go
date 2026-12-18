@@ -438,6 +438,55 @@ func (s *ServiceTestSuite) TestIdentifyEntity_Delegates() {
 	s.Equal(&id, got)
 }
 
+// A username stored HTML-escaped by the flow API is found with the raw value.
+func (s *ServiceTestSuite) TestIdentifyEntity_LegacyEncodedUsername() {
+	id := "legacy-id"
+	s.store.On("IdentifyEntity", mock.Anything, map[string]interface{}{"username": "o'brien", "ouId": "ou1"}).
+		Return(nil, ErrEntityNotFound).Once()
+	s.store.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"username": "o&#39;brien", "ouId": "ou1"}).Return(&id, nil).Once()
+
+	got, err := s.svc.IdentifyEntity(s.ctx, map[string]interface{}{"username": "o'brien", "ouId": "ou1"})
+	s.NoError(err)
+	s.Equal(&id, got)
+}
+
+func (s *ServiceTestSuite) TestIdentifyEntity_LegacyEncodedEmailNotFound() {
+	s.store.On("IdentifyEntity", mock.Anything, map[string]interface{}{"email": "a&b@x.com"}).
+		Return(nil, ErrEntityNotFound).Once()
+	s.store.On("IdentifyEntity", mock.Anything, map[string]interface{}{"email": "a&amp;b@x.com"}).
+		Return(nil, ErrEntityNotFound).Once()
+
+	_, err := s.svc.IdentifyEntity(s.ctx, map[string]interface{}{"email": "a&b@x.com"})
+	s.ErrorIs(err, ErrEntityNotFound)
+}
+
+// Values that escaping does not change, and attributes other than username and email, are not
+// looked up again.
+func (s *ServiceTestSuite) TestIdentifyEntity_NoEscapedRetry() {
+	cases := []map[string]interface{}{
+		{"username": "plain"},
+		{"given_name": "o'brien"},
+		{"username": 42},
+	}
+	for _, filters := range cases {
+		s.store.On("IdentifyEntity", mock.Anything, filters).Return(nil, ErrEntityNotFound).Once()
+		_, err := s.svc.IdentifyEntity(s.ctx, filters)
+		s.ErrorIs(err, ErrEntityNotFound)
+	}
+	s.store.AssertNumberOfCalls(s.T(), "IdentifyEntity", len(cases))
+}
+
+// Errors other than not-found are returned without a second lookup.
+func (s *ServiceTestSuite) TestIdentifyEntity_ErrorIsNotRetried() {
+	filters := map[string]interface{}{"username": "o'brien"}
+	s.store.On("IdentifyEntity", mock.Anything, filters).Return(nil, s.testErr).Once()
+
+	_, err := s.svc.IdentifyEntity(s.ctx, filters)
+	s.ErrorIs(err, s.testErr)
+	s.store.AssertNumberOfCalls(s.T(), "IdentifyEntity", 1)
+}
+
 func (s *ServiceTestSuite) TestGetEntityListCount_Delegates() {
 	s.store.On("GetEntityListCount", mock.Anything, "user", mock.Anything).Return(5, nil)
 	count, err := s.svc.GetEntityListCount(s.ctx, providers.EntityCategoryUser, nil)
@@ -933,4 +982,181 @@ func (s *ServiceTestSuite) TestSyncFederatedEntity_NoMembershipProviderRegistere
 	s.Error(err)
 	_, err = s.svc.SyncFederatedEntity(s.ctx, "u1", providers.FederatedEntitySync{Roles: &providers.MembershipSync{}})
 	s.Error(err)
+}
+
+// --- Legacy HTML-escaped credentials ---
+
+func legacyCredentialsJSON() json.RawMessage {
+	return json.RawMessage(`{"password":[{` +
+		`"value":"legacyhash","storageAlgo":"PBKDF2",` +
+		`"storageAlgoParams":{"salt":"legacysalt","iterations":1,"keySize":32}}],` +
+		`"pin":[{"value":"pinhash","storageAlgo":"PBKDF2",` +
+		`"storageAlgoParams":{"salt":"pinsalt","iterations":1,"keySize":32}}]}`)
+}
+
+func (s *ServiceTestSuite) TestAuthenticateEntityByID_LegacyEncodedPassword_MigratesToRawHash() {
+	e := testEntity("legacy-1")
+	// Read once for sign-in only: the migration writes against the verified credentials, not a re-read.
+	s.store.On("GetEntityWithCredentials", mock.Anything, e.ID).
+		Return(&entityWithCredentials{Entity: e, SchemaCredentials: legacyCredentialsJSON()}, nil).Once()
+	s.hashService.On("Verify", []byte(`a'b"c&d<e>f`), mock.Anything).Return(false, nil).Once()
+	s.hashService.On("Verify", []byte("a&#39;b&#34;c&amp;d&lt;e&gt;f"), mock.Anything).Return(true, nil).Once()
+
+	var written json.RawMessage
+	s.store.On("UpdateCredentialsIfUnchanged", mock.Anything, e.ID, legacyCredentialsJSON(), mock.Anything).
+		Run(func(args mock.Arguments) {
+			written, _ = args.Get(3).(json.RawMessage)
+		}).Return(true, nil).Once()
+
+	result, err := s.svc.AuthenticateEntityByID(s.ctx, e.ID, map[string]interface{}{"password": `a'b"c&d<e>f`})
+	s.NoError(err)
+	s.Equal(e.ID, result.EntityID)
+
+	var creds map[string][]StoredCredential
+	s.Require().NoError(json.Unmarshal(written, &creds))
+	s.Require().Len(creds["password"], 1)
+	s.Equal("testhash", creds["password"][0].Value)
+	s.Equal("testsalt", creds["password"][0].StorageAlgoParams.Salt)
+	s.Require().Len(creds["pin"], 1)
+	s.Equal("pinhash", creds["pin"][0].Value, "other credential types must be preserved")
+	s.hashService.AssertCalled(s.T(), "Generate", []byte(`a'b"c&d<e>f`))
+	// A rehash is not a credential change, so outstanding tokens must stay valid.
+	s.store.AssertNotCalled(s.T(), "UpdateSystemAttributes", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (s *ServiceTestSuite) TestAuthenticateEntityByID_LegacyEncodedPassword_MigrationFailureStillAuthenticates() {
+	e := testEntity("legacy-2")
+	s.store.On("GetEntityWithCredentials", mock.Anything, e.ID).
+		Return(&entityWithCredentials{Entity: e, SchemaCredentials: legacyCredentialsJSON()}, nil)
+	s.hashService.On("Verify", []byte("it's"), mock.Anything).Return(false, nil).Once()
+	s.hashService.On("Verify", []byte("it&#39;s"), mock.Anything).Return(true, nil).Once()
+	s.store.On("UpdateCredentialsIfUnchanged", mock.Anything, e.ID, mock.Anything, mock.Anything).
+		Return(false, s.testErr).Once()
+
+	result, err := s.svc.AuthenticateEntityByID(s.ctx, e.ID, map[string]interface{}{"password": "it's"})
+	s.NoError(err)
+	s.Equal(e.ID, result.EntityID)
+}
+
+// The credentials changed since they were verified (for example on another node, or a stale cached
+// copy was verified), so the conditional write updates nothing and sign-in still succeeds.
+func (s *ServiceTestSuite) TestAuthenticateEntityByID_LegacyEncodedPassword_SkipsWhenCredentialsChanged() {
+	e := testEntity("legacy-3")
+	s.store.On("GetEntityWithCredentials", mock.Anything, e.ID).
+		Return(&entityWithCredentials{Entity: e, SchemaCredentials: legacyCredentialsJSON()}, nil).Once()
+	s.hashService.On("Verify", []byte("it's"), mock.Anything).Return(false, nil).Once()
+	s.hashService.On("Verify", []byte("it&#39;s"), mock.Anything).Return(true, nil).Once()
+	s.store.On("UpdateCredentialsIfUnchanged", mock.Anything, e.ID, legacyCredentialsJSON(), mock.Anything).
+		Return(false, nil).Once()
+
+	result, err := s.svc.AuthenticateEntityByID(s.ctx, e.ID, map[string]interface{}{"password": "it's"})
+	s.NoError(err)
+	s.Equal(e.ID, result.EntityID)
+	s.store.AssertNotCalled(s.T(), "UpdateCredentials", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (s *ServiceTestSuite) TestAuthenticateEntityByID_LegacyEncodedPassword_WrongPassword() {
+	e := testEntity("legacy-4")
+	s.store.On("GetEntityWithCredentials", mock.Anything, e.ID).
+		Return(&entityWithCredentials{Entity: e, SchemaCredentials: legacyCredentialsJSON()}, nil)
+	s.hashService.On("Verify", []byte("wrong's"), mock.Anything).Return(false, nil).Once()
+	s.hashService.On("Verify", []byte("wrong&#39;s"), mock.Anything).Return(false, nil).Once()
+
+	_, err := s.svc.AuthenticateEntityByID(s.ctx, e.ID, map[string]interface{}{"password": "wrong's"})
+	s.ErrorIs(err, ErrAuthenticationFailed)
+	s.store.AssertNotCalled(s.T(), "UpdateCredentialsIfUnchanged",
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (s *ServiceTestSuite) TestAuthenticateEntityByID_NoEscapableCharacters_NoLegacyCheck() {
+	e := testEntity("legacy-5")
+	s.store.On("GetEntityWithCredentials", mock.Anything, e.ID).
+		Return(&entityWithCredentials{Entity: e, SchemaCredentials: legacyCredentialsJSON()}, nil)
+	s.hashService.On("Verify", []byte("plain-password"), mock.Anything).Return(false, nil).Once()
+
+	_, err := s.svc.AuthenticateEntityByID(s.ctx, e.ID, map[string]interface{}{"password": "plain-password"})
+	s.ErrorIs(err, ErrAuthenticationFailed)
+	s.hashService.AssertNumberOfCalls(s.T(), "Verify", 1)
+}
+
+func (s *ServiceTestSuite) TestAuthenticateEntityByID_ReadOnlyEntity_NoLegacyCheck() {
+	e := testEntity("legacy-6")
+	e.IsReadOnly = true
+	s.store.On("GetEntityWithCredentials", mock.Anything, e.ID).
+		Return(&entityWithCredentials{Entity: e, SchemaCredentials: legacyCredentialsJSON()}, nil)
+	s.hashService.On("Verify", []byte("it's"), mock.Anything).Return(false, nil).Once()
+
+	_, err := s.svc.AuthenticateEntityByID(s.ctx, e.ID, map[string]interface{}{"password": "it's"})
+	s.ErrorIs(err, ErrAuthenticationFailed)
+	s.hashService.AssertNumberOfCalls(s.T(), "Verify", 1)
+}
+
+func (s *ServiceTestSuite) TestAuthenticateEntityByID_SystemCredential_NoLegacyCheck() {
+	e := testEntity("legacy-7")
+	systemCreds := json.RawMessage(`{"clientSecret":[{"value":"legacyhash","storageAlgo":"PBKDF2",` +
+		`"storageAlgoParams":{"salt":"s","iterations":1,"keySize":32}}]}`)
+	s.store.On("GetEntityWithCredentials", mock.Anything, e.ID).
+		Return(&entityWithCredentials{Entity: e, SystemCredentials: systemCreds}, nil)
+	s.hashService.On("Verify", []byte("it's"), mock.Anything).Return(false, nil).Once()
+
+	_, err := s.svc.AuthenticateEntityByID(s.ctx, e.ID, map[string]interface{}{"clientSecret": "it's"})
+	s.ErrorIs(err, ErrAuthenticationFailed)
+	s.hashService.AssertNumberOfCalls(s.T(), "Verify", 1)
+}
+
+func (s *ServiceTestSuite) TestAuthenticateEntityByID_InvalidSchemaCredentials() {
+	e := testEntity("bad-schema-creds")
+	s.store.On("GetEntityWithCredentials", mock.Anything, e.ID).
+		Return(&entityWithCredentials{Entity: e, SchemaCredentials: json.RawMessage(`not-json`)}, nil)
+
+	_, err := s.svc.AuthenticateEntityByID(s.ctx, e.ID, map[string]interface{}{"password": "p"})
+	s.Error(err)
+	s.NotErrorIs(err, ErrAuthenticationFailed)
+}
+
+func (s *ServiceTestSuite) TestAuthenticateEntityByID_InvalidSystemCredentials() {
+	e := testEntity("bad-system-creds")
+	s.store.On("GetEntityWithCredentials", mock.Anything, e.ID).
+		Return(&entityWithCredentials{Entity: e, SystemCredentials: json.RawMessage(`not-json`)}, nil)
+
+	_, err := s.svc.AuthenticateEntityByID(s.ctx, e.ID, map[string]interface{}{"clientSecret": "p"})
+	s.Error(err)
+	s.NotErrorIs(err, ErrAuthenticationFailed)
+}
+
+func (s *ServiceTestSuite) TestAuthenticateEntityByID_NoStoredCredentials() {
+	e := testEntity("no-stored-creds")
+	s.store.On("GetEntityWithCredentials", mock.Anything, e.ID).
+		Return(&entityWithCredentials{Entity: e}, nil)
+
+	_, err := s.svc.AuthenticateEntityByID(s.ctx, e.ID, map[string]interface{}{"password": "p"})
+	s.ErrorIs(err, ErrAuthenticationFailed)
+}
+
+func (s *ServiceTestSuite) TestAuthenticateEntityByID_NoProvidedCredentialIsStored() {
+	e := testEntity("unmatched-cred-type")
+	s.store.On("GetEntityWithCredentials", mock.Anything, e.ID).
+		Return(&entityWithCredentials{Entity: e, SchemaCredentials: testCredentialsJSON()}, nil)
+
+	_, err := s.svc.AuthenticateEntityByID(s.ctx, e.ID, map[string]interface{}{"pin": "1234", "password": ""})
+	s.ErrorIs(err, ErrAuthenticationFailed)
+	s.hashService.AssertNotCalled(s.T(), "Verify", mock.Anything, mock.Anything)
+}
+
+// A failure to hash the raw value skips the migration without failing the sign-in.
+func (s *ServiceTestSuite) TestAuthenticateEntityByID_LegacyEncodedPassword_RehashFailureStillAuthenticates() {
+	hashService := hashmock.NewHashServiceInterfaceMock(s.T())
+	svc := newEntityService(s.store, hashService, nil, nil, transaction.NewNoOpTransactioner())
+	e := testEntity("legacy-8")
+	s.store.On("GetEntityWithCredentials", mock.Anything, e.ID).
+		Return(&entityWithCredentials{Entity: e, SchemaCredentials: legacyCredentialsJSON()}, nil).Once()
+	hashService.On("Verify", []byte("it's"), mock.Anything).Return(false, nil).Once()
+	hashService.On("Verify", []byte("it&#39;s"), mock.Anything).Return(true, nil).Once()
+	hashService.On("Generate", []byte("it's")).Return(cryptolib.Credential{}, s.testErr).Once()
+
+	result, err := svc.AuthenticateEntityByID(s.ctx, e.ID, map[string]interface{}{"password": "it's"})
+	s.NoError(err)
+	s.Equal(e.ID, result.EntityID)
+	s.store.AssertNotCalled(s.T(), "UpdateCredentialsIfUnchanged",
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }

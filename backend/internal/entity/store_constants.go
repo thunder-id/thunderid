@@ -127,6 +127,14 @@ var (
 		ID:    "ASQ-ENTITY_MGT-19",
 		Query: `DELETE FROM "ENTITY_IDENTIFIER" WHERE ENTITY_ID = $1 AND DEPLOYMENT_ID = $2 AND SOURCE = 'system'`,
 	}
+	// QueryUpdateCredentialsIfUnchanged updates credentials only while they still hold the expected value.
+	QueryUpdateCredentialsIfUnchanged = model.DBQuery{
+		ID: "ASQ-ENTITY_MGT-30",
+		Query: `UPDATE "ENTITY" SET CREDENTIALS = $2, UPDATED_AT = $3 ` +
+			`WHERE ID = $1 AND CREDENTIALS = $4 AND DEPLOYMENT_ID = $5`,
+		PostgresQuery: `UPDATE "ENTITY" SET CREDENTIALS = $2, UPDATED_AT = $3 ` +
+			`WHERE ID = $1 AND CREDENTIALS = $4::jsonb AND DEPLOYMENT_ID = $5`,
+	}
 )
 
 // appendOUIDsINClause appends an "AND OU_ID IN (...)" condition to a query for the given OU IDs.

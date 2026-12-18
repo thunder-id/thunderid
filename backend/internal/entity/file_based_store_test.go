@@ -111,6 +111,8 @@ func (s *FileBasedStoreTestSuite) TestUnsupportedMutations() {
 	s.Error(s.store.UpdateEntity(s.ctx, &e))
 	s.Error(s.store.UpdateSystemAttributes(s.ctx, "e4", nil))
 	s.Error(s.store.UpdateCredentials(s.ctx, "e4", nil))
+	_, err := s.store.UpdateCredentialsIfUnchanged(s.ctx, "e4", nil, nil)
+	s.Error(err)
 	s.Error(s.store.UpdateSystemCredentials(s.ctx, "e4", nil))
 	s.Error(s.store.DeleteEntity(s.ctx, "e4"))
 }

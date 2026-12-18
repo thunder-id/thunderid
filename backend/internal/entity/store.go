@@ -31,6 +31,8 @@ type entityStoreInterface interface {
 		attrs json.RawMessage) error
 	UpdateCredentials(ctx context.Context, entityID string,
 		creds json.RawMessage) error
+	UpdateCredentialsIfUnchanged(ctx context.Context, entityID string,
+		expected, creds json.RawMessage) (bool, error)
 	UpdateSystemCredentials(ctx context.Context, entityID string,
 		creds json.RawMessage) error
 	DeleteEntity(ctx context.Context, id string) error
@@ -360,6 +362,24 @@ func (es *entityDBStore) UpdateCredentials(ctx context.Context, entityID string,
 	}
 
 	return nil
+}
+
+// UpdateCredentialsIfUnchanged updates the credentials of an entity only while the stored
+// credentials still equal expected. It reports whether the row was updated.
+func (es *entityDBStore) UpdateCredentialsIfUnchanged(ctx context.Context, entityID string,
+	expected, creds json.RawMessage) (bool, error) {
+	dbClient, err := es.dbProvider.GetEntityDBClient()
+	if err != nil {
+		return false, fmt.Errorf("failed to get database client: %w", err)
+	}
+
+	rowsAffected, err := dbClient.ExecuteContext(ctx, QueryUpdateCredentialsIfUnchanged,
+		entityID, string(creds), time.Now().UTC(), string(expected), es.deploymentID)
+	if err != nil {
+		return false, fmt.Errorf("failed to execute query: %w", err)
+	}
+
+	return rowsAffected > 0, nil
 }
 
 // UpdateSystemCredentials updates the system credentials of an entity.

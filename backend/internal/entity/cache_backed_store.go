@@ -124,6 +124,13 @@ func (s *cacheBackedEntityStore) UpdateCredentials(ctx context.Context,
 	return s.store.UpdateCredentials(ctx, entityID, creds)
 }
 
+func (s *cacheBackedEntityStore) UpdateCredentialsIfUnchanged(ctx context.Context,
+	entityID string, expected, creds json.RawMessage) (bool, error) {
+	s.invalidateEntityByID(ctx, entityID)
+
+	return s.store.UpdateCredentialsIfUnchanged(ctx, entityID, expected, creds)
+}
+
 func (s *cacheBackedEntityStore) UpdateSystemCredentials(ctx context.Context,
 	entityID string, creds json.RawMessage) error {
 	s.invalidateEntityByID(ctx, entityID)

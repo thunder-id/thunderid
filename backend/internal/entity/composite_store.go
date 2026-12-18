@@ -92,6 +92,12 @@ func (c *entityCompositeStore) UpdateCredentials(ctx context.Context, entityID s
 	return c.dbStore.UpdateCredentials(ctx, entityID, creds)
 }
 
+// UpdateCredentialsIfUnchanged conditionally updates credentials in the database store only.
+func (c *entityCompositeStore) UpdateCredentialsIfUnchanged(ctx context.Context, entityID string,
+	expected, creds json.RawMessage) (bool, error) {
+	return c.dbStore.UpdateCredentialsIfUnchanged(ctx, entityID, expected, creds)
+}
+
 // UpdateSystemCredentials updates system credentials in the database store only.
 func (c *entityCompositeStore) UpdateSystemCredentials(ctx context.Context, entityID string,
 	creds json.RawMessage) error {

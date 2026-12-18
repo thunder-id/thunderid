@@ -656,6 +656,24 @@ func (s *CacheBackedEntityStoreTestSuite) TestUpdateAttributeMethods_InvalidateI
 	}
 }
 
+func (s *CacheBackedEntityStoreTestSuite) TestUpdateCredentialsIfUnchanged_InvalidatesAndDelegates() {
+	entity := s.makeEntity(testEntityID, "client-1")
+	s.entityByIDData[entity.ID] = &entity
+	s.entityWithCredsByIDData[entity.ID] = &entityWithCredentials{Entity: &entity}
+
+	expected := json.RawMessage(`{"key":"old"}`)
+	newCreds := json.RawMessage(`{"key":"new"}`)
+	s.mockStore.On("UpdateCredentialsIfUnchanged", mock.Anything, entity.ID, expected, newCreds).
+		Return(false, nil).Once()
+
+	updated, err := s.cachedStore.UpdateCredentialsIfUnchanged(context.Background(), entity.ID, expected, newCreds)
+	s.NoError(err)
+	s.False(updated)
+	s.NotContains(s.entityByIDData, entity.ID)
+	s.NotContains(s.entityWithCredsByIDData, entity.ID)
+	s.mockStore.AssertExpectations(s.T())
+}
+
 func (s *CacheBackedEntityStoreTestSuite) TestUpdateCredentials_DoesNotInvalidateIdentifierCache() {
 	entity := s.makeEntity(testEntityID, "client-1")
 	s.entityByIDData[entity.ID] = &entity
