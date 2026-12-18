@@ -57,15 +57,12 @@ export default function withConfig<P extends object>(WrappedComponent: Component
       // of the SDK's default RP-Initiated Logout. Best-effort: revocation failures don't block
       // sign out. Override via config.js: `sdk: {tokenLifecycle: {revokeToken: {revokeOnSignOut: false}}}`.
       tokenLifecycle: {revokeToken: {revokeOnSignOut: true}},
-      // When the trusted issuer is a generic OIDC provider, suppress the SDK's
-      // product-specific bootstrap calls that would otherwise 404 / be CORS-blocked
-      // at the external authorization server: flow metadata (`{baseUrl}/flow/meta`).
-      // The user profile is already derived from ID token
-      // claims under the ThunderID platform, so no additional profile configuration
-      // is required.
+      // The Control Plane serves no flow runtime routes, so the SDK's flow metadata bootstrap call
+      // (`/flow/meta`) would 404 on every page. A generic OIDC trusted issuer has no such endpoint
+      // either. The user profile is already derived from ID token claims, so nothing is lost.
+      preferences: {resolveFromMeta: false},
       ...(genericOidc
         ? {
-            preferences: {resolveFromMeta: false},
             // Generic OIDC authorization servers typically respond to the `/oauth/token`
             // endpoint with `access-control-allow-credentials: false`, so a credentialed
             // fetch from the browser is blocked by CORS and the SDK never sees the issued
