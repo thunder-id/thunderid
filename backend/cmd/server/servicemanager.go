@@ -666,6 +666,7 @@ func initializeVCServices(
 	verifierRegistry := verifier.Initialize(trustStore, verifier.Config{
 		Leeway:           time.Duration(runtime.Config.OpenID4VP.LeewaySeconds) * time.Second,
 		KeyBindingMaxAge: time.Duration(runtime.Config.OpenID4VP.KeyBindingMaxAgeSeconds) * time.Second,
+		RequireExpClaim:  runtime.Config.OpenID4VP.RequireExpClaimEnabled(),
 	})
 
 	openid4vpDefSvc, verifierConfigProvider, vpDefExp, err := presentation.Initialize(mux, ouService, trustStore,

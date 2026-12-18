@@ -14,7 +14,6 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/system/cryptolib"
 	"github.com/thunder-id/thunderid/internal/system/jose/jws"
-	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/internal/system/kmprovider/defaultkm"
 )
 
@@ -164,19 +163,42 @@ func ResolveDisclosures(p *Presentation) (*VerifiedCredential, error) {
 }
 
 // VerifyValidity checks the credential exp, nbf, and iat claims against
-// opts.Now, tolerating opts.Leeway of clock skew. exp is required: an exp the
-// issuer made selectively disclosable and the holder withheld cannot be told
-// apart from an absent one (RFC 9901 Section 9.7). nbf and iat are checked
-// when present. Each claim must be a NumericDate.
+// opts.Now, tolerating opts.Leeway of clock skew. exp is optional (RFC 9901 Section 7.1).
+// If present, the credential is rejected and when expired.
+// If absent and opts.RequireExpClaim is true, the credential is rejected (RFC 9901 Section 9.7).
+// nbf and iat are checked when present. Each claim must be a NumericDate.
 func VerifyValidity(cred *VerifiedCredential, opts VerifyOptions) error {
 	now := opts.Now
 	if now.IsZero() {
 		now = time.Now()
 	}
-	if err := jwt.ValidateTimeClaims(cred.Claims, now, opts.Leeway); err != nil {
-		return fmt.Errorf("%w: %w", errCredentialValidity, err)
+
+	expRaw, ok := cred.Claims["exp"]
+	if !ok && opts.RequireExpClaim {
+		return fmt.Errorf("%w: missing exp", errCredentialValidity)
+	}
+	if ok {
+		exp, isNumber := expRaw.(float64)
+		if !isNumber {
+			return fmt.Errorf("%w: exp is not a number", errCredentialValidity)
+		}
+		if !now.Before(time.Unix(int64(exp), 0).Add(opts.Leeway)) {
+			return fmt.Errorf("%w: token has expired", errCredentialValidity)
+		}
 	}
 
+	// Validate nbf only when present.
+	if nbfRaw, ok := cred.Claims["nbf"]; ok {
+		nbf, isNumber := nbfRaw.(float64)
+		if !isNumber {
+			return fmt.Errorf("%w: nbf is not a number", errCredentialValidity)
+		}
+		if now.Before(time.Unix(int64(nbf), 0).Add(-opts.Leeway)) {
+			return fmt.Errorf("%w: token is not yet valid", errCredentialValidity)
+		}
+	}
+
+	// Validate iat only when present.
 	iatRaw, ok := cred.Claims[claimIat]
 	if !ok {
 		return nil

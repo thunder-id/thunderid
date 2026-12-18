@@ -187,6 +187,26 @@ func (suite *OpenID4VPStoreTestSuite) TestRoundTripVerified() {
 	suite.True(rs.RequireUserCodeConfirmation)
 }
 
+func (suite *OpenID4VPStoreTestSuite) TestRoundTripUserCodeIssued() {
+	userCodeExpiry := time.Now().Add(30 * time.Second)
+	st := &RequestState{
+		State:                     "state-user-code",
+		Status:                    StatusUserCodeIssued,
+		UserCodeHash:              "user-code-hash",
+		UserCodeExpiresAt:         userCodeExpiry,
+		UserCodeAttemptsRemaining: 2,
+		ExpiresAt:                 time.Now().Add(time.Minute),
+	}
+	suite.Require().NoError(suite.store.SaveRequestState(suite.ctx, st))
+
+	rs, ok := suite.store.GetRequestState(suite.ctx, "state-user-code")
+	suite.Require().True(ok)
+	suite.Equal(StatusUserCodeIssued, rs.Status)
+	suite.Equal("user-code-hash", rs.UserCodeHash)
+	suite.WithinDuration(userCodeExpiry, rs.UserCodeExpiresAt, time.Second)
+	suite.Equal(2, rs.UserCodeAttemptsRemaining)
+}
+
 func (suite *OpenID4VPStoreTestSuite) TestRoundTripObjectPresentation() {
 	// Key order, duplicate keys, whitespace, unescaped characters and large numbers are all kept.
 	vp := json.RawMessage(`{ "type": ["VerifiablePresentation"], "name": "Erika  M & <Co> ",` +

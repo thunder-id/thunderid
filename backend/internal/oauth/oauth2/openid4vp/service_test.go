@@ -584,7 +584,7 @@ func (suite *OpenID4VPServiceTestSuite) TestExchangeResponseCodeCrossDevice() {
 			suite.Equal(StatusUserCodeIssued, stored.Status)
 			suite.Empty(stored.ResponseCodeHash)
 			suite.Equal(hashSecret(exchange.UserCode), stored.UserCodeHash)
-			suite.Zero(stored.UserCodeAttempts)
+			suite.Equal(3, stored.UserCodeAttemptsRemaining)
 		})
 	}
 }
@@ -690,14 +690,16 @@ func (suite *OpenID4VPServiceTestSuite) TestConfirmUserCodeMatch() {
 	suite.NotContains(store, init.State, "a confirmed request is removed from the store")
 }
 
-func (suite *OpenID4VPServiceTestSuite) TestConfirmUserCodeCountsWrongAttempts() {
+func (suite *OpenID4VPServiceTestSuite) TestConfirmUserCodeCountsDownWrongAttempts() {
 	svc, store, init, userCode := suite.issueUserCode()
 
 	for attempt := 1; attempt < 3; attempt++ {
-		_, svcErr := svc.ConfirmUserCode(context.Background(), init.State, "wrong")
+		rs, svcErr := svc.ConfirmUserCode(context.Background(), init.State, "wrong")
 		suite.Require().NotNil(svcErr)
 		suite.Equal(ErrorInvalidUserCode.Code, svcErr.Code)
-		suite.Equal(attempt, store[init.State].UserCodeAttempts)
+		suite.Require().NotNil(rs, "a wrong code returns the updated state")
+		suite.Equal(3-attempt, rs.UserCodeAttemptsRemaining)
+		suite.Equal(3-attempt, store[init.State].UserCodeAttemptsRemaining)
 		suite.Equal(StatusUserCodeIssued, store[init.State].Status)
 	}
 
@@ -732,7 +734,7 @@ func (suite *OpenID4VPServiceTestSuite) TestConfirmUserCodeBeforeIssue() {
 	suite.Require().NotNil(svcErr)
 	suite.Equal(ErrorUnknownState.Code, svcErr.Code)
 	suite.Equal(StatusVerified, store[init.State].Status)
-	suite.Zero(store[init.State].UserCodeAttempts)
+	suite.Zero(store[init.State].UserCodeAttemptsRemaining)
 }
 
 // An issued user code keeps the request waiting, without a result token.
@@ -815,7 +817,7 @@ func (suite *OpenID4VPServiceTestSuite) TestConfirmUserCodeRetriesLostRace() {
 	_, svcErr := svc.ConfirmUserCode(context.Background(), init.State, "wrong")
 	suite.Require().NotNil(svcErr)
 	suite.Equal(ErrorInvalidUserCode.Code, svcErr.Code)
-	suite.Equal(1, entries[init.State].UserCodeAttempts)
+	suite.Equal(2, entries[init.State].UserCodeAttemptsRemaining)
 }
 
 // A poll that takes the completed state first delivers the result, so the confirmation does not.
@@ -1817,7 +1819,7 @@ func (b *pidBuilder) rootAnchors() map[string]*x509.Certificate {
 
 func (b *pidBuilder) verifiers() verifier.VCVerifierRegistryInterface {
 	b.t.Helper()
-	return verifier.Initialize(b.trustStore(), verifier.Config{Leeway: 30 * time.Second})
+	return verifier.Initialize(b.trustStore(), verifier.Config{Leeway: 30 * time.Second, RequireExpClaim: true})
 }
 
 // build creates a valid SD-JWT PID presentation disclosing claims, with a Key
@@ -2052,9 +2054,9 @@ func queryWithValues(claim string, values ...interface{}) providers.DCQLCredenti
 	return q
 }
 
-// Allowed claim values in the DCQL query are not enforced on the verified claims, and an
+// Allowed claim values in the DCQL query are enforced on the verified claims, and an
 // undisclosed constrained optional claim does not fail the claim sets.
-func (suite *OpenID4VPServiceTestSuite) TestVerifyResponse_ClaimValuesNotEnforced() {
+func (suite *OpenID4VPServiceTestSuite) TestVerifyResponse_ClaimValues() {
 	b := newPIDBuilder(suite.T())
 	build := func() string {
 		return b.build(testNonce, map[string]interface{}{
@@ -2062,8 +2064,15 @@ func (suite *OpenID4VPServiceTestSuite) TestVerifyResponse_ClaimValuesNotEnforce
 		})
 	}
 
-	suite.Run("value outside allowed set accepted", func() {
+	suite.Run("value outside allowed set rejected", func() {
 		v := newTestVerifier(suite.T(), b, queryWithValues("given_name", "Max"))
+		_, err := v.verifyResponse(responseBody(suite.T(), build(), "s"), credentialID, testNonce)
+		suite.ErrorIs(err, verifier.ErrUnexpectedClaimValue)
+		suite.Equal(ErrorVerificationFailed.Code, toServiceError(err).Code)
+	})
+
+	suite.Run("value in allowed set accepted", func() {
+		v := newTestVerifier(suite.T(), b, queryWithValues("given_name", "Max", "Erika"))
 		_, err := v.verifyResponse(responseBody(suite.T(), build(), "s"), credentialID, testNonce)
 		suite.Require().NoError(err)
 	})
@@ -2424,6 +2433,10 @@ func (suite *OpenID4VPServiceTestSuite) TestVerifySubject() {
 	missing := fmt.Errorf("%w: personal.id", verifier.ErrMissingSubjectClaim)
 	suite.Equal(ErrorVerificationFailed.Code, toServiceError(missing).Code)
 	suite.Empty(sub)
+
+	// A claim value outside the query's allowed values is a verification failure.
+	disallowed := fmt.Errorf("%w: nationality", verifier.ErrUnexpectedClaimValue)
+	suite.Equal(ErrorVerificationFailed.Code, toServiceError(disallowed).Code)
 
 	// Missing expected audience or nonce is a server-side fault, not a verification failure.
 	suite.Equal(tidcommon.InternalServerError.Code, toServiceError(sdjwt.ErrInvalidVerifyOptions).Code)

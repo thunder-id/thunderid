@@ -16,6 +16,7 @@ import (
 
 	authncommon "github.com/thunder-id/thunderid/internal/authn/common"
 	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
+	authnprovidermgr "github.com/thunder-id/thunderid/internal/authnprovider/manager"
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/openid4vp"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -383,6 +384,8 @@ func TestOpenID4VPExecutorPollCompletedPassesProviderMetadata(t *testing.T) {
 				slices.Equal(metadata.RuntimeMetadata["provider_ext_client"], []string{"client-1"})
 		}), mock.Anything).
 		Return(providers.AuthUser{}, providers.AuthenticatedClaims{userAttributeSub: "sub-1"}, nil)
+	mockAuthnProvider.On("GetEntityReference", mock.Anything, mock.Anything).
+		Return(providers.AuthUser{}, &providers.EntityReference{EntityID: "user-1"}, (*tidcommon.ServiceError)(nil))
 
 	exec := newTestOpenID4VPExecutorWithProvider(t, svc, mockAuthnProvider)
 
@@ -396,11 +399,128 @@ func TestOpenID4VPExecutorPollCompletedPassesProviderMetadata(t *testing.T) {
 	mockAuthnProvider.AssertExpectations(t)
 }
 
+// A verified holder with no local user fails the node with user not found, unless the node allows
+// authentication without a local user.
+func TestOpenID4VPExecutorPollCompletedUserNotFound(t *testing.T) {
+	svc := &fakeOpenID4VPService{
+		getResult: func(_ context.Context, _ string) (*openid4vp.RequestState, *tidcommon.ServiceError) {
+			return &openid4vp.RequestState{
+				Status:      openid4vp.StatusCompleted,
+				ValidatedVP: json.RawMessage(`"vp-token"`),
+				Result:      &openid4vp.VerifiedPresentation{Subject: "holder-1"},
+			}, nil
+		},
+	}
+
+	mockAuthnProvider := managermock.NewAuthnProviderManagerMock(t)
+	mockAuthnProvider.On("AuthenticateUser",
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(providers.AuthUser{}, providers.AuthenticatedClaims{userAttributeSub: "holder-1"}, nil)
+	mockAuthnProvider.On("GetEntityReference", mock.Anything, mock.Anything).
+		Return(providers.AuthUser{}, (*providers.EntityReference)(nil), &authnprovidermgr.ErrorUserNotFound)
+
+	exec := newTestOpenID4VPExecutorWithProvider(t, svc, mockAuthnProvider)
+
+	runtime := map[string]string{common.RuntimeKeyOpenID4VPState: "state-123"}
+	resp, err := exec.Execute(openid4vpNodeContext(runtime, nil))
+	require.NoError(t, err)
+	assert.Equal(t, providers.ExecFailure, resp.Status)
+	require.NotNil(t, resp.Error)
+	assert.Equal(t, ErrUserNotFound.Code, resp.Error.Code)
+	assert.Equal(t, string(openid4vp.StatusFailed), resp.AdditionalData[common.DataOpenID4VPRequestStatus])
+	assert.NotContains(t, runtime, common.RuntimeKeyOpenID4VPState)
+	mockAuthnProvider.AssertExpectations(t)
+}
+
+// A local user that cannot be identified fails the node with user not found, and a server error
+// looking it up fails the node with a user resolution error. Either way the consumed request state
+// is dropped so that the next attempt starts a new request.
+func TestOpenID4VPExecutorPollCompletedUserLookupErrors(t *testing.T) {
+	tests := []struct {
+		name          string
+		svcErr        *tidcommon.ServiceError
+		expectedError string
+	}{
+		{name: "ambiguous user", svcErr: &authnprovidermgr.ErrorAmbiguousUser,
+			expectedError: ErrUserNotFound.Code},
+		{name: "server error", svcErr: &tidcommon.InternalServerError,
+			expectedError: ErrOpenID4VPUserResolutionFailed.Code},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &fakeOpenID4VPService{
+				getResult: func(_ context.Context, _ string) (*openid4vp.RequestState, *tidcommon.ServiceError) {
+					return &openid4vp.RequestState{
+						Status:      openid4vp.StatusCompleted,
+						ValidatedVP: json.RawMessage(`"vp-token"`),
+						Result:      &openid4vp.VerifiedPresentation{Subject: "holder-1"},
+					}, nil
+				},
+			}
+			mockAuthnProvider := managermock.NewAuthnProviderManagerMock(t)
+			mockAuthnProvider.On("AuthenticateUser",
+				mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+				Return(providers.AuthUser{}, providers.AuthenticatedClaims{userAttributeSub: "holder-1"}, nil)
+			mockAuthnProvider.On("GetEntityReference", mock.Anything, mock.Anything).
+				Return(providers.AuthUser{}, (*providers.EntityReference)(nil), tc.svcErr)
+			exec := newTestOpenID4VPExecutorWithProvider(t, svc, mockAuthnProvider)
+
+			runtime := map[string]string{common.RuntimeKeyOpenID4VPState: "state-123"}
+			resp, err := exec.Execute(openid4vpNodeContext(runtime, nil))
+			require.NoError(t, err)
+			assert.Equal(t, providers.ExecFailure, resp.Status)
+			require.NotNil(t, resp.Error)
+			assert.Equal(t, tc.expectedError, resp.Error.Code)
+			assert.Equal(t, string(openid4vp.StatusFailed), resp.AdditionalData[common.DataOpenID4VPRequestStatus])
+			assert.NotContains(t, runtime, common.RuntimeKeyOpenID4VPState)
+			mockAuthnProvider.AssertExpectations(t)
+		})
+	}
+}
+
+// A server error looking up the local user after the user code is confirmed fails the node and drops
+// the consumed request state.
+func TestOpenID4VPExecutorPollUserCodeConfirmedUserLookupServerError(t *testing.T) {
+	svc := &fakeOpenID4VPService{
+		getResult: userCodeIssuedResult,
+		confirm: func(_ context.Context, _, _ string) (*openid4vp.RequestState, *tidcommon.ServiceError) {
+			return &openid4vp.RequestState{
+				Status:      openid4vp.StatusCompleted,
+				Result:      &openid4vp.VerifiedPresentation{Subject: "holder-1"},
+				ValidatedVP: json.RawMessage(`"vp-token"`),
+			}, nil
+		},
+	}
+	mockAuthnProvider := managermock.NewAuthnProviderManagerMock(t)
+	mockAuthnProvider.On("AuthenticateUser",
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(providers.AuthUser{}, providers.AuthenticatedClaims{userAttributeSub: "holder-1"}, nil)
+	mockAuthnProvider.On("GetEntityReference", mock.Anything, mock.Anything).
+		Return(providers.AuthUser{}, (*providers.EntityReference)(nil), &tidcommon.InternalServerError)
+	exec := newTestOpenID4VPExecutorWithProvider(t, svc, mockAuthnProvider)
+
+	runtime := map[string]string{common.RuntimeKeyOpenID4VPState: "state-123"}
+	ctx := openid4vpNodeContext(runtime, nil)
+	ctx.UserInputs = map[string]string{userInputUserCode: "123456"}
+	resp, err := exec.Execute(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, providers.ExecFailure, resp.Status)
+	require.NotNil(t, resp.Error)
+	assert.Equal(t, ErrOpenID4VPUserResolutionFailed.Code, resp.Error.Code)
+	assert.NotContains(t, ctx.RuntimeData, common.RuntimeKeyOpenID4VPState)
+	mockAuthnProvider.AssertExpectations(t)
+}
+
+var testUserCodeExpiresAt = time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
+
 func userCodeIssuedResult(_ context.Context, _ string) (*openid4vp.RequestState, *tidcommon.ServiceError) {
 	return &openid4vp.RequestState{
-		State:  "state-123",
-		Status: openid4vp.StatusUserCodeIssued,
-		Result: &openid4vp.VerifiedPresentation{KeyBindingThumbprint: "jkt-1"},
+		State:                     "state-123",
+		Status:                    openid4vp.StatusUserCodeIssued,
+		Result:                    &openid4vp.VerifiedPresentation{KeyBindingThumbprint: "jkt-1"},
+		UserCodeExpiresAt:         testUserCodeExpiresAt,
+		UserCodeAttemptsRemaining: 2,
 	}, nil
 }
 
@@ -447,9 +567,12 @@ func TestOpenID4VPExecutorPollUserCodeIssuedRequestsUserCode(t *testing.T) {
 	assert.Equal(t, providers.ExecUserInputRequired, resp.Status)
 	assert.Nil(t, resp.Error)
 	assert.Equal(t, []providers.Input{testUserCodeInput}, resp.Inputs)
+	assert.Equal(t, []providers.Input{testUserCodeInput}, resp.ForwardedData[common.ForwardedDataKeyInputs])
 	assert.Equal(t, dataValueTrue, resp.AdditionalData[common.DataOpenID4VPUserCodeRequired])
 	assert.Equal(t, "0", resp.AdditionalData[common.DataOpenID4VPPollIntervalSeconds])
 	assert.Equal(t, string(openid4vp.StatusUserCodeIssued), resp.AdditionalData[common.DataOpenID4VPRequestStatus])
+	assert.Equal(t, "2030-01-02T03:04:05Z", resp.AdditionalData[common.DataOpenID4VPUserCodeExpiresAt])
+	assert.Equal(t, "2", resp.AdditionalData[common.DataOpenID4VPUserCodeAttemptsRemaining])
 }
 
 // A confirmed user code authenticates the verified holder and completes the node.
@@ -473,6 +596,8 @@ func TestOpenID4VPExecutorPollUserCodeIssuedConfirmsUserCode(t *testing.T) {
 			return ok && cred.KeyBindingThumbprint == "jkt-1" && string(cred.ValidatedVP) == `"vp-token"`
 		}), mock.Anything, mock.Anything, mock.Anything).
 		Return(providers.AuthUser{}, providers.AuthenticatedClaims{userAttributeSub: "sub-1"}, nil)
+	mockAuthnProvider.On("GetEntityReference", mock.Anything, mock.Anything).
+		Return(providers.AuthUser{}, &providers.EntityReference{EntityID: "user-1"}, (*tidcommon.ServiceError)(nil))
 	exec := newTestOpenID4VPExecutorWithProvider(t, svc, mockAuthnProvider)
 
 	runtime := map[string]string{common.RuntimeKeyOpenID4VPState: "state-123"}
@@ -492,15 +617,20 @@ func TestOpenID4VPExecutorPollUserCodeIssuedConfirmsUserCode(t *testing.T) {
 func TestOpenID4VPExecutorPollUserCodeIssuedErrors(t *testing.T) {
 	tests := []struct {
 		name           string
+		confirmedState *openid4vp.RequestState
 		svcErr         *tidcommon.ServiceError
 		expectedStatus providers.ExecutorStatus
 		expectedError  string
 	}{
-		{"wrong code", &openid4vp.ErrorInvalidUserCode, providers.ExecUserInputRequired,
-			ErrOpenID4VPInvalidUserCode.Code},
-		{"attempts exhausted or expired", &openid4vp.ErrorUserCodeRejected, providers.ExecFailure,
+		{"wrong code", &openid4vp.RequestState{
+			State:                     "state-123",
+			Status:                    openid4vp.StatusUserCodeIssued,
+			UserCodeExpiresAt:         testUserCodeExpiresAt,
+			UserCodeAttemptsRemaining: 1,
+		}, &openid4vp.ErrorInvalidUserCode, providers.ExecUserInputRequired, ErrOpenID4VPInvalidUserCode.Code},
+		{"attempts exhausted or expired", nil, &openid4vp.ErrorUserCodeRejected, providers.ExecFailure,
 			ErrOpenID4VPUserCodeRejected.Code},
-		{"request gone", &openid4vp.ErrorUnknownState, providers.ExecFailure,
+		{"request gone", nil, &openid4vp.ErrorUnknownState, providers.ExecFailure,
 			ErrOpenID4VPUserCodeRejected.Code},
 	}
 	for _, tc := range tests {
@@ -508,7 +638,7 @@ func TestOpenID4VPExecutorPollUserCodeIssuedErrors(t *testing.T) {
 			svc := &fakeOpenID4VPService{
 				getResult: userCodeIssuedResult,
 				confirm: func(context.Context, string, string) (*openid4vp.RequestState, *tidcommon.ServiceError) {
-					return nil, tc.svcErr
+					return tc.confirmedState, tc.svcErr
 				},
 			}
 			exec := newTestOpenID4VPExecutor(t, svc)
@@ -526,6 +656,9 @@ func TestOpenID4VPExecutorPollUserCodeIssuedErrors(t *testing.T) {
 				assert.Equal(t, "0", resp.AdditionalData[common.DataOpenID4VPPollIntervalSeconds])
 				assert.Equal(t, string(openid4vp.StatusUserCodeIssued),
 					resp.AdditionalData[common.DataOpenID4VPRequestStatus])
+				assert.Equal(t, "2030-01-02T03:04:05Z", resp.AdditionalData[common.DataOpenID4VPUserCodeExpiresAt])
+				assert.Equal(t, "1", resp.AdditionalData[common.DataOpenID4VPUserCodeAttemptsRemaining],
+					"the remaining attempts come from the state the wrong code left behind")
 			}
 		})
 	}
@@ -590,12 +723,13 @@ func TestOpenID4VPExecutorPollCompletedWithoutResult(t *testing.T) {
 	}
 	exec := newTestOpenID4VPExecutorWithProvider(t, svc, managermock.NewAuthnProviderManagerMock(t))
 
-	resp, err := exec.Execute(openid4vpNodeContext(
-		map[string]string{common.RuntimeKeyOpenID4VPState: "state-123"}, nil))
+	runtime := map[string]string{common.RuntimeKeyOpenID4VPState: "state-123"}
+	resp, err := exec.Execute(openid4vpNodeContext(runtime, nil))
 	require.NoError(t, err)
 	assert.Equal(t, providers.ExecFailure, resp.Status)
 	require.NotNil(t, resp.Error)
 	assert.Equal(t, ErrOpenID4VPVerificationFailed.Code, resp.Error.Code)
+	assert.NotContains(t, runtime, common.RuntimeKeyOpenID4VPState)
 }
 
 // A holder rejected by the authn provider fails the node, with or without user code confirmation.
@@ -637,6 +771,41 @@ func TestOpenID4VPExecutorAuthnProviderFailure(t *testing.T) {
 			assert.Equal(t, providers.ExecFailure, resp.Status)
 			require.NotNil(t, resp.Error)
 			assert.Equal(t, ErrOpenID4VPVerificationFailed.Code, resp.Error.Code)
+			assert.NotContains(t, ctx.RuntimeData, common.RuntimeKeyOpenID4VPState)
 		})
 	}
+}
+
+// After a failure that consumed the request, the next execution starts a new request.
+func TestOpenID4VPExecutorStartsNewRequestAfterUserLookupServerError(t *testing.T) {
+	svc := &fakeOpenID4VPService{
+		getResult: func(_ context.Context, _ string) (*openid4vp.RequestState, *tidcommon.ServiceError) {
+			return &openid4vp.RequestState{
+				Status:      openid4vp.StatusCompleted,
+				ValidatedVP: json.RawMessage(`"vp-token"`),
+				Result:      &openid4vp.VerifiedPresentation{Subject: "holder-1"},
+			}, nil
+		},
+		initiate: func(_ context.Context, _ string) (*openid4vp.Initiation, *tidcommon.ServiceError) {
+			return &openid4vp.Initiation{State: "state-456", ExpiresAt: testUserCodeExpiresAt}, nil
+		},
+	}
+	mockAuthnProvider := managermock.NewAuthnProviderManagerMock(t)
+	mockAuthnProvider.On("AuthenticateUser",
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(providers.AuthUser{}, providers.AuthenticatedClaims{userAttributeSub: "holder-1"}, nil)
+	mockAuthnProvider.On("GetEntityReference", mock.Anything, mock.Anything).
+		Return(providers.AuthUser{}, (*providers.EntityReference)(nil), &tidcommon.InternalServerError)
+	exec := newTestOpenID4VPExecutorWithProvider(t, svc, mockAuthnProvider)
+
+	runtime := map[string]string{common.RuntimeKeyOpenID4VPState: "state-123"}
+	props := map[string]interface{}{propertyKeyPresentationDefinitionID: "custom-def"}
+	resp, err := exec.Execute(openid4vpNodeContext(runtime, props))
+	require.NoError(t, err)
+	assert.Equal(t, providers.ExecFailure, resp.Status)
+
+	resp, err = exec.Execute(openid4vpNodeContext(runtime, props))
+	require.NoError(t, err)
+	assert.Equal(t, providers.ExecUserInputRequired, resp.Status)
+	assert.Equal(t, "state-456", resp.RuntimeData[common.RuntimeKeyOpenID4VPState])
 }

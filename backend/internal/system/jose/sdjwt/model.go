@@ -123,6 +123,8 @@ type VerifyOptions struct {
 	Leeway time.Duration
 	// MaxIATAge rejects KB-JWTs with iat older than Now-MaxIATAge (replay protection). 0 = disabled.
 	MaxIATAge time.Duration
+	// RequireExpClaim fails verification when the credential has no exp claim.
+	RequireExpClaim bool
 }
 
 // VerifiedCredential is the result of a successful verification.

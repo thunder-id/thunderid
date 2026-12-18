@@ -156,9 +156,9 @@ type RequestState struct {
 	ResponseCodeHash      string
 	ResponseCodeExpiresAt time.Time
 	// UserCodeHash is the SHA-256 of the user code issued by the response_code exchange.
-	UserCodeHash      string
-	UserCodeExpiresAt time.Time
-	UserCodeAttempts  int
+	UserCodeHash              string
+	UserCodeExpiresAt         time.Time
+	UserCodeAttemptsRemaining int
 	// Revision changes on every conditional write. CompareAndSwapRequestState succeeds only when the
 	// stored revision still equals this value, so concurrent writers cannot overwrite each other.
 	Revision string

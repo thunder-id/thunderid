@@ -325,6 +325,7 @@ func (e *engineContext) initOpenID4VP(mux *http.ServeMux) error {
 	e.verifierRegistry = verifier.Initialize(trustStore, verifier.Config{
 		Leeway:           time.Duration(e.openid4vpConfig.LeewaySeconds) * time.Second,
 		KeyBindingMaxAge: time.Duration(e.openid4vpConfig.KeyBindingMaxAgeSeconds) * time.Second,
+		RequireExpClaim:  e.openid4vpConfig.RequireExpClaimEnabled(),
 	})
 	if err := e.registerVCVerifiers(); err != nil {
 		return fmt.Errorf("failed to register VC verifiers: %w", err)

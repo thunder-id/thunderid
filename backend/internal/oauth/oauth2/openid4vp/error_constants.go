@@ -137,6 +137,7 @@ func toServiceError(err error) *tidcommon.ServiceError {
 		errors.Is(err, verifier.ErrInvalidCredential),
 		errors.Is(err, verifier.ErrUnexpectedCredentialType),
 		errors.Is(err, verifier.ErrUnrequestedClaim),
+		errors.Is(err, verifier.ErrUnexpectedClaimValue),
 		errors.Is(err, verifier.ErrMissingSubjectClaim),
 		errors.Is(err, ErrMissingMandatoryClaim):
 		return &ErrorVerificationFailed

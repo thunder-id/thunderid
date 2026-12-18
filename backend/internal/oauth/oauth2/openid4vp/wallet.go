@@ -863,7 +863,7 @@ func (s *openid4vpService) ExchangeResponseCode(
 		rs.Status = StatusUserCodeIssued
 		rs.UserCodeHash = hashSecret(userCode)
 		rs.UserCodeExpiresAt = expiresAt
-		rs.UserCodeAttempts = 0
+		rs.UserCodeAttemptsRemaining = s.cfg.UserCodeMaxAttempts
 		exchange.UserCode = userCode
 		exchange.ExpiresIn = ttlUntil(expiresAt)
 	}

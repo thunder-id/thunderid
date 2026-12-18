@@ -65,7 +65,7 @@ type storedRequestState struct {
 	ResponseCodeExpiresAt       time.Time
 	UserCodeHash                string
 	UserCodeExpiresAt           time.Time
-	UserCodeAttempts            int
+	UserCodeAttemptsRemaining   int
 	Revision                    string
 	ClientName                  string
 	ClientLogoURI               string
@@ -152,7 +152,7 @@ func (s *openID4VPStore) encode(ctx context.Context, st *RequestState) ([]byte, 
 		ResponseCodeExpiresAt:       st.ResponseCodeExpiresAt,
 		UserCodeHash:                st.UserCodeHash,
 		UserCodeExpiresAt:           st.UserCodeExpiresAt,
-		UserCodeAttempts:            st.UserCodeAttempts,
+		UserCodeAttemptsRemaining:   st.UserCodeAttemptsRemaining,
 		Revision:                    st.Revision,
 		ClientName:                  st.ClientName,
 		ClientLogoURI:               st.ClientLogoURI,
@@ -239,7 +239,7 @@ func (s *openID4VPStore) decode(ctx context.Context, data []byte) (*RequestState
 		ResponseCodeExpiresAt:       stored.ResponseCodeExpiresAt,
 		UserCodeHash:                stored.UserCodeHash,
 		UserCodeExpiresAt:           stored.UserCodeExpiresAt,
-		UserCodeAttempts:            stored.UserCodeAttempts,
+		UserCodeAttemptsRemaining:   stored.UserCodeAttemptsRemaining,
 		Revision:                    stored.Revision,
 		ClientName:                  stored.ClientName,
 		ClientLogoURI:               stored.ClientLogoURI,

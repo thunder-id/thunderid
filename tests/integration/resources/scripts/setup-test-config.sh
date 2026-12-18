@@ -133,6 +133,10 @@ passkey:
     - "https://localhost:8095"
     - "http://localhost:8095"
 
+openid4vp:
+  # The response_code for user code confirmation reaches the wallet only in the result redirect.
+  result_redirect_uri: "https://localhost:3000/openid4vp/callback"
+
 oauth:
   allow_wildcard_redirect_uri: true
   send_server_errors_to_client: true

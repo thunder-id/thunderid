@@ -42,6 +42,10 @@ flow:
 server_config:
   store: composite
 
+openid4vp:
+  # The response_code for user code confirmation reaches the wallet only in the result redirect.
+  result_redirect_uri: "https://localhost:3000/openid4vp/callback"
+
 passkey:
   allowed_origins:
     - "https://localhost:8095"

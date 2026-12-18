@@ -181,6 +181,7 @@ func (e *openid4vpVerifier) poll(
 	case openid4vp.StatusCompleted:
 		e.authenticate(ctx, rs, execResp, logger)
 		if execResp.Status == providers.ExecFailure {
+			delete(ctx.RuntimeData, common.RuntimeKeyOpenID4VPState)
 			execResp.AdditionalData[common.DataOpenID4VPRequestStatus] = string(openid4vp.StatusFailed)
 			return execResp, nil
 		}
@@ -188,7 +189,7 @@ func (e *openid4vpVerifier) poll(
 		execResp.Status = providers.ExecComplete
 		execResp.AdditionalData[common.DataOpenID4VPRequestStatus] = string(openid4vp.StatusCompleted)
 	case openid4vp.StatusUserCodeIssued:
-		e.confirmUserCode(ctx, state, execResp, logger)
+		e.confirmUserCode(ctx, rs, execResp, logger)
 	case openid4vp.StatusFailed:
 		logger.Debug(ctx.Context, "OpenID4VP presentation verification failed",
 			log.String("reason", rs.FailureReason))
@@ -214,19 +215,20 @@ func (e *openid4vpVerifier) poll(
 // confirmUserCode asks for the user code shown on the wallet device and, once it is entered and
 // confirmed, authenticates the verified holder.
 func (e *openid4vpVerifier) confirmUserCode(
-	ctx *providers.NodeContext, state string, execResp *providers.ExecutorResponse, logger *log.Logger,
+	ctx *providers.NodeContext, rs *openid4vp.RequestState, execResp *providers.ExecutorResponse,
+	logger *log.Logger,
 ) {
 	userCode, _ := ctx.ConsumeInput(userInputUserCode)
 	if userCode == "" {
-		e.requestUserCode(execResp, nil)
+		e.requestUserCode(execResp, rs, nil)
 		return
 	}
 
-	rs, svcErr := e.service.ConfirmUserCode(ctx.Context, state, userCode)
+	confirmed, svcErr := e.service.ConfirmUserCode(ctx.Context, rs.State, userCode)
 	if svcErr != nil {
 		switch svcErr.Code {
 		case openid4vp.ErrorInvalidUserCode.Code:
-			e.requestUserCode(execResp, &ErrOpenID4VPInvalidUserCode)
+			e.requestUserCode(execResp, confirmed, &ErrOpenID4VPInvalidUserCode)
 		default:
 			logger.Debug(ctx.Context, "OpenID4VP user code confirmation failed",
 				log.String("errorCode", svcErr.Code))
@@ -236,22 +238,26 @@ func (e *openid4vpVerifier) confirmUserCode(
 		return
 	}
 
-	e.authenticate(ctx, rs, execResp, logger)
+	e.authenticate(ctx, confirmed, execResp, logger)
+	delete(ctx.RuntimeData, common.RuntimeKeyOpenID4VPState)
 	if execResp.Status == providers.ExecFailure {
 		return
 	}
-	delete(ctx.RuntimeData, common.RuntimeKeyOpenID4VPState)
 	execResp.Status = providers.ExecComplete
 }
 
-// requestUserCode keeps the request state and asks the client for the user code, with an optional
-// error for a wrong code.
-func (e *openid4vpVerifier) requestUserCode(execResp *providers.ExecutorResponse, svcErr *tidcommon.ServiceError,
+// requestUserCode keeps the request state and asks the client for the user code, with its expiry, the
+// attempts remaining and an optional error for a wrong code.
+func (e *openid4vpVerifier) requestUserCode(execResp *providers.ExecutorResponse, rs *openid4vp.RequestState,
+	svcErr *tidcommon.ServiceError,
 ) {
 	execResp.AdditionalData[common.DataOpenID4VPUserCodeRequired] = dataValueTrue
 	execResp.AdditionalData[common.DataOpenID4VPRequestStatus] = string(openid4vp.StatusUserCodeIssued)
+	execResp.AdditionalData[common.DataOpenID4VPUserCodeExpiresAt] = rs.UserCodeExpiresAt.UTC().Format(time.RFC3339)
+	execResp.AdditionalData[common.DataOpenID4VPUserCodeAttemptsRemaining] = strconv.Itoa(rs.UserCodeAttemptsRemaining)
 	setPollInterval(execResp, e.service.PollInterval(openid4vp.StatusUserCodeIssued))
 	execResp.Inputs = e.GetDefaultInputs()
+	execResp.ForwardedData = map[string]interface{}{common.ForwardedDataKeyInputs: execResp.Inputs}
 	execResp.Error = svcErr
 	execResp.Status = providers.ExecUserInputRequired
 }
@@ -297,7 +303,28 @@ func (e *openid4vpVerifier) authenticate(
 		execResp.RuntimeData[key] = systemutils.ConvertInterfaceValueToString(value)
 	}
 
-	if ctx.FlowType == providers.FlowTypeAuthentication && isAuthenticationWithoutLocalUserAllowed(ctx) {
-		execResp.RuntimeData[common.RuntimeKeyUserEligibleForProvisioning] = dataValueTrue
+	if ctx.FlowType != providers.FlowTypeAuthentication {
+		return
 	}
+	if isAuthenticationWithoutLocalUserAllowed(ctx) {
+		execResp.RuntimeData[common.RuntimeKeyUserEligibleForProvisioning] = dataValueTrue
+		return
+	}
+
+	authUser, _, svcErr = e.authnProvider.GetEntityReference(ctx.Context, execResp.AuthUser)
+	execResp.AuthUser = authUser
+	if svcErr == nil {
+		return
+	}
+	if svcErr.Type == tidcommon.ServerErrorType {
+		logger.Error(ctx.Context, "Failed to resolve the local user for the verified OpenID4VP holder",
+			log.String("errorCode", svcErr.Code))
+		execResp.Status = providers.ExecFailure
+		execResp.Error = &ErrOpenID4VPUserResolutionFailed
+		return
+	}
+	logger.Debug(ctx.Context, "No local user identified for the verified OpenID4VP holder",
+		log.String("errorCode", svcErr.Code))
+	execResp.Status = providers.ExecFailure
+	execResp.Error = &ErrUserNotFound
 }
