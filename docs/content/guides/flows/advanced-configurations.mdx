@@ -582,7 +582,7 @@ Sets credentials (e.g., password) for an existing user. Typically used in regist
 - `userID` not present in runtime data
 - Credential value not provided
 - User not found in the user store
-- Credential value does not meet the user type's requirements, such as a password regex (`FET-1133`): routes to **incomplete**, so point `onIncomplete` at the credential View to prompt the user for a different value, as the default recovery flows do. Without `onIncomplete`, the step asks for the credential again but has no View to show, so the user sees only the error
+- Credential value does not meet the user type's requirements, such as a password regex (`FET-1154`): routes to **incomplete**, so point `onIncomplete` at the credential View to prompt the user for a different value, as the default recovery flows do. Without `onIncomplete`, the step asks for the credential again but has no View to show, so the user sees only the error
 - The user's credentials can't change on this server (`FET-1142`): the user is declared in a resource file, or deployed from a control plane, which is then the only place it changes. The step runs after the user proves control of the account, so a recovery flow does not reveal which accounts these are
 - Credential update failed
 
@@ -2522,7 +2522,7 @@ For an existing user, on the start and on each resend, the node publishes the `A
 ```
 
 **Failure conditions:**
-- The flow type is not Self, Administrator-initiated, Recovery, Registration or User Onboarding, a Self flow has no signed-in user, an Administrator-initiated flow was started without a `subject`, or a Recovery flow has not identified a user (`FET-1132`, Verification not available)
+- The flow type is not Self, Administrator-initiated, Recovery, Registration or User Onboarding, a Self flow has no signed-in user, an Administrator-initiated flow was started without a `subject`, or a Recovery flow has not identified a user (`FET-1153`, Verification not available)
 - The user is not an existing user, or is declarative (`FET-1112`, Operation failed)
 - The flow's caller may not update the user, such as a user outside an organization unit administrator's units (`FET-1112`)
 - The user is suspended (`FET-1114`, Account suspended)

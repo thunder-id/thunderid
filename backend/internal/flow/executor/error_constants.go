@@ -1750,7 +1750,7 @@ var (
 	// because the flow has no user to verify.
 	ErrVerificationChannelUnavailable = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
-		Code: "FET-1132",
+		Code: "FET-1153",
 		Error: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.verification_channel_unavailable",
 			DefaultValue: "Verification not available",
@@ -1765,7 +1765,7 @@ var (
 	// requirements. Raise through errForAttribute.
 	ErrCredentialValueInvalid = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
-		Code: "FET-1133",
+		Code: "FET-1154",
 		Error: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.credential_value_invalid",
 			DefaultValue: "The provided {{param(attribute)}} does not meet the requirements",
