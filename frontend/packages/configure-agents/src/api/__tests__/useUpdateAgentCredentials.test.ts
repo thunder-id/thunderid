@@ -2,20 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {waitFor, act, renderHook} from '@thunderid/test-utils';
+import {mockHttpRequest} from '@thunderid/test-utils/mocks';
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
 import useUpdateAgentCredentials, {type UpdateAgentCredentialsVariables} from '../useUpdateAgentCredentials';
 
-const mockHttpRequest = vi.fn();
 const mockGetServerUrl = vi.fn().mockReturnValue('https://api.test.com');
 const mockShowToast = vi.fn();
-
-vi.mock('@thunderid/react', () => ({
-  useThunderID: () => ({
-    http: {
-      request: mockHttpRequest,
-    },
-  }),
-}));
 
 vi.mock('@thunderid/contexts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@thunderid/contexts')>();

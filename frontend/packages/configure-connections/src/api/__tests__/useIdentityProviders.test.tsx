@@ -3,6 +3,7 @@
 
 import {QueryClient} from '@tanstack/react-query';
 import {waitFor, act, renderHook} from '@thunderid/test-utils';
+import {mockHttpRequest} from '@thunderid/test-utils/mocks';
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
 import ConnectionQueryKeys from '../../constants/query-keys';
 import type {ConnectionListResponse} from '../../models/connection';
@@ -10,13 +11,7 @@ import {IdentityProviderTypes} from '../../models/identity-provider';
 import type {IdentityProviderListResponse} from '../../models/responses';
 import useIdentityProviders from '../useIdentityProviders';
 
-const mockHttpRequest = vi.fn();
-
 // Mock the dependencies
-vi.mock('@thunderid/react', () => ({
-  useThunderID: () => ({http: {request: mockHttpRequest}}),
-}));
-
 vi.mock('@thunderid/contexts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@thunderid/contexts')>();
   return {
