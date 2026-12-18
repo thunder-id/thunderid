@@ -55,7 +55,7 @@ cp ../../target/out/.cert/server.cert .
 
 The sample ships with a `thunderid-config/` directory containing the `customer` user type definition required for sign-up and sign-in.
 
-Import `thunderid-config/thunderid-config.yaml` via the ThunderID Console ([https://localhost:8090/console](https://localhost:8090/console)):
+Import `thunderid-config/thunderid-config.yaml` via the ThunderID Console ([https://localhost:8095/console](https://localhost:8095/console) if you started ThunderID with the CLI, or [https://localhost:8090/console](https://localhost:8090/console) with Docker Compose):
 - **First-time login**: a welcome screen appears with an **Open** button to upload the YAML file directly.
 - **Later**: access the same welcome screen from the user profile menu in the top-right corner of the console.
 

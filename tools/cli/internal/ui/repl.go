@@ -1854,7 +1854,7 @@ func (m ReplModel) bodyPreamble() string {
 	case statusStarting:
 		b.WriteString(m.spinner.View() + " Starting...\n")
 	case statusReady:
-		b.WriteString(StatusBoxString(m.baseURL, m.dataPlaneURL()) + "\n")
+		b.WriteString(StatusBoxString(m.baseURL, m.dataPlaneURL(), setup.DataPlaneHasConsole(m.installPath)) + "\n")
 	case statusStopped:
 		b.WriteString(Red("○") + " Stopped\n")
 	}

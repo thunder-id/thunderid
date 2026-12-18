@@ -4,9 +4,13 @@
 package smoke
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -76,6 +80,34 @@ func (ts *SmokeTestSuite) TestOneSignInReachesBothPlanes() {
 
 	status, _ = ts.Call(testutils.PackAnonymous(testutils.PackCPURL()), http.MethodGet, "/gateways", nil, nil)
 	ts.Equal(http.StatusUnauthorized, status, "the control plane answered a request without a token")
+}
+
+// The Control Plane console manages the Data Plane, so the pack ships no console of the Data Plane's
+// own, nor the CONSOLE application it signs in with. The tests add that application to the unzipped
+// pack in a file of their own, so the shipped bootstrap is the one read.
+func (ts *SmokeTestSuite) TestTheDataPlaneShipsNoConsole() {
+	dpDir := filepath.Join(testutils.PackHome(), "dp")
+	_, err := os.Stat(filepath.Join(dpDir, "apps", "console"))
+	ts.True(errors.Is(err, fs.ErrNotExist), "the data plane ships a console app: %v", err)
+
+	bootstrap, err := os.ReadFile(filepath.Join(dpDir, "bootstrap", "01-default-resources.yaml"))
+	ts.Require().NoError(err)
+	ts.NotContains(string(bootstrap), "clientId: "+testutils.PackConsoleClientID+"\n",
+		"the data plane's bootstrap still has the CONSOLE application")
+
+	status, _ := ts.Call(testutils.PackAnonymous(testutils.PackDPURL()), http.MethodGet, "/console/", nil, nil)
+	ts.Equal(http.StatusNotFound, status, "the data plane serves a console")
+
+	// Nor does the Control Plane console link to one: a stage's console falls back to /console on its
+	// gateway, but the default gateway is where versions are captured from, so it is never a stage.
+	var pipeline struct {
+		Stages []struct {
+			ConsoleURL string `json:"consoleUrl"`
+		} `json:"stages"`
+	}
+	status, raw := ts.Call(ts.CP, http.MethodGet, "/gateways/pipeline", nil, &pipeline)
+	ts.Require().Equal(http.StatusOK, status, "%s", raw)
+	ts.Empty(pipeline.Stages, "the control plane offers a stage, and its console, for the default gateway")
 }
 
 func (ts *SmokeTestSuite) TestTheControlPlaneSignInIsReadOnlyOnTheDataPlane() {

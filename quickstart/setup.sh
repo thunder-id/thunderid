@@ -107,7 +107,7 @@ configure_account() {
     printf -v "$generated_var" '%s' "$generated"
 }
 
-configure_account "admin (signs into the Data Plane and the Control Plane console)" admin \
+configure_account "admin (signs into the Control Plane console, at the Data Plane)" admin \
     ADMIN_USERNAME ADMIN_PASSWORD ADMIN_PASSWORD_GENERATED
 export ADMIN_USERNAME ADMIN_PASSWORD
 
@@ -152,6 +152,6 @@ echo ""
 echo "✅ Setup complete. Run ./start.sh to start the quickstart."
 echo ""
 echo "  Account:"
-echo "    admin (signs into the Data Plane and the Control Plane console)"
+echo "    admin (signs into the Control Plane console, at the Data Plane)"
 echo "      Username: ${ADMIN_USERNAME}"
 if [ "$ADMIN_PASSWORD_GENERATED" = "true" ]; then echo "      Password: ${ADMIN_PASSWORD} (generated)"; fi

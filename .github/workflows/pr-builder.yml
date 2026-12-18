@@ -1301,6 +1301,18 @@ jobs:
             exit 1
           fi
           
+          # The console the suite drives is the Control Plane's, so it must be up as well.
+          echo "Waiting for the Control Plane on https://localhost:8095..."
+          for i in {1..60}; do
+            if curl -s -k https://localhost:8095/health/liveness > /dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          if ! curl -s -k https://localhost:8095/health/liveness > /dev/null; then
+            echo "Control Plane failed to start within 2 minutes"
+            exit 1
+          fi
           echo "Server started successfully!"
       
       - name: 📦 Import Vanilla Sample Resources
@@ -1395,6 +1407,18 @@ jobs:
             exit 1
           fi
           
+          # The console the suite drives is the Control Plane's, so it must be up as well.
+          echo "Waiting for the Control Plane on https://localhost:8095..."
+          for i in {1..60}; do
+            if curl -s -k https://localhost:8095/health/liveness > /dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          if ! curl -s -k https://localhost:8095/health/liveness > /dev/null; then
+            echo "Control Plane failed to start within 2 minutes"
+            exit 1
+          fi
           echo "Server restarted successfully with security enabled!"
       
       - name: 📱 Extract and Start Sample App
@@ -1580,15 +1604,19 @@ jobs:
             echo "Server failed to start within 2 minutes"
             exit 1
           fi
+          # The console the suite drives is the Control Plane's, so it must be up as well.
+          echo "Waiting for the Control Plane on https://localhost:8095..."
+          for i in {1..60}; do
+            if curl -s -k https://localhost:8095/health/liveness > /dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          if ! curl -s -k https://localhost:8095/health/liveness > /dev/null; then
+            echo "Control Plane failed to start within 2 minutes"
+            exit 1
+          fi
           echo "Server started successfully!"
-
-      - name: 📦 Import E2E Admin App (Wayfinder)
-        if: ${{ !cancelled() }}
-        uses: ./.github/actions/import-declarative-config
-        with:
-          config-path: tests/e2e/thunderid-config.yaml
-          api-key: ${{ env.QUICKSTART_GATEWAY_KEY }}
-          label: E2E admin app
 
       # The bundle's Sky Pass definition trusts the server's own credential signing certificate,
       # which each server generates, so it is read here on one line with \n escapes.
@@ -1620,6 +1648,16 @@ jobs:
               "SKYPASS_CREDENTIAL_ISSUER": "https://localhost:8090",
               "SKYPASS_ISSUER_CERTIFICATE": ${{ toJSON(env.SKYPASS_ISSUER_CERTIFICATE) }}
             }
+
+      # After the Wayfinder bundle: an import replaces the CORS allowlist, and this one's also allows the
+      # Wayfinder app and the Control Plane console the suite drives.
+      - name: 📦 Import E2E Admin App (Wayfinder)
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/import-declarative-config
+        with:
+          config-path: tests/e2e/thunderid-config.yaml
+          api-key: ${{ env.QUICKSTART_GATEWAY_KEY }}
+          label: E2E admin app
 
       - name: 🚀 Start Wayfinder Sample App
         if: ${{ !cancelled() }}

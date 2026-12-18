@@ -564,3 +564,45 @@ func TestStop_AttachedQuickstartTriesEveryPort(t *testing.T) {
 		t.Fatalf("expected every quickstart port to be tried, got %v", tried)
 	}
 }
+
+// The status box lists the quickstart's Data Plane, and its console only when the pack ships one.
+func TestBodyPreamble_ListsTheDataPlaneConsoleOnlyWhenShipped(t *testing.T) {
+	dir := t.TempDir()
+	ext := ".sh"
+	if runtime.GOOS == "windows" {
+		ext = ".ps1"
+	}
+	for name, body := range map[string]string{
+		"setup" + ext:                "",
+		"start" + ext:                "",
+		"quickstart-bootstrap" + ext: "",
+		"dp/deployment.yaml":         "server:\n  port: 8090\n",
+	} {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := NewReplModel("1.0.0", nil, dir, false, false, nil)
+	m.status = statusReady
+	m.baseURL = "https://localhost:8095"
+
+	preamble := m.bodyPreamble()
+	if !strings.Contains(preamble, "https://localhost:8090") || strings.Contains(preamble, "8090/console") {
+		t.Fatalf("expected the Data Plane without a console, got:\n%s", preamble)
+	}
+
+	consoleDir := filepath.Join(dir, "dp", "apps", "console")
+	if err := os.MkdirAll(consoleDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(consoleDir, "index.html"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if preamble := m.bodyPreamble(); !strings.Contains(preamble, "https://localhost:8090/console") {
+		t.Fatalf("expected the Data Plane's console, got:\n%s", preamble)
+	}
+}

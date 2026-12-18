@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -134,5 +135,65 @@ func TestFatalStartupLine_IgnoresOrdinaryOutput(t *testing.T) {
 
 	if line := fatalStartupLine(dir); line != "" {
 		t.Fatalf("expected no fatal line, got %q", line)
+	}
+}
+
+// quickstartInstall lays out the files that make an install a quickstart, its Data Plane on 8090.
+func quickstartInstall(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	ext := ".sh"
+	if runtime.GOOS == "windows" {
+		ext = ".ps1"
+	}
+	for name, body := range map[string]string{
+		"setup" + ext:                "",
+		"start" + ext:                "",
+		"quickstart-bootstrap" + ext: "",
+		"dp/deployment.yaml":         "server:\n  port: 8090\n",
+	} {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// A quickstart lists the Control Plane console and the Data Plane, whose console only when the
+// pack ships one; a single-server install lists neither.
+func TestPrintQuickstartURLs_ListsTheDataPlaneConsoleOnlyWhenShipped(t *testing.T) {
+	var out strings.Builder
+	printQuickstartURLs(&out, t.TempDir(), 8090)
+	if out.Len() != 0 {
+		t.Fatalf("a single-server install must list nothing, got:\n%s", out.String())
+	}
+
+	dir := quickstartInstall(t)
+	out.Reset()
+	printQuickstartURLs(&out, dir, 8095)
+	for _, want := range []string{"Control Plane console: https://localhost:8095/console", "Data Plane: https://localhost:8090\n"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("expected %q, got:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "8090/console") {
+		t.Fatalf("a Data Plane without a console must not list one, got:\n%s", out.String())
+	}
+
+	consoleDir := filepath.Join(dir, "dp", "apps", "console")
+	if err := os.MkdirAll(consoleDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(consoleDir, "index.html"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	printQuickstartURLs(&out, dir, 8095)
+	if !strings.Contains(out.String(), "Data Plane console: https://localhost:8090/console") {
+		t.Fatalf("expected the Data Plane's console, got:\n%s", out.String())
 	}
 }

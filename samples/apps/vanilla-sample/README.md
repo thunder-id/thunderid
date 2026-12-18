@@ -43,7 +43,7 @@ SAMPLE_APP_SMS_SENDER_ID=
 
 `SAMPLE_APP_SMS_SENDER_ID` isn't a value you choose; it's the ID of an SMS sender you create on the server first. See [docs/REFERENCE.md](docs/REFERENCE.md#multi-auth) for how to create one, including a no-real-SMS-provider option for local testing.
 
-Then import via the ThunderID Console (`https://localhost:8090/console`):
+Then import via the ThunderID Console (`https://localhost:8095/console` if you started ThunderID with the CLI, or `https://localhost:8090/console` with Docker Compose):
 - **First time**: a welcome screen appears with an **Open** button to upload the YAML.
 - **Later**: access the same screen from the user profile menu (top-right).
 

@@ -19,6 +19,7 @@ import { Timeouts } from "../../constants/timeouts";
 
 export class ConsoleSigninPage extends BasePage {
   readonly baseUrl: string;
+  readonly serverUrl: string;
 
   // Locators
   readonly usernameInput: Locator;
@@ -26,9 +27,14 @@ export class ConsoleSigninPage extends BasePage {
   readonly signInButton: Locator;
   readonly errorMessage: Locator;
 
-  constructor(page: Page, baseUrl: string) {
+  /**
+   * @param baseUrl - The console's origin
+   * @param serverUrl - The origin that serves the Gate sign-in page, when it is not the console's
+   */
+  constructor(page: Page, baseUrl: string, serverUrl: string = process.env.SERVER_URL || baseUrl) {
     super(page);
     this.baseUrl = baseUrl;
+    this.serverUrl = serverUrl;
 
     // Username field
     this.usernameInput = page
@@ -53,7 +59,7 @@ export class ConsoleSigninPage extends BasePage {
    * (waitForLoginForm(), login(), etc.)
    */
   async goto() {
-    await this.page.goto(`${this.baseUrl}${ConsoleRoutes.signin}`, {
+    await this.page.goto(`${this.serverUrl}${ConsoleRoutes.signin}`, {
       timeout: Timeouts.PAGE_LOAD,
     });
   }

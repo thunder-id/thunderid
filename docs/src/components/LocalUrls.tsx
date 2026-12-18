@@ -42,6 +42,21 @@ export function ConsoleUrl(props: UrlComponentProps): ReactNode {
 }
 
 /**
+ * Renders the URLs of the local <ProductName /> Console for both ways of running it: the
+ * quickstart the CLI starts (`local.quickstartConsoleUrl`) and a standalone server, as Docker
+ * Compose starts it (`local.consoleUrl`).
+ */
+export function ConsoleUrls(): ReactNode {
+  const {consoleUrl, quickstartConsoleUrl} = useProductConfig().local;
+  return (
+    <>
+      {renderUrl(quickstartConsoleUrl, {})} if you started it with the CLI, or {renderUrl(consoleUrl, {})} with Docker
+      Compose
+    </>
+  );
+}
+
+/**
  * Renders a URL to the local Wayfinder sample, based on the `local.samples.wayfinderUrl` configuration.
  */
 export function WayFinderSampleUrl(props: UrlComponentProps): ReactNode {
