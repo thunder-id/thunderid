@@ -125,6 +125,11 @@ type SecurityConfig struct {
 	// endpoints are blocked (secure by default).
 	DirectAuthSecret string `yaml:"direct_auth_secret" json:"direct_auth_secret"`
 
+	// AuthZENAuthMode selects the credential that gates the AuthZEN access endpoints (/access/**):
+	// "direct_auth_secret" (default) requires the Direct-Auth-Secret header, "bearer" requires an access
+	// token carrying the authzen:access scope. The two modes are mutually exclusive.
+	AuthZENAuthMode string `yaml:"authzen_auth_mode" json:"authzen_auth_mode"`
+
 	REST RESTConfig `yaml:"rest" json:"rest"`
 	MCP  MCPConfig  `yaml:"mcp"  json:"mcp"`
 }
