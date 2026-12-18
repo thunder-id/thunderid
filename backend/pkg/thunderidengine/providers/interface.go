@@ -182,6 +182,14 @@ type OrganizationUnitProvider interface {
 	IsApplicationShared(ctx context.Context) (bool, *common.ServiceError)
 }
 
+// OrganizationUnitDeleter is an optional capability of an OrganizationUnitProvider that can delete organization
+// units. Without it, an organization unit a failed flow created is kept.
+type OrganizationUnitDeleter interface {
+	// DeleteOrganizationUnit deletes the organization unit with the given ID, and refuses one that other
+	// resources still depend on.
+	DeleteOrganizationUnit(ctx context.Context, id string) *common.ServiceError
+}
+
 // FlowProvider defines the flow management operations required for flow execution.
 type FlowProvider interface {
 	GetFlowByHandle(ctx context.Context, handle string, flowType FlowType) (
@@ -320,6 +328,9 @@ type Executor interface {
 	GetRequiredInputs(ctx *NodeContext) []Input
 	GetExecutionPolicy(mode string) *ExecutionPolicy
 	GetMeta() *ExecutorMeta
+	// Rollback undoes one change the executor reported in ExecutorResponse.RollbackActions. The task execution node
+	// that ran the executor calls it when the flow ends in an error.
+	Rollback(ctx context.Context, action RollbackAction) error
 }
 
 // ObservabilityProvider defines the interface for the observability provider.
