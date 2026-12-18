@@ -124,4 +124,23 @@ export const UIMessages = {
     fromUserBody: (role: string) => `Are you sure you want to remove the ${role} role from this user?`,
     fromUserRemoveLabel: (role: string) => `Remove ${role}`,
   },
+  /** The projects list, create page and delete dialog. */
+  projects: {
+    add: "Add project",
+    emptyCreate: "Create a project",
+    create: "Create",
+    cancel: "Cancel",
+    delete: "Delete",
+    deleteLabel: (name: string) => `Delete ${name}`,
+    deleteTitle: "Delete project",
+    deleteBody: (name: string) => `Are you sure you want to delete the project "${name}"?`,
+    search: "Search projects",
+    noMatches: "No matching projects",
+    nameLabel: "Name",
+    handleLabel: "Handle",
+    descriptionLabel: "Description",
+    handleFormat:
+      "Handle may contain only lowercase letters, numbers, hyphens and underscores, and must start and end with a letter or a number",
+    handleConflict: "Supply a handle that no other project uses",
+  },
 } as const;
