@@ -266,7 +266,7 @@ func validateDeclarativeCallTargets(
 	ctx context.Context, v *flowValidator, flows []*providers.CompleteFlowDefinition,
 ) error {
 	for _, flow := range flows {
-		if svcErr := v.validateCallTargetTypes(ctx, flow.FlowType, flow.Nodes); svcErr != nil {
+		if svcErr := v.validateCallTargets(ctx, flow.FlowType, flow.Nodes); svcErr != nil {
 			return fmt.Errorf("validation failed for declarative %s flow %q: %s - %s",
 				flow.FlowType, flow.ID, svcErr.Code, svcErr.Error)
 		}

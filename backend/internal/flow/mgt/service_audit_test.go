@@ -436,6 +436,8 @@ func (s *FlowMgtServiceAuditTestSuite) TestRestoreFlowVersion_PublishesOneEventP
 					Return(&FlowVersion{Version: 1, Nodes: flowDef.Nodes}, nil).Once()
 				s.mockStore.EXPECT().GetFlowByID(mock.Anything, testAuditFlowID).
 					Return(storedFlow(flowDef, 2), nil).Once()
+				s.mockValidator.EXPECT().ValidateCallTargets(mock.Anything, mock.Anything, mock.Anything).
+					Return(nil).Once()
 				s.mockStore.EXPECT().RestoreFlowVersion(mock.Anything, testAuditFlowID, 1).
 					Return(storedFlow(flowDef, 3), nil).Once()
 			},

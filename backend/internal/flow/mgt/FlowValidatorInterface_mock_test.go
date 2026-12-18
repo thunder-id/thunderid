@@ -9,6 +9,7 @@ import (
 
 	mock "github.com/stretchr/testify/mock"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/common"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
 // NewFlowValidatorInterfaceMock creates a new instance of FlowValidatorInterfaceMock. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
@@ -45,6 +46,71 @@ type FlowValidatorInterfaceMock_Expecter struct {
 
 func (_m *FlowValidatorInterfaceMock) EXPECT() *FlowValidatorInterfaceMock_Expecter {
 	return &FlowValidatorInterfaceMock_Expecter{mock: &_m.Mock}
+}
+
+// ValidateCallTargets provides a mock function for the type FlowValidatorInterfaceMock
+func (_mock *FlowValidatorInterfaceMock) ValidateCallTargets(ctx context.Context, flowType providers.FlowType, nodes []providers.NodeDefinition) *common.ServiceError {
+	ret := _mock.Called(ctx, flowType, nodes)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ValidateCallTargets")
+	}
+
+	var r0 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, providers.FlowType, []providers.NodeDefinition) *common.ServiceError); ok {
+		r0 = returnFunc(ctx, flowType, nodes)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*common.ServiceError)
+		}
+	}
+	return r0
+}
+
+// FlowValidatorInterfaceMock_ValidateCallTargets_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ValidateCallTargets'
+type FlowValidatorInterfaceMock_ValidateCallTargets_Call struct {
+	*mock.Call
+}
+
+// ValidateCallTargets is a helper method to define mock.On call
+//   - ctx context.Context
+//   - flowType providers.FlowType
+//   - nodes []providers.NodeDefinition
+func (_e *FlowValidatorInterfaceMock_Expecter) ValidateCallTargets(ctx any, flowType any, nodes any) *FlowValidatorInterfaceMock_ValidateCallTargets_Call {
+	return &FlowValidatorInterfaceMock_ValidateCallTargets_Call{Call: _e.mock.On("ValidateCallTargets", ctx, flowType, nodes)}
+}
+
+func (_c *FlowValidatorInterfaceMock_ValidateCallTargets_Call) Run(run func(ctx context.Context, flowType providers.FlowType, nodes []providers.NodeDefinition)) *FlowValidatorInterfaceMock_ValidateCallTargets_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 providers.FlowType
+		if args[1] != nil {
+			arg1 = args[1].(providers.FlowType)
+		}
+		var arg2 []providers.NodeDefinition
+		if args[2] != nil {
+			arg2 = args[2].([]providers.NodeDefinition)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *FlowValidatorInterfaceMock_ValidateCallTargets_Call) Return(serviceError *common.ServiceError) *FlowValidatorInterfaceMock_ValidateCallTargets_Call {
+	_c.Call.Return(serviceError)
+	return _c
+}
+
+func (_c *FlowValidatorInterfaceMock_ValidateCallTargets_Call) RunAndReturn(run func(ctx context.Context, flowType providers.FlowType, nodes []providers.NodeDefinition) *common.ServiceError) *FlowValidatorInterfaceMock_ValidateCallTargets_Call {
+	_c.Call.Return(run)
+	return _c
 }
 
 // ValidateFlowDefinition provides a mock function for the type FlowValidatorInterfaceMock

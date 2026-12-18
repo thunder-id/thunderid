@@ -1350,6 +1350,12 @@ func (s *flowMgtService) restoreFlowVersion(ctx context.Context, flowID string, 
 			return err
 		}
 
+		// The flows the version calls may have changed since it was saved, so its CALL targets are checked again.
+		if svcErr := s.flowValidator.ValidateCallTargets(txCtx, current.FlowType, target.Nodes); svcErr != nil {
+			conflictSvcErr = svcErr
+			return errClientValidation
+		}
+
 		// A restore that takes a variable out of the flow drops its rules and saved values, and the version has to
 		// satisfy the sharing policies recorded for the flow and the values organization units saved for its other
 		// variables, as an update does.

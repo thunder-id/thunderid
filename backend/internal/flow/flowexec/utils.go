@@ -7,22 +7,9 @@ import (
 	"context"
 	"time"
 
+	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
-
-// actsForCaller reports whether a flow of flowType acts with the authority of the caller who started it. The
-// other flows act for whoever drives them, often an anonymous caller, so their nodes run with the server's
-// authority. An unknown type acts for its caller.
-func actsForCaller(flowType providers.FlowType) bool {
-	switch flowType {
-	case providers.FlowTypeAuthentication, providers.FlowTypeRegistration, providers.FlowTypeRecovery,
-		providers.FlowTypeSignOut, providers.FlowTypeDeviceGrant, providers.FlowTypeCIBA, providers.FlowTypeSelf,
-		providers.FlowTypeSystem:
-		return false
-	default:
-		return true
-	}
-}
 
 // identifiesSignInSubject reports whether a flow of flowType identifies the subject a sign-in to the application is
 // for: an authentication flow, which signs the subject in, and a CIBA flow, which identifies the user a request names
@@ -35,7 +22,7 @@ func identifiesSignInSubject(flowType providers.FlowType) bool {
 // with. An invitation flow does not: each step runs with the request's own context, the admin's token on the
 // admin's steps and the server's authority on the invitee's, and its role step records the admin itself.
 func recordsAuthority(flowType providers.FlowType) bool {
-	return actsForCaller(flowType) && flowType != providers.FlowTypeInvitation
+	return common.ActsForCaller(flowType) && flowType != providers.FlowTypeInvitation
 }
 
 // ssoHandleTTL is how long an SSO handle issued now stays usable: as long as the session it names can
