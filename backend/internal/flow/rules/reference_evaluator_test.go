@@ -138,7 +138,7 @@ func (r *referenceEvaluator) leafTruth(p *Predicate) Truth {
 	}
 	right := []string{}
 	if p.Value != nil {
-		right = p.Value.Atoms()
+		right = p.Value.atoms()
 	}
 	if p.Ref != "" {
 		ref, refFetched := r.states[p.Ref]
