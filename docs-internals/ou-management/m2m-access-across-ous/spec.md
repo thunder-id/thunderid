@@ -1,7 +1,7 @@
 # Machine-to-Machine Access Across Organization Units Specification
 
 - **Status:** Draft
-- **Version:** 0.10
+- **Version:** 0.11
 - **Related documents:** [Discussion #5461: Machine-to-Machine (M2M) service working across OUs](https://github.com/thunder-id/thunderid/discussions/5461), [Issue #4037: Allow trusted machine clients to obtain an access token scoped to a chosen Organization Unit (without a per-OU application)](https://github.com/thunder-id/thunderid/issues/4037)
 
 ## Summary
@@ -166,20 +166,7 @@ Importing the document replays the policies against the stored ones:
 
 ### Resource server sharing
 
-Resource servers are a sharing resource type of their own, `resource_server`. A policy reaches organization units the same way an application's does, and a reached unit gets the whole resource server: every resource, sub-resource and action.
-
-The declaration has one field, `permissions`. Its members are the server's permission strings, compared as a hierarchy with the server's own delimiter, so `orders` covers `orders:read`. Its default rule is `editable: false` with no value: a policy that names no rule shares every permission, and the reached unit cannot choose its own, in the same way a role policy with no rule leaves assignments on. A `permissions` rule may only restate that default:
-
-- `value` and `excludedValues` are refused with `RES-1038`, from the declaration's `OnPolicyWritten` hook, so every write path refuses them: the API, resource files, imports and a control plane deploy. They are the shape that will grant or withhold part of the server.
-- `editable: true` and `allowedValues` are refused by the framework: a rule cannot be wider than the owner's fixed default (`SHR-1008`), and a fixed rule takes no menu (`SHR-1011`). The Management API answers both as `RES-1029`; a resource file or an import reports the framework's code.
-
-The overlay rules of a unit the server reaches, its owner included, answer `permissions` with `editable: false` and a `value` listing every permission the server defines: its own actions, its resources at every level, and their actions.
-
-- The management API mounts the same six operations under `/resource-servers/{id}`: `sharing-policies`, `sharing-policies/{policyId}`, and `overlay-rules?ouId={id}`. Creating, editing and deleting a policy needs the resource server update permission in the issuing organization unit. Reading one needs the read permission in the owning or the issuing organization unit. A create that reaches every organization unit, or the roots of every other tree, is refused with `RES-1036`; it comes from a resource file or an import.
-- A resource server file carries its owner's policies under `sharingPolicies`, and they load at startup as read-only. The owner's policy of a declared resource server, or of one a control plane deployed, is refused through the API (`RES-1018`, `RES-1028`); an organization unit it reaches can still reshare it. When resource servers load from files only, every API write is refused.
-- An export writes the policies into the resource server's document, and an import replays them once the resource server, its resources and its actions are written. A refused policy fails the item, and a resource server the import created is removed. The control plane lists `resource_server` among the types whose dropped policies it sends a data plane to remove.
-- Deleting a resource server deletes its policies in the same transaction. A resource server that has sharing policies cannot be moved to another organization unit or project; the update is refused with `RES-1037` until the policies are deleted.
-- The resource server page has the same **Organization Access** tab as the application page, just before Advanced, saved through the page's Save. It is read-only for a read-only resource server, and it offers no `permissions` rule.
+Resource servers are a sharing resource type of their own, `resource_server`, and a reached unit gets the whole resource server. The [resource server sharing specification](../resource-server-sharing/spec.md) specifies the policy surface, the `permissions` field, import and export, lifecycle and the Organization Access tab.
 
 ### Claims naming the accessing organization unit
 
@@ -213,7 +200,7 @@ In this cut a policy shares the whole resource server, so an available resource 
 
 ### Roles and resource server availability
 
-The same bound applies to roles, confined reads of resource servers and delegated administration, so it is not specific to tokens. The resource server sharing specification (#7098) specifies it, including what a role confers where it is assigned and the refusals of a narrowing or move.
+The same bound applies to roles, confined reads of resource servers and delegated administration, so it is not specific to tokens. The [resource server sharing specification](../resource-server-sharing/spec.md) specifies it, including what a role confers where it is assigned and the refusals of a narrowing or move.
 
 ### Refusals
 
@@ -435,3 +422,4 @@ inboundAuthConfig:
 | 0.8 | 2026-11-26 | Taking an application away from an organization unit revokes its tokens there, a policy delete can be refused with `409` when the sharing changes during the revocation, and Change scope revokes in every unit the deleted policy reached. |
 | 0.9 | 2026-11-26 | Resource servers are shared as a whole through the API, resource files, imports and a control plane deploy, and a shared resource server cannot be moved (`RES-1037`). The resource server page gains the Organization Access tab. The accessing unit's bound on scopes and role permissions (AC6.1, AC6.2, AC6.6) is not enforced yet. A resource server declares a `permissions` field whose default shares every permission, fixed; a rule naming a value or excluded values is refused (`RES-1038`), and the overlay rules list every permission. |
 | 0.10 | 2026-11-27 | A resource server's availability is enforced for tokens: the target resource server must be available in the accessing organization unit (`invalid_target`, also at `/ou/{ouId}/oauth2/authorize`), and its scopes are dropped otherwise. Availability is strict, so AC6.3 now leaves out a resource server no policy names, and the bootstrap shares neither the System nor the Control Plane resource server. The public `ResourceServerProvider` is unchanged: the server's own provider implements an internal `IsResourceServerAvailableInOU`, and a provider without it is not bound. The bound on roles, confined reads and delegated administration moves to the resource server sharing specification. AC6.1, which needs a policy to share part of a resource server, moves to a future specification. |
+| 0.11 | 2026-12-06 | The resource server sharing section moves to the [resource server sharing specification](../resource-server-sharing/spec.md), which this specification now links. |
