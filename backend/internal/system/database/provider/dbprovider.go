@@ -9,7 +9,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"path"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -269,18 +272,6 @@ func (d *dbProvider) initializeClient(clientPtr *DBClientInterface, dataSource c
 		return fmt.Errorf("failed to ping database %s: %w", dbName, err)
 	}
 
-	// Enable foreign key constraints for SQLite databases
-	if dbConfig.driverName == dataSourceTypeSQLite {
-		_, err := db.Exec("PRAGMA foreign_keys = ON;")
-		if err != nil {
-			if closeErr := db.Close(); closeErr != nil {
-				return fmt.Errorf("failed to enable foreign key constraints for %s: %w (close error: %w)",
-					dbName, err, closeErr)
-			}
-			return fmt.Errorf("failed to enable foreign key constraints for %s: %w", dbName, err)
-		}
-	}
-
 	var rc retryConfig
 	switch dataSource.Type {
 	case dataSourceTypePostgres:
@@ -314,14 +305,48 @@ func (d *dbProvider) getDBConfig(dataSource config.DataSource) dbConfig {
 	case dataSourceTypeSQLite:
 		sl := dataSource.SQLite
 		dbConfig.driverName = dataSourceTypeSQLite
-		options := sl.Options
-		if options != "" && options[0] != '?' {
-			options = "?" + options
-		}
-		dbConfig.dsn = fmt.Sprintf("%s%s", path.Join(config.GetServerRuntime().ServerHome, sl.Path), options)
+		dbConfig.dsn = sqliteDSN(path.Join(config.GetServerRuntime().ServerHome, sl.Path), sl.Options)
 	}
 
 	return dbConfig
+}
+
+// sqliteForeignKeysPragma turns foreign key enforcement on for a connection, as a DSN parameter.
+const sqliteForeignKeysPragma = "_pragma=foreign_keys(1)"
+
+// sqliteDSN joins a database path, the configured options and foreign key enforcement into one DSN.
+// The path may carry a query of its own, as "file::memory:?cache=shared" does.
+//
+// SQLite keeps foreign keys off unless each connection turns them on, and the schema relies on them:
+// deleting an inbound client, for one, removes its OAuth profile by ON DELETE CASCADE. Turning them on
+// with a statement after opening reaches only the one pooled connection that ran it; any other the
+// pool opens, or opens again once a connection's lifetime ends, would delete the parent and leave the
+// child behind. A DSN parameter is applied to every connection the driver opens.
+func sqliteDSN(dbPath, configured string) string {
+	filePath, pathParameters, _ := strings.Cut(dbPath, "?")
+	parameters := []string{pathParameters, strings.TrimPrefix(configured, "?")}
+	if !setsForeignKeysPragma(parameters[0]) && !setsForeignKeysPragma(parameters[1]) {
+		parameters = append(parameters, sqliteForeignKeysPragma)
+	}
+	// The query is never empty: either a parameter sets the pragma or the pragma is added.
+	return filePath + "?" + strings.Join(slices.DeleteFunc(parameters, func(p string) bool { return p == "" }), "&")
+}
+
+// setsForeignKeysPragma reports whether a DSN's query string sets the foreign_keys pragma, among its
+// parameters rather than anywhere in the text, so a path that happens to spell it is not taken for one.
+// A query that does not parse is read as far as it does.
+func setsForeignKeysPragma(query string) bool {
+	values, _ := url.ParseQuery(query)
+	return slices.ContainsFunc(values["_pragma"], isForeignKeysSetting)
+}
+
+// isForeignKeysSetting reports whether a pragma sets foreign_keys, as foreign_keys(<value>) or
+// foreign_keys=<value>. The bare name only reads the setting, and a longer name is another pragma, so
+// neither counts.
+func isForeignKeysSetting(pragma string) bool {
+	rest, found := strings.CutPrefix(strings.ToLower(strings.TrimSpace(pragma)), "foreign_keys")
+	rest = strings.TrimSpace(rest)
+	return found && (strings.HasPrefix(rest, "(") || strings.HasPrefix(rest, "="))
 }
 
 // Close closes the database connections. This should only be called by the lifecycle manager during shutdown.
