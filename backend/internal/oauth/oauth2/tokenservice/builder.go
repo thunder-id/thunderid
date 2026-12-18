@@ -102,7 +102,7 @@ func (tb *tokenBuilder) BuildAccessToken(
 		return nil, ErrTokenExpired
 	}
 
-	jwtClaims, claimsErr := tb.buildAccessTokenClaims(tokenCtx, lifespanEnds)
+	jwtClaims, claimsErr := tb.buildAccessTokenClaims(tokenCtx, lifespanEnds, tb.actorSubjectType(ctx, tokenCtx))
 	if claimsErr != nil {
 		return nil, fmt.Errorf("failed to build access token claims: %w", claimsErr)
 	}
@@ -424,6 +424,7 @@ func (tb *tokenBuilder) BuildIDJAG(
 func (tb *tokenBuilder) buildAccessTokenClaims(
 	ctx *AccessTokenBuildContext,
 	lifespanEnds map[string]time.Time,
+	actorSubType string,
 ) (map[string]interface{}, error) {
 	claims := make(map[string]interface{})
 
@@ -489,6 +490,12 @@ func (tb *tokenBuilder) buildAccessTokenClaims(
 			// actor, and is left out for an actor with no lifespan end or no local identity.
 			actClaim[constants.ClaimSubValidUntil] = end.Unix()
 		}
+		if actorSubType != "" {
+			// The actor's identity class, with the same values and source as the top-level sub_type, so a
+			// resource server can tell an acting agent from an acting application without a lookup. It sits
+			// in act, where sub is the actor, and is left out for an actor with no local identity.
+			actClaim[constants.ClaimSubType] = actorSubType
+		}
 		claims["act"] = actClaim
 	}
 
@@ -536,7 +543,13 @@ func clientSubjectType(oauthApp *providers.OAuthClient) string {
 		return ""
 	}
 
-	switch oauthApp.EntityCategory {
+	return subjectTypeForCategory(oauthApp.EntityCategory)
+}
+
+// subjectTypeForCategory maps an entity category to its sub_type claim value. Returns "" for a
+// category that is not a client identity class.
+func subjectTypeForCategory(category providers.EntityCategory) string {
+	switch category {
 	case providers.EntityCategoryAgent:
 		return constants.SubTypeAgent
 	case providers.EntityCategoryApp:
@@ -546,10 +559,26 @@ func clientSubjectType(oauthApp *providers.OAuthClient) string {
 	}
 }
 
+// actorSubjectType returns the sub_type value for the actor named in the act claim, from the actor
+// entity's category. The client acting as the actor is mapped from its own category; any other local
+// actor is resolved through the actor provider. Returns "" for an actor with no local identity, one
+// that cannot be resolved, or one whose category is not a client identity class, so the claim is
+// omitted rather than guessed.
+func (tb *tokenBuilder) actorSubjectType(ctx context.Context, tokenCtx *AccessTokenBuildContext) string {
+	entityID := actorEntityID(tokenCtx, tb.cfg.JWT.Issuer)
+	if entityID == "" {
+		return ""
+	}
+	if tokenCtx.OAuthApp != nil && entityID == tokenCtx.OAuthApp.ID {
+		return clientSubjectType(tokenCtx.OAuthApp)
+	}
+	return subjectTypeForCategory(providers.EntityCategory(tb.lookupCategory(ctx, entityID)))
+}
+
 // actorEntityID returns the resource ID of the local entity acting for the subject, empty when the
 // grant did not resolve the actor to one. The client acting as the actor is named by its own ID, but
-// only when the actor was not issued by another issuer: an external sub never names a local entity,
-// even when it equals one's ID.
+// only when the actor was not issued by another issuer or for an external identity provider's
+// subject: an external sub never names a local entity, even when it equals one's ID.
 func actorEntityID(ctx *AccessTokenBuildContext, serverIssuer string) string {
 	if ctx.ActorClaims == nil {
 		return ""
@@ -558,6 +587,10 @@ func actorEntityID(ctx *AccessTokenBuildContext, serverIssuer string) string {
 		return ctx.ActorClaims.EntityID
 	}
 	if iss := ctx.ActorClaims.Iss; iss != "" && iss != serverIssuer {
+		return ""
+	}
+	// An external identity provider's subject names no local entity, even when it equals one's ID.
+	if ctx.ActorClaims.SourceIDP != "" {
 		return ""
 	}
 	if ctx.OAuthApp != nil && ctx.ActorClaims.Sub == ctx.OAuthApp.ID {
