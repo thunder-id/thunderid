@@ -1,11 +1,11 @@
 # Conditional Flow Execution Specification
 
 - **Status:** Draft
-- **Version:** 0.1
+- **Version:** 0.4
 - **Related documents:**
   - Feature issue #5145 (Flow conditions)
   - Design discussion #6298 (Conditional flow execution with a declarative rule engine)
-  - Threat model: [threat-model.md](threat-model.md), to be added before review
+  - Threat model: [threat-model.md](threat-model.md), in pull request #6974
   - Extension executor specification: [../extension-executor/spec.md](../extension-executor/spec.md)
   - Attribute verification specification: [../attribute-verification/spec.md](../attribute-verification/spec.md)
 
@@ -399,11 +399,12 @@ Every signal is declared with:
 | Signal | Source | Category | Cost | Trust | Notes |
 |---|---|---|---|---|---|
 | `flow.type` | `NodeContext.FlowType` | APPLICATION | local | system | |
-| `application.id`, `application.name`, `application.type`, `application.ouId` | `NodeContext.Application` | APPLICATION | local | system | |
+| `application.id`, `application.name`, `application.type`, `application.ouId` | `NodeContext.Application` | APPLICATION | local | system | The Console offers applications by name and stores `application.id` values as IDs |
 | `user.id` | The identified user | USER | local | system | After a step that identifies the user |
+| `user.authenticated` | `NodeContext.AuthUser`: whether the identified user has proved who they are | USER | local | system | Declared `boolean`; after a step that authenticates the user. Absent until a user is identified, then `false` until a step authenticates them |
 | `user.ouId` | The identified user's organization unit | USER | local | system | After identification |
 | `user.type` | The identified user's user type | USER | store | directory | After identification |
-| `user.groups` | `GROUP.ID` of each group the user is a member of, through `GROUP_MEMBER_REFERENCE` | USER | store | directory | Multi-valued; after identification |
+| `user.groups` | `GROUP.ID` of each group the user is a member of, through `GROUP_MEMBER_REFERENCE` | USER | store | directory | Multi-valued; after identification. The Console offers groups by name and stores their IDs |
 | `agent.id`, `agent.ouId`, `agent.type`, `agent.groups` | The identified agent, as for `user.*` | AGENT | as for `user.*` | as for `user.*` | After a step that identifies the agent |
 | `session.authTime` | Runtime data `ssoAuthTime`, Unix seconds | SESSION | local | system | Declared `instant`; format `unixSeconds`, read as the RFC 3339 instant in UTC; produced by `SessionExecutor` |
 | `request.header.<name>` | Header of the current request | REQUEST | local | subject | Name is case-insensitive |
@@ -535,11 +536,12 @@ type ExecutorOutput struct {
 The availability analysis uses it to know what each step produces. In phase 1:
 
 - every executor that records the identified subject in the flow context declares `user.id`, `agent.id` or both, on `COMPLETE`, for the kinds of subject it can identify. That includes `CredentialsAuthExecutor`, `IdentifyingExecutor`, `PasskeyAuthExecutor`, `MagicLinkExecutor`, `OTPExecutor`, the federated executors and `ProvisioningExecutor`;
-- `SessionExecutor` declares `user.id` and `session.authTime`, because it restores the subject and the authentication time from an existing session;
+- every executor that verifies who the subject is also declares `user.authenticated` on `COMPLETE`, in the modes that verify: `CredentialsAuthExecutor`, `PasskeyAuthExecutor`, `OTPExecutor` and `MagicLinkExecutor` in their verify modes, the federated executors and `OpenID4VPVerifyExecutor`. A mode that only sends a code or a link also completes, so it does not declare it, and neither do `IdentifyingExecutor` and `ProvisioningExecutor`, which identify a user without authenticating them;
+- `SessionExecutor` declares `user.id`, `user.authenticated` and `session.authTime`, because it restores the subject and the authentication time from an existing session;
 - `SSOCheckExecutor` declares nothing: it looks up the session handle but sets neither the subject nor `ssoAuthTime`;
 - the producers of the runtime signals declare them on `COMPLETE`: `AttributeVerificationExecutor` declares `flow.recipientType` in `prepare` mode only; `IdentifyingExecutor`, the federated executors and `AccountLinkingExecutor` declare `flow.entityState`; the federated executors and `OpenID4VPVerifyExecutor` declare `flow.userEligibleForProvisioning`.
 
-`user.ouId`, `user.type`, `user.groups` and the user schema signals exist wherever `user.id` exists, and the `agent.*` signals wherever `agent.id` exists. An executor without declared outputs produces no signals for the analysis. A test fails if an executor that sets the identified subject does not declare `user.id` or `agent.id`, or if an executor writes `recipientType`, `entityState` or `userEligibleForProvisioning` to runtime data without declaring the matching signal.
+`user.ouId`, `user.type`, `user.groups` and the user schema signals exist wherever `user.id` exists, and the `agent.*` signals wherever `agent.id` exists. An executor without declared outputs produces no signals for the analysis. A test fails if an executor that sets the identified subject does not declare `user.id` or `agent.id`, if an executor that authenticates the user does not declare `user.authenticated`, or if an executor writes `recipientType`, `entityState` or `userEligibleForProvisioning` to runtime data without declaring the matching signal.
 
 ### Signal availability
 
@@ -770,44 +772,86 @@ Codes up to `FLM-1050` are used by other flow management errors. The numbers are
 
 ### UI
 
-**Flow builder, decision node.** A diamond-headed node with one exit handle per rule, plus *Otherwise* and *Cannot decide*. Unconnected exits are marked until they are wired.
+The Console calls signals *values*; the rest of this section uses the Console's words.
+
+**Flow builder, decision node.** A node with a decision icon and the step name in its header, and one exit row per rule, numbered in the order the rules are checked, followed by *Otherwise* and *Cannot decide*. Each exit has its own handle, colored by kind: rules, *Otherwise* and *Cannot decide* differ, and the color is never the only cue. An exit that leads nowhere is marked until it is connected. A rule that reads a value available on some paths only shows a *Some paths* badge.
 
 ```text
-◇ Access check
-  ● Treasury approvers need MFA  ──▶
-  ● Under 18                     ──▶
-  ● Otherwise                    ──▶
-  ● Cannot decide                ──▶
+⑂ Choose MFA options                      ⚙ 🗑
+  ① Partner units: email code only     ──●
+  ② Treasury: passkey required         ──●
+  ③ Recent sign-in: skip MFA  Some paths ──●
+  → Otherwise                          ──●
+  ? Cannot decide                      ──●
 ```
 
-**Decision node panel, rule builder.** Rules are listed in order and can be reordered by dragging. A condition is shown as groups of rows; a row can become a sub-group, and a group can be negated. The operator list and the value field follow the operator's descriptor from `meta`: a presence operator shows no value field, an operator that accepts lists shows a multi-value field, and qualifiers show as toggles.
+**Decision properties panel.** The panel lists the rules in the order they are checked. Each rule is a card with its number, its name, the rule read as a sentence ("If *Groups* is *Payment approvers* and *Application* is *Treasury portal*"), its diagnostics, and a *Go to* list of the flow's steps. Choosing a step in *Go to* connects the exit and draws the edge on the canvas; drawing the edge on the canvas changes *Go to* in the same way. A card has *Edit*, *Move up*, *Move down* and *Remove* buttons; rules are reordered with the buttons, not by dragging. Under the rules, a section titled *When no rule picks a path* holds *Otherwise* and *Cannot decide*, each with its own *Go to* and a line saying when it is taken. *Add rule* opens the rule editor for a new rule.
 
 ```text
-Rule 1  Payment approvers in the treasury portal need MFA → mfa_prompt ▾
- ┌ ALL of ▾ ─────────────────────────────────────────────────────────┐
- │ [User ▾ groups          ] [is ▾      ] [payments-approver ×] [+]   │
- │ [Application ▾ id       ] [is ▾      ] [Treasury portal ×]   [+]   │
- │ + condition   + group                                             │
- └───────────────────────────────────────────────────────────────────┘
-Rule 2  Under 18                                         → deny_access ▾
-   [Runtime ▾ User age (age_service)] [is less than ▾] [18]
-Otherwise                                               → issue_token ▾
-If it cannot be decided                                 → deny_access ▾
+Rules are checked from the top. The first one that matches picks the path.
+┌ ① Partner units: email code only          Edit ↑ ↓ 🗑 ┐
+│ If [Partner unit] is [Yes]                            │
+│ Go to [Email OTP View ▾]                              │
+└───────────────────────────────────────────────────────┘
+WHEN NO RULE PICKS A PATH
+  Otherwise       None of the rules match.             Go to [Choose an MFA method ▾]
+  Cannot decide   A value a rule needs is missing.     Go to [Choose an MFA method ▾]
 ```
 
-**Signal picker.** The admin picks a category, then a signal. The list comes from `signals` for the node, with badges for signals available on some paths only. Request headers and query parameters take a free-text name. On a node that is not connected yet, the picker shows the catalogue with the notice "Connect this node to the flow to see which signals are available here."
+**Rule editor.** A side sheet over the panel, with a solid background. Nothing changes on the node until the administrator applies the rule; *Cancel* discards the edits. It holds:
+
+- the rule's name and rule ID. The ID is checked as it is typed against the rule ID pattern and the node's other rules;
+- the conditions: *If [All | Any | None] of these are true*, then one row per condition, each with the value to check, the operator and the value to compare with, and *Add condition*. *All* is stored as `all`, *Any* as `any`, and *None* as `not` around `any`. A single condition is stored on its own. The editor does not offer nested groups or a negate switch; to send different combinations to the same step, the administrator adds another rule with the same next step. A rule whose stored condition nests groups, written through the API, MCP or a declarative file, opens read-only: the administrator can rename it, change its ID or its step, and the condition is kept as it is;
+- *Then go to*, the step the rule leads to;
+- a preview that draws the rule as a flow chart: each condition feeds a diamond labelled *ALL*, *ANY* or *NONE*, or *RESULT* for a single condition, and three arrows leave it. *True* leads to the rule's step, *False* to the next rule by number and name, or to *Otherwise* and its step on the last rule, and *Unknown* to *Cannot decide* and its step, noting that later rules are not checked. Conditions on values available on some paths only carry the badge, and an exit that leads nowhere is marked;
+- the rule's diagnostics.
 
 ```text
-Category  [User attributes collected ▾]
-  input.email          Email (entered)
-  input.mobile         Mobile (entered)       ⚠ some paths only
+If [All|Any|None] of these are true
+ [User · Groups        ▾] [is      ▾] [Payment approvers ×]      🗑
+ [Application · App…   ▾] [is      ▾] [Treasury portal ×]        🗑
+ + Add condition
+Then go to [Passkey View ▾]
+Preview
+   [Groups include Payment approvers]  [Application is Treasury portal]
+                     └──────────┬──────────┘
+                              ◇ ALL
+            True ┌──────────────┼──────────────┐ Unknown
+      Go to Passkey View   False: Check rule 3   Cannot decide → Choose an MFA method
 ```
 
-**Validation and tests.** The panel lists diagnostics with the field highlighted, and a Tests tab lists each scenario with pass or fail, expected and actual next node. Tests are added by name, values and expected next node.
+**Operator and value fields.** The operator list follows the operator descriptors from `meta`, and each operator is offered in its positive and negative phrasing; choosing a negative phrasing stores `not` around the operator. The value field follows both the operator and the value being checked:
+
+- a presence operator shows no value field;
+- a value declared `boolean` offers *Yes* and *No*, stored as `true` and `false`;
+- a value declared `number` takes a number, and a value declared `instant` or `duration` takes a date or a duration;
+- an operator that accepts lists takes several values, entered one at a time;
+- `user.groups`, `agent.groups` and `application.id` take a choice from the organization's groups or applications, searched by name. The Console shows names and stores IDs, so a rule never compares an ID with a name, and a value that no longer names a group or application is shown as its ID with a warning;
+- qualifiers the operator offers, such as *Ignore case* and *Every value must match*, show as checkboxes under the row, and *Compare with another value* switches the value field to a second value picker (`ref`).
+
+The three fields of a row are drawn alike, at the same height and with the same border.
+
+**Value picker.** Opened from the first field of a condition row, as a dialog. It has a search field, the categories down the side, in the order *User*, *Agent*, *Application*, *Session*, *Request*, *Collected from user*, *Flow variables* and *Runtime values*, and the values of the chosen category. Search looks across categories. Each value shows its display name, its signal name, its kind (*Text*, *Number*, *Yes/No*, *Date and time*, *Duration*, and *list* for a multi-valued signal) and a *Some paths only* badge when it exists on some paths into the node only. A short line at the foot explains the highlighted value or the category. Request headers and query parameters ask for a name after they are chosen, and warn that the client can send any value and that rules using it get a warning (`W_SUBJECT_TRUST`). The list comes from `signals` for the node. On a node that is not connected yet, the picker offers the whole catalogue with the notice "Connect this node to the flow to see only the values that exist where it runs."
+
+```text
+[Search values                                    ]
+ User                  Partner unit      var.partnerUnit    Yes/No
+ Application           MFA methods       var.mfaMethods     Text list  Some paths only
+ Session
+ Request
+ Collected from user
+▸Flow variables
+ Runtime values
+ Partner unit is set per organization unit in the flow's sharing settings.
+```
+
+**Diagnostics.** The panel and the rule editor show each diagnostic beside the rule, condition or exit its `path` names. The Console words each diagnostic from its `code` and `params`, in the administrator's language, and never shows the server's `message`, which is written for API clients. A code the Console does not know is shown with a generic message and the code.
+
+**Tests in the Console.** Phase 1 has no Console view of node tests. Tests are written through the management API, MCP and declarative files, and run as described in *Save path*. The Console keeps a node's `tests` unchanged when it saves the flow, and shows a failing test as a diagnostic of the node.
 
 **Flow builder, extension step.** The step gains an Outputs list under Stored fields, where each stored field can be given a display name, a comparator, a sensitivity and whether it holds a list.
 
-**Flow builder, HTTP request step.** The step gains the same Outputs list under its response mapping, with one row per mapped key. A key with an output appears in the signal picker under Runtime values with its display name, and the picker shows `ctx.<key>` as its name.
+**Flow builder, HTTP request step.** The step gains the same Outputs list under its response mapping, with one row per mapped key. A key with an output appears in the value picker under Runtime values with its display name, and the picker shows `ctx.<key>` as its name.
 
 ### Configuration
 
@@ -1005,12 +1049,16 @@ The list-literal cap of 1000 values, the test limits, the comparator inference o
 **Acceptance criteria:**
 
 - **AC12.1:** Given the flow builder, when an administrator adds a decision node, then it shows one exit per rule plus *Otherwise* and *Cannot decide*, and the flow cannot be saved until every exit is connected.
-- **AC12.2:** Given the rule builder, when an administrator picks a signal category and a signal, then the list shows only signals from `signals` for that node, with a badge for signals available on some paths only.
-- **AC12.3:** Given a presence operator, when it is selected, then no value field is shown; given an operator whose descriptor offers `ci`, then an ignore-case toggle is shown.
+- **AC12.2:** Given the value picker, when an administrator opens it on a connected node, then it lists only the values from `signals` for that node, grouped by category and searchable across categories, each with its kind and a badge for values available on some paths only.
+- **AC12.3:** Given a presence operator, when it is selected, then no value field is shown; given an operator whose descriptor offers `ci`, then an ignore-case toggle is shown; given a value declared `boolean`, then the value field offers *Yes* and *No*.
 - **AC12.4:** Given an administrator who chooses *is not*, when the rule is saved, then the stored condition is `not` around `eq`.
-- **AC12.5:** Given a decision node with diagnostics, when the administrator opens it, then each diagnostic is shown at its field, and the Tests tab shows each test's result.
+- **AC12.5:** Given a decision node with diagnostics, when the administrator opens it, then each diagnostic is shown beside the rule, condition or exit it concerns, worded by the Console from its `code` and `params`; given a node with `tests`, when the administrator edits a rule and saves the flow, then `tests` are unchanged.
 - **AC12.6:** Given an extension step, when an administrator adds an output with a display name and a comparator, then `outputs` is stored and the signal appears in the picker under Runtime values with that display name.
 - **AC12.7:** Given an HTTP request step with a response mapping, when an administrator adds an output for a mapped key, then `outputs` is stored and `ctx.<key>` appears in the picker under Runtime values with that display name.
+- **AC12.8:** Given a rule on `user.groups`, when an administrator picks the group *Payment approvers*, then the stored value is that group's ID and the rule is shown with the name; given a stored ID that names no group, then the rule shows the ID with a warning.
+- **AC12.9:** Given the rule editor, when an administrator chooses *None* with two conditions, then the stored condition is `not` around `any` of them; given a rule whose stored condition nests groups, when it is opened, then the condition is shown read-only and kept unchanged when the rule is applied.
+- **AC12.10:** Given the rule editor for a rule that is not the last, when it is open, then the preview shows *True* leading to the rule's step, *False* leading to the next rule, and *Unknown* leading to *Cannot decide* and its step; for the last rule, *False* leads to *Otherwise* and its step.
+- **AC12.11:** Given a rule card in the panel, when the administrator chooses a step in *Go to*, then the exit is connected to that step on the canvas, replacing any edge it had.
 
 ## Change log
 
@@ -1019,4 +1067,4 @@ The list-literal cap of 1000 values, the test limits, the comparator inference o
 | 0.1 | 2026-11-04 | Initial specification, from design discussion #6298. |
 | 0.2 | 2026-11-30 | Review changes: absent and unresolved signals, cycle check, group IDs, agent signals, client-controlled signals in the trace, time and multi-value semantics, `scale` deferred, dependency registry in place of the schema fingerprint, store timeout, decision fields on the node execution event, MCP tools, one `rules` package, open questions resolved, the skip guard removed. |
 | 0.3 | 2026-12-11 | Equality on an undeclared signal compares text. Runtime signals `flow.recipientType`, `flow.entityState` and `flow.userEligibleForProvisioning`. The skip guard is deprecated instead of removed: new guards are refused, existing guards keep running, and the migration moves to a later release. The product's own flows and templates move to decision nodes. Review changes: the `unknown` arm renamed to the `undecided` exit and "arm" replaced by "exit", error codes renumbered to `FLM-1051`–`FLM-1054`, attribute-level dependency checks, variable signals, shared flows, and an example that does not rely on a client-controlled header. |
-| 0.4 | 2026-12-16 | Context signals: values that a step writes to the flow context, starting with the HTTP request step's `responseMapping`, become `ctx.<key>` signals when the step declares them in `outputs`. One key can have several writers. Reserved runtime-data keys cannot be written in flows with decision nodes. Outputs on `HTTPRequestExecutor` move into scope. |
+| 0.4 | 2026-12-16 | Context signals: values that a step writes to the flow context, starting with the HTTP request step's `responseMapping`, become `ctx.<key>` signals when the step declares them in `outputs`. One key can have several writers. Reserved runtime-data keys cannot be written in flows with decision nodes. Outputs on `HTTPRequestExecutor` move into scope. The UI section follows the Console design: a flat All, Any or None condition editor without groups or negation, a rule editor with a flow chart preview, *Go to* lists on the panel, a value picker with categories and search, value fields that follow the value's type, a group and application picker that stores IDs, diagnostics worded from their code, and no Console view of node tests in phase 1. Built-in signal `user.authenticated`. |
