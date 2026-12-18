@@ -590,9 +590,10 @@ components:
           type: string
           description: |
             The email sender (`/connections/email-smtp`) used by email the server sends outside a
-            flow, such as the account-lock notice. The sender is resolved when sending; an unknown
-            sender or one that cannot send email causes delivery to fail. Empty means no default
-            sender, and such email is not sent. Flow email nodes name their own sender.
+            flow, such as the account-lock notice, and by flow email steps that name no sender.
+            The sender is resolved when sending; an unknown sender or one that cannot send email
+            causes delivery to fail. Empty means no default sender: such email is not sent, and a
+            flow email step that names no sender fails unless it is best effort.
       additionalProperties: false
 
     ServerConfigLayers:

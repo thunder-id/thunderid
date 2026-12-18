@@ -340,7 +340,7 @@ For properties, input types, and node examples, see [Advanced Configurations](..
   5. Give the flow a name and click **Create**.
   6. The canvas opens with the template pre-wired. Select the senders as described below, customize the steps as needed, then click **Save**.
 
-  The **Send Email** node sends only through the email provider that it names, and the **Send SMS** node only through the SMS sender that it names. In `default-self-attribute-verification-flow`, the **Send Email** node ships without an email provider and the **Send SMS** node with the `{{SENDER_ID}}` placeholder, so neither node sends anything until you select your email provider and your SMS sender on those nodes. To select them in the Console:
+  The **Send Email** node sends through the email provider that it names, or the [default email sender](../../../deployment/configuration#notification-defaults) when it names none, and the **Send SMS** node only through the SMS sender that it names. In `default-self-attribute-verification-flow`, the **Send Email** node ships without an email provider and the **Send SMS** node with the `{{SENDER_ID}}` placeholder, so the SMS node sends nothing until you select your SMS sender. To select them in the Console:
 
   1. Go to **Flows** and open the flow, for example **Default Self Attribute Verification Flow**.
   2. Click the configure icon on the **Send Email** node and select your provider in **Email provider**.
@@ -384,7 +384,7 @@ For properties, input types, and node examples, see [Advanced Configurations](..
   5. Give the flow a name and click **Create**.
   6. The canvas opens with the template pre-wired. Select the email provider as described below, customize the steps as needed, then click **Save**.
 
-  The **Send Email** node sends only through the email provider that it names. In `default-admin-attribute-verification-flow`, the **Send Email** node ships without an email provider, so the flow sends nothing until you select your email provider on that node. To select it in the Console:
+  The **Send Email** node sends through the email provider that it names, or the [default email sender](../../../deployment/configuration#notification-defaults) when it names none. In `default-admin-attribute-verification-flow`, the **Send Email** node ships without an email provider. To select it in the Console:
 
   1. Go to **Flows** and open the flow, for example **Default Admin Attribute Verification Flow**.
   2. Click the configure icon on the **Send Email** node and select your provider in **Email provider**.
@@ -401,7 +401,7 @@ For properties, input types, and node examples, see [Advanced Configurations](..
 
   An administrator credential reset flow emails a user a link to set a new password or other text credential, then removes the current one. Like the administrator attribute verification flow, it is started by an administrator for one user and finished by that user from the link. The Console starts the flow that `adminUserCredentialResetFlow` names when an administrator chooses to email a reset link in the reset dialog on the user's **Credentials** tab. See [Ask a User to Reset a Credential](../../users/manage-users#ask-a-user-to-reset-a-credential).
 
-  <ProductName /> ships `default-admin-user-credential-reset-flow`. Its **Send Email** node ships without an email provider, so the flow sends nothing until you select your email provider on that node and save the flow, as for the attribute verification flow. The link email uses the `admin-user-credential-reset` template.
+  <ProductName /> ships `default-admin-user-credential-reset-flow`. Its **Send Email** node ships without an email provider, so the flow sends through the default email sender unless you select a provider on that node, as for the attribute verification flow. The link email uses the `admin-user-credential-reset` template.
 
   Build a flow of your own:
 

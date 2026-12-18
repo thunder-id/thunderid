@@ -1353,7 +1353,7 @@ If the agent onboarding default is absent, or its flow cannot be found, the Cons
 
 ## Notification Defaults
 
-Names the email provider for server-sent email that no flow node sends, such as the automatic account-lock notice. Flow email nodes still select their own provider. The setting is stored in the server-config `notification` section, not in `deployment.yaml`, and is separate from the `notification.otp` settings in [Notification Configuration](#notification-configuration).
+Names the email provider for server-sent email that no flow node sends, such as the automatic account-lock notice. It also sends the email of a flow email node that selects no provider. The setting is stored in the server-config `notification` section, not in `deployment.yaml`, and is separate from the `notification.otp` settings in [Notification Configuration](#notification-configuration).
 
 | Field | Description |
 |-------|-------------|

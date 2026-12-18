@@ -18,7 +18,8 @@ type Config struct {
 
 // NotificationSectionConfig is the value of the "notification" server-config section.
 type NotificationSectionConfig struct {
-	// DefaultEmailSenderID names the sender used by server-sent email outside a flow.
+	// DefaultEmailSenderID names the sender used by server-sent email outside a flow, and by flow email
+	// steps that name no sender.
 	DefaultEmailSenderID string `json:"defaultEmailSenderId" yaml:"defaultEmailSenderId"`
 }
 

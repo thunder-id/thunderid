@@ -70,9 +70,8 @@ func (s *notificationSenderService) SendMessage(ctx context.Context, channel com
 	return nil
 }
 
-// SendEmail looks up the sender by ID and dispatches the email. An email provider is always
-// named explicitly: providers are managed through /connections/email-smtp and selected per flow node,
-// so there is no deployment-wide default to fall back to.
+// SendEmail looks up the sender by ID and dispatches the email. The caller names the sender, which
+// may be the default email sender of the notification section.
 func (s *notificationSenderService) SendEmail(ctx context.Context, senderID string,
 	data common.EmailData) *tidcommon.ServiceError {
 	if strings.TrimSpace(senderID) == "" {

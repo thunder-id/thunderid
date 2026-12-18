@@ -1,7 +1,7 @@
 # Notification Templates Specification
 
 - **Status:** Draft
-- **Version:** 0.9
+- **Version:** 0.10
 - **Related documents:** [Feature issue #5337](https://github.com/thunder-id/thunderid/issues/5337), [design discussion #5388](https://github.com/thunder-id/thunderid/discussions/5388)
 
 ## Summary
@@ -185,7 +185,7 @@ Notification layouts are outside the scope of this phase; the resolved body prov
 
 When a flow reaches a notification node, its executor calls the template renderer (`Resolve`) with the channel, the template handle, the runtime context values (`Data`), and the theme ID; the locale is left empty in this phase (see below). The renderer resolves translation keys, resolves the design tokens against the theme (email body only), and substitutes context placeholders, then returns the fully resolved content ready for sending. Only `{{ctx(...)}}` values are HTML-escaped, and only in an email (HTML) body, because they carry untrusted runtime input; translation and design values are inserted as is. The executor therefore never calls the Translation or Design features itself; it receives finished content and hands it to the existing notification sender for delivery.
 
-Delivery reuses the existing notification sender service (`internal/notification`) unchanged. Both executors hand the rendered content, plus the provider (sender) named on the node, to the sender service: the email executor (`internal/flow/executor/email_executor.go`) calls `SendEmail`, and the SMS executor (`internal/flow/executor/sms_executor.go`) calls `SendMessage`. The sender service resolves the managed sender by ID and dispatches through the matching client in `internal/notification/client`: the SMTP client for email, or Twilio, Vonage, or a custom provider for SMS. Providers are managed through the connections APIs (for example `/connections/email-smtp`); there is no deployment-wide default, so a node that names no usable provider fails at execution rather than sending. Only the content these executors send changes; the transport packages are not modified.
+Delivery reuses the existing notification sender service (`internal/notification`) unchanged. Both executors hand the rendered content, plus the provider (sender) named on the node, to the sender service: the email executor (`internal/flow/executor/email_executor.go`) calls `SendEmail`, and the SMS executor (`internal/flow/executor/sms_executor.go`) calls `SendMessage`. The sender service resolves the managed sender by ID and dispatches through the matching client in `internal/notification/client`: the SMTP client for email, or Twilio, Vonage, or a custom provider for SMS. Providers are managed through the connections APIs (for example `/connections/email-smtp`). An email node that names none sends through the default email sender of the `notification` server-config section. Only the content these executors send changes; the transport packages are not modified.
 
 The renderer currently renders in the system default language (`en-US`): the recipient's own locale is not yet resolved at send time, so each executor passes an empty locale and the renderer falls back to the system language. Resolving the recipient locale (and falling back to the default when no variant matches) is future work. Within a language, the Translation feature still falls back to the best available match for a key, so a key translated only in the system language renders.
 
@@ -382,3 +382,4 @@ The flow editor lists templates for the selected notification node’s channel s
 | 0.7 | 2026-11-09 | A template in a project can be in an organization unit of the project as well as the system organization unit, and the Console wizard offers the project's organization units. An organization unit that owns a template cannot be deleted (`OU-1006`) or moved to another project (`OU-1027`). |
 | 0.8 | 2026-12-14 | A template needs a project only on a control plane where `project.required` is set. Where projects are optional, a template without a project is organization-level, a project must manage `notificationtemplate` to hold one (`PRJ-1017`), and the organization list leaves out the templates of projects unless `includeAll=true`. |
 | 0.9 | 2026-12-14 | A template in a project can be in any existing organization unit, so `NTM-1030` no longer applies to an organization unit of another project or of none; an organization unit that does not exist fails with `NTM-1025`. |
+| 0.10 | 2026-12-18 | An email node that names no provider sends through the default email sender. |

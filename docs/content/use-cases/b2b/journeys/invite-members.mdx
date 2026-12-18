@@ -67,7 +67,7 @@ Select the **User Type Resolver** step and set **Allowed User Types** to `wayfin
 
 ### Set the Email Provider
 
-The **Send Email** steps use the `invitation` email template, which asks the person to accept or decline joining the organization. Select each **Send Email** step and set **Email provider** to the provider you configured. Without one, the invitation cannot send its email and fails with `FET-1038`. See [Notifications](../../../guides/flows/advanced-configurations.mdx#notifications).
+The **Send Email** steps use the `invitation` email template, which asks the person to accept or decline joining the organization. They send through the default email sender, or the provider you set in **Email provider** on each step. With neither, the invitation cannot send its email and fails with `FET-1038`. See [Notifications](../../../guides/flows/advanced-configurations.mdx#notifications).
 
 ### Share the Flow With Every Company
 
