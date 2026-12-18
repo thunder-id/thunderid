@@ -2788,6 +2788,7 @@ Generates the final authentication assertion, a signed JWT, that <ProductName />
 - **Authorized permissions:** Included if the Authorization executor ran.
 - **User attributes:** Resolved from the following sources in priority order: essential/optional attribute lists from application configuration → application assertion configuration. If User Consent sets consented attributes, only the attributes that are both requested and consented are included. An attribute the user approved earlier but the application does not request now is excluded, and if the user consents to no attributes, none are included. Computed attributes (`groups`, `roles`, `userTypeHandle`, `userTypeName`, `ouId`, `ouName`, `ouHandle`) are derived at assertion time and included only if configured.
 - **Token lifetime:** Uses the application's assertion validity period; falls back to the system JWT default.
+- **Session:** In a flow with the session nodes, the `sid` and the token family (`tfid`) come from the SSO session. In a flow without them, or when the SSO session couldn't take the sign-in because it ended first or belongs to another user, the executor records a direct session for the sign-in, and the assertion carries its `sid` and a new `tfid`, unless `session.tracking.enabled` is `false`. See [Sign-Ins Without SSO](../../../key-concepts/authentication/sessions#sign-ins-without-sso).
 
 **Input Configuration:** None. This executor operates entirely on runtime context; it has no configurable node input defaults.
 
@@ -2811,6 +2812,7 @@ Generates the final authentication assertion, a signed JWT, that <ProductName />
 - No authenticated user present (no authentication executor ran)
 - JWT signing failure (key configuration error)
 - User attribute or group resolution error
+- Failure to record the direct session, so no token is issued for the sign-in
 
 </details>
 

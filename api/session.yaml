@@ -519,7 +519,7 @@ components:
           description: The IP address the session was created from. Behind a reverse proxy, this is the client IP resolved from the configured trusted proxies. Left out when not recorded.
         lastActiveIp:
           type: string
-          description: The IP address the session was last used from. Behind a reverse proxy, this is the client IP resolved from the configured trusted proxies. Left out when not recorded.
+          description: The IP address the session was last used from to sign in, including a sign-in that SSO completed. A token refresh does not change it. A sign-in that SSO completes without asking for credentials changes it only once the activity refresh interval, 60 seconds by default, has passed since the last recorded activity, so it may not name the latest sign-in's address. A sign-in where the user enters credentials again always updates it. Behind a reverse proxy, this is the client IP resolved from the configured trusted proxies. Left out when not recorded.
         authenticatedAt:
           type: string
           format: date-time

@@ -8,6 +8,11 @@ description: View and revoke the active sessions of a user, an agent, or an appl
 
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
+import ThemedImage from '@theme/ThemedImage';
+import SessionsTabLight from './assets/images/sessions-tab-light.png';
+import SessionsTabDark from './assets/images/sessions-tab-dark.png';
+import RevokeSessionResultLight from './assets/images/revoke-session-result-light.png';
+import RevokeSessionResultDark from './assets/images/revoke-session-result-dark.png';
 
 # Manage Sessions
 
@@ -32,7 +37,22 @@ Sessions are kept where users sign in. So the **Sessions** tabs are in the Conso
 1. Navigate to **Users** in the Console and open the user.
 2. Open the **Sessions** tab.
 
-Each session shows the browser and operating system it was created from and when it was last active. Click a session to see its IP address, its participants, when the user signed in, and when it expires. **Participants** lists the applications and agents that joined the session. Each shows its logo, or the application or agent icon when it has none. Its tooltip gives its name and says whether it is an application or an agent, and one that cannot be found shows only its ID.
+Each session shows the browser and operating system it was created from and when it was last active. Click a session to see its IP address, its participants, when the user signed in, and when it ends. **Participants** lists the applications and agents that joined the session. Each shows its logo, or the application or agent icon when it has none. Its tooltip gives its name and says whether it is an application or an agent, and one that cannot be found shows only its ID.
+
+<ThemedImage
+  alt="A user's Sessions tab listing three sessions, with the Chrome on macOS session expanded to show its IP address, sign-in time, end time, and two participants"
+  width="834"
+  sources={{
+    light: SessionsTabLight,
+    dark: SessionsTabDark,
+  }}
+/>
+
+**Session ends** is the session's absolute deadline. A session left idle past its idle timeout ends sooner. See [Session Lifetime](../../../key-concepts/authentication/sessions#session-lifetime). When the user entered credentials again later in the session, for example because an application asked for a fresh sign-in, **Signed in** also shows when they last did. Hover over a time in the details, or move focus to it, to see it in UTC to the second. With more than 10 sessions, the list splits into pages of 10, 25, or 50.
+
+The IP address is the one the session was last used from to sign in, including a sign-in that SSO completed without asking for credentials. When the session started from another address, **Signed in from** shows that address. A token refresh updates when the session was last active, but not its IP address, since the refresh comes from the application. To limit database writes, <ProductName /> records activity at most once per activity-refresh interval, 1 minute by default. Within that time of the last recorded activity, a sign-in that SSO completes without asking for credentials changes neither the IP address nor the last active time, and a token refresh doesn't change the last active time. A sign-in where the user enters credentials again updates both at once.
+
+A client the Console does not recognize as a browser, such as a command-line client, is named after the session's first application, with the operating system when its User-Agent names one, and the details show its User-Agent as sent. A mobile app that signs in through the Flow Execution API shows the same way, since the mobile SDKs send no User-Agent of their own. A session the Console cannot name otherwise shows as **Unknown device**, and a detail the session did not record shows **Not recorded**. For a CIBA or Device Code sign-in, the device and IP address are those of the client that started the sign-in, not the device the user approved it on. When an application's server calls the Flow Execution API for the user, the session records the server's address and User-Agent.
 
 To see the sessions an agent signed in to as itself, open the agent from **Agents** and open its **Sessions** tab. To see the sessions an application or an agent joined, use the API.
 
@@ -68,7 +88,16 @@ Once the revocation completes, the Console states for how many participants acce
 - **Not supported**: the participant registered no back-channel logout URI, so it may keep the user or agent signed in until its own session ends. With back-channel logout turned off, every participant shows **Not supported**. See [Configuration](../../protocols/oauth-oidc/backchannel-logout#configuration).
 - **Sign-out request failed**: the logout token could not be queued, so the participant may keep the user or agent signed in until its own session ends.
 
-Hover over **Not supported** or **Sign-out request failed**, or move focus to it, to see this explanation in the Console. After **Revoke all**, each participant appears once, with the number of sessions it was in. Without the `org:session:delete` or `system` permission, the **Sessions** tab offers no revoke action.
+<ThemedImage
+  alt="The result of revoking a session: access revoked for both participants, with a sign-out request sent to Customer Portal and sign-out not supported by Help Center"
+  width="648"
+  sources={{
+    light: RevokeSessionResultLight,
+    dark: RevokeSessionResultDark,
+  }}
+/>
+
+Hover over **Not supported** or **Sign-out request failed**, or move focus to it, to see this explanation in the Console. After **Revoke all**, each participant appears once, with the number of sessions it was in. If the session had already ended, or **Revoke all** found no session left, the Console says there was **Nothing to revoke**. Without the `org:session:delete` or `system` permission, the **Sessions** tab offers no revoke action.
 
 </TabItem>
 <TabItem value="api" label="API">
@@ -82,16 +111,29 @@ An application that revokes one of its grants through [Token Revocation](../../p
 
 Account events end sessions too. Deleting or suspending a user or an agent ends all of its sessions, and so does a password change. Deleting or suspending an application or an agent takes it out of every session it took part in. Each session continues for the user's other applications, and a session it was the only application in ends. An owner who suspends their own agent revokes the tokens issued through its client, but its sessions continue, with the agent still in them. See [Subject-Scoped Revocation](../../protocols/oauth-oidc/token-revocation#subject-scoped-revocation).
 
+Revoking ends a user's sessions and the grants issued in them. A token issued outside a session, such as one from a sign-in while direct sessions were turned off with `session.tracking.enabled` set to `false`, stays valid. To cut off a compromised account, suspend the user instead. See [Suspend and Restore Accounts](../../account-protection/suspend-and-restore-accounts).
+
 ## Audit Events
 
 The audit log records sessions as they start and end:
 
 | Event | Written when | Details |
 |---|---|---|
-| `session.create` | A sign-in records a direct session or establishes an SSO session. A sign-in that joins an existing SSO session writes none. | The application as `participant`, and the `session_type`. A session whose sign-in failed to join it names no `participant` |
-| `session.terminate` | A sign-out or a revocation ends a session | One event for each application and organization unit in the session. Each has the `trigger` that ended the session, such as `sign_out` or `session_revocation`, the application as `participant`, and its `credentials`, `revoked` or `none_held`. |
+| `session.create` | A sign-in records a direct session or establishes an SSO session. A sign-in that joins an existing SSO session writes none. | The application as `participant`, the organization unit it signed in under as `participant_ou`, and the `session_type`. A session whose sign-in failed to join it names no `participant` |
+| `session.terminate` | A sign-out or a revocation ends a session | One event for each application and organization unit in the session. Each has the `trigger` that ended the session, the application as `participant` with its `participant_ou`, and its `credentials`, `revoked` or `none_held`. |
 | `session.participant.remove` | An application is taken out of a session because it revoked its grant or was deleted or suspended | The application as `participant`, with the `trigger` and its `credentials`. A session it leaves with no application ends, with one `session.terminate` that names none. An SSO session whose last application revoked its grant continues, and the application can sign in through it again, though a sign-in with no organization unit decided authenticates instead, since the session no longer records one. |
-| `session.participant.notify` | A session ends, or a suspended application leaves one | One event for each application, with whether it was told: `delivered`, `failed`, or `not_supported`. Every application gets `not_supported` while back-channel logout is turned off. |
+| `session.participant.notify` | A session ends, or a suspended application leaves one | One event for each application. `notification` says whether it was told, `delivered`, `failed`, or `not_supported`, and `channel` says how, except for `not_supported`. Every application gets `not_supported` while back-channel logout is turned off. |
+
+`trigger` says what ended the session or removed the application:
+
+- `sign_out`: a sign-out.
+- `session_revocation`: a revocation from the Console or through the session management API.
+- `subject_revocation`: an account event that ends all of a user's or an agent's sessions, such as deleting or suspending it, or a password change.
+- `grant_revoked`: the application or agent revoked its own grant through Token Revocation.
+- `application_removed`: the application or agent was deleted.
+- `application_suspended`: the application or agent was suspended.
+
+Each event's actor is whoever made the request, such as the user who signed out or the administrator who revoked the session. For `grant_revoked`, it is the application, or the agent when an agent revoked its grant. A `session.participant.notify` event always names `system` as its actor, and shares the trace ID of the request that ended the session or suspended the application.
 
 An application that signed in under two organization units gets two `session.terminate` events, one for each unit, but one `session.participant.notify` event.
 
@@ -107,7 +149,7 @@ With `org:session:view`, you see only the sessions with an application or an age
 
 Signed-in users can list their own sessions with `GET /users/me/sessions`, using only their own access token. Each session has `isCurrent`, which is `true` for the session that issued the access token, and the listing leaves out `subjectDisplayName`. It shows only the sessions, applications, and agents of the organization unit the user signed in under. An access token from a sign-in without SSO finds its direct session the same way. A token from a sign-in that recorded no session, for example with direct sessions turned off, lists no sessions.
 
-Users revoke one of those sessions with `DELETE /users/me/sessions/<session-id>`, or all of them with `DELETE /users/me/sessions`. Add `excludeCurrent=true` to keep the session that issued the access token, so the user stays signed in. The response lists the revoked sessions as the user's own listing shows them. When nothing is revoked, for example for a session the listing doesn't show, such as another user's, it returns `204`. A delegated token, issued to a client acting for the user, cannot revoke the user's sessions. See the [Sessions API Reference](../../../apis#tag/sessions).
+Users revoke one of those sessions with `DELETE /users/me/sessions/<session-id>`, or all of them with `DELETE /users/me/sessions`. Add `excludeCurrent=true` to keep the session that issued the access token, so the user stays signed in. If the access token belongs to no session, for example because its session expired and was cleaned up, nothing is revoked: the request fails with `SSM-1006` when it has `excludeCurrent=true`, and returns `204` otherwise. The response lists the revoked sessions as the user's own listing shows them. When nothing is revoked, for example for a session the listing doesn't show, such as another user's, it returns `204`. A delegated token, issued to a client acting for the user, cannot revoke the user's sessions. See the [Self API Reference](../../../apis#tag/self).
 
 ## Next Steps
 
