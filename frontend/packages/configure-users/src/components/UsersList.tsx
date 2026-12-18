@@ -31,7 +31,7 @@ export default function UsersList() {
     }),
     [paginationModel],
   );
-  const {data: userData, isLoading, error, refetch} = useGetUsers(usersParams);
+  const {data: userData, isLoading, isPlaceholderData, error, refetch} = useGetUsers(usersParams);
 
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -171,7 +171,7 @@ export default function UsersList() {
 
   return (
     <>
-      <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
+      <ListingTable.Provider variant="data-grid-card" loading={isLoading || isPlaceholderData}>
         <ListingTable.Container disablePaper>
           <ListingTable.DataGrid
             rows={userData?.users ?? []}

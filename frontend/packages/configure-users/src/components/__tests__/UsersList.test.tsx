@@ -46,7 +46,11 @@ vi.mock('@wso2/oxygen-ui', async () => {
       GridRenderCellParams: {} as never,
     },
     ListingTable: {
-      Provider: ({children}: {children: React.ReactNode}): React.ReactElement => children as React.ReactElement,
+      Provider: ({children, loading = false}: {children: React.ReactNode; loading?: boolean}): React.ReactElement => (
+        <div data-testid="listing-table-provider" data-loading={String(loading)}>
+          {children}
+        </div>
+      ),
       Container: ({children}: {children: React.ReactNode}): React.ReactElement => children as React.ReactElement,
       DataGrid: ({
         rows = [],
@@ -190,6 +194,7 @@ vi.mock('@thunderid/logger/react', () => ({
 interface UseGetUsersReturn {
   data: UserListResponse | undefined;
   isLoading: boolean;
+  isPlaceholderData?: boolean;
   error: Error | null;
 }
 
@@ -522,6 +527,32 @@ describe('UsersList', () => {
       const grid = screen.getByTestId('data-grid');
       expect(grid).toBeInTheDocument();
     });
+  });
+
+  it('shows the grid as loading while the previous page is kept on screen', () => {
+    mockUseGetUsers.mockReturnValue({
+      data: mockUsersData,
+      isLoading: false,
+      isPlaceholderData: true,
+      error: null,
+    });
+
+    render(<UsersList />);
+
+    expect(screen.getByTestId('listing-table-provider')).toHaveAttribute('data-loading', 'true');
+  });
+
+  it('does not show the grid as loading once the requested page has arrived', () => {
+    mockUseGetUsers.mockReturnValue({
+      data: mockUsersData,
+      isLoading: false,
+      isPlaceholderData: false,
+      error: null,
+    });
+
+    render(<UsersList />);
+
+    expect(screen.getByTestId('listing-table-provider')).toHaveAttribute('data-loading', 'false');
   });
 
   it('falls back to user ID when display is not set', async () => {
