@@ -22,6 +22,9 @@ export const ConsoleRoutes = {
   /** Sign-out page route */
   signout: "/gate/signout",
 
+  /** Sign-up page route, which starts the sign-up of the application named by its `applicationId` query parameter */
+  signup: "/gate/signup",
+
   /** Console home page */
   home: "/console",
 
@@ -66,6 +69,12 @@ export const ConsoleRoutes = {
 
   /** Role details page, by role id */
   roleDetails: (roleId: string) => `/console/roles/${roleId}`,
+
+  /** Resource server details page, by resource server id */
+  resourceServerDetails: (resourceServerId: string) => `/console/resource-servers/${resourceServerId}`,
+
+  /** Flow editor, by flow id */
+  flowEditor: (flowId: string) => `/console/flows/${flowId}`,
 
   /** User types list page */
   userTypes: "/console/user-types",

@@ -124,4 +124,31 @@ export const UIMessages = {
     fromUserBody: (role: string) => `Are you sure you want to remove the ${role} role from this user?`,
     fromUserRemoveLabel: (role: string) => `Remove ${role}`,
   },
+  /** The Organization Access screen a shared resource shows, and what a unit sees of a resource shared with it. */
+  organizationAccess: {
+    /** The scope choices are titled after the owning unit: "<unit> organization unit only" and "<unit> and chosen organization units". */
+    ownerOnly: /^.+ organization unit only\b/,
+    chosenUnits: /^.+ and chosen organization units\b/,
+    allChildUnits: "All child organization units",
+    selectedChildUnits: "Selected child organization units",
+    selectedTrees: "Selected trees",
+    stopSharing: "Stop sharing",
+    sharedMarker: "Shared",
+  },
+  /** The Gate's organization screens and the errors they show, as the shipped B2B flow templates draw them. */
+  organizationSignIn: {
+    signIn: "Sign In",
+    signInWithSso: "Sign in with SSO",
+    organization: "Organization",
+    continue: "Continue",
+    createOrganization: "Create Organization",
+    userNotFound: "The user could not be found",
+    invalidOrganization: "Selected organization unit is invalid",
+    applicationNotInOrganization: "This application isn't available in that organization",
+    identityProviderNotSet: "Identity provider not found",
+    handleTaken: "Organization unit with the same handle already exists",
+    /** The error descriptions the client is called back with. */
+    noAccessToApplication: "None of your organization units can use this application",
+    clientNotInOrganization: "Client is not authorized for the requested organization unit",
+  },
 } as const;

@@ -15,6 +15,11 @@ import { ConsoleSigninPage } from "../../pages/authentication";
 import { UsersPage } from "../../pages/user-management";
 import { RolesPage } from "../../pages/roles";
 import { AgentOnboardingPage, AgentDetailsPage } from "../../pages/agents";
+import { ApplicationDetailsPage } from "../../pages/applications";
+import { ResourceServerDetailsPage } from "../../pages/resource-servers";
+import { ConnectionDetailsPage } from "../../pages/connections";
+import { FlowEditorPage } from "../../pages/flows";
+import { OrganizationSignInPage } from "../../pages/organization-sign-in";
 
 const baseUrl = process.env.BASE_URL || "";
 
@@ -24,6 +29,11 @@ type POMFixtures = {
   rolesPage: RolesPage;
   agentOnboardingPage: AgentOnboardingPage;
   agentDetailsPage: AgentDetailsPage;
+  applicationDetailsPage: ApplicationDetailsPage;
+  resourceServerDetailsPage: ResourceServerDetailsPage;
+  connectionDetailsPage: ConnectionDetailsPage;
+  flowEditorPage: FlowEditorPage;
+  organizationSignInPage: OrganizationSignInPage;
 };
 
 export const test = base.extend<POMFixtures>({
@@ -51,6 +61,27 @@ export const test = base.extend<POMFixtures>({
   agentDetailsPage: async ({ authenticatedPage }, use) => {
     await use(new AgentDetailsPage(authenticatedPage, baseUrl));
   },
+
+  applicationDetailsPage: async ({ authenticatedPage }, use) => {
+    await use(new ApplicationDetailsPage(authenticatedPage, baseUrl));
+  },
+
+  resourceServerDetailsPage: async ({ authenticatedPage }, use) => {
+    await use(new ResourceServerDetailsPage(authenticatedPage, baseUrl));
+  },
+
+  connectionDetailsPage: async ({ authenticatedPage }, use) => {
+    await use(new ConnectionDetailsPage(authenticatedPage, baseUrl));
+  },
+
+  flowEditorPage: async ({ authenticatedPage }, use) => {
+    await use(new FlowEditorPage(authenticatedPage, baseUrl));
+  },
+
+  // The Gate's organization screens need no Console session, so they use the raw page
+  organizationSignInPage: async ({ page }, use) => {
+    await use(new OrganizationSignInPage(page));
+  },
 });
 
 export { expect } from "@playwright/test";
@@ -58,3 +89,8 @@ export { ConsoleSigninPage } from "../../pages/authentication";
 export { UsersPage, type UserFormData } from "../../pages/user-management";
 export { RolesPage } from "../../pages/roles";
 export { AgentOnboardingPage, AgentDetailsPage } from "../../pages/agents";
+export { ApplicationDetailsPage } from "../../pages/applications";
+export { ResourceServerDetailsPage } from "../../pages/resource-servers";
+export { ConnectionDetailsPage } from "../../pages/connections";
+export { FlowEditorPage } from "../../pages/flows";
+export { OrganizationSignInPage } from "../../pages/organization-sign-in";

@@ -13,7 +13,8 @@ import { createServer, IncomingMessage, Server, ServerResponse } from "http";
  */
 export abstract class MockHttpServer {
   protected server: Server | null = null;
-  protected readonly port: number;
+  /** The port listened on. Port 0 takes a free one, recorded here once the server has started. */
+  protected port: number;
 
   /** Log prefix distinguishing this mock's console output, e.g. "[Mock SMS Server]". */
   protected abstract readonly logPrefix: string;
@@ -67,6 +68,10 @@ export abstract class MockHttpServer {
       });
 
       this.server.listen(this.port, () => {
+        const address = this.server?.address();
+        if (address && typeof address === "object") {
+          this.port = address.port;
+        }
         console.log(`${this.logPrefix} Started on http://localhost:${this.port}`);
         this.onStarted();
         resolve();

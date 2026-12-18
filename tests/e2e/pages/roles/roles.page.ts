@@ -4,18 +4,28 @@
 /**
  * Roles Page Object Model
  *
- * Covers the role details page's Assignments tab.
+ * Covers the role details page: the Permissions tab's resource servers, the Assignments tab and its
+ * Add assignment dialog, and the Organization Access tab.
  */
 
-import { Page, Locator } from "@playwright/test";
+import { Page, Locator, expect } from "@playwright/test";
 import { ConsoleRoutes } from "../../configs/routes/console-routes";
 import { UIMessages } from "../../constants/ui-messages";
 import { Timeouts } from "../../constants/timeouts";
 import { BasePage } from "../base.page";
+import { OrganizationAccessSettings } from "../components/organization-access";
 
 export class RolesPage extends BasePage {
   /** The confirmation shown before an assignment is removed. */
   readonly removeAssignmentDialog: Locator;
+
+  readonly activeTabPanel: Locator;
+  readonly saveChangesButton: Locator;
+  readonly addAssignmentButton: Locator;
+  readonly addAssignmentDialog: Locator;
+
+  // Organization Access tab: where the role is available
+  readonly organizationAccess: OrganizationAccessSettings;
 
   constructor(
     page: Page,
@@ -25,6 +35,11 @@ export class RolesPage extends BasePage {
     this.removeAssignmentDialog = page.getByRole("dialog", {
       name: UIMessages.roleAssignmentRemoval.fromRoleTitle,
     });
+    this.activeTabPanel = page.locator('[role="tabpanel"]:not([hidden])');
+    this.saveChangesButton = page.getByRole("button", { name: "Save changes", exact: true });
+    this.addAssignmentButton = this.activeTabPanel.getByRole("button", { name: "Add", exact: true });
+    this.addAssignmentDialog = page.getByRole("dialog", { name: "Add assignment" });
+    this.organizationAccess = new OrganizationAccessSettings(page);
   }
 
   /** Navigate directly to a role's details page by id. */
@@ -56,5 +71,51 @@ export class RolesPage extends BasePage {
     await this.removeAssignmentDialog
       .getByRole("button", { name: UIMessages.roleAssignmentRemoval.cancel, exact: true })
       .click();
+  }
+
+  /** A candidate the Add assignment dialog offers, by the name or the ID it shows. */
+  assignmentCandidate(nameOrId: string): Locator {
+    return this.addAssignmentDialog.getByRole("row").filter({ hasText: nameOrId });
+  }
+
+  /** Open the Add assignment dialog from the Assignments tab, on its Users tab. */
+  async openAddAssignment() {
+    await this.addAssignmentButton.click();
+    await this.addAssignmentDialog.waitFor({ state: "visible", timeout: Timeouts.ELEMENT_VISIBILITY });
+  }
+
+  /** Select candidates by the name or the ID they show, and add them. */
+  async addAssignments(namesOrIds: string[]) {
+    for (const nameOrId of namesOrIds) {
+      // The grid re-renders the checkbox once the selection changes, so the click is checked on the row instead.
+      const candidate = this.assignmentCandidate(nameOrId);
+      await candidate.getByRole("checkbox", { name: "Select row" }).click();
+      await expect(candidate).toHaveAttribute("aria-selected", "true");
+    }
+    // The button counts what is selected: "Add selected (2)".
+    await this.addAssignmentDialog.getByRole("button", { name: /^Add selected\b/ }).click();
+    await this.addAssignmentDialog.waitFor({ state: "hidden", timeout: Timeouts.ELEMENT_VISIBILITY });
+  }
+
+  /**
+   * A resource server's header row in the Permissions tab: its expand button, its select-all checkbox,
+   * its name and a Shared chip when the role's unit is only shared it. Every ancestor of the checkbox
+   * contains it, and the last of them in document order is the innermost: the row itself.
+   */
+  permissionsServer(name: string): Locator {
+    return this.activeTabPanel
+      .locator("div")
+      .filter({ has: this.page.getByRole("checkbox", { name, exact: true }) })
+      .last();
+  }
+
+  /** The Shared chip on a resource server's header row in the Permissions tab. */
+  permissionsServerSharedMarker(name: string): Locator {
+    return this.permissionsServer(name).getByText(UIMessages.organizationAccess.sharedMarker, { exact: true });
+  }
+
+  async clickSaveChanges() {
+    await this.saveChangesButton.click();
+    await expect(this.saveChangesButton).toBeHidden({ timeout: Timeouts.FORM_LOAD });
   }
 }
