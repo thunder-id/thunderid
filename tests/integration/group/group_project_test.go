@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -92,6 +93,42 @@ func (suite *GroupProjectTestSuite) TestListByProjectMergesDeclarativeAndRuntime
 	suite.Require().NoError(json.Unmarshal([]byte(body), &page))
 	suite.Equal(2, page.TotalResults, "the count spans both stores")
 	suite.Len(page.Groups, 1, "the merged list pages across both stores")
+}
+
+func (suite *GroupProjectTestSuite) TestPageGroupsWithTheSameName() {
+	const projectID = "019a0000-0000-7000-8000-0000000d0011"
+	name := "Group with a shared name " + suite.suffix
+	first := suite.createGroup(fmt.Sprintf(`{"name":%q,"ouId":%q,"projectId":%q}`,
+		name, projectGroupSystemOUID, projectID))
+	second := suite.createGroup(fmt.Sprintf(`{"name":%q,"ouId":%q,"projectId":%q}`,
+		name, declGroupOUID, projectID))
+	ids := []string{first.ID, second.ID}
+	slices.Sort(ids)
+
+	for _, tc := range []struct {
+		name  string
+		query string
+		want  []string
+	}{
+		{"Unfiltered", "", ids},
+		{"Project", "&projectId=" + url.QueryEscape(projectID), ids},
+		{"OrganizationUnit", projectGroupOUFilter(declGroupOUID), []string{second.ID}},
+	} {
+		suite.Run(tc.name, func() {
+			var got []string
+			for offset, total := 0, 1; offset < total; offset++ {
+				var page GroupListResponse
+				path := fmt.Sprintf("/groups?limit=1&offset=%d%s", offset, tc.query)
+				suite.Require().Equal(http.StatusOK, suite.getJSON(path, &page))
+				suite.Require().Len(page.Groups, 1)
+				total = page.TotalResults
+				if group := page.Groups[0]; group.Name == name {
+					got = append(got, group.Id)
+				}
+			}
+			suite.Equal(tc.want, got)
+		})
+	}
 }
 
 // An update that names no project keeps it, and one that names another project moves the group there.
