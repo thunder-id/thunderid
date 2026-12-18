@@ -115,9 +115,7 @@ export default function ConfigureName({
           placeholder={t('groups:create.form.name.placeholder')}
           error={Boolean(nameError)}
           helperText={nameError ?? undefined}
-          inputProps={{
-            'data-testid': 'group-name-input',
-          }}
+          slotProps={{htmlInput: {'data-testid': 'group-name-input'}}}
         />
 
         <NameSuggestion onSelect={onNameChange} />

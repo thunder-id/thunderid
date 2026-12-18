@@ -27,7 +27,7 @@ export default function EditAdvancedSettings({onDeleteClick = undefined}: EditAd
           <Typography variant="h6" gutterBottom color="error">
             {t('groups:edit.general.sections.dangerZone.deleteGroup')}
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{mb: 3}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', mb: 3}}>
             {t('groups:edit.general.sections.dangerZone.deleteGroupDescription')}
           </Typography>
           <Button variant="contained" color="error" onClick={onDeleteClick}>

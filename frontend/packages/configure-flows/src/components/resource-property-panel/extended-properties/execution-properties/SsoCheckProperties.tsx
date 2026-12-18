@@ -27,7 +27,7 @@ function SsoCheckProperties({resource, onChange}: CommonResourcePropertiesPropsI
   const isDangling = checkpointRef !== '' && !sessionNodes.some((node) => node.id === checkpointRef);
 
   return (
-    <Stack gap={2}>
+    <Stack sx={{gap: 2}}>
       {isDangling && (
         <Alert severity="warning">
           {t(

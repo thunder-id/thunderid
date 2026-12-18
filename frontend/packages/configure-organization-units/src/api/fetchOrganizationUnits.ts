@@ -18,12 +18,20 @@ import type {OrganizationUnitListResponse} from '../models/responses';
  * @param params.projectId - List only the organization units of this project
  * @param params.placement - With a project, list the system organization unit first, then the project's
  * @param params.within - With `placement`, keep only the placements in this organization unit's subtree
+ * @param params.includeAll - Without a project, also list the root organization units of a project
  * @returns The organization unit list response
  */
 export default async function fetchOrganizationUnits(
   http: {request: (...args: never[]) => Promise<{data: OrganizationUnitListResponse}>},
   serverUrl: string,
-  params: {limit: number; offset: number; projectId?: string; placement?: boolean; within?: string},
+  params: {
+    limit: number;
+    offset: number;
+    projectId?: string;
+    placement?: boolean;
+    within?: string;
+    includeAll?: boolean;
+  },
 ): Promise<OrganizationUnitListResponse> {
   const queryParams = new URLSearchParams({
     limit: String(params.limit),
@@ -37,6 +45,9 @@ export default async function fetchOrganizationUnits(
   }
   if (params.within) {
     queryParams.append('within', params.within);
+  }
+  if (params.includeAll) {
+    queryParams.append('includeAll', 'true');
   }
 
   const response: {data: OrganizationUnitListResponse} = await http.request({

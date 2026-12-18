@@ -314,7 +314,7 @@ export function I18nConfigurationCardContent({
               size="small"
             />
           )}
-          renderOption={({key, ...props}: React.HTMLAttributes<HTMLLIElement> & {key: string}, option: string) => (
+          renderOption={({key, ...props}: React.HTMLAttributes<HTMLLIElement> & {key: React.Key}, option: string) => (
             <li key={key} {...props}>
               <span>{option}</span>
             </li>
@@ -332,7 +332,7 @@ export function I18nConfigurationCardContent({
             borderColor: 'divider',
           }}
         >
-          <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 0.5}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 0.5}}>
             {t('flows:core.elements.textPropertyField.resolvedValue')}
           </Typography>
           <Typography variant="body2" sx={{wordBreak: 'break-word'}}>

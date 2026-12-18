@@ -67,7 +67,7 @@ describe('useCreateAuthorizationDetailType', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: [AuthorizationDetailTypeQueryKeys.AUTHORIZATION_DETAIL_TYPES],
     });
-    expect(mockShowToast).toHaveBeenCalledWith('Intent created successfully.', 'success');
+    expect(mockShowToast).toHaveBeenCalledWith('Authorization intent created successfully.', 'success');
   });
 
   it('leaves a failure to the caller, without a toast', async () => {

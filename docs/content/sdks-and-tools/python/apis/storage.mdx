@@ -1,0 +1,57 @@
+---
+displayed_sidebar: null
+title: Storage
+docType: reference
+description: Session storage in the {{ProductName}} Python SDK, with the Storage protocol, the default KeyringStorage, and the process-only MemoryStorage.
+---
+
+# Storage
+
+The client keeps primary sessions and reusable machine tokens in a storage adapter, under separate namespaced keys. Set it with the `storage` field of [`ThunderIDConfig`](./configuration.mdx). The default is `KeyringStorage`, so those credentials go to the operating system's credential store.
+
+## `KeyringStorage`
+
+The default adapter.
+
+```python
+KeyringStorage()
+```
+
+It accepts the native credential stores: Keychain on macOS, Credential Manager on Windows, and Secret Service or supported KWallet backends on Linux. Plaintext, composite, missing, and arbitrary third-party keyring backends fail closed with `SECURE_STORAGE_UNAVAILABLE`. Most containers have no supported backend, so use `MemoryStorage` or a custom adapter there.
+
+## `MemoryStorage`
+
+A process-only alternative that you opt into explicitly.
+
+```python
+from thunderid import MemoryStorage, ThunderIDConfig
+
+config = ThunderIDConfig(
+    base_url="https://localhost:8090",
+    client_id="<your-client-id>",
+    storage=MemoryStorage(),
+)
+```
+
+It copies values on read and write. Stored credentials last only as long as the process.
+
+## `Storage`
+
+The async protocol a custom adapter implements.
+
+```python
+class Storage(Protocol):
+    async def read(self, key: str) -> Session | None: ...
+    async def write(self, key: str, session: Session) -> None: ...
+    async def clear(self, key: str) -> None: ...
+```
+
+Write each session completely and atomically. A custom adapter makes persistence security the application's responsibility.
+
+## What the Client Stores
+
+- **Primary sessions** and **reusable machine tokens** go to the adapter.
+- **Machine-token lookup metadata** stays in the process. The client removes auxiliary token keys when a token is replaced at expiry, and on sign-out, clearing, closing, or a successful reinitialization. It reports cleanup errors and keeps failed deletions to retry.
+- **CIBA and token exchange responses** are returned to the caller without SDK caching. CIBA ownership uses weak references, so the SDK does not keep an otherwise discarded token alive.
+
+Credentials the client returns are in the caller's memory, and the application controls their lifetime and any further storage. Client secrets and private keys stay in memory as configuration the host supplies.

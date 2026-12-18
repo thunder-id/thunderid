@@ -172,6 +172,7 @@ function View({
 
   return (
     // <ValidationErrorBoundary disableErrorBoundaryOnHover={false} resource={node}>
+    // </ValidationErrorBoundary>
     <Box
       className={className}
       data-flow-node-surface
@@ -183,9 +184,6 @@ function View({
     >
       <Box
         data-testid="step-action-panel"
-        display="flex"
-        justifyContent="space-between"
-        alignItems="center"
         onClick={(event: MouseEvent<HTMLDivElement>) => {
           // The header's own controls (add/configure/delete, title rename input)
           // have their own actions.
@@ -195,6 +193,9 @@ function View({
           onActionPanelClick?.(event);
         }}
         sx={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
           backgroundColor: '#151515',
           px: 2,
           py: 1.25,
@@ -204,7 +205,7 @@ function View({
         }}
       >
         <StepTitle label={heading} />
-        <Box display="flex" gap={0.5}>
+        <Box sx={{display: 'flex', gap: 0.5}}>
           {previewStep && stepId && (
             <Tooltip title={t('flows:core.steps.view.preview', 'Preview this screen')}>
               <IconButton
@@ -424,7 +425,6 @@ function View({
         />
       )}
     </Box>
-    // </ValidationErrorBoundary>
   );
 }
 

@@ -13,24 +13,12 @@ import {
   ServiceAuthenticationMethods,
   SettingsCard,
   UnsavedChangesBar,
+  StatusNotice,
 } from '@thunderid/components';
 import {useCapabilitiesContext, useConfig, useGateCallbackUrl, useRecordAccess} from '@thunderid/contexts';
 import {getErrorMessage} from '@thunderid/utils';
-import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  ListingTable,
-  PageContent,
-  Skeleton,
-  Stack,
-  Tab,
-  Tabs,
-  Tooltip,
-  Typography,
-} from '@wso2/oxygen-ui';
-import {AlertCircle, ChevronLeft, Trash2} from '@wso2/oxygen-ui-icons-react';
+import {Alert, Box, Button, Chip, PageContent, Skeleton, Stack, Tab, Tabs, Tooltip, Typography} from '@wso2/oxygen-ui';
+import {ChevronLeft, Trash2} from '@wso2/oxygen-ui-icons-react';
 import {type JSX, type ReactNode, type SyntheticEvent, useEffect, useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate, useParams} from 'react-router';
@@ -51,6 +39,7 @@ import ConnectionUsagesSection from '../components/ConnectionUsagesSection';
 import OrganizationUnitSection from '../components/OrganizationUnitSection';
 import ReadOnlyCopyField from '../components/ReadOnlyCopyField';
 import SetDefaultEmailSenderDialog from '../components/SetDefaultEmailSenderDialog';
+import SubjectClaimChangeWarning from '../components/SubjectClaimChangeWarning';
 import SubjectMappingSection from '../components/SubjectMappingSection';
 import SyncSection from '../components/SyncSection';
 import {CONNECTION_FORM_FIELDS} from '../config/connectionFormFields';
@@ -144,7 +133,8 @@ export default function ConnectionDetailPage(): JSX.Element | null {
   const supportsAttributes: boolean = meta?.supportsAttributeMapping ?? false;
   const supportsSubjectMapping: boolean = meta?.supportsSubjectMapping ?? false;
   const supportsAuthentication: boolean = meta?.supportsAuthentication ?? false;
-  const hasGenericAuthenticationSection = !supportsAuthentication && connectionType !== ConnectionTypes.SMS_GATEWAY;
+  const hasGenericAuthenticationSection =
+    !supportsAuthentication && connectionType !== ConnectionTypes.SMS_GATEWAY && !meta?.hasNoAuthentication;
   const generalSettingsCardCopy = meta?.generalSettingsCardCopy ?? 'credentials';
   const isEmailSender: boolean = meta?.categories.includes('email') ?? false;
 
@@ -484,8 +474,8 @@ export default function ConnectionDetailPage(): JSX.Element | null {
           onRetry={() => void connectionQuery.refetch()}
         />
       ) : notFound ? (
-        <ListingTable.EmptyState
-          illustration={<AlertCircle size={40} />}
+        <StatusNotice
+          status={404}
           title={t('detail.notFound.title', 'Connection not found')}
           description={t(
             'detail.notFound.description',
@@ -499,7 +489,7 @@ export default function ConnectionDetailPage(): JSX.Element | null {
         />
       ) : (
         <>
-          <Stack direction="row" spacing={2} alignItems="flex-start" sx={{mb: 3}}>
+          <Stack direction="row" spacing={2} sx={{alignItems: 'flex-start', mb: 3}}>
             <Box
               sx={{
                 width: 52,
@@ -515,8 +505,8 @@ export default function ConnectionDetailPage(): JSX.Element | null {
               {meta.logo}
             </Box>
             <Stack direction="column" spacing={0.5}>
-              <Stack direction="row" spacing={1} alignItems="center">
-                <Typography variant="h5" fontWeight={700}>
+              <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
+                <Typography variant="h5" sx={{fontWeight: 700}}>
                   {data?.name ?? meta.displayName}
                 </Typography>
                 {isDefault && (
@@ -557,9 +547,9 @@ export default function ConnectionDetailPage(): JSX.Element | null {
                   </Tooltip>
                 )}
               </Stack>
-              <Stack direction="row" spacing={0.75} alignItems="center">
+              <Stack direction="row" spacing={0.75} sx={{alignItems: 'center'}}>
                 <Box sx={{width: 8, height: 8, borderRadius: '50%', bgcolor: 'success.main'}} />
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {t('card.configured')}
                 </Typography>
               </Stack>
@@ -687,6 +677,11 @@ export default function ConnectionDetailPage(): JSX.Element | null {
                     onSecretReplacingChange={setSecretReplacing}
                   />
                 </ReadOnlyFieldset>
+                {connectionType === ConnectionTypes.VC_ISSUER &&
+                  resolvedId &&
+                  (values['subjectClaim'] ?? '').trim() !== (baseline['subjectClaim'] ?? '').trim() && (
+                    <SubjectClaimChangeWarning connectionId={resolvedId} />
+                  )}
                 {credentialsMustBeReentered && (
                   <Alert severity="warning" sx={{mt: 2}}>
                     {connectionType === ConnectionTypes.SMTP
@@ -872,7 +867,7 @@ export default function ConnectionDetailPage(): JSX.Element | null {
                   <Typography variant="h6" gutterBottom color="error">
                     {t('detail.dangerZone.delete.title')}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{mb: 3}}>
+                  <Typography variant="body2" sx={{color: 'text.secondary', mb: 3}}>
                     {t(meta.deleteDescriptionKey ?? 'detail.dangerZone.delete.description')}
                   </Typography>
                   <Button

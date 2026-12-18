@@ -6,10 +6,20 @@ import {describe, it, expect} from 'vitest';
 import getSimulationOptions, {SimulationOptionKinds} from '../getSimulationOptions';
 
 const createNode = (id: string, data: Record<string, unknown> = {}): Node =>
-  ({id, type: 'VIEW', position: {x: 0, y: 0}, data}) as Node;
+  ({
+    id,
+    type: 'VIEW',
+    position: {x: 0, y: 0},
+    data,
+  }) as Node;
 
 const createEdge = (id: string, source: string, sourceHandle: string, target: string): Edge =>
-  ({id, source, sourceHandle, target}) as Edge;
+  ({
+    id,
+    source,
+    sourceHandle,
+    target,
+  }) as Edge;
 
 describe('getSimulationOptions', () => {
   const viewNode = createNode('view-1', {

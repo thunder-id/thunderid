@@ -53,7 +53,7 @@ function ValidationNotificationsList({
 
   if (!notifications || notifications.length === 0) {
     return (
-      <Stack alignItems="center" justifyContent="center" gap={1} minHeight="200px" sx={{color: 'text.secondary'}}>
+      <Stack sx={{alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: '200px', color: 'text.secondary'}}>
         <Box sx={{color: 'success.main', display: 'inline-flex'}}>
           <CircleCheckIcon size={24} />
         </Box>
@@ -65,7 +65,7 @@ function ValidationNotificationsList({
   }
 
   return (
-    <Stack gap={1}>
+    <Stack sx={{gap: 1}}>
       {notifications.map((notification: Notification) => {
         const type = notification.getType();
         const isNavigable = notification.hasResources() || notification.hasPanelNotification();

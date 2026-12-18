@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/thunder-id/thunderid/internal/connection/httpconnection"
+	"github.com/thunder-id/thunderid/internal/entity"
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
 	"github.com/thunder-id/thunderid/internal/flow/executormeta"
@@ -36,6 +37,9 @@ const (
 	ouIDInputIdentifier     = "ouId"
 	ouHandleInputIdentifier = "ouHandle"
 )
+
+// attributeVerificationInputIdentifier is the input naming the attribute AttributeVerificationExecutor verifies.
+const attributeVerificationInputIdentifier = "attribute"
 
 // FlowValidatorInterface defines the contract for validating flow definitions.
 type FlowValidatorInterface interface {
@@ -151,10 +155,8 @@ func (v *flowValidator) validateFlow(ctx context.Context, flowDef *FlowDefinitio
 	if err := v.validateFlowTypeBasedConstraints(flowDef.FlowType, flowDef.Nodes); err != nil {
 		return err
 	}
-	if flowDef.FlowType == providers.FlowTypeDeviceGrant {
-		if svcErr := v.validateDeviceGrantCallTargetTypes(ctx, flowDef.Nodes); svcErr != nil {
-			return svcErr
-		}
+	if svcErr := v.validateCallTargetTypes(ctx, flowDef.FlowType, flowDef.Nodes); svcErr != nil {
+		return svcErr
 	}
 
 	if err := v.validateNodes(flowDef.Nodes, nodeIndex, flowDef.FlowType); err != nil {
@@ -257,9 +259,65 @@ func (v *flowValidator) validateMetadata(
 var requiredExecutorsByFlowType = map[providers.FlowType][]string{
 	providers.FlowTypeAuthentication: {executormeta.ExecutorNameAuthAssert},
 	providers.FlowTypeDeviceGrant:    {executormeta.ExecutorNameDeviceCode},
+	providers.FlowTypeCIBA:           {executormeta.ExecutorNameInviteExecutor},
 	providers.FlowTypeRegistration:   {executormeta.ExecutorNameProvisioning},
 	providers.FlowTypeUserOnboarding: {
 		executormeta.ExecutorNameProvisioning, executormeta.ExecutorNameUserTypeResolver,
+	},
+}
+
+// authenticationCallRule describes a flow type that hands its request to the requesting application's
+// Authentication flow: the executor a CALL node must follow, and the refusals the flow type words for itself.
+type authenticationCallRule struct {
+	// executor is the executor whose success establishes the request the Call node hands on. When mode is set,
+	// only a node running the executor in that mode counts.
+	executor string
+	mode     string
+	// invalidTarget is returned when a CALL node targets a flow that is not an Authentication flow.
+	invalidTarget tidcommon.I18nMessage
+	// missingCall is returned when the flow has no CALL node.
+	missingCall tidcommon.I18nMessage
+	// callBeforeExecutor is returned when a CALL node can run before the executor succeeds. It takes the
+	// node ID as nodeID.
+	callBeforeExecutor tidcommon.I18nMessage
+}
+
+// authenticationCallRules maps each flow type that calls the requesting application's Authentication flow to
+// its rule.
+var authenticationCallRules = map[providers.FlowType]authenticationCallRule{
+	providers.FlowTypeDeviceGrant: {
+		executor: executormeta.ExecutorNameDeviceCode,
+		invalidTarget: tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.device_grant_authentication_call_invalid_description",
+			DefaultValue: "Device Grant flow CALL nodes must target an Authentication flow",
+		},
+		missingCall: tidcommon.I18nMessage{
+			Key: "error.flowmgtservice.device_grant_authentication_call_missing_description",
+			DefaultValue: "Device Grant flows require a Call node configured for the requesting application's " +
+				"Authentication flow",
+		},
+		callBeforeExecutor: tidcommon.I18nMessage{
+			Key: "error.flowmgtservice.device_grant_authentication_call_before_verification_description",
+			DefaultValue: "Device Grant Call node '{{param(nodeID)}}' must run only after successful " +
+				"user-code verification",
+		},
+	},
+	providers.FlowTypeCIBA: {
+		executor: executormeta.ExecutorNameInviteExecutor,
+		mode:     executormeta.ExecutorModeVerify,
+		invalidTarget: tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.ciba_authentication_call_invalid_description",
+			DefaultValue: "CIBA flow CALL nodes must target an Authentication flow",
+		},
+		missingCall: tidcommon.I18nMessage{
+			Key: "error.flowmgtservice.ciba_authentication_call_missing_description",
+			DefaultValue: "CIBA flows require a Call node configured for the requesting application's " +
+				"Authentication flow",
+		},
+		callBeforeExecutor: tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.ciba_authentication_call_before_verification_description",
+			DefaultValue: "CIBA Call node '{{param(nodeID)}}' must run only after the approval link is verified",
+		},
 	},
 }
 
@@ -301,14 +359,15 @@ var companionExecutors = map[string][]companionExecutor{
 // modeFlowTypes limits an executor mode to fewer flow types than the executor supports. The credential setter
 // runs a credential reset only in an administrator-initiated flow. Identity governance suspends and unsuspends
 // only in an administration flow; a recovery flow runs only unlock.
-// The access change validator plans a role permission change, a role unshare or a mandate removal only in a system
-// flow. The role executor
+// The access change validator plans a role permission change, a role unshare, a resource server unshare or a
+// mandate removal only in a system flow. The role executor
 // selects roles only in an invitation flow, and assigns them there or in a sign-up flow. The sharing executor
 // authorizes a share only in an invitation flow.
 var modeFlowTypes = map[string]map[string][]providers.FlowType{
 	executormeta.ExecutorNameAccessChangeValidator: {
 		executormeta.ExecutorModeRolePermissionRemoval: {providers.FlowTypeSystem},
 		executormeta.ExecutorModeRoleUnshare:           {providers.FlowTypeSystem},
+		executormeta.ExecutorModeResourceServerUnshare: {providers.FlowTypeSystem},
 		executormeta.ExecutorModeMandateRemoval:        {providers.FlowTypeSystem},
 	},
 	executormeta.ExecutorNameCredentialSetter: {
@@ -349,10 +408,8 @@ func (v *flowValidator) validateFlowTypeBasedConstraints(
 	if svcErr := validateOUResolverPlacement(flowType, nodes); svcErr != nil {
 		return svcErr
 	}
-	if flowType == providers.FlowTypeDeviceGrant {
-		if svcErr := validateDeviceGrantAuthenticationCall(nodes); svcErr != nil {
-			return svcErr
-		}
+	if svcErr := validateAuthenticationCall(flowType, nodes); svcErr != nil {
+		return svcErr
 	}
 	return v.validateCompanionExecutors(flowType, nodes)
 }
@@ -430,11 +487,13 @@ func (v *flowValidator) validateModeFlowTypes(
 	return nil
 }
 
-// validateDeviceGrantCallTargetTypes requires Device Grant CALL nodes to target Authentication flows.
-func (v *flowValidator) validateDeviceGrantCallTargetTypes(
-	ctx context.Context, nodes []providers.NodeDefinition,
+// validateCallTargetTypes requires the CALL nodes of a flow type that calls an Authentication flow to
+// target Authentication flows. Other flow types have no such rule.
+func (v *flowValidator) validateCallTargetTypes(
+	ctx context.Context, flowType providers.FlowType, nodes []providers.NodeDefinition,
 ) *tidcommon.ServiceError {
-	if v.flowStore == nil {
+	rule, ok := authenticationCallRules[flowType]
+	if !ok || v.flowStore == nil {
 		return nil
 	}
 	for _, node := range nodes {
@@ -446,26 +505,27 @@ func (v *flowValidator) validateDeviceGrantCallTargetTypes(
 			if errors.Is(err, errFlowNotFound) {
 				return &ErrorFlowNotFound
 			}
-			v.logger.Error(ctx, "Failed to resolve Device Grant call target flow",
-				log.String("flowID", node.Flow.Ref), log.Error(err))
+			v.logger.Error(ctx, "Failed to resolve call target flow",
+				log.String("flowType", string(flowType)), log.String("flowID", node.Flow.Ref), log.Error(err))
 			return &tidcommon.InternalServerError
 		}
 		if target == nil {
 			return &ErrorFlowNotFound
 		}
 		if target.FlowType != providers.FlowTypeAuthentication {
-			return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{
-				Key:          "error.flowmgtservice.device_grant_authentication_call_invalid_description",
-				DefaultValue: "Device Grant flow CALL nodes must target an Authentication flow",
-			})
+			return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, rule.invalidTarget)
 		}
 	}
 	return nil
 }
 
-// validateDeviceGrantAuthenticationCall requires the Device Grant flow to call the requesting
-// application's Authentication flow only after successful user-code verification.
-func validateDeviceGrantAuthenticationCall(nodes []providers.NodeDefinition) *tidcommon.ServiceError {
+// validateAuthenticationCall requires a flow of a type that calls the requesting application's Authentication flow
+// to do so only after the executor of its flow type has succeeded. Other flow types have no such rule.
+func validateAuthenticationCall(flowType providers.FlowType, nodes []providers.NodeDefinition) *tidcommon.ServiceError {
+	rule, ok := authenticationCallRules[flowType]
+	if !ok {
+		return nil
+	}
 	authCalls := make(map[string]bool)
 	startID := ""
 	for _, node := range nodes {
@@ -478,19 +538,15 @@ func validateDeviceGrantAuthenticationCall(nodes []providers.NodeDefinition) *ti
 		authCalls[node.ID] = true
 	}
 	if len(authCalls) == 0 {
-		return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{
-			Key: "error.flowmgtservice.device_grant_authentication_call_missing_description",
-			DefaultValue: "Device Grant flows require a Call node configured for the requesting application's " +
-				"Authentication flow",
-		})
+		return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, rule.missingCall)
 	}
 
-	// Follow only paths where the device code has not been verified. The executor's
-	// onSuccess edge is the only path that establishes a verified request.
+	// Follow only paths where the executor has not succeeded. Its onSuccess edge is the only path that
+	// establishes the request.
 	adjacency := buildAdjacencyList(nodes)
 	for _, node := range nodes {
 		if node.Type != string(common.NodeTypeTaskExecution) || node.Executor == nil ||
-			node.Executor.Name != executormeta.ExecutorNameDeviceCode {
+			node.Executor.Name != rule.executor || (rule.mode != "" && node.Executor.Mode != rule.mode) {
 			continue
 		}
 		adjacency[node.ID] = nil
@@ -511,12 +567,9 @@ func validateDeviceGrantAuthenticationCall(nodes []providers.NodeDefinition) *ti
 		current := queue[0]
 		queue = queue[1:]
 		if authCalls[current] {
-			return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{
-				Key: "error.flowmgtservice.device_grant_authentication_call_before_verification_description",
-				DefaultValue: "Device Grant Call node '{{param(nodeID)}}' must run only after successful " +
-					"user-code verification",
-				Params: map[string]string{"nodeID": current},
-			})
+			message := rule.callBeforeExecutor
+			message.Params = map[string]string{"nodeID": current}
+			return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, message)
 		}
 		for _, next := range adjacency[current] {
 			if !visited[next] {
@@ -1538,6 +1591,36 @@ func (v *flowValidator) validateExecutorSpecificConstraints(
 		return validateAgentTypeResolverExecutor(node)
 	case executormeta.ExecutorNameRole:
 		return validateRoleExecutor(node, flowType)
+	case executormeta.ExecutorNameAttributeVerification:
+		return validateAttributeVerificationExecutor(node, flowType)
+	}
+	return nil
+}
+
+// validateAttributeVerificationExecutor refuses a prepare node that verifies an agent owner's contact outside an
+// administrator-initiated flow. On a prepare node an attribute of owner names the agent owner, and only that flow
+// type can verify one: every other flow type runs as a runtime caller, which the attribute verification service
+// refuses an agent owner to, so the flow could never succeed.
+func validateAttributeVerificationExecutor(
+	node *providers.NodeDefinition, flowType providers.FlowType,
+) *tidcommon.ServiceError {
+	if node.Executor.Mode != executormeta.ExecutorModePrepare || flowType == providers.FlowTypeAdminInitiated {
+		return nil
+	}
+	for _, input := range node.Executor.Inputs {
+		if input.Identifier != attributeVerificationInputIdentifier ||
+			input.DefaultValue != entity.AgentOwnerVerificationAttribute {
+			continue
+		}
+		return tidcommon.CustomServiceError(ErrorInvalidExecutorConfig, tidcommon.I18nMessage{
+			Key: "error.flowmgtservice.agent_owner_verification_flow_type_description",
+			DefaultValue: "Node '{{param(nodeID)}}': executor '{{param(executorName)}}' verifies an agent owner's " +
+				"contact only in an ADMIN_INITIATED flow",
+			Params: map[string]string{
+				"nodeID":       node.ID,
+				"executorName": node.Executor.Name,
+			},
+		})
 	}
 	return nil
 }

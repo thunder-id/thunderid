@@ -44,6 +44,8 @@ Open the application's **General** tab. A **CIMD** section shows the values take
 
 When the vendor changes its document, <ProductName /> does not pick up the change on its own. Click **Re-fetch document**, review the changes, click **Apply**, and then **Save**. Re-fetching applies the authorization code and refresh token grant types the document declares, and keeps the other grant types the application already holds while the document's authentication method still allows them. If the document now makes the client public, re-fetching removes token exchange and JWT bearer and turns off identity assertions.
 
+A document that declares `private_key_jwt` can list ML-DSA public keys as `AKP` JWKs, and the client can then sign its assertions with ML-DSA. See [Client Authentication Methods](../../protocols/oauth-oidc/client-authentication-methods.mdx#supported-assertion-algorithms). <ProductName /> reads at most 5 KB of a metadata document and stores at most 4,096 characters of an inline `jwks`, while the public key value of one ML-DSA key alone takes 1,750 to 3,456 characters. Check the size of the complete document and key set, or publish ML-DSA keys at a `jwks_uri`.
+
 ## Use Identity Assertions (ID-JAG)
 
 A client whose document declares the `private_key_jwt` authentication method can use identity assertions (ID-JAG) with <ProductName /> in either direction:

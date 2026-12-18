@@ -134,9 +134,8 @@ export default function ResourceTile({
       {refused && (
         <Typography
           variant="caption"
-          color="error.main"
           data-testid="explorer-node-refused"
-          sx={{mt: -1, fontSize: 10, px: 0.75, borderRadius: 1, bgcolor: 'action.selected'}}
+          sx={{color: 'error.main', mt: -1, fontSize: 10, px: 0.75, borderRadius: 1, bgcolor: 'action.selected'}}
         >
           {t('explorer.refused', 'Refused')}
         </Typography>

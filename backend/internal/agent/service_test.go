@@ -33,10 +33,12 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/observability/event"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 	"github.com/thunder-id/thunderid/internal/system/transaction"
+	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -356,6 +358,18 @@ func (suite *AgentServiceTestSuite) TestUpdateNeedsInboundClient_WithThemeID() {
 	assert.True(suite.T(), updateNeedsInboundClient(req))
 }
 
+func (suite *AgentServiceTestSuite) TestInboundClientIsNeededForACIBAFlow() {
+	assert.True(suite.T(), needsInboundClient(&providers.Agent{
+		InboundAuthProfile: providers.InboundAuthProfile{CIBAFlowID: "ciba-flow"},
+	}))
+	assert.True(suite.T(), updateNeedsInboundClient(&model.UpdateAgentRequest{
+		InboundAuthProfileReq: inboundmodel.InboundAuthProfileReq{CIBAFlowID: "ciba-flow"},
+	}))
+	assert.True(suite.T(), updateNeedsInboundClient(&model.UpdateAgentRequest{
+		InboundAuthProfileReq: inboundmodel.InboundAuthProfileReq{CIBAFlowHandle: "ciba-flow"},
+	}))
+}
+
 // --- readSystemAttributes / buildSystemAttributesJSON ---
 
 func (suite *AgentServiceTestSuite) TestReadSystemAttributes_Empty() {
@@ -391,6 +405,123 @@ func (suite *AgentServiceTestSuite) TestBuildSystemAttributesJSON_AllFields() {
 func (suite *AgentServiceTestSuite) TestBuildSystemAttributesJSON_EmptyFields() {
 	raw := buildSystemAttributesJSON(model.AgentSystemAttributes{}, "")
 	assert.Nil(suite.T(), raw)
+}
+
+// A recorded owner verification is read onto the owner, and is never written back into it.
+func (suite *AgentServiceTestSuite) TestOwnerVerifiedAt_ReadOnTheOwnerAndNotStored() {
+	raw := json.RawMessage(`{"owner":{"id":"jane@example.com","idType":"email","isLocal":false},` +
+		`"attributeVerification":{"owner":{"verifiedAt":"2026-11-09T10:12:00Z"}}}`)
+
+	sysAttrs := readSystemAttributes(raw)
+
+	suite.Require().NotNil(sysAttrs.Owner)
+	assert.Equal(suite.T(), "2026-11-09T10:12:00Z", sysAttrs.Owner.VerifiedAt)
+	suite.Require().NotNil(sysAttrs.Owner.Verified)
+	assert.True(suite.T(), *sysAttrs.Owner.Verified)
+	var stored struct {
+		Owner map[string]interface{} `json:"owner"`
+	}
+	suite.Require().NoError(json.Unmarshal(buildSystemAttributesJSON(sysAttrs, ""), &stored))
+	assert.NotContains(suite.T(), stored.Owner, "verifiedAt")
+	assert.NotContains(suite.T(), stored.Owner, "verified")
+	assert.Equal(suite.T(), "2026-11-09T10:12:00Z", sysAttrs.Owner.VerifiedAt, "the read owner is not changed")
+}
+
+// An owner that can be verified, without a recorded verification or with one that does not read, reads as
+// not verified.
+func (suite *AgentServiceTestSuite) TestOwnerVerifiedAt_NotVerified() {
+	for name, raw := range map[string]string{
+		"none":       `{"owner":{"id":"jane@example.com","idType":"email","isLocal":false}}`,
+		"mobile":     `{"owner":{"id":"+94771234567","idType":"mobile","isLocal":false}}`,
+		"unreadable": `{"owner":{"id":"jane@example.com","idType":"email","isLocal":false},"attributeVerification":[]}`,
+	} {
+		suite.Run(name, func() {
+			sysAttrs := readSystemAttributes(json.RawMessage(raw))
+			suite.Require().NotNil(sysAttrs.Owner)
+			assert.Empty(suite.T(), sysAttrs.Owner.VerifiedAt)
+			suite.Require().NotNil(sysAttrs.Owner.Verified)
+			assert.False(suite.T(), *sysAttrs.Owner.Verified)
+		})
+	}
+}
+
+// An owner that cannot be verified states neither whether nor when it was, even with a recorded verification.
+func (suite *AgentServiceTestSuite) TestOwnerVerifiedAt_NotStatedForAnOwnerThatCannotBeVerified() {
+	verification := `,"attributeVerification":{"owner":{"verifiedAt":"2026-11-09T10:12:00Z"}}}`
+	for name, owner := range map[string]string{
+		"local":               `{"owner":{"id":"user-1","idType":"uuid","isLocal":true}`,
+		"external subject":    `{"owner":{"id":"sub-1","idType":"uuid","isLocal":false}`,
+		"referenced id":       `{"owner":{"id":"var:OWNER_ID","idType":"email","isLocal":false}`,
+		"referenced locality": `{"owner":{"id":"jane@example.com","idType":"email","isLocal":"var:OWNER_LOCAL"}`,
+	} {
+		suite.Run(name, func() {
+			sysAttrs := readSystemAttributes(json.RawMessage(owner + verification))
+			suite.Require().NotNil(sysAttrs.Owner)
+			assert.Nil(suite.T(), sysAttrs.Owner.Verified)
+			assert.Empty(suite.T(), sysAttrs.Owner.VerifiedAt)
+		})
+	}
+}
+
+// A caller cannot mark an owner verified.
+func (suite *AgentServiceTestSuite) TestNormalizeOwner_IgnoresVerification() {
+	verified := true
+	owner, svcErr := normalizeOwner(&providers.AgentOwner{ID: "jane@example.com",
+		IDType: providers.AgentOwnerIDTypeEmail, IsLocal: providers.AgentOwnerExternal, Verified: &verified,
+		VerifiedAt: "2026-11-09T10:12:00Z"}, false)
+
+	suite.Require().Nil(svcErr)
+	assert.Nil(suite.T(), owner.Verified)
+	assert.Empty(suite.T(), owner.VerifiedAt)
+}
+
+// An update that keeps the owner reports the verification the owner keeps; a caller's claim is ignored.
+func (suite *AgentServiceTestSuite) TestResolveUpdateOwner_KeepsTheVerificationOfAnUnchangedOwner() {
+	verified := true
+	current := &providers.AgentOwner{ID: "jane@example.com", IDType: providers.AgentOwnerIDTypeEmail,
+		IsLocal: providers.AgentOwnerExternal, Verified: &verified, VerifiedAt: "2026-11-09T10:12:00Z"}
+	requested := &providers.AgentOwner{ID: "jane@example.com", IDType: providers.AgentOwnerIDTypeEmail,
+		IsLocal: providers.AgentOwnerExternal, VerifiedAt: "2020-01-01T00:00:00Z"}
+
+	owner, svcErr := (&agentService{}).resolveUpdateOwner(context.Background(), requested, current, "")
+
+	suite.Require().Nil(svcErr)
+	assert.Equal(suite.T(), "2026-11-09T10:12:00Z", owner.VerifiedAt)
+	suite.Require().NotNil(owner.Verified)
+	assert.True(suite.T(), *owner.Verified)
+}
+
+// An owner written differently that names the same contact keeps its verification, as the stored one does.
+func (suite *AgentServiceTestSuite) TestResolveUpdateOwner_KeepsTheVerificationOfTheSameContact() {
+	verified := true
+	current := &providers.AgentOwner{ID: "jane@example.com", IDType: providers.AgentOwnerIDTypeEmail,
+		IsLocal: providers.AgentOwnerExternal, Verified: &verified, VerifiedAt: "2026-11-09T10:12:00Z"}
+	requested := &providers.AgentOwner{ID: "jane@EXAMPLE.com", IDType: providers.AgentOwnerIDTypeEmail,
+		IsLocal: providers.AgentOwnerExternal}
+
+	owner, svcErr := (&agentService{}).resolveUpdateOwner(context.Background(), requested, current, "")
+
+	suite.Require().Nil(svcErr)
+	assert.Equal(suite.T(), "jane@EXAMPLE.com", owner.ID)
+	assert.Equal(suite.T(), "2026-11-09T10:12:00Z", owner.VerifiedAt)
+	suite.Require().NotNil(owner.Verified)
+	assert.True(suite.T(), *owner.Verified)
+}
+
+// A changed owner that can be verified starts unverified, whatever the caller claims.
+func (suite *AgentServiceTestSuite) TestResolveUpdateOwner_ANewOwnerIsNotVerified() {
+	verified := true
+	current := &providers.AgentOwner{ID: "jane@example.com", IDType: providers.AgentOwnerIDTypeEmail,
+		IsLocal: providers.AgentOwnerExternal, Verified: &verified, VerifiedAt: "2026-11-09T10:12:00Z"}
+	requested := &providers.AgentOwner{ID: "+94771234567", IDType: providers.AgentOwnerIDTypeMobile,
+		IsLocal: providers.AgentOwnerExternal, Verified: &verified, VerifiedAt: "2026-11-09T10:12:00Z"}
+
+	owner, svcErr := (&agentService{}).resolveUpdateOwner(context.Background(), requested, current, "")
+
+	suite.Require().Nil(svcErr)
+	assert.Empty(suite.T(), owner.VerifiedAt)
+	suite.Require().NotNil(owner.Verified)
+	assert.False(suite.T(), *owner.Verified)
 }
 
 // --- validateBaseFields ---
@@ -1957,10 +2088,18 @@ func (suite *AgentServiceTestSuite) TestCreateAgent_ExternalOwner_StoredWithoutL
 		Type: testAgentType, OUID: testOUID, Owner: owner,
 	})
 	suite.Require().Nil(svcErr)
-	suite.Equal(owner, resp.Owner)
+	suite.Equal(unverifiedOwner(owner), resp.Owner)
 	mockEntity.AssertNotCalled(suite.T(), "GetEntityProfile", mock.Anything, owner.ID)
 	suite.Require().NotNil(stored)
-	suite.Equal(owner, readSystemAttributes(stored.SystemAttributes).Owner)
+	suite.Equal(unverifiedOwner(owner), readSystemAttributes(stored.SystemAttributes).Owner)
+}
+
+// unverifiedOwner is the owner as a read states it: an owner that can be verified, not yet verified.
+func unverifiedOwner(owner *providers.AgentOwner) *providers.AgentOwner {
+	read := *owner
+	verified := false
+	read.Verified = &verified
+	return &read
 }
 
 // On a control plane, an owner given by references is stored as given and never looked up, so its
@@ -2166,7 +2305,7 @@ func (suite *AgentServiceTestSuite) TestUpdateAgent_ExternalOwner_SkipsLookup() 
 		Type: testAgentType, Owner: owner,
 	})
 	suite.Require().Nil(svcErr)
-	suite.Equal(owner, resp.Owner)
+	suite.Equal(unverifiedOwner(owner), resp.Owner)
 	mockEntity.AssertNotCalled(suite.T(), "GetEntityProfile", mock.Anything, owner.ID)
 }
 
@@ -2618,6 +2757,8 @@ func (suite *AgentServiceTestSuite) TestTranslateInboundClientFKError() {
 	}{
 		{"InvalidAuthFlow", inboundclient.ErrFKInvalidAuthFlow, ErrorInvalidAuthFlowID.Code},
 		{"InvalidRegistrationFlow", inboundclient.ErrFKInvalidRegistrationFlow, ErrorInvalidRegistrationFlowID.Code},
+		{"InvalidCIBAFlow", inboundclient.ErrFKInvalidCIBAFlow, errInvalidCIBAFlowID.Code},
+		{"CIBAFlowRequired", inboundclient.ErrFKCIBAFlowRequired, errCIBAFlowRequired.Code},
 		{"FlowDefinitionRetrievalFailed", inboundclient.ErrFKFlowDefinitionRetrievalFailed,
 			ErrorWhileRetrievingFlowDefinition.Code},
 		{"FlowServerError", inboundclient.ErrFKFlowServerError, tidcommon.InternalServerError.Code},
@@ -2940,6 +3081,178 @@ func (suite *AgentServiceTestSuite) TestGetAgentList_DefaultLimit() {
 	suite.Require().Nil(svcErr)
 	suite.Require().NotNil(resp)
 	assert.Equal(suite.T(), 0, resp.TotalResults)
+}
+
+// servingProjects makes the service one that serves projects.
+func servingProjects(svc *agentService) {
+	svc.projectValidator = projectValidatorStub(func(context.Context, string, string,
+		security.ResourceType) *tidcommon.ServiceError {
+		return nil
+	})
+}
+
+// A deployment that serves projects leaves the agents of projects out of the organization view.
+func (suite *AgentServiceTestSuite) TestGetOrganizationAgentList_LeavesOutProjectAgents() {
+	filters := map[string]interface{}{"name": testAgentName}
+	svc, mockEntity, _, _, _ := suite.setupService()
+	servingProjects(svc)
+	mockEntity.On("GetEntityListCountOutsideProjects", mock.Anything, providers.EntityCategoryAgent, filters).
+		Return(5, nil).Once()
+	mockEntity.On("GetEntityListOutsideProjects", mock.Anything, providers.EntityCategoryAgent, 1, 0, filters).
+		Return([]providers.Entity{*buildAgentEntityFixture(testAgentName, "", "", "")}, nil).Once()
+
+	resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 1, 0, filters, false, false)
+
+	suite.Require().Nil(svcErr)
+	assert.Equal(suite.T(), 5, resp.TotalResults)
+	suite.Require().Len(resp.Agents, 1)
+	suite.Require().NotEmpty(resp.Links)
+	for _, link := range resp.Links {
+		assert.NotContains(suite.T(), link.Href, sysutils.QueryParamIncludeAll)
+	}
+	mockEntity.AssertNotCalled(suite.T(), "GetEntityList", mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything)
+}
+
+// includeAll lists every agent, and the pagination links carry it.
+func (suite *AgentServiceTestSuite) TestGetOrganizationAgentList_IncludeAll() {
+	svc, mockEntity, _, _, _ := suite.setupService()
+	servingProjects(svc)
+	clearMockCalls(mockEntity, "GetEntityListCount")
+	clearMockCalls(mockEntity, "GetEntityList")
+	mockEntity.On("GetEntityListCount", mock.Anything, providers.EntityCategoryAgent, mock.Anything).
+		Return(5, nil).Once()
+	mockEntity.On("GetEntityList", mock.Anything, providers.EntityCategoryAgent, 1, 1, mock.Anything).
+		Return([]providers.Entity{*buildAgentEntityFixture(testAgentName, "", "", "")}, nil).Once()
+
+	resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 1, 1, nil, false, true)
+
+	suite.Require().Nil(svcErr)
+	assert.Equal(suite.T(), 5, resp.TotalResults)
+	suite.Require().NotEmpty(resp.Links)
+	for _, link := range resp.Links {
+		assert.Contains(suite.T(), link.Href, "&includeAll=true", "link %q has to keep listing every agent", link.Rel)
+	}
+}
+
+// Where projects are required, every agent is in one, so the organization list holds them all.
+func (suite *AgentServiceTestSuite) TestGetOrganizationAgentList_ProjectsRequired() {
+	svc, mockEntity, _, _, _ := suite.setupService()
+	servingProjects(svc)
+	svc.projectRequired = true
+	clearMockCalls(mockEntity, "GetEntityListCount")
+	clearMockCalls(mockEntity, "GetEntityList")
+	mockEntity.On("GetEntityListCount", mock.Anything, providers.EntityCategoryAgent, mock.Anything).
+		Return(1, nil).Once()
+	mockEntity.On("GetEntityList", mock.Anything, providers.EntityCategoryAgent, 10, 0, mock.Anything).
+		Return([]providers.Entity{*buildAgentEntityFixture(testAgentName, "", "", "")}, nil).Once()
+
+	resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 10, 0, nil, false, false)
+
+	suite.Require().Nil(svcErr)
+	assert.Equal(suite.T(), 1, resp.TotalResults)
+	mockEntity.AssertNotCalled(suite.T(), "GetEntityListCountOutsideProjects", mock.Anything, mock.Anything,
+		mock.Anything)
+}
+
+// A deployment without a project validator also leaves the agents of projects out unless includeAll is set.
+func (suite *AgentServiceTestSuite) TestGetOrganizationAgentList_NoProjects() {
+	suite.Run("without includeAll", func() {
+		svc, mockEntity, _, _, _ := suite.setupService()
+		mockEntity.On("GetEntityListCountOutsideProjects", mock.Anything, providers.EntityCategoryAgent, mock.Anything).
+			Return(1, nil).Once()
+		mockEntity.On("GetEntityListOutsideProjects", mock.Anything, providers.EntityCategoryAgent, 10, 0,
+			mock.Anything).
+			Return([]providers.Entity{*buildAgentEntityFixture(testAgentName, "", "", "")}, nil).Once()
+
+		resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 10, 0, nil, false, false)
+
+		suite.Require().Nil(svcErr)
+		assert.Equal(suite.T(), 1, resp.TotalResults)
+		mockEntity.AssertNotCalled(suite.T(), "GetEntityList", mock.Anything, mock.Anything,
+			mock.Anything, mock.Anything, mock.Anything)
+	})
+	suite.Run("with includeAll", func() {
+		svc, mockEntity, _, _, _ := suite.setupService()
+		clearMockCalls(mockEntity, "GetEntityListCount")
+		clearMockCalls(mockEntity, "GetEntityList")
+		mockEntity.On("GetEntityListCount", mock.Anything, providers.EntityCategoryAgent, mock.Anything).
+			Return(1, nil).Once()
+		mockEntity.On("GetEntityList", mock.Anything, providers.EntityCategoryAgent, 10, 0, mock.Anything).
+			Return([]providers.Entity{*buildAgentEntityFixture(testAgentName, "", "", "")}, nil).Once()
+
+		resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 10, 0, nil, false, true)
+
+		suite.Require().Nil(svcErr)
+		assert.Equal(suite.T(), 1, resp.TotalResults)
+	})
+}
+
+// An organization unit filter lists what that unit holds, the agents of projects included.
+func (suite *AgentServiceTestSuite) TestGetOrganizationAgentList_FilteredByOU() {
+	svc, mockEntity, _, _, _ := suite.setupService()
+	servingProjects(svc)
+	mockEntity.On("GetEntityPageInOU", mock.Anything, providers.EntityCategoryAgent, testOUID,
+		entity.OUEntityScopeAll, 10, 0, map[string]interface{}(nil)).
+		Return(&entity.OUEntityPage{
+			Owned: []providers.Entity{{ID: "project-agent", Category: providers.EntityCategoryAgent,
+				OUID: testOUID, ProjectID: "project-1"}},
+			TotalResults: 1,
+		}, nil).Once()
+
+	resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 10, 0,
+		map[string]interface{}{"ouId": testOUID}, false, false)
+
+	suite.Require().Nil(svcErr)
+	assert.Equal(suite.T(), 1, resp.TotalResults)
+	suite.Require().Len(resp.Agents, 1)
+	assert.Equal(suite.T(), "project-agent", resp.Agents[0].ID)
+}
+
+// A caller limited to some organization units lists what those units hold, the agents of projects included.
+func (suite *AgentServiceTestSuite) TestGetOrganizationAgentList_ScopedCallerListsItsUnits() {
+	accessibleOUIDs := []string{testOUID, "other-ou"}
+	authzMock := sysauthzmock.NewSystemAuthorizationServiceInterfaceMock(suite.T())
+	authzMock.On("GetAccessibleResources", mock.Anything, security.ActionListAgents, security.ResourceTypeOU).
+		Return(&sysauthz.AccessibleResources{IDs: accessibleOUIDs}, nil).Once()
+	svc, mockEntity := suite.setupServiceWithAuthz(authzMock)
+	servingProjects(svc)
+	clearMockCalls(mockEntity, "GetEntityListCountByOUIDs")
+	clearMockCalls(mockEntity, "GetEntityListByOUIDs")
+	mockEntity.On("GetEntityListCountByOUIDs", mock.Anything, providers.EntityCategoryAgent, accessibleOUIDs,
+		mock.Anything).Return(3, nil).Once()
+	mockEntity.On("GetEntityListByOUIDs", mock.Anything, providers.EntityCategoryAgent, accessibleOUIDs, 10, 0,
+		mock.Anything).Return([]providers.Entity{*buildAgentEntityFixture(testAgentName, "", "", "")}, nil).Once()
+
+	resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 10, 0, nil, false, false)
+
+	suite.Require().Nil(svcErr)
+	assert.Equal(suite.T(), 3, resp.TotalResults)
+	suite.Require().Len(resp.Agents, 1)
+}
+
+func (suite *AgentServiceTestSuite) TestGetOrganizationAgentList_StoreErrors() {
+	for name, listFails := range map[string]bool{"count": false, "list": true} {
+		suite.Run(name, func() {
+			svc, mockEntity, _, _, _ := suite.setupService()
+			servingProjects(svc)
+			if listFails {
+				mockEntity.On("GetEntityListCountOutsideProjects", mock.Anything, providers.EntityCategoryAgent,
+					mock.Anything).Return(1, nil).Once()
+				mockEntity.On("GetEntityListOutsideProjects", mock.Anything, providers.EntityCategoryAgent,
+					10, 0, mock.Anything).Return(nil, errors.New("db down")).Once()
+			} else {
+				mockEntity.On("GetEntityListCountOutsideProjects", mock.Anything, providers.EntityCategoryAgent,
+					mock.Anything).Return(0, errors.New("db down")).Once()
+			}
+
+			resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 10, 0, nil, false, false)
+
+			assert.Nil(suite.T(), resp)
+			suite.Require().NotNil(svcErr)
+			assert.Equal(suite.T(), tidcommon.InternalServerError.Code, svcErr.Code)
+		})
+	}
 }
 
 func (suite *AgentServiceTestSuite) TestGetAgentList_IncludeDisplay() {
@@ -7057,18 +7370,22 @@ func (suite *AgentServiceTestSuite) TestPublishLifespanEvent_ObservabilityDisabl
 }
 
 // projectValidatorStub checks the organization unit of a project with the given function.
-type projectValidatorStub func(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError
+type projectValidatorStub func(ctx context.Context, projectID, ouID string,
+	resourceType security.ResourceType) *tidcommon.ServiceError
 
-func (f projectValidatorStub) ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError {
-	return f(ctx, projectID, ouID)
+func (f projectValidatorStub) ValidateProjectOU(ctx context.Context, projectID, ouID string,
+	resourceType security.ResourceType) *tidcommon.ServiceError {
+	return f(ctx, projectID, ouID, resourceType)
 }
 
 // validating builds a project validator that expects project-1 and the given organization unit, and
 // returns the given result.
 func (suite *AgentServiceTestSuite) validating(wantOUID string, svcErr *tidcommon.ServiceError) projectValidatorStub {
-	return func(_ context.Context, projectID, gotOUID string) *tidcommon.ServiceError {
+	return func(_ context.Context, projectID, gotOUID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError {
 		suite.Equal("project-1", projectID)
 		suite.Equal(wantOUID, gotOUID)
+		suite.Equal(security.ResourceTypeAgent, resourceType)
 		return svcErr
 	}
 }
@@ -7250,6 +7567,12 @@ func (suite *AgentServiceTestSuite) TestValidateAgent_Project() {
 			ouID:     "other-ou",
 			expected: &ErrorOUNotInProject,
 		},
+		"a project that does not manage agents": {
+			agent:    &providers.Agent{Type: testAgentType, ProjectID: "project-1", OUID: testOUID},
+			resolver: suite.validating(testOUID, &projectscope.ErrorTypeNotManaged),
+			ouID:     testOUID,
+			expected: &projectscope.ErrorTypeNotManaged,
+		},
 		"a deployment without projects": {
 			agent: &providers.Agent{Type: testAgentType, ProjectID: "project-1", OUID: testOUID},
 			ouID:  testOUID,
@@ -7288,10 +7611,11 @@ func (suite *AgentServiceTestSuite) TestUpdateAgent_Project() {
 		projectID       string
 		expected        *tidcommon.ServiceError
 	}{
+		// The project is not checked again, so one that stopped managing agents keeps them.
 		"the agent stays in its project": {
 			req:             &model.UpdateAgentRequest{Type: testAgentType},
 			storedProjectID: "project-1",
-			resolver:        suite.validating(testOUID, nil),
+			resolver:        suite.validating(testOUID, &projectscope.ErrorTypeNotManaged),
 			ouID:            testOUID,
 			projectID:       "project-1",
 		},
@@ -7698,4 +8022,32 @@ func (suite *AgentServiceTestSuite) TestRegenerateAgentSecret() {
 		_, svcErr := svc.RegenerateAgentSecret(context.Background(), testAgentID)
 		suite.Equal(&tidcommon.InternalServerError, svcErr)
 	})
+}
+
+// A control plane states no verification of an owner, which each deployment it deploys to makes on its own.
+func (suite *AgentServiceTestSuite) TestResponseOwner_NoVerificationOnAControlPlane() {
+	verified := false
+	owner := &providers.AgentOwner{ID: "jane@example.com", IDType: providers.AgentOwnerIDTypeEmail,
+		IsLocal: providers.AgentOwnerExternal, Verified: &verified}
+
+	assert.Same(suite.T(), owner, (&agentService{}).responseOwner(owner, false))
+	stated := (&agentService{keepsReferences: true}).responseOwner(owner, false)
+	assert.Nil(suite.T(), stated.Verified)
+	assert.Empty(suite.T(), stated.VerifiedAt)
+	assert.NotNil(suite.T(), owner.Verified, "the owner given is not changed")
+}
+
+// A declarative agent's owner cannot be verified, as a declarative user's contacts cannot, so a data plane states
+// no verification for it.
+func (suite *AgentServiceTestSuite) TestResponseOwner_NoVerificationForADeclarativeAgent() {
+	verified := false
+	owner := &providers.AgentOwner{ID: "jane@example.com", IDType: providers.AgentOwnerIDTypeEmail,
+		IsLocal: providers.AgentOwnerExternal, Verified: &verified}
+
+	stated := (&agentService{}).responseOwner(owner, true)
+
+	assert.Nil(suite.T(), stated.Verified)
+	assert.Empty(suite.T(), stated.VerifiedAt)
+	assert.Equal(suite.T(), owner.ID, stated.ID)
+	assert.NotNil(suite.T(), owner.Verified, "the owner given is not changed")
 }

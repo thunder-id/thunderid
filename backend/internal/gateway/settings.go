@@ -17,13 +17,17 @@ import (
 // settingsValue is the gateway server-config section: how this deployment deploys, changed at
 // runtime without a restart.
 type settingsValue struct {
-	// AutoApply makes a change captured on this control plane deploy to the first gateway of the
+	// AutoApply makes a version captured on this control plane deploy to the first gateway of the
 	// pipeline. Unset, gateway.auto_apply decides. With projects set, it is the default each project's
 	// auto sync inherits.
 	AutoApply *bool `json:"autoApply,omitempty"`
 	// Projects sets, by project id, how each project is synced after a capture. Set, each project is
 	// synced on its own: its own changes and the shared ones go to its first gateway.
 	Projects map[string]ProjectSyncSetting `json:"projects,omitempty"`
+	// MaxRuntimes is how many gateways this deployment may register, gateway.max_gateways, so the
+	// console can tell whether there is more than one to manage. It is read only: the merged value
+	// carries it, and a value that sets it is refused.
+	MaxRuntimes *int `json:"maxRuntimes,omitempty"`
 }
 
 // ProjectSyncSetting is how one project is synced after a capture.
@@ -41,7 +45,7 @@ func (v settingsValue) isEmpty() bool {
 	return v.AutoApply == nil && len(v.Projects) == 0
 }
 
-// over lays v over base, field by field.
+// over lays v over base, field by field. MaxRuntimes stays the base's.
 func (v settingsValue) over(base settingsValue) settingsValue {
 	if v.AutoApply != nil {
 		base.AutoApply = v.AutoApply
@@ -58,13 +62,12 @@ type settingsHandler struct {
 	base settingsValue
 }
 
-// NewSettingsConfigHandler builds the gateway server-config handler over gateway.auto_apply.
-func NewSettingsConfigHandler() serverconfig.ServerConfigHandlerInterface {
-	autoApply := false
-	if config.IsServerRuntimeInitialized() {
-		autoApply = config.GetServerRuntime().Config.Gateway.IsAutoApplyEnabled()
-	}
-	return settingsHandler{base: settingsValue{AutoApply: &autoApply}}
+// NewSettingsConfigHandler builds the gateway server-config handler over gateway.auto_apply and
+// gateway.max_gateways, as the gateway configuration the deployment runs with sets them.
+func NewSettingsConfigHandler(gateway config.GatewayConfig) serverconfig.ServerConfigHandlerInterface {
+	autoApply := gateway.IsAutoApplyEnabled()
+	maxRuntimes := gateway.MaxGatewayCount()
+	return settingsHandler{base: settingsValue{AutoApply: &autoApply, MaxRuntimes: &maxRuntimes}}
 }
 
 // Decode parses a raw section value. Empty input is an absent layer. Unknown fields are refused, so a
@@ -78,6 +81,9 @@ func (h settingsHandler) Decode(raw json.RawMessage) (any, error) {
 	var value settingsValue
 	if err := decoder.Decode(&value); err != nil {
 		return nil, err
+	}
+	if value.MaxRuntimes != nil {
+		return nil, errMaxRuntimesReadOnly
 	}
 	return value, nil
 }

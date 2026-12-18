@@ -140,9 +140,6 @@ func fileExists(path string) bool {
 type AdminCredentials struct {
 	Username string
 	Password string
-	// ServiceDesk is the quickstart's second account, which signs into the Data Plane's Admin
-	// Console. Nil when the install has no such account or its password was supplied.
-	ServiceDesk *AdminCredentials
 }
 
 // RunSetup executes the platform setup script non-interactively on the default port.
@@ -182,18 +179,14 @@ func RunSetupOnPort(installPath string, verbose bool, port int) (*AdminCredentia
 	// provided, so they generate a random password rather than falling back to a
 	// fixed, predictable one.
 	adminPass := os.Getenv("THUNDERID_ADMIN_PASSWORD")
-	// The quickstart reports its accounts in a block of its own, so the CLI decides both passwords
-	// up front instead of parsing them back out of the output.
+	// The quickstart reports its account in a block of its own, so the CLI decides the password
+	// up front instead of parsing it back out of the output.
 	var quickstartCreds *AdminCredentials
 	quickstart := PlaneOf(installPath) == plane.Quickstart
 	if quickstart {
-		var env []string
-		adminPass, env, quickstartCreds = quickstartAccounts(adminUser, adminPass)
-		cmd.Env = append(os.Environ(), env...)
-	} else {
-		cmd.Env = os.Environ()
+		adminPass, quickstartCreds = quickstartAccount(adminUser, adminPass)
 	}
-	cmd.Env = append(cmd.Env,
+	cmd.Env = append(os.Environ(),
 		"ADMIN_USERNAME="+adminUser,
 		"ADMIN_PASSWORD="+adminPass,
 	)
@@ -232,32 +225,15 @@ func RunSetupOnPort(installPath string, verbose bool, port int) (*AdminCredentia
 	return credentials(outBuf.String()), nil
 }
 
-// quickstartAccounts settles the quickstart's two accounts before its setup runs: the admin who
-// signs into the Control Plane console, and the Service Desk Admin who signs into the Data Plane's
-// Admin Console. A password left empty is generated here, the way setup.sh would, and returned so
-// it can be shown; a supplied one is not repeated back.
-func quickstartAccounts(adminUser, adminPass string) (string, []string, *AdminCredentials) {
-	var creds AdminCredentials
-	if adminPass == "" {
-		adminPass = GenerateAdminPassword()
-		creds.Username, creds.Password = adminUser, adminPass
+// quickstartAccount settles the quickstart's admin, who signs into the Data Plane and the Control
+// Plane console, before its setup runs. A password left empty is generated here, the way setup.sh
+// would, and returned so it can be shown; a supplied one is not repeated back.
+func quickstartAccount(adminUser, adminPass string) (string, *AdminCredentials) {
+	if adminPass != "" {
+		return adminPass, nil
 	}
-
-	deskUser := os.Getenv("THUNDERID_SERVICE_DESK_USERNAME")
-	if deskUser == "" {
-		deskUser = "servicedeskadmin"
-	}
-	deskPass := os.Getenv("THUNDERID_SERVICE_DESK_PASSWORD")
-	if deskPass == "" {
-		deskPass = GenerateAdminPassword()
-		creds.ServiceDesk = &AdminCredentials{Username: deskUser, Password: deskPass}
-	}
-
-	env := []string{"SERVICE_DESK_USERNAME=" + deskUser, "SERVICE_DESK_PASSWORD=" + deskPass}
-	if creds.Password == "" && creds.ServiceDesk == nil {
-		return adminPass, env, nil
-	}
-	return adminPass, env, &creds
+	adminPass = GenerateAdminPassword()
+	return adminPass, &AdminCredentials{Username: adminUser, Password: adminPass}
 }
 
 // GenerateAdminPassword returns a random 12-character password using the same
@@ -634,7 +610,9 @@ func listenerPIDs(port int) ([]int, error) {
 		out, err = exec.Command("cmd", "/c",
 			fmt.Sprintf("netstat -aon | findstr LISTENING | findstr :%d", port)).Output()
 	} else {
-		out, err = exec.Command("lsof", "-ti", fmt.Sprintf("tcp:%d", port)).Output()
+		// Without -sTCP:LISTEN, lsof also reports every process with a connection to the
+		// port, the CLI itself included, and the caller would signal those too.
+		out, err = exec.Command("lsof", "-ti", fmt.Sprintf("tcp:%d", port), "-sTCP:LISTEN").Output()
 	}
 	if err != nil {
 		// Both tools exit non-zero when nothing matches, which is not a failure.

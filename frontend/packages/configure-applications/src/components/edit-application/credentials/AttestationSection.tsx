@@ -335,7 +335,7 @@ export default function AttestationSection({
           checked={devMode}
           disabled={disabled}
           onChange={(e) => handleDevModeToggle(e.target.checked)}
-          inputProps={{'aria-label': devModeLabel}}
+          slotProps={{input: {'aria-label': devModeLabel}}}
         />
       }
       label={<Typography variant="subtitle2">{devModeLabel}</Typography>}
@@ -415,7 +415,7 @@ export default function AttestationSection({
                   'Signing certificate SHA-256 digests',
                 )}
               </FormLabel>
-              <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 2}}>
+              <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 2}}>
                 {t(
                   'applications:edit.advanced.attestation.hint.certificateSha256Digests',
                   'Allowed signing certificate digests, in the URL-safe base64 form reported by Play Integrity. ' +
@@ -426,7 +426,7 @@ export default function AttestationSection({
                 {displayDigests.map((digest, index) => (
                   // IMPORTANT: Do not remove the suppression since it affects functionality.
                   // eslint-disable-next-line react/no-array-index-key
-                  <Stack key={index} direction="row" spacing={1} alignItems="flex-start">
+                  <Stack key={index} direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
                     <FormControl fullWidth sx={{flex: 1}}>
                       <TextField
                         fullWidth

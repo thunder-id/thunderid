@@ -166,7 +166,7 @@ const CanvasItem = memo(function CanvasItem({
         >
           {field.children.length === 0 &&
             (readOnly ? (
-              <Typography variant="caption" color="text.secondary" component="div" sx={{px: 1}}>
+              <Typography variant="caption" component="div" sx={{color: 'text.secondary', px: 1}}>
                 {t('authorizationDetailTypes:composer.canvas.objectEmpty', 'No fields in this object.')}
               </Typography>
             ) : (
@@ -340,7 +340,11 @@ export default function ConsentCanvas({
             </Box>
 
             {fields.length === 0 && (
-              <Typography variant="body2" color="text.secondary" component="p" sx={{px: 1, py: 2, textAlign: 'center'}}>
+              <Typography
+                variant="body2"
+                component="p"
+                sx={{color: 'text.secondary', px: 1, py: 2, textAlign: 'center'}}
+              >
                 {readOnly
                   ? t('authorizationDetailTypes:composer.canvas.none', 'This intent has no fields.')
                   : t(

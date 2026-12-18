@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {BuilderLayout, BuilderStaticPanel, DocumentTitle, PageLoadingAnimation} from '@thunderid/components';
-import {useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext} from '@thunderid/contexts';
 import {Box, Button, useColorScheme} from '@wso2/oxygen-ui';
 import {ArrowLeft, Save, Trash, Undo2} from '@wso2/oxygen-ui-icons-react';
 import {useCallback, useEffect, useRef, useState, type JSX} from 'react';

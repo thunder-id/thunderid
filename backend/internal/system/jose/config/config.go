@@ -14,4 +14,7 @@ type Config struct {
 	PreferredKeyID string
 	Leeway         int64
 	JWKSCacheTTL   time.Duration
+	// TrustedIssuerCACertFile is a PEM file of the authorities the trusted issuer's JWKS endpoint is
+	// verified against. Unset, the system's authorities are used.
+	TrustedIssuerCACertFile string
 }

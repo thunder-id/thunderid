@@ -109,8 +109,7 @@ export default function McpCapabilitiesPanel({resourceServer, onRefresh}: McpCap
         >
           <Typography
             variant="caption"
-            color="text.secondary"
-            sx={{textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600}}
+            sx={{color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600}}
           >
             {t('resourceServers:mcp.panel.title', 'Capabilities')}
           </Typography>
@@ -165,11 +164,10 @@ export default function McpCapabilitiesPanel({resourceServer, onRefresh}: McpCap
           >
             <Stack
               direction="row"
-              flexWrap="wrap"
               useFlexGap
-              gap={0.75}
               role="radiogroup"
               aria-label={t('resourceServers:mcp.filter.label', 'Filter capabilities')}
+              sx={{flexWrap: 'wrap', gap: 0.75}}
             >
               <Chip
                 label={t('resourceServers:mcp.filter.all', 'All')}
@@ -227,7 +225,7 @@ export default function McpCapabilitiesPanel({resourceServer, onRefresh}: McpCap
                 height: '100%',
               }}
             >
-              <Typography variant="body2" color="text.disabled" sx={{mb: 3, textAlign: 'center', maxWidth: 360}}>
+              <Typography variant="body2" sx={{color: 'text.disabled', mb: 3, textAlign: 'center', maxWidth: 360}}>
                 {readOnly
                   ? t('resourceServers:mcp.emptyReadOnly', 'No capabilities are defined for this MCP server.')
                   : t(
@@ -236,7 +234,7 @@ export default function McpCapabilitiesPanel({resourceServer, onRefresh}: McpCap
                     )}
               </Typography>
               {!readOnly && (
-                <Stack spacing={1.5} alignItems="center" sx={{width: '100%', maxWidth: 280}}>
+                <Stack spacing={1.5} sx={{alignItems: 'center', width: '100%', maxWidth: 280}}>
                   <Button
                     variant="outlined"
                     fullWidth
@@ -246,7 +244,7 @@ export default function McpCapabilitiesPanel({resourceServer, onRefresh}: McpCap
                     {t('resourceServers:mcp.addTool', 'Add tool permission')}
                   </Button>
                   <Divider sx={{width: '100%'}}>
-                    <Typography variant="caption" color="text.disabled">
+                    <Typography variant="caption" sx={{color: 'text.disabled'}}>
                       {t('common:or', 'or')}
                     </Typography>
                   </Divider>

@@ -42,7 +42,6 @@ export * from './models/vp';
 export type {CreateVerifiableCredentialRequest, UpdateVerifiableCredentialRequest} from './models/credential-requests';
 export type {
   CreateVerifiablePresentationRequest,
-  TrustedAuthorityInput,
   UpdateVerifiablePresentationRequest,
 } from './models/presentation-requests';
 

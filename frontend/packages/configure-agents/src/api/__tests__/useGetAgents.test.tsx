@@ -16,12 +16,17 @@ vi.mock('@thunderid/contexts', async (importOriginal) => {
   return {
     ...actual,
     useConfig: vi.fn(),
-    useProjectScope: vi.fn(() => ({})),
   };
 });
 
+vi.mock('@thunderid/configure-projects', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/configure-projects')>()),
+  useProjectScope: vi.fn(() => ({})),
+}));
+
 const {useThunderID} = await import('@thunderid/react');
-const {useConfig, useProjectScope} = await import('@thunderid/contexts');
+const {useConfig} = await import('@thunderid/contexts');
+const {useProjectScope} = await import('@thunderid/configure-projects');
 
 describe('useGetAgents', () => {
   let mockHttpRequest: ReturnType<typeof vi.fn>;
@@ -88,6 +93,19 @@ describe('useGetAgents', () => {
     const callArgs = mockHttpRequest.mock.calls[0][0];
     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
     expect(callArgs.url).not.toContain('projectId');
+  });
+
+  it('should ask for the agents of every project when includeAll is set', async () => {
+    mockHttpRequest.mockResolvedValueOnce({data: mockResponse});
+
+    const {result} = renderHook(() => useGetAgents({includeAll: true}));
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(mockHttpRequest).toHaveBeenCalledWith(
+      expect.objectContaining({url: 'https://api.test.com/agents?limit=30&offset=0&include=display&includeAll=true'}),
+    );
   });
 
   afterEach(() => {

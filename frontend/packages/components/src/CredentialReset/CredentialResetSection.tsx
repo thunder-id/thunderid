@@ -47,7 +47,7 @@ export default function CredentialResetSection({
               <Typography variant="subtitle2" sx={{mb: 0.5}}>
                 {field.label}
               </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{mb: 1.5}}>
+              <Typography variant="body2" sx={{color: 'text.secondary', mb: 1.5}}>
                 {t('credentialReset.section.hint', 'Resetting will immediately invalidate the current {{label}}.', {
                   label: field.label.toLowerCase(),
                 })}

@@ -373,6 +373,7 @@ func (s *ServiceTestSuite) TestThePostSuspensionHoldGivesWayToARecoveryProof() {
 		providers.AuthenticationMethodMagicLink: true,
 		providers.AuthenticationMethodFederated: true,
 		providers.AuthenticationMethodOpenID4VP: true,
+		providers.AuthenticationMethodTOTP:      false,
 		testMethod:                              false,
 	} {
 		decision, err := s.svc.EvaluateAccess(s.ctx, entity.ID, providers.AccessPlaneRecovery, method)

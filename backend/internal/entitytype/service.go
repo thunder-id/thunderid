@@ -14,6 +14,7 @@ import (
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
+	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	"github.com/thunder-id/thunderid/internal/entitytype/model"
 	oupkg "github.com/thunder-id/thunderid/internal/ou"
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
@@ -1331,11 +1332,29 @@ func validateEntityTypeDefinition(
 		return invalidEntityTypeRequestErr(category, err.Error())
 	}
 
+	if svcErr := validateCredentialAttributes(ctx, category, compiledSchema, logger); svcErr != nil {
+		return svcErr
+	}
+
 	systemAttrs, svcErr := validateSystemAttributes(category, compiledSchema, schema.SystemAttributes)
 	if svcErr != nil {
 		return svcErr
 	}
 	schema.SystemAttributes = systemAttrs
+	return nil
+}
+
+// validateCredentialAttributes refuses a credential attribute whose name a system-managed credential takes. An
+// authenticator app is stored as the system-managed totp credential, which no schema may also declare.
+func validateCredentialAttributes(ctx context.Context, category TypeCategory, compiledSchema *model.Schema,
+	logger *log.Logger) *tidcommon.ServiceError {
+	for _, attr := range compiledSchema.GetAttributes(model.AttributeFilter{AllowCredential: true}) {
+		if attr.Attribute == authnprovidercm.CredentialTypeTOTP {
+			logger.Debug(ctx, "Entity type validation failed: the totp credential attribute is reserved")
+			return invalidEntityTypeRequestErr(category,
+				"credential attribute totp is reserved for authenticator apps")
+		}
+	}
 	return nil
 }
 

@@ -61,8 +61,9 @@ func (ts *ProjectAPITestSuite) TestCreateApplicationRequiresProject() {
 		ts.handle("app-import-unscoped"), defaultOUID), false))
 }
 
-// An update keeps an application in its project and organization unit unless it names others, and
-// moves it from one project to another.
+// An update keeps an application in its project and organization unit unless it names others, moves it from
+// one project to another, and moves it to another project's organization unit without changing its project. An
+// organization unit that does not exist is refused before the project is checked.
 func (ts *ProjectAPITestSuite) TestUpdateApplicationWithProject() {
 	first := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"First"}`, ts.handle("app-upd-first")))
 	second := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Second"}`, ts.handle("app-upd-second")))
@@ -78,9 +79,14 @@ func (ts *ProjectAPITestSuite) TestUpdateApplicationWithProject() {
 	ts.Empty(ts.appIDs(ts.listApps("?projectId=" + url.QueryEscape(first.ID))))
 	ts.Equal([]string{app.ID}, ts.appIDs(ts.listApps("?projectId="+url.QueryEscape(second.ID))))
 
-	status, body := ts.do(http.MethodPut, "/applications/"+app.ID, ts.appBody("updated", `"ouId":%q`, otherRoot))
+	updated = ts.updateApp(app.ID, ts.appBody("updated", `"ouId":%q`, otherRoot))
+	ts.Equal(otherRoot, updated.OUID)
+	ts.Equal(second.ID, updated.ProjectID, "a move to another project's organization unit keeps the project")
+
+	status, body := ts.do(http.MethodPut, "/applications/"+app.ID,
+		ts.appBody("updated", `"ouId":%q`, "019a0000-0000-7000-8000-00000000beef"))
 	ts.Equal(http.StatusBadRequest, status, body)
-	ts.Equal("APP-1064", codeOf(ts.T(), body))
+	ts.Equal("APP-1018", codeOf(ts.T(), body))
 
 	status, body = ts.do(http.MethodPut, "/applications/"+app.ID,
 		ts.appBody("updated", `"projectId":%q`, "019a0000-0000-7000-8000-00000000dead"))
@@ -89,11 +95,12 @@ func (ts *ProjectAPITestSuite) TestUpdateApplicationWithProject() {
 
 	var fetched projectApplication
 	ts.Require().Equal(http.StatusOK, ts.getJSON("/applications/"+app.ID, &fetched))
-	ts.Equal(defaultOUID, fetched.OUID)
+	ts.Equal(otherRoot, fetched.OUID)
 	ts.Equal(second.ID, fetched.ProjectID)
 }
 
-// An application in a project is in the system organization unit, and no other.
+// An application in a project is placed in any existing organization unit: the system one, or one of another
+// project at the root or below the system one. It stays in its project, and a unit that does not exist is refused.
 func (ts *ProjectAPITestSuite) TestApplicationInProjectOrganizationUnit() {
 	shop := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Shop"}`, ts.handle("app-ou-shop")))
 	otherRoot := ts.createRootOU("app-ou-other")
@@ -101,23 +108,24 @@ func (ts *ProjectAPITestSuite) TestApplicationInProjectOrganizationUnit() {
 
 	inDefault := ts.createApp(ts.appBody("ou-default", `"projectId":%q,"ouId":%q`, shop.ID, defaultOUID))
 	ts.Equal(defaultOUID, inDefault.OUID)
+	inChild := ts.createApp(ts.appBody("ou-child", `"projectId":%q,"ouId":%q`, shop.ID, childOUID))
+	ts.Equal(childOUID, inChild.OUID)
+	ts.Equal(shop.ID, inChild.ProjectID)
+	outside := ts.createApp(ts.appBody("ou-outside", `"projectId":%q,"ouId":%q`, shop.ID, otherRoot))
+	ts.Equal(otherRoot, outside.OUID)
+	ts.Equal(shop.ID, outside.ProjectID)
 
-	for name, ouID := range map[string]string{
-		"ou-child":   childOUID,
-		"ou-outside": otherRoot,
-		"ou-unknown": "019a0000-0000-7000-8000-00000000beef",
-	} {
-		status, body := ts.do(http.MethodPost, "/applications",
-			ts.appBody(name, `"projectId":%q,"ouId":%q`, shop.ID, ouID))
-		ts.Equal(http.StatusBadRequest, status, body)
-		ts.Equal("APP-1064", codeOf(ts.T(), body), name)
-	}
+	status, body := ts.do(http.MethodPost, "/applications",
+		ts.appBody("ou-unknown", `"projectId":%q,"ouId":%q`, shop.ID, "019a0000-0000-7000-8000-00000000beef"))
+	ts.Equal(http.StatusBadRequest, status, body)
+	ts.Equal("APP-1064", codeOf(ts.T(), body))
 
-	ts.Equal([]string{inDefault.ID}, ts.appIDs(ts.listApps("?projectId="+url.QueryEscape(shop.ID))))
+	ts.ElementsMatch([]string{inDefault.ID, inChild.ID, outside.ID},
+		ts.appIDs(ts.listApps("?projectId="+url.QueryEscape(shop.ID))))
 
 	list := ts.listApps("?projectId=" + url.QueryEscape(shop.ID) + "&filter=" +
 		url.QueryEscape(fmt.Sprintf("ouId eq %q", otherRoot)))
-	ts.Empty(list.Applications)
+	ts.Equal([]string{outside.ID}, ts.appIDs(list))
 }
 
 // A project is not deleted while an application is still in it.
@@ -198,14 +206,14 @@ func (ts *ProjectAPITestSuite) TestApplicationMCPToolsInProject() {
 	})
 	ts.Truef(unscoped.Result.IsError, "an application without a project was created: %s", raw)
 
-	args := map[string]any{
+	inChild := ts.createMCPApp(map[string]any{
 		"name": ts.handle("app-mcp-child"), "projectId": shop.ID, "ouId": childOUID,
-		"type": "fullstack", "isRegistrationFlowEnabled": false, "isRecoveryFlowEnabled": false,
-	}
-	created, raw := ts.callMCPTool("create_application", args)
-	ts.Truef(created.Result.IsError, "an application in another organization unit was created: %s", raw)
+	})
+	ts.Equal(childOUID, inChild["ouId"])
+	ts.Equal(shop.ID, inChild["projectId"])
 
-	ts.Equal([]string{inDefault["id"].(string)}, ts.listMCPApps(map[string]any{"projectId": shop.ID}))
+	ts.ElementsMatch([]string{inDefault["id"].(string), inChild["id"].(string)},
+		ts.listMCPApps(map[string]any{"projectId": shop.ID}))
 	ts.Empty(ts.listMCPApps(map[string]any{"projectId": "019a0000-0000-7000-8000-00000000dead"}))
 }
 

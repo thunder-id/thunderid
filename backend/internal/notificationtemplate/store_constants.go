@@ -96,6 +96,24 @@ var (
 		Query: `SELECT COUNT(*) as total FROM "NOTIFICATION_TEMPLATE" ` +
 			`WHERE CHANNEL = $1 AND PROJECT_ID = $2 AND DEPLOYMENT_ID = $3`,
 	}
+
+	// queryListTemplatesOutsideProjects retrieves a page of the templates of a channel that belong to no
+	// project. It selects the same summary columns as queryListTemplates.
+	queryListTemplatesOutsideProjects = dbmodel.DBQuery{
+		ID: "NTQ-NOTIF_TMPL-13",
+		Query: `SELECT ID, CHANNEL, HANDLE, OU_ID, PROJECT_ID, DISPLAY_NAME, DESCRIPTION ` +
+			`FROM "NOTIFICATION_TEMPLATE" ` +
+			`WHERE CHANNEL = $1 AND PROJECT_ID IS NULL AND DEPLOYMENT_ID = $4 ` +
+			`ORDER BY CREATED_AT DESC, ID DESC LIMIT $2 OFFSET $3`,
+	}
+
+	// queryCountTemplatesOutsideProjects counts the templates of a channel that belong to no project, for
+	// pagination totals.
+	queryCountTemplatesOutsideProjects = dbmodel.DBQuery{
+		ID: "NTQ-NOTIF_TMPL-14",
+		Query: `SELECT COUNT(*) as total FROM "NOTIFICATION_TEMPLATE" ` +
+			`WHERE CHANNEL = $1 AND PROJECT_ID IS NULL AND DEPLOYMENT_ID = $2`,
+	}
 )
 
 // buildListTemplatesByOUIDsQuery builds the query that retrieves a page of the templates of a channel

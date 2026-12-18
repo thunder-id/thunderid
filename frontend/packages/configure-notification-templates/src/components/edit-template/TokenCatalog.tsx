@@ -233,12 +233,14 @@ export default function TokenCatalog({channel, onInsert, collapsed, onToggleColl
           placeholder={t('editor.tokens.searchPlaceholder', 'Search available tokens...')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <Search size={14} />
-              </InputAdornment>
-            ),
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <Search size={14} />
+                </InputAdornment>
+              ),
+            },
           }}
         />
       </Box>
@@ -283,7 +285,7 @@ export default function TokenCatalog({channel, onInsert, collapsed, onToggleColl
                 setNewKey(e.target.value);
                 setAddError(null);
               }}
-              inputProps={{sx: {fontFamily: 'monospace', fontSize: '0.75rem'}}}
+              slotProps={{htmlInput: {sx: {fontFamily: 'monospace', fontSize: '0.75rem'}}}}
             />
             <TextField
               size="small"
@@ -295,7 +297,7 @@ export default function TokenCatalog({channel, onInsert, collapsed, onToggleColl
                 setAddError(null);
               }}
             />
-            <Stack direction="row" spacing={1} justifyContent="flex-end">
+            <Stack direction="row" spacing={1} sx={{justifyContent: 'flex-end'}}>
               <Button size="small" onClick={() => setAdding(false)} disabled={updateTranslation.isPending}>
                 {t('common:actions.cancel', 'Cancel')}
               </Button>

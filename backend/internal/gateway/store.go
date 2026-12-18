@@ -200,12 +200,39 @@ func (s *store) insert(ctx context.Context, gw *Gateway, limit int) (*Gateway, e
 }
 
 func (s *store) Update(ctx context.Context, gw *Gateway) error {
+	if !gw.IsDefault {
+		return s.update(ctx, gw)
+	}
+	// A gateway claiming the default takes it from whichever one holds it, in one transaction so a
+	// refused write leaves the default where it was.
+	transactioner, err := s.dbProvider.GetConfigDBTransactioner()
+	if err != nil {
+		return fmt.Errorf("failed to get database transactioner: %w", err)
+	}
+	err = transactioner.Transact(ctx, func(txCtx context.Context) error {
+		dbClient, err := s.dbProvider.GetConfigDBClient()
+		if err == nil {
+			_, err = dbClient.ExecuteContext(txCtx, queryClearDefaultGateway, deployment.Resolve(txCtx))
+		}
+		if err == nil {
+			err = s.update(txCtx, gw)
+		}
+		return err
+	})
+	if dbprovider.IsUniqueIndexViolation(err, defaultIndexName, "GATEWAY.DEPLOYMENT_ID") {
+		return fmt.Errorf("%w: %w", errDefaultTaken, err)
+	}
+	return err
+}
+
+// update writes one gateway row.
+func (s *store) update(ctx context.Context, gw *Gateway) error {
 	dbClient, err := s.dbProvider.GetConfigDBClient()
 	if err != nil {
 		return fmt.Errorf("failed to get database client: %w", err)
 	}
 	_, err = dbClient.ExecuteContext(ctx, queryUpdateGateway,
-		gw.ID, gw.Name, gw.BaseURL, gw.Key, gw.CACertificate, deployment.Resolve(ctx))
+		gw.ID, gw.Name, gw.BaseURL, gw.Key, gw.CACertificate, deployment.Resolve(ctx), gw.IsDefault)
 	if err != nil {
 		return fmt.Errorf("failed to update the gateway: %w", err)
 	}

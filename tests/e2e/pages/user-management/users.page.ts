@@ -17,6 +17,7 @@ import { Page, Locator, expect } from "@playwright/test";
 import { ConsoleRoutes } from "../../configs/routes/console-routes";
 import { BasePage } from "../base.page";
 import { Timeouts } from "../../constants/timeouts";
+import { UIMessages } from "../../constants/ui-messages";
 import { AccountStatusControls } from "../components/account-status-controls";
 import { OrganizationAccessSettings } from "../components/organization-access";
 import { SessionsPanel } from "../components/sessions-panel";
@@ -589,6 +590,30 @@ export class UsersPage extends BasePage {
   /** Cancel deletion from the dialog, leaving the user intact. */
   async cancelDeleteUser() {
     await this.deleteCancelButton.click();
+  }
+
+  /** The confirmation shown before a role is removed from the user on the Roles tab. */
+  get removeRoleDialog(): Locator {
+    return this.page.getByRole("dialog", { name: UIMessages.roleAssignmentRemoval.fromUserTitle });
+  }
+
+  /** Click the remove action of the role named `roleName` on the Roles tab. */
+  async clickRemoveRole(roleName: string) {
+    await this.page
+      .getByRole("button", { name: UIMessages.roleAssignmentRemoval.fromUserRemoveLabel(roleName), exact: true })
+      .click();
+  }
+
+  async confirmRemoveRole() {
+    await this.removeRoleDialog
+      .getByRole("button", { name: UIMessages.roleAssignmentRemoval.remove, exact: true })
+      .click();
+  }
+
+  async cancelRemoveRole() {
+    await this.removeRoleDialog
+      .getByRole("button", { name: UIMessages.roleAssignmentRemoval.cancel, exact: true })
+      .click();
   }
 
   private async fillIfVisible(locator: Locator, value?: string) {

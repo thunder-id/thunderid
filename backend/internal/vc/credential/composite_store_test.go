@@ -286,6 +286,35 @@ func (s *CompositeCredentialStoreTestSuite) TestListSummariesByProject() {
 	s.Error(err)
 }
 
+// The configurations outside projects merge across both stores, and a failing store fails the list.
+func (s *CompositeCredentialStoreTestSuite) TestListSummariesOutsideProjects() {
+	s.Require().NoError(s.dbStore.CreateCredentialConfiguration(s.ctx,
+		CredentialConfigurationDTO{ID: "db-1", Handle: "db-1", VCT: "v", OUID: "ou-1"}))
+	s.Require().NoError(s.dbStore.CreateCredentialConfiguration(s.ctx,
+		CredentialConfigurationDTO{ID: "db-2", Handle: "db-2", VCT: "v", OUID: "ou-1", ProjectID: "proj-1"}))
+	for _, dto := range []CredentialConfigurationDTO{
+		{ID: "file-1", Handle: "file-1", VCT: "v", OUID: "ou-1"},
+		{ID: "file-2", Handle: "file-2", VCT: "v", OUID: "ou-1", ProjectID: "proj-1"},
+	} {
+		s.Require().NoError((&credentialStorer{store: s.fileStore}).Create(dto.ID, &dto))
+	}
+
+	summaries, err := s.composite.ListCredentialConfigurationSummariesOutsideProjects(s.ctx)
+	s.Require().NoError(err)
+	s.Require().Len(summaries, 2)
+	s.ElementsMatch([]string{"db-1", "file-1"}, []string{summaries[0].ID, summaries[1].ID})
+
+	failing := newCredentialStoreInterfaceMock(s.T())
+	failing.EXPECT().ListCredentialConfigurationSummariesOutsideProjects(mock.Anything).
+		Return(nil, errors.New("boom")).Twice()
+	_, err = newCompositeCredentialStore(s.fileStore, failing).
+		ListCredentialConfigurationSummariesOutsideProjects(s.ctx)
+	s.Error(err)
+	_, err = newCompositeCredentialStore(failing, s.dbStore).
+		ListCredentialConfigurationSummariesOutsideProjects(s.ctx)
+	s.Error(err)
+}
+
 // A project's configurations are counted across both stores, and a failing store fails the count.
 func (s *CompositeCredentialStoreTestSuite) TestCountByProject() {
 	s.Require().NoError(s.dbStore.CreateCredentialConfiguration(s.ctx,

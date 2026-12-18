@@ -91,6 +91,12 @@ client.applications.update(current.id, current.toRequest().copy(description = "U
 
 A `ManagedUser` is a user record on the server, with `id`, `ouId`, `type`, `attributes`, and the resolved `display` value. It is a different type from `User`, which describes the signed-in user.
 
+An agent's `owner`, in `Agent`, `CreateAgentRequest`, and `UpdateAgentRequest`, is an `AgentOwner` with the owner's `id`, an `idType` (an `AgentOwnerIdType` value: `uuid`, `email`, or `mobile`, where `null` reads as `uuid`), and `isLocal` (`null` reads as `true`). A local owner is an entity of the same deployment, named by its entity ID.
+
+An agent's `kind` is set when it is created and never changes. A `null` kind marks an ordinary agent. `AgentKind.PERSONAL` (`personal-assistant`) marks a personal agent, which acts only for its owner: creating one requires `owner` to name a local user. `Agent.loginConsent.alwaysPrompt` asks for consent on every authorization, and the server defaults it to `true` for a personal agent and to `false` otherwise. The owner of a personal agent manages it through the [personal agent methods](../thunderid-client#personal-agents) of `ThunderIDClient`.
+
+An identity's `status.suspendedBy` lists who holds it suspended, read from `status.details.appliedBy`, and is empty unless the status is `SUSPENDED`. Its values are the `SuspensionAppliedBy` constants: `ORGANIZATION`, `OWNER` for the owner of a personal agent, and `CASCADE` for a suspension carried from the owner's own suspended account. Each party lifts only its own suspension. `accountLifecycleActions` and `rememberAccountLifecycle` take `status.details.appliedBy` as `appliedBy`: for an agent that only other parties hold suspended, they offer Suspend, for the organization's own suspension, instead of Unsuspend.
+
 ## Flows and Connections
 
 `client.flows` and `client.connections` read the flows and connections an organization unit works with. Pass `ouId` to scope a request to one organization unit, which is what a delegated admin needs.
@@ -225,6 +231,8 @@ fun Applications() {
 | Applications | `rememberGetApplications`, `rememberGetApplication` | `rememberCreateApplication`, `rememberUpdateApplication`, `rememberDeleteApplication` |
 | Users | `rememberGetUsers`, `rememberGetUser` | `rememberCreateUser`, `rememberUpdateUser`, `rememberDeleteUser` |
 | Agents | `rememberGetAgents`, `rememberGetAgent` | `rememberCreateAgent`, `rememberUpdateAgent`, `rememberDeleteAgent` |
+
+The package also holds the composables for the signed-in user's own agents, such as `rememberGetMeAgents`. They call `/users/me/agents` with the user's own access token and take no `fetcher`. See [Personal Agent Composables](../thunderid-client#personal-agent-composables).
 
 A single-resource query does not load while its `id` is `null`. A successful mutation refetches the queries it changed: a create or delete refetches the resource's list queries, and an update also refetches the query for that resource. Mutations produce no snackbar or log entry.
 

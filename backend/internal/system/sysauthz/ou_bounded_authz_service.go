@@ -5,7 +5,6 @@ package sysauthz
 
 import (
 	"context"
-	"slices"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 
@@ -68,21 +67,24 @@ func (s *ouBoundedAuthzService) IsActionAllowed(ctx context.Context, action secu
 		return true, nil
 	}
 
-	// Some actions reach a data plane only through import, never from a token.
-	if isImportOnlyAction(action, actionCtx) {
-		if logger.IsDebugEnabled() {
-			logger.Debug(ctx, "Authorization denied: action allowed only through import",
-				log.String("action", string(action)),
-				log.MaskedString("subject", subject))
-		}
-		return false, nil
-	}
-
+	// A token with a permission scoped to an organization unit is allowed by the policies below when the
+	// action targets that unit, and the root system permission is accepted for every unit.
 	// TODO: The root system permission reaches every organization unit until every management API
 	// supports OU-bounded authorization. Remove this then, so the permission is confined to the token's
 	// organization unit like every other one.
 	if security.HasSystemPermission(security.GetPermissions(ctx)) {
 		return true, nil
+	}
+
+	// A unit with no parent lies outside every organization unit's boundary, so only the root system
+	// permission creates one.
+	if isRootOUCreation(action, actionCtx) {
+		if logger.IsDebugEnabled() {
+			logger.Debug(ctx, "Authorization denied: a root organization unit needs the system permission",
+				log.String("action", string(action)),
+				log.MaskedString("subject", subject))
+		}
+		return false, nil
 	}
 
 	allowed, svcErr := isActionAllowedByPolicies(ctx, s.policies, action, actionCtx)
@@ -150,45 +152,7 @@ func (s *ouBoundedAuthzService) SetOUHierarchyResolver(resolver OUHierarchyResol
 	s.policies.ouWritePolicy = &ouChildPolicy{resolver: resolver}
 }
 
-// importOnlyRule reports whether an action, in its context, reaches a data plane only through import.
-type importOnlyRule func(action security.Action, actionCtx *ActionContext) bool
-
-// importOnlyActions are the rules for actions a data plane accepts only through import, never from a
-// token.
-var importOnlyActions = []importOnlyRule{
-	isRootOUCreation,
-	isDeploymentWideWrite,
-}
-
-// deploymentWideWrites are the writes to resources that belong to no organization unit and apply to
-// the whole deployment.
-var deploymentWideWrites = []security.Action{
-	security.ActionCreateDesign,
-	security.ActionUpdateDesign,
-	security.ActionDeleteDesign,
-	security.ActionCreateI18n,
-	security.ActionUpdateI18n,
-	security.ActionDeleteI18n,
-	security.ActionUpdateServerConfig,
-	security.ActionCreateAuthzDetail,
-	security.ActionUpdateAuthzDetail,
-	security.ActionDeleteAuthzDetail,
-}
-
-// isImportOnlyAction reports whether the action may reach a data plane only through import.
-func isImportOnlyAction(action security.Action, actionCtx *ActionContext) bool {
-	return slices.ContainsFunc(importOnlyActions, func(isImportOnly importOnlyRule) bool {
-		return isImportOnly(action, actionCtx)
-	})
-}
-
 // isRootOUCreation reports whether the action creates an organization unit with no parent.
 func isRootOUCreation(action security.Action, actionCtx *ActionContext) bool {
 	return action == security.ActionCreateOU && actionCtx != nil && actionCtx.OUID == ""
-}
-
-// isDeploymentWideWrite reports whether the action writes a resource that applies to the whole
-// deployment.
-func isDeploymentWideWrite(action security.Action, _ *ActionContext) bool {
-	return slices.Contains(deploymentWideWrites, action)
 }

@@ -68,75 +68,70 @@ func (ts *ControlPlaneTestSuite) TestOUTypesAreManagedOnTheControlPlane() {
 	ts.Equal(http.StatusNotFound, status)
 }
 
-// An organization unit type the Control Plane deploys reaches the Data Plane with its organization unit,
-// and is read-only there. A later version without them removes both.
+// An organization unit type in a version captured from the default gateway reaches the gateway the version is
+// deployed to with its organization unit, and is read-only there. A later version without them removes both.
 //
-// The Data Plane is shared with the suite's other tests, so each apply sends only the test's own unit and
-// type, leaving the rest of the Data Plane alone.
+// The gateway is shared with the suite's other tests, so each apply sends only the test's own unit and type,
+// leaving the rest of the gateway alone.
 func (ts *ControlPlaneTestSuite) TestOUTypesAreDeployedToTheDataPlane() {
-	gatewayID := ts.registerDataPlane()
-	ouID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
-		Handle: unique("deployed-ou-type"), Name: "Deployed organization unit type", ProjectID: defaultProjectID,
-	})
-	ts.Require().NoError(err)
-	defer func() { _ = testutils.DeleteOrganizationUnit(ouID) }()
+	ts.registerSource()
+	gatewayID := ts.registerTarget()
+	ouID := ts.authorUnit("deployed-ou-type")
 	handle := unique("deployed-ou-type")
 	var created ouTypeResponse
-	status, raw := ts.call(http.MethodPost, "/organization-unit-types", map[string]any{
+	status, raw := ts.callAtSource(http.MethodPost, "/organization-unit-types", map[string]any{
 		"handle": handle, "displayName": "Deployed", "ouId": ouID,
 		"schema": map[string]any{"region": map[string]any{"type": "string"}},
 	}, &created)
 	ts.Require().Equal(http.StatusCreated, status, string(raw))
 	typeDeleted := false
-	defer func() {
+	ts.T().Cleanup(func() {
 		if !typeDeleted {
-			ts.call(http.MethodDelete, "/organization-unit-types/"+created.ID, nil, nil)
+			ts.callAtSource(http.MethodDelete, "/organization-unit-types/"+created.ID, nil, nil)
 		}
-	}()
+	})
 	selection := []string{"organization_unit/" + ouID, "ou_type/" + created.ID}
 
-	var withType, withoutType struct {
-		Version string `json:"version"`
-	}
-	status, raw = ts.call(http.MethodPost, "/configuration-versions", map[string]any{"note": "with the type"},
-		&withType)
-	ts.Require().Contains([]int{http.StatusCreated, http.StatusOK}, status, string(raw))
-	status, raw = ts.call(http.MethodDelete, "/organization-unit-types/"+created.ID, nil, nil)
+	withType := ts.captureVersion("with the type",
+		map[string]any{"organizationUnits": []string{ouID}, "ouTypes": []string{created.ID}})
+	status, raw = ts.callAtSource(http.MethodDelete, "/organization-unit-types/"+created.ID, nil, nil)
 	ts.Require().Equal(http.StatusNoContent, status, string(raw))
 	typeDeleted = true
-	ts.Require().NoError(testutils.DeleteOrganizationUnit(ouID))
-	status, raw = ts.call(http.MethodPost, "/configuration-versions", map[string]any{"note": "without the type"},
-		&withoutType)
-	ts.Require().Contains([]int{http.StatusCreated, http.StatusOK}, status, string(raw))
+	ts.atSource(func() { ts.Require().NoError(testutils.DeleteOrganizationUnit(ouID)) })
+	withoutType := ts.captureVersion("without the type", nil)
 
 	var applied struct {
 		Recorded bool `json:"recorded"`
 		Import   any  `json:"import"`
 	}
-	status, raw = ts.call(http.MethodPost, "/gateways/"+gatewayID+"/apply",
-		map[string]any{"version": withType.Version, "selection": selection}, &applied)
+	status, raw = ts.applyToTarget(gatewayID, map[string]any{"version": withType, "selection": selection}, &applied)
 	ts.Require().Equal(http.StatusOK, status, string(raw))
 	ts.Require().True(applied.Recorded, "the apply was not recorded: %s", raw)
 	held := ts.masterOf(gatewayID)
 	ts.Zero(held.Summary.Failed, "the data plane refused something: %v", applied.Import)
 	ts.Equal(2, held.Summary.Deployed)
 
-	// The management key reaches only the import, so the Data Plane is read through it: a plain import
-	// that changes the deployed type is refused, which shows the type is there and read-only.
+	// The management key reaches only the import, so the gateway is read through it: a plain import that
+	// changes the deployed type is refused, which shows the type is there and read-only.
 	document := fmt.Sprintf("resource_type: ou_type\nid: %s\nhandle: %s\ndisplayName: Changed\nouId: %s\n"+
 		"schema:\n  region:\n    type: string\n", created.ID, handle, ouID)
-	outcome := ts.importToDataPlane(document)
+	status, raw = ts.toTarget(http.MethodPost, "/import", map[string]any{
+		"content": document, "options": map[string]any{"target": "runtime", "continueOnError": true},
+	})
+	ts.Require().Equal(http.StatusOK, status, string(raw))
+	var outcome importOutcome
+	ts.Require().NoError(json.Unmarshal(raw, &outcome), string(raw))
 	ts.Require().Len(outcome.Results, 1, "%+v", outcome.Results)
 	ts.Equal("failed", outcome.Results[0].Status)
 	ts.Equal("OUT-1011", outcome.Results[0].Code, "%+v", outcome.Results)
 
-	status, raw = ts.call(http.MethodPost, "/gateways/"+gatewayID+"/apply",
-		map[string]any{"version": withoutType.Version, "selection": selection}, &applied)
+	status, raw = ts.applyToTarget(gatewayID, map[string]any{"version": withoutType, "selection": selection},
+		&applied)
 	ts.Require().Equal(http.StatusOK, status, string(raw))
 	held = ts.masterOf(gatewayID)
 	ts.Zero(held.Summary.Failed, "the data plane refused something: %v", applied.Import)
 	ts.Equal(2, held.Summary.Removed)
-	status, raw = ts.toDataPlane(http.MethodPost, "/import", map[string]any{
+	status, raw = ts.toTarget(http.MethodPost, "/import", map[string]any{
 		"content": document, "dryRun": true, "options": map[string]any{"target": "runtime"},
 	})
 	ts.Require().Equal(http.StatusOK, status, string(raw))

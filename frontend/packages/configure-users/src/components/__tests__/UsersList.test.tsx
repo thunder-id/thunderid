@@ -1,7 +1,8 @@
 // Copyright 2025-2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {CapabilitiesProvider, ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
+import {CapabilitiesProvider} from '@thunderid/contexts';
 import {render, screen, waitFor, userEvent} from '@thunderid/test-utils';
 import type * as OxygenUI from '@wso2/oxygen-ui';
 import {DataGrid} from '@wso2/oxygen-ui';
@@ -522,7 +523,7 @@ describe('UsersList', () => {
     });
   });
 
-  it('renders empty grid when no data', async () => {
+  it('renders the empty notice in place of the grid when no data', async () => {
     mockUseGetUsers.mockReturnValue({
       data: {
         totalResults: 0,
@@ -537,9 +538,9 @@ describe('UsersList', () => {
     render(<UsersList />);
 
     await waitFor(() => {
-      const grid = screen.getByTestId('data-grid');
-      expect(grid).toBeInTheDocument();
+      expect(screen.getByRole('heading', {level: 2})).toBeInTheDocument();
     });
+    expect(screen.queryByTestId('data-grid')).not.toBeInTheDocument();
   });
 
   it('falls back to user ID when display is not set', async () => {

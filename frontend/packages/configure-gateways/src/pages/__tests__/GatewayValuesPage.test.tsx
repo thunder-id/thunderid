@@ -75,7 +75,7 @@ beforeEach(() => {
 });
 
 describe('GatewayValuesPage', () => {
-  it('shows the missing values first and open, and lists what the gateway holds a page at a time', async () => {
+  it('shows the missing values first and open, and lists what the runtime holds a page at a time', async () => {
     render(<GatewayValuesPage />);
 
     expect(await screen.findByText('Configure Dev')).toBeInTheDocument();
@@ -124,19 +124,19 @@ describe('GatewayValuesPage', () => {
           kind: 'variable',
           resourceType: 'application',
           resourceId: '01900000-0000-7000-8000-0000000000f1',
-          resourceName: 'Admin Console',
+          resourceName: 'Platform App',
           field: 'clientId',
         },
       ],
     };
     routes['GET /gateways/gw-dev/variables'] = page('variables', [
-      {name: adminConsole, value: 'ADMIN_CONSOLE'},
+      {name: adminConsole, value: 'PLATFORM_APP'},
       {name: 'LEFTOVER', value: 'x'},
     ]);
     render(<GatewayValuesPage />);
 
     const list = await screen.findByTestId('values-list-variable');
-    expect(await within(list).findByText('Application: Admin Console')).toBeInTheDocument();
+    expect(await within(list).findByText('Application: Platform App')).toBeInTheDocument();
     expect(within(list).getByText('Client ID')).toBeInTheDocument();
     expect(within(list).getByText(adminConsole)).toBeInTheDocument();
     expect(within(list).getByText('Not used by the running version')).toBeInTheDocument();
@@ -155,7 +155,7 @@ describe('GatewayValuesPage', () => {
           name: redirectUris,
           kind: 'variable',
           resourceType: 'application',
-          resourceName: 'Admin Console',
+          resourceName: 'Platform App',
           field: 'redirectUris',
           list: true,
         },
@@ -192,7 +192,7 @@ describe('GatewayValuesPage', () => {
     const derived = 'APPLICATION__019000000000700080000000000000F1__CLIENT_ID';
     routes['GET /gateways/gw-dev/applied-version'] = {gatewayId: 'gw-dev'};
     routes['GET /gateways/gw-dev/variables'] = page('variables', [
-      {name: derived, value: 'ADMIN_CONSOLE'},
+      {name: derived, value: 'PLATFORM_APP'},
       {name: 'LEFTOVER', value: 'x'},
     ]);
     render(<GatewayValuesPage />);
@@ -326,13 +326,13 @@ describe('GatewayValuesPage', () => {
           kind: 'variable',
           resourceType: 'application',
           resourceId: hiddenID,
-          resourceName: 'Admin Console',
+          resourceName: 'Platform App',
           field: 'clientId',
         },
       ],
     };
     routes['GET /gateways/gw-dev/variables'] = page('variables', [
-      {name: hiddenName, value: 'admin-console-client'},
+      {name: hiddenName, value: 'platform-app-client'},
       {name: 'LEFTOVER', value: 'x'},
     ]);
     http = fakeHttp(routes);
@@ -347,8 +347,8 @@ describe('GatewayValuesPage', () => {
     expect(within(list).queryByText(hiddenName)).not.toBeInTheDocument();
     expect(within(list).queryByText(/Application · Client ID/)).not.toBeInTheDocument();
     expect(within(list).queryByText(/Client ID/)).not.toBeInTheDocument();
-    expect(within(list).queryByText('admin-console-client')).not.toBeInTheDocument();
-    expect(within(list).queryByText(/Admin Console/)).not.toBeInTheDocument();
+    expect(within(list).queryByText('platform-app-client')).not.toBeInTheDocument();
+    expect(within(list).queryByText(/Platform App/)).not.toBeInTheDocument();
     expect(within(list).queryByText(/0198F3A1|0198f3a1/i)).not.toBeInTheDocument();
     expect(within(list).queryByRole('button', {name: new RegExp(hiddenName)})).not.toBeInTheDocument();
     expect(within(list).getByRole('button', {name: 'Edit LEFTOVER'})).toBeInTheDocument();
@@ -365,7 +365,7 @@ describe('GatewayValuesPage', () => {
           kind: 'variable',
           resourceType: 'application',
           resourceId: 'app-admin',
-          resourceName: 'Admin Console',
+          resourceName: 'Platform App',
           field: 'clientId',
         },
         {
@@ -373,7 +373,7 @@ describe('GatewayValuesPage', () => {
           kind: 'variable',
           resourceType: 'application',
           resourceId: 'app-admin',
-          resourceName: 'Admin Console',
+          resourceName: 'Platform App',
           field: 'redirectUris',
         },
         {
@@ -396,10 +396,10 @@ describe('GatewayValuesPage', () => {
     expect(await screen.findByText('SHARED_URL')).toBeInTheDocument();
     expect(screen.getByText(/Orders/)).toBeInTheDocument();
     expect(screen.queryByText('ADMIN_CLIENT_ID')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Admin Console/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Platform App/)).not.toBeInTheDocument();
   });
 
-  it('pages through what the gateway holds on the server, asking for each page by limit and offset', async () => {
+  it('pages through what the runtime holds on the server, asking for each page by limit and offset', async () => {
     routes['GET /gateways/gw-dev/variables'] = page(
       'variables',
       Array.from({length: 30}, (_, index) => ({name: `VALUE_${String(index).padStart(2, '0')}`, value: `v${index}`})),

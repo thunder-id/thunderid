@@ -444,60 +444,10 @@ func (ts *ActorTokenTestSuite) TestActorToken_UntrustedIssuer_InvalidRequest() {
 	ts.Contains(body["error_description"], "actor_token issuer is not registered")
 }
 
-// currentJWTLeeway reads the live jwt.leeway value, falling back to the default.json default (30) if
-// deployment.yaml does not currently override it.
-func currentJWTLeeway() (int64, error) {
-	raw, err := testutils.ReadDeploymentConfigKey("jwt")
-	if err != nil {
-		return 0, err
-	}
-	if m, ok := raw.(map[string]interface{}); ok {
-		if v, ok := m["leeway"].(int); ok {
-			return int64(v), nil
-		}
-	}
-	return 30, nil
-}
-
-// setJWTLeeway safely overrides jwt.leeway, preserving every other jwt setting: PatchDeploymentConfig
-// replaces a top-level key wholesale, so the full existing "jwt" section must be read and only the
-// one nested field changed before writing it back.
-func setJWTLeeway(seconds int64) error {
-	raw, err := testutils.ReadDeploymentConfigKey("jwt")
-	if err != nil {
-		return err
-	}
-	jwtSection, _ := raw.(map[string]interface{})
-	if jwtSection == nil {
-		jwtSection = make(map[string]interface{})
-	}
-	jwtSection["leeway"] = seconds
-	return testutils.PatchDeploymentConfig(map[string]interface{}{"jwt": jwtSection})
-}
-
 // TestActorToken_Expired_InvalidRequest verifies that an expired actor_token is rejected as
-// invalid_request, distinct from the generic "Invalid actor_token" and untrusted-issuer errors.
-//
-// The server tolerates jwt.leeway beyond exp before treating a token as expired, so the wait to clear
-// expiry must cover validityPeriod + leeway. The default leeway (30s) would make that wait long and
-// keep it pinned to whatever the default happens to be, so this test temporarily shrinks leeway via a
-// server restart, restoring the original value in a deferred cleanup regardless of outcome.
+// invalid_request, distinct from the generic "Invalid actor_token" and untrusted-issuer errors. A token
+// this server issued expires at its exp, so it is refused while still inside jwt.leeway.
 func (ts *ActorTokenTestSuite) TestActorToken_Expired_InvalidRequest() {
-	const shortLeewaySeconds = int64(2)
-	originalLeeway, err := currentJWTLeeway()
-	ts.Require().NoError(err, "Failed to read current JWT leeway")
-	ts.Require().NoError(setJWTLeeway(shortLeewaySeconds), "Failed to shrink JWT leeway")
-	// Registered immediately after the config mutation succeeds, before the restart/token calls below
-	// that could fail via Require and abort the test: otherwise a failure there would leave the
-	// shrunk leeway in place for every test that runs afterward.
-	defer func() {
-		ts.Assert().NoError(setJWTLeeway(originalLeeway), "Failed to restore JWT leeway")
-		ts.Assert().NoError(testutils.RestartServer(), "Failed to restart server after leeway restore")
-		ts.Assert().NoError(testutils.ObtainAdminAccessToken(), "Failed to re-obtain admin token after restore")
-	}()
-	ts.Require().NoError(testutils.RestartServer(), "Failed to restart server with shrunk JWT leeway")
-	ts.Require().NoError(testutils.ObtainAdminAccessToken(), "Failed to re-obtain admin token after restart")
-
 	subjectToken := ts.obtainAccessTokenAs(
 		actorTokenIssuerClientID, actorTokenIssuerClientSecret, actorTokenSubjectUsername, actorTokenSubjectPassword)
 
@@ -523,8 +473,7 @@ func (ts *ActorTokenTestSuite) TestActorToken_Expired_InvalidRequest() {
 		"actor_token_short_lived_client", "actor_token_short_lived_secret",
 		actorTokenActorUsername, actorTokenActorPassword)
 
-	// Wait must clear validityPeriod + the (now shrunk) leeway, plus a small buffer.
-	time.Sleep(time.Duration(shortValidityPeriodSeconds+shortLeewaySeconds+1) * time.Second)
+	time.Sleep(time.Duration(shortValidityPeriodSeconds+1) * time.Second)
 
 	form := exchangeParams(subjectToken)
 	form.Set("actor_token", expiringActorToken)

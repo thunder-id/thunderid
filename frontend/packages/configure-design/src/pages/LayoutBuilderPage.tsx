@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {BuilderLayout, BuilderStaticPanel, DocumentTitle} from '@thunderid/components';
-import {useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useGetThemes, useGetTheme, type Stylesheet} from '@thunderid/design';
 import {Autocomplete, Box, Button, IconButton, TextField, Tooltip, Typography, useColorScheme} from '@wso2/oxygen-ui';
 import {ArrowLeft, Crosshair, Layers, Save} from '@wso2/oxygen-ui-icons-react';
@@ -65,7 +66,7 @@ export default function LayoutBuilderPage(): JSX.Element {
   }, []);
 
   // Theme selector for preview
-  const {data: themesData} = useGetThemes();
+  const {data: themesData} = useGetThemes({includeAll: true, fetchAllPages: true});
   const themeOptions = themesData?.themes ?? [];
   const [selectedThemeId, setSelectedThemeId] = useState<string | null>(null);
   const resolvedThemeId = selectedThemeId ?? themeOptions[0]?.id ?? null;

@@ -425,7 +425,9 @@ function New-SelfSignedCertPair {
     param(
         [string]$CertFile,
         [string]$KeyFile,
-        [string]$Algo
+        [string]$Algo,
+        # Adds a URI SAN, so the server URL a credential names as its issuer is bound to the certificate that signs it.
+        [string]$Uri
     )
     if ((Test-Path $CertFile) -and (Test-Path $KeyFile)) {
         return
@@ -435,6 +437,9 @@ function New-SelfSignedCertPair {
     $san = New-Object System.Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder
     $san.AddDnsName("localhost")
     $san.AddIpAddress([System.Net.IPAddress]::Parse("127.0.0.1"))
+    if ($Uri) {
+        $san.AddUri([System.Uri]$Uri)
+    }
 
     if ($Algo -eq 'ecdsa') {
         $key = [System.Security.Cryptography.ECDsa]::Create([System.Security.Cryptography.ECCurve+NamedCurves]::nistP256)
@@ -477,7 +482,7 @@ function Set-Certificates {
 
     New-SelfSignedCertPair -CertFile (Join-Path $certDir "server.cert") -KeyFile (Join-Path $certDir "server.key") -Algo rsa
     New-SelfSignedCertPair -CertFile (Join-Path $certDir "signing.cert") -KeyFile (Join-Path $certDir "signing.key") -Algo rsa
-    New-SelfSignedCertPair -CertFile (Join-Path $certDir "ecdsa-signing.cert") -KeyFile (Join-Path $certDir "ecdsa-signing.key") -Algo ecdsa
+    New-SelfSignedCertPair -CertFile (Join-Path $certDir "ecdsa-signing.cert") -KeyFile (Join-Path $certDir "ecdsa-signing.key") -Algo ecdsa -Uri $PUBLIC_URL
 
     $cryptoKey = Join-Path $certDir "crypto.key"
     if (-not (Test-Path $cryptoKey)) {
@@ -533,7 +538,6 @@ Read-Config | Out-Null
 # Configure the admin password and Direct Auth Secret before bootstrap so both are ready to use.
 Set-AdminPassword
 Set-DirectAuthSecret
-Set-Certificates
 
 # Construct base URL (internal API endpoint)
 $BASE_URL = "$($script:PROTOCOL)://$($script:HOSTNAME):$($script:PORT)"
@@ -541,6 +545,9 @@ $script:API_BASE = $BASE_URL
 
 # Construct public URL (external/redirect URLs), strip trailing slash to avoid double slashes in paths
 $PUBLIC_URL = if ($script:PUBLIC_URL) { $script:PUBLIC_URL.TrimEnd('/') } else { $BASE_URL }
+
+# The credential signing certificate names the public URL, so it is generated once that is known.
+Set-Certificates
 
 # Export environment variables for bootstrap scripts
 $env:API_BASE = $BASE_URL

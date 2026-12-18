@@ -19,27 +19,61 @@ A resource deployed from the control plane keeps the `projectId` it was authored
 
 ### What a Project Holds
 
-Each project has an ID, a `handle` that is unique across the control plane and cannot change, a `displayName`, and an optional `description`.
+Each project has an ID, a `handle` that is unique across the control plane and cannot change, a `displayName`, an optional `description`, and the resource types it manages, `managedTypes`.
 
-A resource joins a project through its `projectId`. On the control plane, some resource types always belong to a project, some can belong to a project or to none, and the rest never belong to one:
+A resource joins a project through its `projectId`. A resource without a `projectId` belongs to no project and stays at the organization level. Connections, user types, agent types, translations, and server configuration never belong to a project.
+
+How the other resource types use projects depends on the `project.required` setting of the control plane. See [Project Configuration](../deployment/configuration.mdx#project-configuration).
+
+### Optional Projects
+
+By default, `project.required` is `false`. Every resource can live at the organization level, and a project manages only the resource types you choose for it:
+
+| Managed type | Resources |
+|---|---|
+| `app` | Applications |
+| `agent` | Agents |
+| `rs` | Resource servers |
+| `authzdetail` | Intents |
+| `role` | Roles |
+| `flow` | Flows |
+| `vc` | Credential configurations and presentation definitions |
+| `user` | Users |
+| `group` | Groups |
+| `ou` | Organization units |
+| `design` | Themes and layouts |
+| `notificationtemplate` | Notification templates |
+
+Inside a project, the Console shows the types the project manages under **Managed in this project**. Every other type comes from the organization. A project created without managed types manages none. You can add a type at any time, but you can remove one only while the project has no resources of that type. See [Change the Resources a Project Manages](../guides/projects/manage-projects.mdx#change-the-resources-a-project-manages).
+
+### Required Projects
+
+When `project.required` is `true`, every project manages every resource type, and some types belong to a project in every case:
 
 | Belongs to | Resources |
 |---|---|
 | Always a project | Applications, agents, flows, themes, layouts, notification templates, intents, credential configurations, presentation definitions, and every organization unit other than the system organization unit. |
 | A project, or no project | Users, groups, roles, and resource servers. |
-| Never a project | Connections, user types, agent types, translations, and server configuration. |
+
+A request that creates a resource of the first group without a `projectId` fails, and so does a declarative resource file that leaves `projectId` out. Declarative theme, flow, application, and agent files are the exceptions: their loaders do not check `projectId`, so such a file without it still loads, outside every project. A flow file without `projectId` must name its organization unit with `ouId` or `ouHandle`. See [Scope Themes to a Project](../guides/design/themes.mdx#scope-themes-to-a-project).
 
 A user, group, role, or resource server created without a `projectId` belongs to no project, so the ones created before projects existed stay outside every project. The Console lists such groups, roles, and resource servers under **Shared by all projects**. Which organization units can use a user, role, or resource server still follows its organization unit and sharing policy. A group is never shared, so only its own organization unit uses it. For the rules of each resource type, see its guide, for example [Scope Applications to a Project](../guides/applications/manage-applications.mdx#scope-applications-to-a-project).
 
+### Lists Outside a Project
+
+When projects are optional, a list request without `projectId`, such as `GET /applications`, leaves out the resources of projects, so the organization's pages show only the resources at the organization level. Add `includeAll=true` to list the resources of every project as well. A data plane lists the same way, so the resources of projects deployed to it are left out unless you add `includeAll=true`. When `project.required` is `true`, such a request lists the resources of every project, except for users, groups, roles and resource servers, which still leave out the ones in projects unless you add `includeAll=true`. A list narrowed to an organization unit, or made by a caller who can list only some organization units, still includes the resources of projects in those organization units.
+
 ### The Default Project
 
-The control plane creates a project named **Default**, with the handle `default`, during setup. The built-in flows, themes, the **Centered** layout, and the built-in notification templates belong to it. Configuration that every project uses, such as the built-in templates that flows find by handle, stays in the **Default** project, so deploy it to a gateway before the projects that depend on it.
+When `project.required` is `true`, the control plane creates a project named **Default**, with the handle `default`, during setup. The built-in flows, themes, the **Centered** layout, and the built-in notification templates belong to it. Configuration that every project uses, such as the built-in templates that flows find by handle, stays in the **Default** project, so deploy it to a gateway before the projects that depend on it.
+
+When `project.required` is `false`, setup creates no project, and the built-in resources stay at the organization level.
 
 ### Projects and Organization Units
 
 Every project includes the system organization unit, the organization unit with the handle `default` that belongs to no project. A project can also own organization units: root organization units and children of the system organization unit, together with their descendants. These model the organizations your product serves, such as the business customers of a B2B application.
 
-Any other resource in a project that has an organization unit, such as an application, user, or flow, is placed in the system organization unit or in one of the project's own organization units. Themes, layouts, and intents have no organization unit. A resource created without an organization unit goes to the system organization unit. A request that places a project's resource in an organization unit of another project, or in one of no project other than the system organization unit, is refused. See [Organization Units in Projects](../guides/organization-units/manage-organization-units.mdx#organization-units-in-projects).
+Any other resource in a project that has an organization unit, such as an application, user, or flow, can be placed in any organization unit: the system organization unit, one of the project's own, one at the organization level, or one of another project. Themes, layouts, and intents have no organization unit. A resource created without an organization unit goes to the system organization unit. A request that places a project's resource in an organization unit that does not exist is refused. See [Organization Units in Projects](../guides/organization-units/manage-organization-units.mdx#organization-units-in-projects).
 
 All projects share the system organization unit, so names that are unique per organization unit are unique across projects there. A role or group in the system organization unit cannot take the name of another project's role or group in it.
 
@@ -57,7 +91,7 @@ The control plane can compare, deploy, sync, and roll back one project at a time
 
 - **One product or team per project**: keep the applications, agents, and flows of each product in its own project, so they are listed and deployed apart from those of other products. A project is not an access boundary: the project and resource permissions apply to every project.
 - **One release pipeline per project**: deploy, promote, and roll back each project through its gateways on its own schedule. A deploy can also carry shared changes, and a project's resource that other projects use, such as a notification template of the **Default** project, changes for them too.
-- **A single product**: keep everything in the **Default** project. A deployment that does not need separation does not need more than one project.
+- **A single product**: keep everything at the organization level, or, when projects are required, in the **Default** project. A deployment that does not need separation does not need more than one project.
 
 ## Related
 

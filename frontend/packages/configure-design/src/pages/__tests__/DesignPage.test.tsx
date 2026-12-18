@@ -1,7 +1,8 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {CapabilitiesProvider, ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
+import {CapabilitiesProvider} from '@thunderid/contexts';
 import {fireEvent, render, screen, waitFor} from '@thunderid/test-utils';
 import {describe, it, expect, vi, beforeEach} from 'vitest';
 import DesignPage from '../DesignPage';
@@ -102,7 +103,7 @@ describe('DesignPage', () => {
     render(<DesignPage />);
 
     expect(screen.getByText('Centered')).toBeInTheDocument();
-    expect(mockUseGetLayouts).toHaveBeenCalledWith({projectId: undefined});
+    expect(mockUseGetLayouts).toHaveBeenCalledWith({projectId: undefined, includeAll: true});
   });
 
   it('sets the document title', async () => {
@@ -303,6 +304,6 @@ describe('DesignPage', () => {
   it('lists every theme outside a project', () => {
     render(<DesignPage />);
 
-    expect(themesParams).toEqual({projectId: undefined});
+    expect(themesParams).toEqual({projectId: undefined, includeAll: true});
   });
 });

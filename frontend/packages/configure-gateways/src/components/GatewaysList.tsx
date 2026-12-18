@@ -1,13 +1,13 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {EditOrViewAction, QueryErrorNotice} from '@thunderid/components';
+import {EditOrViewAction, type EmptyListActionProps, EmptyListNotice, QueryErrorNotice} from '@thunderid/components';
 import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useDataGridLocaleText} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {Chip, DataGrid, IconButton, ListingTable, Stack, Tooltip, Typography} from '@wso2/oxygen-ui';
 import {Trash2} from '@wso2/oxygen-ui-icons-react';
-import {useCallback, useMemo, useState, type JSX} from 'react';
+import {useCallback, useMemo, useState, type JSX, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import GatewayDeleteDialog from './GatewayDeleteDialog';
@@ -17,7 +17,10 @@ import useGatewayRoutes from '../hooks/useGatewayRoutes';
 import type {Gateway} from '../models/gateway';
 import formatTimestamp from '../utils/formatTimestamp';
 
-export default function GatewaysList(): JSX.Element {
+export default function GatewaysList({
+  emptyAction = undefined,
+  onEmptyChange = undefined,
+}: EmptyListActionProps): JSX.Element {
   const navigate = useNavigate();
   const routes = useGatewayRoutes();
   const {t} = useTranslation();
@@ -33,7 +36,7 @@ export default function GatewaysList(): JSX.Element {
       (async (): Promise<void> => {
         await navigate(routes.detail(id));
       })().catch((err: unknown) => {
-        logger.error('Failed to navigate to gateway detail', {error: err});
+        logger.error('Failed to navigate to runtime detail', {error: err});
       });
     },
     [navigate, routes, logger],
@@ -47,8 +50,8 @@ export default function GatewaysList(): JSX.Element {
         flex: 1,
         minWidth: 180,
         renderCell: (params: DataGrid.GridRenderCellParams<Gateway>) => (
-          <Stack direction="row" spacing={1} alignItems="center" sx={{height: '100%'}}>
-            <Typography variant="body2" fontWeight={500}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', height: '100%'}}>
+            <Typography variant="body2" sx={{fontWeight: 500}}>
               {params.row.name}
             </Typography>
             {params.row.isDefault && (
@@ -63,7 +66,7 @@ export default function GatewaysList(): JSX.Element {
         flex: 1.5,
         minWidth: 240,
         renderCell: (params: DataGrid.GridRenderCellParams<Gateway>) => (
-          <Typography variant="body2" color="text.secondary" sx={{fontFamily: 'monospace', fontSize: '0.8rem'}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', fontFamily: 'monospace', fontSize: '0.8rem'}}>
             {params.row.baseUrl}
           </Typography>
         ),
@@ -73,7 +76,7 @@ export default function GatewaysList(): JSX.Element {
         headerName: t('gateways:list.columns.createdAt', 'Created'),
         width: 200,
         renderCell: (params: DataGrid.GridRenderCellParams<Gateway>) => (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {formatTimestamp(params.row.createdAt)}
           </Typography>
         ),
@@ -112,6 +115,14 @@ export default function GatewaysList(): JSX.Element {
     [can, t, openDetail],
   );
 
+  // An empty list shows what is missing and why it is useful, in place of an empty grid.
+  const isEmpty = !isLoading && !error && !data?.length;
+
+  // The page hides its own create action while the empty notice offers it.
+  useEffect(() => {
+    onEmptyChange?.(isEmpty);
+  }, [isEmpty, onEmptyChange]);
+
   // A refetch that fails keeps the gateways already read, so the list stays and says so above it.
   if (error && !data) {
     return (
@@ -119,7 +130,7 @@ export default function GatewaysList(): JSX.Element {
         error={error}
         t={tForErrors}
         variant="block"
-        title={t('gateways:list.error', 'Failed to load gateways')}
+        title={t('gateways:list.error', 'Failed to load runtimes')}
         onRetry={() => void refetch()}
       />
     );
@@ -128,26 +139,34 @@ export default function GatewaysList(): JSX.Element {
   return (
     <>
       {error && <QueryErrorNotice error={error} t={tForErrors} variant="inline" onRetry={() => void refetch()} />}
-      <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
-        <ListingTable.Container disablePaper>
-          <ListingTable.DataGrid
-            rows={data ?? []}
-            columns={columns}
-            getRowId={(row) => (row as Gateway).id}
-            onRowClick={(params) => openDetail((params.row as Gateway).id)}
-            disableRowSelectionOnClick
-            disableColumnFilter
-            localeText={{
-              ...dataGridLocaleText,
-              noRowsLabel: t('gateways:list.empty', 'No gateways are registered yet.'),
-            }}
-            initialState={{pagination: {paginationModel: {pageSize: 10}}}}
-            pageSizeOptions={[5, 10, 25]}
-            autoHeight
-            sx={{'& .MuiDataGrid-row': {cursor: 'pointer'}}}
-          />
-        </ListingTable.Container>
-      </ListingTable.Provider>
+      {isEmpty ? (
+        <EmptyListNotice
+          action={emptyAction}
+          title={t('gateways:listing.empty.title', 'No runtimes yet')}
+          description={t('gateways:listing.empty.description', 'Register a runtime so this console can administer it.')}
+        />
+      ) : (
+        <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
+          <ListingTable.Container disablePaper>
+            <ListingTable.DataGrid
+              rows={data ?? []}
+              columns={columns}
+              getRowId={(row) => (row as Gateway).id}
+              onRowClick={(params) => openDetail((params.row as Gateway).id)}
+              disableRowSelectionOnClick
+              disableColumnFilter
+              localeText={{
+                ...dataGridLocaleText,
+                noRowsLabel: t('gateways:list.empty', 'No runtimes are registered yet.'),
+              }}
+              initialState={{pagination: {paginationModel: {pageSize: 10}}}}
+              pageSizeOptions={[5, 10, 25]}
+              autoHeight
+              sx={{'& .MuiDataGrid-row': {cursor: 'pointer'}}}
+            />
+          </ListingTable.Container>
+        </ListingTable.Provider>
+      )}
 
       <GatewayDeleteDialog
         open={deleteTarget !== null}

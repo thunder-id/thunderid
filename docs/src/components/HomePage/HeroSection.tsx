@@ -308,9 +308,12 @@ export default function HeroSection(): JSX.Element {
             <Stack
               direction={{xs: 'column', sm: 'row'}}
               spacing={1.5}
-              alignItems="center"
-              sx={{mt: 4.5, width: {xs: '100%', sm: 'auto'}, animation: 'fadeInUp 0.7s cubic-bezier(0.16,1,0.3,1) 0.3s both'}}
-            >
+              sx={{
+                alignItems: "center",
+                mt: 4.5,
+                width: {xs: '100%', sm: 'auto'},
+                animation: 'fadeInUp 0.7s cubic-bezier(0.16,1,0.3,1) 0.3s both'
+              }}>
               <Button
                 component={Link}
                 href={docsUrl('/docs/next')}

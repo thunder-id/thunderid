@@ -40,7 +40,7 @@ export default function MetadataSection({application}: MetadataSectionProps) {
       <Stack spacing={2}>
         {application.createdAt && (
           <Box>
-            <Typography variant="subtitle2" color="text.secondary">
+            <Typography variant="subtitle2" sx={{color: 'text.secondary'}}>
               {t('applications:edit.advanced.labels.createdAt')}
             </Typography>
             <Typography variant="body1">{new Date(application.createdAt).toLocaleString()}</Typography>
@@ -48,7 +48,7 @@ export default function MetadataSection({application}: MetadataSectionProps) {
         )}
         {application.updatedAt && (
           <Box>
-            <Typography variant="subtitle2" color="text.secondary">
+            <Typography variant="subtitle2" sx={{color: 'text.secondary'}}>
               {t('applications:edit.advanced.labels.updatedAt')}
             </Typography>
             <Typography variant="body1">{new Date(application.updatedAt).toLocaleString()}</Typography>

@@ -248,6 +248,21 @@ var (
 			DefaultValue: "The theme was deployed by the control plane and can only be changed there",
 		},
 	}
+
+	// ErrorInvalidIncludeAll is the error returned when a theme listing carries an includeAll value that is
+	// not a boolean.
+	ErrorInvalidIncludeAll = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "THM-1021",
+		Error: tidcommon.I18nMessage{
+			Key:          "theme.error.invalid_include_all_parameter",
+			DefaultValue: "Invalid includeAll parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "theme.error.invalid_include_all_parameter_description",
+			DefaultValue: "The includeAll parameter must be true or false",
+		},
+	}
 )
 
 // errNilEventBus is returned when the service is initialized without the event bus it audits on.

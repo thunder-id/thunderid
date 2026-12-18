@@ -372,11 +372,7 @@ const ProfilePage = () => {
                                                     {usernameValue}
                                                 </Typography>
                                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                                                    <Typography
-                                                        variant="body1"
-                                                        color="text.secondary"
-                                                        sx={{ opacity: 0.78 }}
-                                                    >
+                                                    <Typography variant="body1" sx={{ color: "text.secondary", opacity: 0.78 }}>
                                                         {userProfile.id || '-'}
                                                     </Typography>
                                                     <IconButton
@@ -434,13 +430,13 @@ const ProfilePage = () => {
                                         }}
                                     >
                                         <Box sx={{ minWidth: 0 }}>
-                                            <Typography variant="body2" color="text.secondary">User Type</Typography>
+                                            <Typography variant="body2" sx={{ color: "text.secondary" }}>User Type</Typography>
                                             <Typography sx={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
                                                 {userProfile.type || '-'}
                                             </Typography>
                                         </Box>
                                         <Box sx={{ minWidth: 0 }}>
-                                            <Typography variant="body2" color="text.secondary">Organization Unit</Typography>
+                                            <Typography variant="body2" sx={{ color: "text.secondary" }}>Organization Unit</Typography>
                                             <Typography sx={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
                                                 {userProfile.ouHandle || userProfile.ouId || '-'}
                                             </Typography>
@@ -468,7 +464,7 @@ const ProfilePage = () => {
                                                 />
                                             ) : (
                                                 <Box key={fieldKey} sx={{ minWidth: 0 }}>
-                                                    <Typography variant="body2" color="text.secondary">
+                                                    <Typography variant="body2" sx={{ color: "text.secondary" }}>
                                                         {fieldLabels[fieldKey] || fieldKey}
                                                     </Typography>
                                                     <Typography sx={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
@@ -481,7 +477,7 @@ const ProfilePage = () => {
 
                                     {complexAttributes.length > 0 && (
                                         <Box>
-                                            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                                            <Typography variant="body2" sx={{ color: "text.secondary", mb: 1 }}>
                                                 Additional Attributes
                                             </Typography>
                                             <pre style={{ margin: 0 }}>
@@ -522,7 +518,7 @@ const ProfilePage = () => {
                                             },
                                         }}
                                     >
-                                        <Box display="flex" flexDirection="column" gap={0.5} sx={{ gridColumn: '1 / -1' }}>
+                                        <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, gridColumn: '1 / -1' }}>
                                             <InputLabel htmlFor="current-password">Current Password</InputLabel>
                                             <OutlinedInput
                                                 id="current-password"
@@ -533,7 +529,7 @@ const ProfilePage = () => {
                                                 onChange={(event) => handlePasswordChange('currentPassword', event.target.value)}
                                             />
                                         </Box>
-                                        <Box display="flex" flexDirection="column" gap={0.5}>
+                                        <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
                                             <InputLabel htmlFor="new-password">New Password</InputLabel>
                                             <OutlinedInput
                                                 id="new-password"
@@ -555,7 +551,7 @@ const ProfilePage = () => {
                                                 }
                                             />
                                         </Box>
-                                        <Box display="flex" flexDirection="column" gap={0.5}>
+                                        <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
                                             <InputLabel htmlFor="confirm-password">Confirm Password</InputLabel>
                                             <OutlinedInput
                                                 id="confirm-password"

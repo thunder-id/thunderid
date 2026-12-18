@@ -3,7 +3,7 @@
 
 import {CapabilitiesProvider, HiddenResourcesProvider} from '@thunderid/contexts';
 import * as thunderIdReactModule from '@thunderid/react';
-import {renderWithProviders, screen, fireEvent} from '@thunderid/test-utils';
+import {renderWithProviders, screen, fireEvent, waitFor} from '@thunderid/test-utils';
 import {describe, it, expect, vi, beforeEach} from 'vitest';
 import type {DefaultResourceServerConfigResponse, ResourceServerListResponse} from '../../models/resource-server';
 import ResourceServersList from '../ResourceServersList';
@@ -11,7 +11,12 @@ import ResourceServersList from '../ResourceServersList';
 vi.mock('@thunderid/react', {spy: true});
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access -- vi.mock({spy:true}) type inference doesn't resolve for this package's conditional exports
-vi.mocked(thunderIdReactModule.useThunderID).mockImplementation(() => ({http: {request: vi.fn()}}) as never);
+vi.mocked(thunderIdReactModule.useThunderID).mockImplementation(
+  () =>
+    ({
+      http: {request: vi.fn()},
+    }) as never,
+);
 
 const mockUseProjectScope = vi.fn<() => {projectId?: string}>(() => ({}));
 
@@ -20,20 +25,26 @@ vi.mock('@thunderid/contexts', async (importOriginal) => {
   return {
     ...actual,
     useConfig: () => ({getServerUrl: () => 'http://localhost:8090'}),
-    useProjectScope: () => mockUseProjectScope(),
     useToast: () => ({showToast: vi.fn()}),
   };
 });
 
-vi.mock('@thunderid/logger/react', () => ({
-  useLogger: () => ({error: vi.fn(), info: vi.fn(), debug: vi.fn()}),
+vi.mock('@thunderid/configure-projects', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/configure-projects')>()),
+  useProjectScope: () => mockUseProjectScope(),
 }));
 
+const mockLogger = {error: vi.fn(), info: vi.fn(), debug: vi.fn()};
+vi.mock('@thunderid/logger/react', () => ({
+  useLogger: () => mockLogger,
+}));
+
+const mockNavigate = vi.fn();
 vi.mock('react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router')>();
   return {
     ...actual,
-    useNavigate: () => vi.fn(),
+    useNavigate: () => mockNavigate,
   };
 });
 
@@ -107,6 +118,7 @@ describe('ResourceServersList', () => {
     mockUseGetDefaultResourceServer.mockReturnValue({
       data: {readOnly: {}, writable: {}, merged: {resourceServerId: 'rs-1'}},
     });
+    mockNavigate.mockResolvedValue(undefined);
   });
 
   it('lists the resource servers of the selected project', () => {
@@ -239,6 +251,59 @@ describe('ResourceServersList', () => {
     expect(screen.getByText('Payments API')).toBeInTheDocument();
     expect(screen.queryByText('System MCP')).not.toBeInTheDocument();
     expect(screen.getByText(/1–1 of 1/)).toBeInTheDocument();
+  });
+  it('shows the empty notice with the page action, and reports the list empty', async () => {
+    mockUseGetResourceServers.mockReturnValue({
+      data: {totalResults: 0, startIndex: 0, count: 0, resourceServers: []},
+      isLoading: false,
+      error: null,
+      refetch: mockRefetch,
+    });
+    const onEmptyChange = vi.fn();
+
+    renderWithProviders(
+      <ResourceServersList
+        emptyAction={<button type="button">Add resource server</button>}
+        onEmptyChange={onEmptyChange}
+      />,
+    );
+
+    expect(screen.getByRole('heading', {name: 'No resource servers yet'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Add resource server'})).toBeInTheDocument();
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument();
+    await waitFor(() => expect(onEmptyChange).toHaveBeenLastCalledWith(true));
+  });
+
+  it('reports the list not empty while it has resource servers', async () => {
+    const onEmptyChange = vi.fn();
+
+    renderWithProviders(<ResourceServersList onEmptyChange={onEmptyChange} />);
+
+    expect(screen.queryByRole('heading', {name: 'No resource servers yet'})).not.toBeInTheDocument();
+    await waitFor(() => expect(onEmptyChange).toHaveBeenLastCalledWith(false));
+  });
+
+  it('opens the detail page of a resource server when its row is clicked', async () => {
+    renderWithProviders(<ResourceServersList />);
+
+    fireEvent.click(screen.getByText('Payments API'));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/resource-servers/rs-1'));
+  });
+
+  it('logs an error when opening the detail page fails', async () => {
+    const navigationError = new Error('navigation failed');
+    mockNavigate.mockRejectedValue(navigationError);
+
+    renderWithProviders(<ResourceServersList />);
+
+    fireEvent.click(screen.getByText('Payments API'));
+
+    await waitFor(() =>
+      expect(mockLogger.error).toHaveBeenCalledWith('Failed to navigate to resource server detail', {
+        error: navigationError,
+      }),
+    );
   });
 });
 

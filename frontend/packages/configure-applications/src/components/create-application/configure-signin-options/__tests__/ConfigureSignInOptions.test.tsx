@@ -5,6 +5,7 @@ import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {AuthenticatorTypes, IdentityProviderTypes, type IdentityProvider} from '@thunderid/configure-connections';
 import {type BasicFlowDefinition, findMatchingFlowForIntegrations} from '@thunderid/configure-flows';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import ConfigureSignInOptions, {type ConfigureSignInOptionsProps} from '../ConfigureSignInOptions';
 
@@ -59,10 +60,10 @@ interface MockFlowsResponse {
   isLoading: boolean;
   error: Error | null;
 }
-const mockUseGetFlows = vi.fn<() => MockFlowsResponse>();
+const mockUseGetFlows = vi.fn<(params?: unknown) => MockFlowsResponse>();
 vi.mock('@thunderid/configure-flows', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/configure-flows')>()),
-  useGetFlows: () => mockUseGetFlows(),
+  useGetFlows: (params: unknown) => mockUseGetFlows(params),
   findMatchingFlowForIntegrations: vi.fn(() => null),
 }));
 
@@ -443,6 +444,41 @@ describe('ConfigureSignInOptions', () => {
       renderComponent();
 
       expect(screen.getByTestId('flows-list-view')).toBeInTheDocument();
+    });
+  });
+
+  describe('inside a project', () => {
+    const renderInProject = (managedTypes: string[], onManageTypes?: () => void) =>
+      render(
+        <ProjectScopeProvider project={{id: 'project-1', managedTypes}} onManageTypes={onManageTypes}>
+          <ConfigureSignInOptions {...defaultProps} />
+        </ProjectScopeProvider>,
+      );
+
+    it('lists every flow and shows no note when the project manages flows', () => {
+      renderInProject(['app', 'flow']);
+
+      const params = mockUseGetFlows.mock.calls[0][0] as Record<string, unknown>;
+      expect(params).toEqual(expect.objectContaining({includeAll: true, fetchAllPages: true}));
+      expect(params).not.toHaveProperty('projectId');
+      expect(screen.queryByTestId('organization-flow-note')).not.toBeInTheDocument();
+    });
+
+    it('says the sign-in flow goes to the organization when the project does not manage flows', () => {
+      renderInProject(['app']);
+
+      expect(mockUseGetFlows).toHaveBeenCalledWith(expect.objectContaining({includeAll: true}));
+      expect(screen.getByTestId('organization-flow-note')).toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: /manageFlowsInProject/})).not.toBeInTheDocument();
+    });
+
+    it('offers to manage flows in the project when the user may change what it manages', async () => {
+      const onManageTypes = vi.fn();
+      renderInProject(['app'], onManageTypes);
+
+      await userEvent.click(screen.getByRole('button', {name: /manageFlowsInProject/}));
+
+      expect(onManageTypes).toHaveBeenCalled();
     });
   });
 });

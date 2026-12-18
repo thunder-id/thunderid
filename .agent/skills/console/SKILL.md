@@ -1,6 +1,6 @@
 ---
 name: console
-description: Navigate and interact with the ThunderID Console UI. Use when exploring the ThunderID admin console, testing UI changes, creating users/applications/roles, or debugging the frontend.
+description: Navigate and interact with the ThunderID Console UI. Use when exploring the ThunderID Console, testing UI changes, creating users/applications/roles, or debugging the frontend.
 allowed-tools: Bash(playwright-cli:*) Bash(npx:*)
 ---
 

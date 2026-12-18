@@ -9,6 +9,7 @@ import (
 	"time"
 
 	mock "github.com/stretchr/testify/mock"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
 
@@ -237,8 +238,8 @@ func (_c *RevocationServiceInterfaceMock_RevokeRefreshToken_Call) RunAndReturn(r
 }
 
 // RevokeToken provides a mock function for the type RevocationServiceInterfaceMock
-func (_mock *RevocationServiceInterfaceMock) RevokeToken(ctx context.Context, token string, tokenTypeHint string, authenticatedClientID string) (RevokeOutcome, error) {
-	ret := _mock.Called(ctx, token, tokenTypeHint, authenticatedClientID)
+func (_mock *RevocationServiceInterfaceMock) RevokeToken(ctx context.Context, token string, tokenTypeHint string, authenticatedClientID string, appID string, actor audit.Actor) (RevokeOutcome, error) {
+	ret := _mock.Called(ctx, token, tokenTypeHint, authenticatedClientID, appID, actor)
 
 	if len(ret) == 0 {
 		panic("no return value specified for RevokeToken")
@@ -246,16 +247,16 @@ func (_mock *RevocationServiceInterfaceMock) RevokeToken(ctx context.Context, to
 
 	var r0 RevokeOutcome
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (RevokeOutcome, error)); ok {
-		return returnFunc(ctx, token, tokenTypeHint, authenticatedClientID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string, audit.Actor) (RevokeOutcome, error)); ok {
+		return returnFunc(ctx, token, tokenTypeHint, authenticatedClientID, appID, actor)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) RevokeOutcome); ok {
-		r0 = returnFunc(ctx, token, tokenTypeHint, authenticatedClientID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string, audit.Actor) RevokeOutcome); ok {
+		r0 = returnFunc(ctx, token, tokenTypeHint, authenticatedClientID, appID, actor)
 	} else {
 		r0 = ret.Get(0).(RevokeOutcome)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
-		r1 = returnFunc(ctx, token, tokenTypeHint, authenticatedClientID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string, string, audit.Actor) error); ok {
+		r1 = returnFunc(ctx, token, tokenTypeHint, authenticatedClientID, appID, actor)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -272,11 +273,13 @@ type RevocationServiceInterfaceMock_RevokeToken_Call struct {
 //   - token string
 //   - tokenTypeHint string
 //   - authenticatedClientID string
-func (_e *RevocationServiceInterfaceMock_Expecter) RevokeToken(ctx any, token any, tokenTypeHint any, authenticatedClientID any) *RevocationServiceInterfaceMock_RevokeToken_Call {
-	return &RevocationServiceInterfaceMock_RevokeToken_Call{Call: _e.mock.On("RevokeToken", ctx, token, tokenTypeHint, authenticatedClientID)}
+//   - appID string
+//   - actor audit.Actor
+func (_e *RevocationServiceInterfaceMock_Expecter) RevokeToken(ctx any, token any, tokenTypeHint any, authenticatedClientID any, appID any, actor any) *RevocationServiceInterfaceMock_RevokeToken_Call {
+	return &RevocationServiceInterfaceMock_RevokeToken_Call{Call: _e.mock.On("RevokeToken", ctx, token, tokenTypeHint, authenticatedClientID, appID, actor)}
 }
 
-func (_c *RevocationServiceInterfaceMock_RevokeToken_Call) Run(run func(ctx context.Context, token string, tokenTypeHint string, authenticatedClientID string)) *RevocationServiceInterfaceMock_RevokeToken_Call {
+func (_c *RevocationServiceInterfaceMock_RevokeToken_Call) Run(run func(ctx context.Context, token string, tokenTypeHint string, authenticatedClientID string, appID string, actor audit.Actor)) *RevocationServiceInterfaceMock_RevokeToken_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -294,11 +297,21 @@ func (_c *RevocationServiceInterfaceMock_RevokeToken_Call) Run(run func(ctx cont
 		if args[3] != nil {
 			arg3 = args[3].(string)
 		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
+		var arg5 audit.Actor
+		if args[5] != nil {
+			arg5 = args[5].(audit.Actor)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
+			arg5,
 		)
 	})
 	return _c
@@ -309,7 +322,7 @@ func (_c *RevocationServiceInterfaceMock_RevokeToken_Call) Return(revokeOutcome 
 	return _c
 }
 
-func (_c *RevocationServiceInterfaceMock_RevokeToken_Call) RunAndReturn(run func(ctx context.Context, token string, tokenTypeHint string, authenticatedClientID string) (RevokeOutcome, error)) *RevocationServiceInterfaceMock_RevokeToken_Call {
+func (_c *RevocationServiceInterfaceMock_RevokeToken_Call) RunAndReturn(run func(ctx context.Context, token string, tokenTypeHint string, authenticatedClientID string, appID string, actor audit.Actor) (RevokeOutcome, error)) *RevocationServiceInterfaceMock_RevokeToken_Call {
 	_c.Call.Return(run)
 	return _c
 }

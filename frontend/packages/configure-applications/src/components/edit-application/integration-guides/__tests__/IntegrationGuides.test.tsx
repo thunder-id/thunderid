@@ -82,8 +82,19 @@ vi.mock('@thunderid/configure-design', async (importOriginal) => ({
 }));
 
 const flowNames: Record<string, {name: string}> = {};
-const mockUseGetOrganizationUnit = vi.fn(() => ({data: undefined}) as unknown);
-const mockUseGetTheme = vi.fn(() => ({data: undefined, isLoading: false}) as unknown);
+const mockUseGetOrganizationUnit = vi.fn(
+  () =>
+    ({
+      data: undefined,
+    }) as unknown,
+);
+const mockUseGetTheme = vi.fn(
+  () =>
+    ({
+      data: undefined,
+      isLoading: false,
+    }) as unknown,
+);
 
 vi.mock('@thunderid/configure-organization-units', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/configure-organization-units')>()),

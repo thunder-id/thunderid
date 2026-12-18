@@ -9,13 +9,8 @@ import {
   UnsavedChangesBar,
 } from '@thunderid/components';
 import {OrganizationAccessSettings, useOrganizationAccess} from '@thunderid/configure-resource-sharing';
-import {
-  useCapabilitiesContext,
-  useHiddenResources,
-  useProjectScope,
-  useRecordAccess,
-  useToast,
-} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext, useHiddenResources, useRecordAccess, useToast} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {getErrorMessage, isEqualIgnoringEmpty} from '@thunderid/utils';
 import {
@@ -131,6 +126,8 @@ function ResourceServerEdit({resourceServerId}: {resourceServerId: string | unde
     resourcePath: `resource-servers/${resourceServerId}`,
     enabled: Boolean(resourceServerId) && accessTabOpened,
     wordingNamespace: 'resourceServers',
+    // Unsharing a resource server revokes the tokens issued for it in the units that lose it.
+    revokesOnUnshare: true,
   });
 
   const [editedFields, setEditedFields] = useState<Partial<EditedFields>>({});
@@ -344,7 +341,7 @@ function ResourceServerEdit({resourceServerId}: {resourceServerId: string | unde
           {t('resourceServers:edit.back', 'Back to resource servers')}
         </PageTitle.BackButton>
         <PageTitle.Header>
-          <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
             {isEditingName ? (
               <TextField
                 value={tempName}
@@ -408,7 +405,7 @@ function ResourceServerEdit({resourceServerId}: {resourceServerId: string | unde
           </Stack>
         </PageTitle.Header>
         <PageTitle.SubHeader>
-          <Stack direction="row" alignItems="flex-start" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
             {isEditingDescription ? (
               <TextField
                 fullWidth
@@ -434,7 +431,7 @@ function ResourceServerEdit({resourceServerId}: {resourceServerId: string | unde
               />
             ) : (
               <>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {editedFields.description ??
                     resourceServer.description ??
                     t('resourceServers:edit.noDescription', 'No description')}
@@ -555,7 +552,7 @@ function ResourceServerEdit({resourceServerId}: {resourceServerId: string | unde
                 ? t('resourceServers:edit.dangerZone.deleteServer.titleMcp', 'Delete MCP server')
                 : t('resourceServers:edit.dangerZone.deleteServer.title', 'Delete resource server')}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{mb: 3}}>
+            <Typography variant="body2" sx={{color: 'text.secondary', mb: 3}}>
               {resourceServer.type === 'MCP'
                 ? t(
                     'resourceServers:edit.dangerZone.deleteServer.descriptionMcp',

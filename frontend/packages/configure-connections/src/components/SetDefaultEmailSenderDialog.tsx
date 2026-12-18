@@ -58,7 +58,7 @@ export default function SetDefaultEmailSenderDialog({
     <Dialog open={open} onClose={handleClose} maxWidth="xs" fullWidth>
       <DialogTitle>{t('setDefault.title', 'Set default email sender')}</DialogTitle>
       <DialogContent>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           <Trans
             i18nKey="connections:setDefault.message"
             defaults="<bold>{{name}}</bold> will be used as the default sender for system-generated emails, such as account lock notifications."
@@ -67,7 +67,7 @@ export default function SetDefaultEmailSenderDialog({
           />
         </Typography>
         {replacesDefault && (
-          <Typography variant="body2" color="text.secondary" sx={{mt: 1}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', mt: 1}}>
             {t('setDefault.replaces', 'This will replace the current default email sender.')}
           </Typography>
         )}

@@ -69,8 +69,12 @@ const KNOWN_VIOLATIONS = ["document-title", "html-has-lang", "target-size"];
  * TODO: Remove .MuiDataGrid-main once the users list grid exposes the required child roles.
  * aria-required-children (critical): the grid declares an ARIA grid role without the row roles that
  * role requires. Surfaces on Firefox, where the grid body is rendered differently than on Chromium.
+ *
+ * TODO: Remove the Import / Export button once its outlined style meets the contrast threshold.
+ * color-contrast (serious, WCAG 2 SC 1.4.3): the outlined button in the console sidebar falls below
+ * the AA 4.5:1 threshold, reported on 1 node.
  */
-const KNOWN_VIOLATION_SELECTORS = [".MuiAvatar-root", ".MuiDataGrid-main"];
+const KNOWN_VIOLATION_SELECTORS = [".MuiAvatar-root", ".MuiDataGrid-main", 'button[aria-label="Import / Export"]'];
 
 test.describe("Accessibility — Dashboard & Main Views @accessibility", () => {
   test.describe("Dashboard Home", () => {

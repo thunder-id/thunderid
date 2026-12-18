@@ -26,6 +26,7 @@ import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import useGetFlows from '../../../../api/useGetFlows';
 import VisualFlowConstants from '../../../../constants/VisualFlowConstants';
+import useFlowOpensHere from '../../../../hooks/useFlowOpensHere';
 import useFlowRoutes from '../../../../hooks/useFlowRoutes';
 import useInteractionState from '../../../../hooks/useInteractionState';
 import useUIPanelState from '../../../../hooks/useUIPanelState';
@@ -59,7 +60,7 @@ function Call({resources, data}: CallPropsInterface): ReactElement {
   const {setLastInteractedResource, setLastInteractedStepId} = useInteractionState();
   const {setIsOpenResourcePropertiesPanel} = useUIPanelState();
   const {deleteElements} = useReactFlow();
-  const {data: flowsData} = useGetFlows({limit: 100});
+  const {data: flowsData} = useGetFlows({limit: 100, fetchAllPages: true, includeAll: true});
   const [isOpenConfirmDialog, setIsOpenConfirmDialog] = useState<boolean>(false);
 
   const callData: CallStepData = (data as CallStepData) ?? {};
@@ -72,7 +73,9 @@ function Call({resources, data}: CallPropsInterface): ReactElement {
     [flowsData, flowRef],
   );
 
-  const canOpen = Boolean(referencedFlow);
+  // A flow of another project has no page here to open.
+  const opensHere = useFlowOpensHere(referencedFlow);
+  const canOpen = Boolean(referencedFlow) && opensHere;
 
   const resource: Step = {
     ...(paletteEntry ?? ({} as Step)),
@@ -149,13 +152,20 @@ function Call({resources, data}: CallPropsInterface): ReactElement {
         ]}
       >
         <Box
-          display="flex"
-          justifyContent="space-between"
-          alignItems="center"
-          sx={{backgroundColor: '#151515', borderRadius: '8px 8px 0 0', height: 44, px: 2, py: 1.25, gap: 1.5}}
+          sx={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            backgroundColor: '#151515',
+            borderRadius: '8px 8px 0 0',
+            height: 44,
+            px: 2,
+            py: 1.25,
+            gap: 1.5,
+          }}
         >
           <StepTitle label={displayLabel} />
-          <Box display="flex" alignItems="center" gap={0.5}>
+          <Box sx={{display: 'flex', alignItems: 'center', gap: 0.5}}>
             <Tooltip title={t('flows:core.call.tooltip.configure', 'Configure')}>
               <IconButton size="small" onClick={handleConfigClick} sx={{color: 'common.white'}}>
                 <CogIcon size={18} />
@@ -174,7 +184,7 @@ function Call({resources, data}: CallPropsInterface): ReactElement {
           sx={[callSurfaceMixin, {border: 'none', borderRadius: '0 0 8px 8px', cursor: 'pointer', p: 2}]}
           data-testid="call-node-content"
         >
-          <Box display="flex" alignItems="center" justifyContent="space-between" gap={1}>
+          <Box sx={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1}}>
             <Box
               sx={{
                 alignItems: 'center',
@@ -221,7 +231,9 @@ function Call({resources, data}: CallPropsInterface): ReactElement {
               title={
                 canOpen
                   ? t('flows:core.call.tooltip.openFlow', 'Open referenced flow')
-                  : t('flows:core.call.tooltip.openFlowDisabled', 'Configure a referenced flow to enable')
+                  : referencedFlow
+                    ? t('flows:core.call.tooltip.openFlowElsewhere', 'The referenced flow cannot be opened from here')
+                    : t('flows:core.call.tooltip.openFlowDisabled', 'Configure a referenced flow to enable')
               }
             >
               <span>

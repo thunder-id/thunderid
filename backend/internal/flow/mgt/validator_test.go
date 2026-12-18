@@ -5,6 +5,7 @@ package flowmgt
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -64,6 +65,33 @@ func deviceGrantValidationNodes() []providers.NodeDefinition {
 		{
 			ID: "prompt", Type: string(common.NodeTypePrompt),
 			Prompts: []providers.PromptDefinition{{Action: &providers.ActionDefinition{NextNode: "verify"}}},
+		},
+		{
+			ID: "call", Type: string(common.NodeTypeCall), OnSuccess: "end",
+			Flow: &providers.FlowReferenceDefinition{Ref: "authentication-flow-id"},
+		},
+		{ID: "end", Type: string(common.NodeTypeEnd)},
+	}
+}
+
+// cibaCallNodeID is the ID of the Call node in the CIBA validation fixture.
+const cibaCallNodeID = "call"
+
+func cibaValidationNodes() []providers.NodeDefinition {
+	return []providers.NodeDefinition{
+		{ID: "start", Type: string(common.NodeTypeStart), OnSuccess: "verify"},
+		{
+			ID: "verify", Type: string(common.NodeTypeTaskExecution),
+			Executor:  &providers.ExecutorDefinition{Name: "InviteExecutor", Mode: "verify"},
+			OnSuccess: "approve", OnIncomplete: "prompt",
+		},
+		{
+			ID: "prompt", Type: string(common.NodeTypePrompt),
+			Prompts: []providers.PromptDefinition{{Action: &providers.ActionDefinition{NextNode: "verify"}}},
+		},
+		{
+			ID: "approve", Type: string(common.NodeTypePrompt),
+			Prompts: []providers.PromptDefinition{{Action: &providers.ActionDefinition{NextNode: "call"}}},
 		},
 		{
 			ID: "call", Type: string(common.NodeTypeCall), OnSuccess: "end",
@@ -1679,11 +1707,11 @@ func (s *ValidatorTestSuite) TestValidateModeFlowTypes_CredentialSetter() {
 	}
 }
 
-// The access change validator plans a role permission change, a role unshare or a mandate removal only in a system
-// flow.
+// The access change validator plans a role permission change, a role unshare, a resource server unshare or a mandate
+// removal only in a system flow.
 func (s *ValidatorTestSuite) TestValidateModeFlowTypes_AccessChangeValidator() {
 	for _, mode := range []string{executor.ExecutorModeRolePermissionRemoval, executor.ExecutorModeRoleUnshare,
-		executor.ExecutorModeMandateRemoval} {
+		executor.ExecutorModeResourceServerUnshare, executor.ExecutorModeMandateRemoval} {
 		s.Run(mode, func() {
 			nodes := companionNodes(executor.ExecutorNameAccessChangeValidator)
 			nodes[1].Executor.Mode = mode
@@ -1958,6 +1986,124 @@ func (s *ValidatorTestSuite) TestValidateDeviceGrantConstraints() {
 			s.Equal(tt.wantCode, err.Code)
 		})
 	}
+}
+
+func (s *ValidatorTestSuite) TestValidateCIBAConstraints() {
+	tests := []struct {
+		name     string
+		change   func([]providers.NodeDefinition)
+		wantCode string
+	}{
+		{name: "valid", change: func([]providers.NodeDefinition) {}},
+		{
+			name: "missing invite executor",
+			change: func(nodes []providers.NodeDefinition) {
+				nodes[1].Executor.Name = "CredentialsAuthExecutor"
+			},
+			wantCode: ErrorInvalidExecutorConfig.Code,
+		},
+		{
+			name: "no call node",
+			change: func(nodes []providers.NodeDefinition) {
+				nodes[3].Prompts[0].Action.NextNode = endNode
+				nodes[4].Type = string(common.NodeTypeTaskExecution)
+				nodes[4].Flow = nil
+			},
+			wantCode: ErrorInvalidNodeConfig.Code,
+		},
+		{
+			name: "call before the approval link is verified",
+			change: func(nodes []providers.NodeDefinition) {
+				nodes[0].OnSuccess = cibaCallNodeID
+				nodes[1].OnSuccess = endNode
+			},
+			wantCode: ErrorInvalidNodeConfig.Code,
+		},
+		{
+			name: "an invite that only generates the link does not count",
+			change: func(nodes []providers.NodeDefinition) {
+				nodes[1].Executor.Mode = "generate"
+			},
+			wantCode: ErrorInvalidNodeConfig.Code,
+		},
+		{
+			name: "incomplete verification bypasses it",
+			change: func(nodes []providers.NodeDefinition) {
+				nodes[2].Prompts[0].Action.NextNode = cibaCallNodeID
+			},
+			wantCode: ErrorInvalidNodeConfig.Code,
+		},
+		{
+			name: "condition skips verification",
+			change: func(nodes []providers.NodeDefinition) {
+				nodes[1].Condition = &providers.ConditionDefinition{OnSkip: cibaCallNodeID}
+			},
+			wantCode: ErrorInvalidNodeConfig.Code,
+		},
+	}
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			nodes := cibaValidationNodes()
+			tt.change(nodes)
+			err := s.v.validateFlowTypeBasedConstraints(providers.FlowTypeCIBA, nodes)
+			if tt.wantCode == "" {
+				s.Nil(err)
+				return
+			}
+			s.Require().NotNil(err)
+			s.Equal(tt.wantCode, err.Code)
+		})
+	}
+}
+
+func (s *ValidatorTestSuite) TestValidateCallTargetTypes() {
+	tests := []struct {
+		name     string
+		flowType providers.FlowType
+		target   *providers.CompleteFlowDefinition
+		storeErr error
+		wantCode string
+	}{
+		{name: "ciba calls an authentication flow", flowType: providers.FlowTypeCIBA,
+			target: &providers.CompleteFlowDefinition{FlowType: providers.FlowTypeAuthentication}},
+		{name: "device grant calls an authentication flow", flowType: providers.FlowTypeDeviceGrant,
+			target: &providers.CompleteFlowDefinition{FlowType: providers.FlowTypeAuthentication}},
+		{name: "ciba calls another flow type", flowType: providers.FlowTypeCIBA,
+			target:   &providers.CompleteFlowDefinition{FlowType: providers.FlowTypeRegistration},
+			wantCode: ErrorInvalidNodeConfig.Code},
+		{name: "ciba calls a flow that is not there", flowType: providers.FlowTypeCIBA,
+			storeErr: errFlowNotFound, wantCode: ErrorFlowNotFound.Code},
+		{name: "ciba target cannot be read", flowType: providers.FlowTypeCIBA,
+			storeErr: errors.New("db down"), wantCode: tidcommon.InternalServerError.Code},
+	}
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			store := newFlowStoreInterfaceMock(s.T())
+			store.EXPECT().GetFlowByID(mock.Anything, "authentication-flow-id").Return(tt.target, tt.storeErr)
+			v := &flowValidator{flowStore: store, logger: s.v.logger}
+
+			err := v.validateCallTargetTypes(context.Background(), tt.flowType, cibaValidationNodes())
+
+			if tt.wantCode == "" {
+				s.Nil(err)
+				return
+			}
+			s.Require().NotNil(err)
+			s.Equal(tt.wantCode, err.Code)
+		})
+	}
+
+	s.Run("without a flow store the check is deferred", func() {
+		v := &flowValidator{logger: s.v.logger}
+		s.Nil(v.validateCallTargetTypes(context.Background(), providers.FlowTypeCIBA, cibaValidationNodes()))
+	})
+
+	s.Run("a flow type that calls no Authentication flow has no rule to check", func() {
+		store := newFlowStoreInterfaceMock(s.T())
+		v := &flowValidator{flowStore: store, logger: s.v.logger}
+		s.Nil(v.validateCallTargetTypes(context.Background(), providers.FlowTypeRegistration, cibaValidationNodes()))
+		s.Nil(validateAuthenticationCall(providers.FlowTypeRegistration, nil))
+	})
 }
 
 func (s *ValidatorTestSuite) TestValidateRequiredExecutors_AuthAssertMissingInAuthentication() {
@@ -3166,6 +3312,63 @@ func (s *ValidatorTestSuite) TestValidateCompanionExecutors_ReportsInNameOrder()
 
 		s.Require().NotNil(err)
 		s.Equal(executor.ExecutorNameAttributeVerification, err.ErrorDescription.Params["executorName"])
+	}
+}
+
+// Only an administrator-initiated flow binds the subject its caller names, so only it may verify an agent
+// owner's contact.
+// A user's own email or mobile number may be verified in any flow type, as before.
+func (s *ValidatorTestSuite) TestValidateAttributeVerificationExecutor_AgentOwner() {
+	const flowTypeKey = "error.flowmgtservice.agent_owner_verification_flow_type_description"
+	attribute := func(value string, constant bool) []providers.InputDefinition {
+		return []providers.InputDefinition{{Identifier: "attribute", Type: "TEXT_INPUT", Required: true,
+			DefaultValue: value, Constant: constant}}
+	}
+
+	tests := []struct {
+		name     string
+		flowType providers.FlowType
+		mode     string
+		inputs   []providers.InputDefinition
+		wantKey  string
+	}{
+		{"OwnerInAdminInitiated", providers.FlowTypeAdminInitiated, executormeta.ExecutorModePrepare,
+			attribute("owner", true), ""},
+		{"OwnerInSelf", providers.FlowTypeSelf, executormeta.ExecutorModePrepare, attribute("owner", true),
+			flowTypeKey},
+		{"OwnerNotConstantInSelf", providers.FlowTypeSelf, executormeta.ExecutorModePrepare, attribute("owner", false),
+			flowTypeKey},
+		{"OwnerInRegistration", providers.FlowTypeRegistration, executormeta.ExecutorModePrepare,
+			attribute("owner", true), flowTypeKey},
+		{"OwnerInRecovery", providers.FlowTypeRecovery, executormeta.ExecutorModePrepare, attribute("owner", true),
+			flowTypeKey},
+		{"OwnerInUserOnboarding", providers.FlowTypeUserOnboarding, executormeta.ExecutorModePrepare,
+			attribute("owner", true), flowTypeKey},
+		{"RecordNodeIgnored", providers.FlowTypeSelf, executormeta.ExecutorModeRecord, attribute("owner", true), ""},
+		{"EmailInSelf", providers.FlowTypeSelf, executormeta.ExecutorModePrepare, attribute("email", false), ""},
+		{"EmailInAdminInitiated", providers.FlowTypeAdminInitiated, executormeta.ExecutorModePrepare,
+			attribute("email", false), ""},
+		{"CallerNamesAttributeInSelf", providers.FlowTypeSelf, executormeta.ExecutorModePrepare, nil, ""},
+	}
+	for _, tc := range tests {
+		s.Run(tc.name, func() {
+			nodes := []providers.NodeDefinition{{
+				ID: "prepare_verification", Type: string(common.NodeTypeTaskExecution),
+				Executor: &providers.ExecutorDefinition{Name: executormeta.ExecutorNameAttributeVerification,
+					Mode: tc.mode, Inputs: tc.inputs},
+			}}
+
+			err := s.v.validateExecutorSpecificConstraints(&nodes[0], nodeIndexFor(nodes), nodes, tc.flowType)
+
+			if tc.wantKey == "" {
+				s.Nil(err)
+				return
+			}
+			s.Require().NotNil(err)
+			s.Equal(ErrorInvalidExecutorConfig.Code, err.Code)
+			s.Equal(tc.wantKey, err.ErrorDescription.Key)
+			s.Equal("prepare_verification", err.ErrorDescription.Params["nodeID"])
+		})
 	}
 }
 

@@ -75,7 +75,7 @@ describe('useGetNotificationTemplates', () => {
     });
 
     expect(mockHttpRequest).toHaveBeenCalledWith({
-      url: 'https://api.example.com/notification-templates/email/templates?limit=100&offset=0',
+      url: 'https://api.example.com/notification-templates/email/templates?limit=100&offset=0&includeAll=true',
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
@@ -94,7 +94,7 @@ describe('useGetNotificationTemplates', () => {
 
     expect(mockHttpRequest).toHaveBeenCalledWith(
       expect.objectContaining({
-        url: 'https://api.example.com/notification-templates/sms/templates?limit=100&offset=0',
+        url: 'https://api.example.com/notification-templates/sms/templates?limit=100&offset=0&includeAll=true',
       }),
     );
   });
@@ -129,13 +129,13 @@ describe('useGetNotificationTemplates', () => {
     expect(mockHttpRequest).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
-        url: 'https://api.example.com/notification-templates/email/templates?limit=100&offset=0',
+        url: 'https://api.example.com/notification-templates/email/templates?limit=100&offset=0&includeAll=true',
       }),
     );
     expect(mockHttpRequest).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
-        url: 'https://api.example.com/notification-templates/email/templates?limit=100&offset=100',
+        url: 'https://api.example.com/notification-templates/email/templates?limit=100&offset=100&includeAll=true',
       }),
     );
     expect(result.current.data).toHaveLength(102);

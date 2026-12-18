@@ -157,3 +157,23 @@ func TestValidateDeclaredGatewayRefusesTheWrongType(t *testing.T) {
 		t.Fatal("expected a type mismatch to be refused")
 	}
 }
+
+// A gateway declared in a file can be declared the default, which a control plane whose gateways all come
+// from files needs to have a source to capture from.
+func TestADeclaredGatewayCanBeTheDefault(t *testing.T) {
+	parsed, err := parseDeclaredGateway([]byte(declaredYAML + "isDefault: true\n"))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	fileStore := newTestFileStore()
+	declaredStore := &declaredGatewayStore{store: fileStore, logger: log.GetLogger()}
+
+	if err := declaredStore.Create("dev", parsed); err != nil {
+		t.Fatalf("loading a declared gateway: %v", err)
+	}
+
+	loaded, err := fileStore.List(context.Background())
+	if err != nil || len(loaded) != 1 || !loaded[0].IsDefault {
+		t.Fatalf("the declared gateway is not the default: %+v, %v", loaded, err)
+	}
+}

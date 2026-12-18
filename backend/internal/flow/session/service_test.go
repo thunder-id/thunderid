@@ -21,6 +21,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	"github.com/thunder-id/thunderid/internal/system/eventlistener"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/security"
@@ -133,11 +134,23 @@ func runTx(m *serviceMocks) {
 		func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) })
 }
 
+// expectSessionLocked makes the store lock a session that still exists, as a participant write does first.
+func expectSessionLocked(m *serviceMocks) {
+	m.store.EXPECT().LockSession(mock.Anything, mock.Anything).Return(liveStoreSession(), nil)
+}
+
 func liveStoreSession() *Session {
 	return &Session{
 		SessionID: "sess-1", SubjectID: "user-1", HandleID: "handle-abc",
 		FlowID: "flow-1", FlowVersion: 3, State: StateActive,
 	}
+}
+
+// expiredStoreSession is the session as a lock that waited past its absolute deadline finds it.
+func expiredStoreSession() *Session {
+	sess := liveStoreSession()
+	sess.AbsoluteExpiresAt = time.Now().UTC().Add(-time.Second)
+	return sess
 }
 
 func (suite *ServiceTestSuite) TestAbsoluteTimeout() {
@@ -447,6 +460,7 @@ func (suite *ServiceTestSuite) TestSaveCheckpoint_Establishes() {
 		func(_ context.Context, s Session) (bool, error) { created = &s; return true, nil })
 	runTx(m)
 	m.store.EXPECT().CreateContext(mock.Anything, mock.Anything).Return(nil)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("", nil)
 
 	res, err := svc.SaveCheckpoint(context.Background(), saveInput())
@@ -480,6 +494,7 @@ func (suite *ServiceTestSuite) TestSaveCheckpoint_AttachesToExisting() {
 	var savedCtx SessionContext
 	m.store.EXPECT().CreateContext(mock.Anything, mock.Anything).RunAndReturn(
 		func(_ context.Context, c SessionContext) error { savedCtx = c; return nil })
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("", nil)
 	// Saving a checkpoint into an existing session means the subject just authenticated again, so the
 	// session's authentication time moves forward with it.
@@ -526,6 +541,7 @@ func (suite *ServiceTestSuite) TestSaveCheckpoint_RecordsTheParticipantUnderItsO
 			runTx(m)
 			m.store.EXPECT().CreateContext(mock.Anything, mock.Anything).Return(nil)
 			var recorded Participant
+			expectSessionLocked(m)
 			m.store.EXPECT().Record(mock.Anything, mock.Anything).RunAndReturn(
 				func(_ context.Context, p Participant) (string, error) { recorded = p; return p.TokenFamilyID, nil })
 			in := saveInput()
@@ -559,6 +575,7 @@ func (suite *ServiceTestSuite) TestSaveCheckpoint_RecordsARefusedSignInUnderNoOU
 	runTx(m)
 	m.store.EXPECT().CreateContext(mock.Anything, mock.Anything).Return(nil)
 	var recorded Participant
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).RunAndReturn(
 		func(_ context.Context, p Participant) (string, error) { recorded = p; return p.TokenFamilyID, nil })
 	in := saveInput()
@@ -631,6 +648,7 @@ func (suite *ServiceTestSuite) TestSaveCheckpoint_SnapshotDropsTheOrganizationUn
 	var savedCtx SessionContext
 	m.store.EXPECT().CreateContext(mock.Anything, mock.Anything).RunAndReturn(
 		func(_ context.Context, c SessionContext) error { savedCtx = c; return nil })
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("", nil)
 	in := saveInput()
 	in.HandleHint = testHandle
@@ -654,6 +672,7 @@ func (suite *ServiceTestSuite) TestSaveCheckpoint_ReauthRefreshFailureStillSaves
 	m.store.EXPECT().GetByHandle(mock.Anything, "handle-abc").Return(existing, nil)
 	runTx(m)
 	m.store.EXPECT().CreateContext(mock.Anything, mock.Anything).Return(nil)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("", nil)
 	m.store.EXPECT().TouchAuthenticatedAt(mock.Anything, "sess-1", mock.Anything, mock.Anything, mock.Anything).
 		Return(errors.New("db down"))
@@ -682,6 +701,7 @@ func (suite *ServiceTestSuite) TestSaveCheckpoint_NewSessionDoesNotTouch() {
 		func(_ context.Context, s Session) (bool, error) { created = &s; return true, nil })
 	runTx(m)
 	m.store.EXPECT().CreateContext(mock.Anything, mock.Anything).Return(nil)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("", nil)
 
 	res, err := svc.SaveCheckpoint(context.Background(), saveInput())
@@ -725,6 +745,7 @@ func (suite *ServiceTestSuite) TestSaveCheckpoint_ContextWriteError() {
 	m.store.EXPECT().Create(mock.Anything, mock.Anything).RunAndReturn(
 		func(_ context.Context, s Session) (bool, error) { created = &s; return true, nil })
 	runTx(m)
+	expectSessionLocked(m)
 	m.store.EXPECT().CreateContext(mock.Anything, mock.Anything).Return(errors.New("db down"))
 
 	_, err := svc.SaveCheckpoint(context.Background(), saveInput())
@@ -740,6 +761,7 @@ func (suite *ServiceTestSuite) saveIntoExistingSession(svc *service, m *serviceM
 		Return(nil)
 	runTx(m)
 	m.store.EXPECT().CreateContext(mock.Anything, mock.Anything).Return(nil)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.MatchedBy(func(p Participant) bool {
 		return p.TokenFamilyID == testNewTokenFamilyID
 	})).Return(held, nil)
@@ -788,6 +810,48 @@ func (suite *ServiceTestSuite) TestSaveCheckpoint_ReturnsTheParticipantsTokenFam
 	}
 }
 
+// A participant that a revocation removed before its family was settled joins again with the new family while the
+// session lasts. Once the session has ended, the grant keeps the revoked family, which the code exchange refuses.
+func (suite *ServiceTestSuite) TestSaveCheckpoint_RejoinsAParticipantRemovedBeforeItsFamilyIsSettled() {
+	for _, tc := range []struct {
+		name   string
+		locked *Session
+		want   string
+	}{
+		{"while the session lasts", liveStoreSession(), testNewTokenFamilyID},
+		{"once the session has ended", nil, "tfid-existing"},
+	} {
+		suite.Run(tc.name, func() {
+			svc, m := suite.newService()
+			revoker := NewCriteriaRevokerMock(suite.T())
+			svc.criteriaRevoker = revoker
+			m.store.EXPECT().GetByHandle(mock.Anything, testHandle).Return(liveStoreSession(), nil)
+			m.store.EXPECT().TouchAuthenticatedAt(mock.Anything, "sess-1", mock.Anything, mock.Anything,
+				mock.Anything).Return(nil)
+			runTx(m)
+			m.store.EXPECT().CreateContext(mock.Anything, mock.Anything).Return(nil)
+			m.store.EXPECT().LockSession(mock.Anything, "sess-1").Return(liveStoreSession(), nil).Once()
+			m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("tfid-existing", nil).Once()
+			revoker.EXPECT().IsTokenFamilyRevoked(mock.Anything, "tfid-existing").Return(true, nil)
+			m.store.EXPECT().ReplaceTokenFamily(mock.Anything, mock.Anything, "tfid-existing").Return("", nil)
+			m.store.EXPECT().LockSession(mock.Anything, "sess-1").Return(tc.locked, nil).Once()
+			if tc.locked != nil {
+				m.store.EXPECT().Record(mock.Anything, mock.MatchedBy(func(p Participant) bool {
+					return p.TokenFamilyID == testNewTokenFamilyID
+				})).Return(testNewTokenFamilyID, nil).Once()
+			}
+			in := saveInput()
+			in.HandleHint = testHandle
+			in.TokenFamilyID = testNewTokenFamilyID
+
+			res, err := svc.SaveCheckpoint(context.Background(), in)
+
+			suite.Require().NoError(err)
+			suite.Equal(tc.want, res.TokenFamilyID)
+		})
+	}
+}
+
 // txContextKey marks the context the transaction mock hands its callback.
 type txContextKey struct{}
 
@@ -809,6 +873,7 @@ func (suite *ServiceTestSuite) TestSaveCheckpoint_SettlesTheTokenFamilyAfterTheC
 	m.store.EXPECT().TouchAuthenticatedAt(mock.Anything, "sess-1", mock.Anything, mock.Anything, mock.Anything).
 		Return(nil)
 	m.store.EXPECT().CreateContext(insideTx, mock.Anything).Return(nil)
+	m.store.EXPECT().LockSession(insideTx, "sess-1").Return(liveStoreSession(), nil)
 	m.store.EXPECT().Record(insideTx, mock.Anything).Return("tfid-existing", nil)
 	revoker := NewCriteriaRevokerMock(suite.T())
 	revoker.EXPECT().IsTokenFamilyRevoked(afterCommit, "tfid-existing").Return(true, nil)
@@ -856,6 +921,8 @@ func (suite *ServiceTestSuite) TestLoadCheckpoint_Success() {
 	m.store.EXPECT().Update(mock.Anything, mock.Anything).RunAndReturn(
 		func(_ context.Context, s *Session) error { updated = s; return nil })
 	var recorded Participant
+	runTx(m)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).RunAndReturn(
 		func(_ context.Context, p Participant) (string, error) { recorded = p; return p.TokenFamilyID, nil })
 
@@ -884,6 +951,8 @@ func (suite *ServiceTestSuite) TestLoadCheckpoint_RecordsEachOUOfAnApplication()
 		Return(&SessionContext{SessionID: "sess-1"}, nil)
 	m.store.EXPECT().Update(mock.Anything, mock.Anything).Return(nil).Maybe()
 	var recorded []Participant
+	runTx(m)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).RunAndReturn(
 		func(_ context.Context, p Participant) (string, error) {
 			recorded = append(recorded, p)
@@ -912,6 +981,8 @@ func (suite *ServiceTestSuite) TestLoadCheckpoint_RecordsEachOUOfAnApplication()
 func (suite *ServiceTestSuite) TestLoadCheckpoint_UsesForwardedReads() {
 	svc, m := suite.newService()
 	m.store.EXPECT().Update(mock.Anything, mock.Anything).Return(nil)
+	runTx(m)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return(testTokenFamilyID, nil)
 
 	in := loadInput()
@@ -936,6 +1007,8 @@ func (suite *ServiceTestSuite) TestLoadCheckpoint_ReadsWhenForwardedSessionIsAno
 	m.store.EXPECT().GetByCheckpoint(mock.Anything, "sess-2", "session").
 		Return(&SessionContext{SessionID: "sess-2", CheckpointID: "session"}, nil)
 	m.store.EXPECT().Update(mock.Anything, mock.Anything).Return(nil)
+	runTx(m)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return(testTokenFamilyID, nil)
 
 	in := loadInput()
@@ -958,6 +1031,8 @@ func (suite *ServiceTestSuite) TestLoadCheckpoint_ReadsWhenForwardedContextIsAno
 	m.store.EXPECT().GetByCheckpoint(mock.Anything, "sess-1", "step_up").
 		Return(&SessionContext{SessionID: "sess-1", CheckpointID: "step_up"}, nil)
 	m.store.EXPECT().Update(mock.Anything, mock.Anything).Return(nil)
+	runTx(m)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return(testTokenFamilyID, nil)
 
 	in := loadInput()
@@ -1011,13 +1086,15 @@ func (suite *ServiceTestSuite) TestLoadCheckpoint_ParticipantErrorWithTokenFamil
 	m.store.EXPECT().GetByCheckpoint(mock.Anything, mock.Anything, mock.Anything).
 		Return(&SessionContext{SessionID: "sess-1"}, nil)
 	m.store.EXPECT().Update(mock.Anything, mock.Anything).Return(nil)
+	runTx(m)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("", errors.New("db down"))
 
 	loaded, err := svc.LoadCheckpoint(context.Background(), loadInput())
 	sess, sc := loaded.Session, loaded.Context
 
 	suite.Require().Error(err, "issuing a token family whose mapping cannot persist must fail the load")
-	suite.Contains(err.Error(), "token family")
+	suite.Contains(err.Error(), "failed to record SSO session participant")
 	suite.Nil(sess)
 	suite.Nil(sc)
 }
@@ -1029,6 +1106,8 @@ func (suite *ServiceTestSuite) TestLoadCheckpoint_ParticipantErrorWithoutTokenFa
 	m.store.EXPECT().GetByCheckpoint(mock.Anything, mock.Anything, mock.Anything).
 		Return(&SessionContext{SessionID: "sess-1"}, nil)
 	m.store.EXPECT().Update(mock.Anything, mock.Anything).Return(nil)
+	runTx(m)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("", errors.New("db down"))
 
 	loaded, err := svc.LoadCheckpoint(context.Background(), noTFIDLoadInput())
@@ -1042,6 +1121,8 @@ func (suite *ServiceTestSuite) TestLoadCheckpoint_ParticipantErrorWithoutTokenFa
 // loadWithParticipant loads sess-1 for a grant offering testTokenFamilyID, whose participant holds held.
 func (suite *ServiceTestSuite) loadWithParticipant(svc *service, m *serviceMocks, held string) (string, error) {
 	m.store.EXPECT().Update(mock.Anything, mock.Anything).Return(nil).Maybe()
+	runTx(m)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.MatchedBy(func(p Participant) bool {
 		return p.TokenFamilyID == testTokenFamilyID
 	})).Return(held, nil)
@@ -1129,6 +1210,8 @@ func (suite *ServiceTestSuite) TestLoadCheckpoint_ThrottledRefreshSkipsUpdate() 
 	}, nil)
 	m.store.EXPECT().GetByCheckpoint(mock.Anything, "sess-1", "session").
 		Return(&SessionContext{SessionID: "sess-1"}, nil)
+	runTx(m)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("", nil)
 
 	loaded, err := svc.LoadCheckpoint(context.Background(), noTFIDLoadInput())
@@ -1154,6 +1237,8 @@ func (suite *ServiceTestSuite) TestLoadCheckpoint_WritesAfterRefreshWindow() {
 	var updated *Session
 	m.store.EXPECT().Update(mock.Anything, mock.Anything).RunAndReturn(
 		func(_ context.Context, s *Session) error { updated = s; return nil })
+	runTx(m)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("", nil)
 
 	_, err := svc.LoadCheckpoint(context.Background(), noTFIDLoadInput())
@@ -1180,6 +1265,8 @@ func (suite *ServiceTestSuite) TestLoadCheckpoint_RefreshRecordsClientIP() {
 	var updated *Session
 	m.store.EXPECT().Update(mock.Anything, mock.Anything).RunAndReturn(
 		func(_ context.Context, s *Session) error { updated = s; return nil })
+	runTx(m)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("", nil)
 
 	in := noTFIDLoadInput()
@@ -1206,6 +1293,8 @@ func (suite *ServiceTestSuite) TestLoadCheckpoint_RefreshKeepsKnownIPWhenClientH
 	var updated *Session
 	m.store.EXPECT().Update(mock.Anything, mock.Anything).RunAndReturn(
 		func(_ context.Context, s *Session) error { updated = s; return nil })
+	runTx(m)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("", nil)
 
 	_, err := svc.LoadCheckpoint(context.Background(), noTFIDLoadInput())
@@ -1715,6 +1804,8 @@ func (suite *ServiceTestSuite) TestLoadCheckpoint_FollowsTheLastUsedOU() {
 	withLastUsedOU(m)
 	svc.ouEligibility = suite.eligibilityAsked(true, nil)
 	var recorded Participant
+	runTx(m)
+	expectSessionLocked(m)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).RunAndReturn(
 		func(_ context.Context, p Participant) (string, error) { recorded = p; return p.TokenFamilyID, nil })
 
@@ -1762,12 +1853,18 @@ func (suite *ServiceTestSuite) newServiceWithRevoker() (*service, *serviceMocks,
 	return svc, m, revoker
 }
 
-// expectParticipantDetached makes the store lock the participant's session, which user-1 holds, and delete the
-// participant.
-func expectParticipantDetached(m *serviceMocks, p Participant) {
-	m.store.EXPECT().LockSessionForDelete(mock.Anything, p.SessionID).
-		Return(&Session{SessionID: p.SessionID, SubjectID: "user-1"}, nil).Once()
-	m.store.EXPECT().DeleteParticipant(mock.Anything, p.SessionID, p.AppID, p.OUID).Return([]Participant{p}, nil).Once()
+// expectSessionDetached makes the store lock the session, which user-1 holds, list its participants, and delete those
+// of appID.
+func expectSessionDetached(m *serviceMocks, sessionID, appID string, participants ...Participant) {
+	m.store.EXPECT().LockSessionForDelete(mock.Anything, sessionID).
+		Return(&Session{SessionID: sessionID, SubjectID: "user-1"}, nil).Once()
+	m.store.EXPECT().ListBySessionID(mock.Anything, sessionID).Return(participants, nil).Once()
+	for _, p := range participants {
+		if p.AppID == appID {
+			m.store.EXPECT().DeleteParticipant(mock.Anything, sessionID, appID, p.OUID).
+				Return([]Participant{p}, nil).Once()
+		}
+	}
 }
 
 func (suite *ServiceTestSuite) TestDetachApplication_DetachesWithoutEndingSharedSessions() {
@@ -1776,13 +1873,11 @@ func (suite *ServiceTestSuite) TestDetachApplication_DetachesWithoutEndingShared
 
 	m.store.EXPECT().ListByAppID(mock.Anything, "app-doomed").Return([]Participant{doomed}, nil)
 	runTx(m)
-	expectParticipantDetached(m, doomed)
+	expectSessionDetached(m, "sess-1", "app-doomed", doomed,
+		Participant{SessionID: "sess-1", AppID: "app-survivor", TokenFamilyID: "tfid-b"})
 	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-a").Return(nil)
-	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return([]Participant{
-		{SessionID: "sess-1", AppID: "app-survivor", TokenFamilyID: "tfid-b"},
-	}, nil)
 
-	err := svc.DetachApplication(context.Background(), "app-doomed")
+	err := svc.DetachApplication(context.Background(), "app-doomed", TerminationReasonApplicationRemoved)
 
 	suite.Require().NoError(err)
 	m.store.AssertNotCalled(suite.T(), "DeleteSession", mock.Anything, mock.Anything)
@@ -1795,20 +1890,19 @@ func (suite *ServiceTestSuite) TestDetachApplication_DeletesSessionWhenLastParti
 
 	m.store.EXPECT().ListByAppID(mock.Anything, "app-only").Return([]Participant{only}, nil)
 	runTx(m)
-	expectParticipantDetached(m, only)
+	expectSessionDetached(m, "sess-1", "app-only", only)
 	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-a").Return(nil)
-	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return(nil, nil)
 	expectDeleted(m, "sess-1")
 
-	err := svc.DetachApplication(context.Background(), "app-only")
+	err := svc.DetachApplication(context.Background(), "app-only", TerminationReasonApplicationRemoved)
 
 	suite.Require().NoError(err)
 	m.store.AssertNotCalled(suite.T(), "GetByID", mock.Anything, mock.Anything)
 }
 
-// A sign-in that joined the session after its participants were read is deleted with it, so its family is revoked,
-// and the end of the session is announced with it, as one of the sessions the detach ended.
-func (suite *ServiceTestSuite) TestDetachApplication_RevokesAndNotifiesASignInThatJoinedTheEndingSession() {
+// A participant the session's delete still returns is revoked and named in the announced end, as in every other
+// termination, though the session's lock keeps a sign-in from joining.
+func (suite *ServiceTestSuite) TestDetachApplication_RevokesAndNamesAParticipantTheSessionDeleteReturns() {
 	revoker := NewCriteriaRevokerMock(suite.T())
 	svc, m, listener := suite.newServiceWithListener(revoker)
 	only := Participant{SessionID: "sess-1", AppID: "app-only", TokenFamilyID: "tfid-a"}
@@ -1816,9 +1910,8 @@ func (suite *ServiceTestSuite) TestDetachApplication_RevokesAndNotifiesASignInTh
 
 	m.store.EXPECT().ListByAppID(mock.Anything, "app-only").Return([]Participant{only}, nil)
 	runTx(m)
-	expectParticipantDetached(m, only)
+	expectSessionDetached(m, "sess-1", "app-only", only)
 	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-a").Return(nil).Once()
-	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return(nil, nil)
 	expectDeleted(m, "sess-1", joined)
 	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-late").Return(nil).Once()
 	listener.EXPECT().OnEvent(mock.Anything, terminatedEvent(TerminatedSession{
@@ -1826,32 +1919,43 @@ func (suite *ServiceTestSuite) TestDetachApplication_RevokesAndNotifiesASignInTh
 		Reason: TerminationReasonApplicationRemoved, Bulk: true,
 	})).Once()
 
-	suite.Require().NoError(svc.DetachApplication(context.Background(), "app-only"))
+	err := svc.DetachApplication(context.Background(), "app-only", TerminationReasonApplicationRemoved)
+
+	suite.Require().NoError(err)
 }
 
-// The session is locked before its participant is deleted, so a sign-in rejoining it waits for the detachment.
+// The session is locked before its participants are read and deleted, all in one transaction, so a sign-in rejoining
+// it waits for the detachment.
 func (suite *ServiceTestSuite) TestDetachApplication_LocksTheSessionBeforeDeletingItsParticipant() {
 	svc, m, revoker := suite.newServiceWithRevoker()
 	doomed := Participant{SessionID: "sess-1", AppID: "app-doomed", TokenFamilyID: "tfid-a"}
 	var locked bool
 
 	m.store.EXPECT().ListByAppID(mock.Anything, "app-doomed").Return([]Participant{doomed}, nil)
-	runTx(m)
-	m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-1").RunAndReturn(
+	m.tx.EXPECT().Transact(mock.Anything, mock.Anything).RunAndReturn(
+		func(ctx context.Context, fn func(context.Context) error) error {
+			return fn(context.WithValue(ctx, txContextKey{}, true))
+		}).Once()
+	insideTx := mock.MatchedBy(func(ctx context.Context) bool { return ctx.Value(txContextKey{}) != nil })
+	m.store.EXPECT().LockSessionForDelete(insideTx, "sess-1").RunAndReturn(
 		func(context.Context, string) (*Session, error) {
 			locked = true
 			return liveStoreSession(), nil
 		}).Once()
-	m.store.EXPECT().DeleteParticipant(mock.Anything, "sess-1", "app-doomed", "").RunAndReturn(
+	m.store.EXPECT().ListBySessionID(insideTx, "sess-1").RunAndReturn(
+		func(context.Context, string) ([]Participant, error) {
+			suite.True(locked, "the session is locked before its participants are read")
+			return []Participant{doomed, {SessionID: "sess-1", AppID: "app-survivor"}}, nil
+		}).Once()
+	m.store.EXPECT().DeleteParticipant(insideTx, "sess-1", "app-doomed", "").RunAndReturn(
 		func(context.Context, string, string, string) ([]Participant, error) {
 			suite.True(locked, "the session is locked before its participant is deleted")
 			return []Participant{doomed}, nil
 		}).Once()
 	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-a").Return(nil)
-	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").
-		Return([]Participant{{SessionID: "sess-1", AppID: "app-survivor"}}, nil)
 
-	suite.Require().NoError(svc.DetachApplication(context.Background(), "app-doomed"))
+	suite.Require().NoError(svc.DetachApplication(context.Background(), "app-doomed",
+		TerminationReasonApplicationRemoved))
 }
 
 // Each session is detached in a transaction of its own, so a failure leaves the sessions detached before it committed,
@@ -1872,15 +1976,14 @@ func (suite *ServiceTestSuite) TestDetachApplication_DetachesEachSessionInItsOwn
 			committed = append(committed, "tx")
 			return nil
 		}).Twice()
-	expectParticipantDetached(m, first)
-	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-a").Return(nil, nil).Once()
+	expectSessionDetached(m, "sess-a", "app-doomed", first)
 	expectDeleted(m, "sess-a")
 	m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-b").Return(nil, errors.New("db down")).Once()
 	listener.EXPECT().OnEvent(mock.Anything, mock.MatchedBy(func(ended TerminatedSession) bool {
 		return ended.SessionID == "sess-a"
 	})).Once()
 
-	err := svc.DetachApplication(context.Background(), "app-doomed")
+	err := svc.DetachApplication(context.Background(), "app-doomed", TerminationReasonApplicationRemoved)
 
 	suite.Require().ErrorContains(err, "failed to remove session for the application")
 	suite.Len(committed, 1, "only the session detached before the failure committed")
@@ -1897,13 +2000,14 @@ func (suite *ServiceTestSuite) TestDetachApplication_AnnouncesNothingForAnExpire
 	runTx(m)
 	m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-1").Return(&Session{SessionID: "sess-1",
 		SubjectID: "user-1", IdleExpiresAt: time.Now().Add(-time.Minute)}, nil).Once()
+	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return([]Participant{expired}, nil).Once()
 	m.store.EXPECT().DeleteParticipant(mock.Anything, "sess-1", "app-only", "").
 		Return([]Participant{expired}, nil).Once()
 	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-a").Return(nil).Once()
-	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return(nil, nil).Once()
 	expectDeleted(m, "sess-1")
 
-	suite.Require().NoError(svc.DetachApplication(context.Background(), "app-only"))
+	suite.Require().NoError(svc.DetachApplication(context.Background(), "app-only",
+		TerminationReasonApplicationRemoved))
 	listener.AssertNotCalled(suite.T(), "OnEvent", mock.Anything, mock.Anything)
 }
 
@@ -1919,7 +2023,8 @@ func (suite *ServiceTestSuite) TestDetachApplication_LeavesWhatAConcurrentChange
 		}},
 		{"the participant is gone", func(m *serviceMocks) {
 			m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-1").Return(liveStoreSession(), nil).Once()
-			m.store.EXPECT().DeleteParticipant(mock.Anything, "sess-1", "app-only", "").Return(nil, nil).Once()
+			m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").
+				Return([]Participant{{SessionID: "sess-1", AppID: "app-other"}}, nil).Once()
 		}},
 	} {
 		suite.Run(tc.name, func() {
@@ -1933,9 +2038,11 @@ func (suite *ServiceTestSuite) TestDetachApplication_LeavesWhatAConcurrentChange
 			runTx(m)
 			tc.expect(m)
 
-			suite.Require().NoError(svc.DetachApplication(context.Background(), "app-only"))
+			suite.Require().NoError(svc.DetachApplication(context.Background(), "app-only",
+				TerminationReasonApplicationRemoved))
 			revoker.AssertNotCalled(suite.T(), "RevokeTokenFamily", mock.Anything, mock.Anything)
-			m.store.AssertNotCalled(suite.T(), "ListBySessionID", mock.Anything, mock.Anything)
+			m.store.AssertNotCalled(suite.T(), "DeleteParticipant", mock.Anything, mock.Anything, mock.Anything,
+				mock.Anything)
 			m.store.AssertNotCalled(suite.T(), "DeleteSession", mock.Anything, mock.Anything)
 			listener.AssertNotCalled(suite.T(), "OnEvent", mock.Anything, mock.Anything)
 		})
@@ -1952,24 +2059,23 @@ func (suite *ServiceTestSuite) TestDetachApplication_AFailedStepAbortsTheDetachm
 		{"the lock fails", func(m *serviceMocks, _ *CriteriaRevokerMock) {
 			m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-1").Return(nil, errors.New("db down"))
 		}},
+		{"the list fails", func(m *serviceMocks, _ *CriteriaRevokerMock) {
+			m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-1").Return(liveStoreSession(), nil)
+			m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return(nil, errors.New("db down"))
+		}},
 		{"the participant's delete fails", func(m *serviceMocks, _ *CriteriaRevokerMock) {
 			m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-1").Return(liveStoreSession(), nil)
+			m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return([]Participant{only}, nil)
 			m.store.EXPECT().DeleteParticipant(mock.Anything, "sess-1", "app-only", "").
 				Return(nil, errors.New("db down"))
 		}},
 		{"the revocation fails", func(m *serviceMocks, revoker *CriteriaRevokerMock) {
-			expectParticipantDetached(m, only)
+			expectSessionDetached(m, "sess-1", "app-only", only)
 			revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-a").Return(errors.New("deny list unavailable"))
 		}},
-		{"the list fails", func(m *serviceMocks, revoker *CriteriaRevokerMock) {
-			expectParticipantDetached(m, only)
-			revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-a").Return(nil)
-			m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return(nil, errors.New("db down"))
-		}},
 		{"the session's delete fails", func(m *serviceMocks, revoker *CriteriaRevokerMock) {
-			expectParticipantDetached(m, only)
+			expectSessionDetached(m, "sess-1", "app-only", only)
 			revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-a").Return(nil)
-			m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return(nil, nil)
 			m.store.EXPECT().DeleteSession(mock.Anything, "sess-1").Return(false, errors.New("db down"))
 		}},
 	} {
@@ -1979,32 +2085,49 @@ func (suite *ServiceTestSuite) TestDetachApplication_AFailedStepAbortsTheDetachm
 			runTx(m)
 			tc.expect(m, revoker)
 
-			suite.Require().ErrorContains(svc.DetachApplication(context.Background(), "app-only"),
-				"failed to remove session for the application")
+			suite.Require().ErrorContains(svc.DetachApplication(context.Background(), "app-only",
+				TerminationReasonApplicationRemoved), "failed to remove session for the application")
 		})
 	}
 }
 
-// Each organization unit the application signed in under is its own row: each family is revoked and each
-// row dropped, and the session ends only once the last of them is gone.
+// Each organization unit the application signed in under is its own row: one transaction drops every row of the
+// session and revokes each family, and the session ends once no other participant is left.
 func (suite *ServiceTestSuite) TestDetachApplication_DetachesEveryOURow() {
 	svc, m, revoker := suite.newServiceWithRevoker()
 	underX := Participant{SessionID: "sess-1", AppID: "app-1", OUID: "ou-x", TokenFamilyID: "tfid-x"}
 	underY := Participant{SessionID: "sess-1", AppID: "app-1", OUID: "ou-y", TokenFamilyID: "tfid-y"}
 
 	m.store.EXPECT().ListByAppID(mock.Anything, "app-1").Return([]Participant{underX, underY}, nil)
-	runTx(m)
-	expectParticipantDetached(m, underX)
+	m.tx.EXPECT().Transact(mock.Anything, mock.Anything).RunAndReturn(
+		func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }).Once()
+	expectSessionDetached(m, "sess-1", "app-1", underX, underY)
 	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-x").Return(nil).Once()
-	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return([]Participant{underY}, nil).Once()
-	expectParticipantDetached(m, underY)
 	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-y").Return(nil).Once()
-	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return(nil, nil).Once()
 	expectDeleted(m, "sess-1")
 
-	err := svc.DetachApplication(context.Background(), "app-1")
+	err := svc.DetachApplication(context.Background(), "app-1", TerminationReasonApplicationRemoved)
 
 	suite.Require().NoError(err)
+}
+
+// A row the application recorded in the session since its participation was listed, under another organization unit,
+// is read under the lock and goes with the rest.
+func (suite *ServiceTestSuite) TestDetachApplication_DetachesARowRecordedSinceTheList() {
+	svc, m, revoker := suite.newServiceWithRevoker()
+	listed := Participant{SessionID: "sess-1", AppID: "app-1", OUID: "ou-x", TokenFamilyID: "tfid-x"}
+	recorded := Participant{SessionID: "sess-1", AppID: "app-1", OUID: "ou-y", TokenFamilyID: "tfid-y"}
+
+	m.store.EXPECT().ListByAppID(mock.Anything, "app-1").Return([]Participant{listed}, nil)
+	runTx(m)
+	expectSessionDetached(m, "sess-1", "app-1", listed, recorded,
+		Participant{SessionID: "sess-1", AppID: "app-other", TokenFamilyID: "tfid-other"})
+	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-x").Return(nil).Once()
+	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-y").Return(nil).Once()
+
+	suite.Require().NoError(svc.DetachApplication(context.Background(), "app-1", TerminationReasonApplicationRemoved))
+	revoker.AssertNotCalled(suite.T(), "RevokeTokenFamily", mock.Anything, "tfid-other")
+	m.store.AssertNotCalled(suite.T(), "DeleteSession", mock.Anything, mock.Anything)
 }
 
 func (suite *ServiceTestSuite) TestDetachApplication_DetachesParticipationWithNoTokenFamily() {
@@ -2013,13 +2136,10 @@ func (suite *ServiceTestSuite) TestDetachApplication_DetachesParticipationWithNo
 
 	m.store.EXPECT().ListByAppID(mock.Anything, "app-embedded").Return([]Participant{embedded}, nil)
 	runTx(m)
-	expectParticipantDetached(m, embedded)
+	expectSessionDetached(m, "sess-1", "app-embedded", embedded, Participant{SessionID: "sess-1", AppID: "app-other"})
 	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "").Return(nil)
-	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return([]Participant{
-		{SessionID: "sess-1", AppID: "app-other"},
-	}, nil)
 
-	err := svc.DetachApplication(context.Background(), "app-embedded")
+	err := svc.DetachApplication(context.Background(), "app-embedded", TerminationReasonApplicationRemoved)
 
 	suite.Require().NoError(err)
 }
@@ -2029,15 +2149,129 @@ func (suite *ServiceTestSuite) TestDetachApplication_NoParticipationIsANoOp() {
 
 	m.store.EXPECT().ListByAppID(mock.Anything, "app-unused").Return(nil, nil)
 
-	suite.Require().NoError(svc.DetachApplication(context.Background(), "app-unused"))
+	suite.Require().NoError(svc.DetachApplication(context.Background(), "app-unused",
+		TerminationReasonApplicationRemoved))
 	m.tx.AssertNotCalled(suite.T(), "Transact", mock.Anything, mock.Anything)
 }
 
 func (suite *ServiceTestSuite) TestDetachApplication_EmptyAppIDIsANoOp() {
 	svc, m, _ := suite.newServiceWithRevoker()
 
-	suite.Require().NoError(svc.DetachApplication(context.Background(), ""))
+	suite.Require().NoError(svc.DetachApplication(context.Background(), "", TerminationReasonApplicationRemoved))
 	m.store.AssertNotCalled(suite.T(), "ListByAppID", mock.Anything, mock.Anything)
+}
+
+// A suspended application is told about every session it left, after commit: one that continues and one it was the
+// last participant of, whose end is announced as well.
+func (suite *ServiceTestSuite) TestDetachApplication_ASuspendedApplicationIsToldAboutEachSessionItLeft() {
+	revoker := NewCriteriaRevokerMock(suite.T())
+	svc, m, listener := suite.newServiceWithListener(revoker)
+	continuing := Participant{SessionID: "sess-1", AppID: "app-held", TokenFamilyID: "tfid-1"}
+	ending := Participant{SessionID: "sess-2", AppID: "app-held", TokenFamilyID: "tfid-2"}
+
+	m.store.EXPECT().ListByAppID(mock.Anything, "app-held").Return([]Participant{continuing, ending}, nil)
+	committed := false
+	m.tx.EXPECT().Transact(mock.Anything, mock.Anything).RunAndReturn(
+		func(ctx context.Context, fn func(context.Context) error) error {
+			committed = false
+			err := fn(ctx)
+			committed = err == nil
+			return err
+		}).Twice()
+	expectSessionDetached(m, "sess-1", "app-held", continuing,
+		Participant{SessionID: "sess-1", AppID: "app-other", TokenFamilyID: "tfid-other"})
+	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-1").Return(nil).Once()
+	expectSessionDetached(m, "sess-2", "app-held", ending)
+	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-2").Return(nil).Once()
+	expectDeleted(m, "sess-2")
+	for _, want := range []TerminatedSession{
+		{SessionID: "sess-1", SubjectID: "user-1", Participants: []Participant{continuing},
+			Reason: TerminationReasonApplicationSuspended, Bulk: true},
+		{SessionID: "sess-2", SubjectID: "user-1", Participants: []Participant{ending},
+			Reason: TerminationReasonApplicationSuspended, Bulk: true},
+		{SessionID: "sess-2", SubjectID: "user-1", Reason: TerminationReasonApplicationSuspended, Bulk: true},
+	} {
+		listener.EXPECT().OnEvent(mock.Anything, terminatedEvent(want)).Run(func(context.Context, TerminatedSession) {
+			suite.True(committed, "the application is told after the detachment commits")
+		}).Once()
+	}
+
+	suite.Require().NoError(svc.DetachApplication(context.Background(), "app-held",
+		TerminationReasonApplicationSuspended))
+	revoker.AssertNotCalled(suite.T(), "RevokeTokenFamily", mock.Anything, "tfid-other")
+}
+
+// An application signed in to one session under two organization units is told once about it, with both rows.
+func (suite *ServiceTestSuite) TestDetachApplication_ASuspendedApplicationIsToldOncePerSession() {
+	revoker := NewCriteriaRevokerMock(suite.T())
+	svc, m, listener := suite.newServiceWithListener(revoker)
+	rows := []Participant{
+		{SessionID: "sess-1", AppID: "app-held", OUID: "ou-x", TokenFamilyID: "tfid-x"},
+		{SessionID: "sess-1", AppID: "app-held", OUID: "ou-y", TokenFamilyID: "tfid-y"},
+	}
+	remaining := []Participant{{SessionID: "sess-1", AppID: "app-other", TokenFamilyID: "tfid-other"}}
+
+	m.store.EXPECT().ListByAppID(mock.Anything, "app-held").Return(rows, nil)
+	runTx(m)
+	expectSessionDetached(m, "sess-1", "app-held", append(slices.Clone(rows), remaining...)...)
+	for _, row := range rows {
+		revoker.EXPECT().RevokeTokenFamily(mock.Anything, row.TokenFamilyID).Return(nil).Once()
+	}
+	listener.EXPECT().OnEvent(mock.Anything, terminatedEvent(TerminatedSession{
+		SessionID: "sess-1", SubjectID: "user-1", Participants: rows,
+		Reason: TerminationReasonApplicationSuspended, Bulk: true,
+	})).Once()
+
+	suite.Require().NoError(svc.DetachApplication(context.Background(), "app-held",
+		TerminationReasonApplicationSuspended))
+}
+
+// A session or participant a concurrent change removed first is left to that change, which told every participant it
+// removed, so the suspended application isn't told about it again.
+func (suite *ServiceTestSuite) TestDetachApplication_ASuspendedApplicationIsNotToldAboutWhatIsGone() {
+	for _, tc := range []struct {
+		name   string
+		expect func(m *serviceMocks)
+	}{
+		{"the session is gone", func(m *serviceMocks) {
+			m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-1").Return(nil, nil).Once()
+		}},
+		{"the participant is gone", func(m *serviceMocks) {
+			m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-1").Return(liveStoreSession(), nil).Once()
+			m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").
+				Return([]Participant{{SessionID: "sess-1", AppID: "app-other"}}, nil).Once()
+		}},
+	} {
+		suite.Run(tc.name, func() {
+			svc, m, listener := suite.newServiceWithListener(NewCriteriaRevokerMock(suite.T()))
+			m.store.EXPECT().ListByAppID(mock.Anything, "app-held").Return([]Participant{
+				{SessionID: "sess-1", AppID: "app-held", TokenFamilyID: "tfid-1"},
+			}, nil)
+			runTx(m)
+			tc.expect(m)
+
+			suite.Require().NoError(svc.DetachApplication(context.Background(), "app-held",
+				TerminationReasonApplicationSuspended))
+			listener.AssertNotCalled(suite.T(), "OnEvent", mock.Anything, mock.Anything)
+		})
+	}
+}
+
+// A removed application isn't told about the sessions that continue without it, since its registration is gone.
+func (suite *ServiceTestSuite) TestDetachApplication_ARemovedApplicationIsNotTold() {
+	revoker := NewCriteriaRevokerMock(suite.T())
+	svc, m, listener := suite.newServiceWithListener(revoker)
+	doomed := Participant{SessionID: "sess-1", AppID: "app-doomed", TokenFamilyID: "tfid-1"}
+
+	m.store.EXPECT().ListByAppID(mock.Anything, "app-doomed").Return([]Participant{doomed}, nil)
+	runTx(m)
+	expectSessionDetached(m, "sess-1", "app-doomed", doomed,
+		Participant{SessionID: "sess-1", AppID: "app-other", TokenFamilyID: "tfid-other"})
+	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-1").Return(nil).Once()
+
+	suite.Require().NoError(svc.DetachApplication(context.Background(), "app-doomed",
+		TerminationReasonApplicationRemoved))
+	listener.AssertNotCalled(suite.T(), "OnEvent", mock.Anything, mock.Anything)
 }
 
 // --- Termination listener ---
@@ -4027,5 +4261,268 @@ func (suite *ServiceTestSuite) TestRevokeOwnSessionsAPI() {
 		m.store.EXPECT().ListAllLiveBySubject(mock.Anything, "user-1", mock.Anything).Return(nil, errors.New("db down"))
 		_, svcErr := svc.RevokeOwnSessions(selfContext("tfid-mine"), false)
 		suite.Equal(&tidcommon.InternalServerError, svcErr)
+	})
+}
+
+// --- Participant writes under the session row's lock ---
+
+// A save into a session that a sign-out ended after it was resolved, or that expired while the lock waited, writes
+// nothing: such a session ends the save without an error, for the flow to go on without it, and a failed lock fails it.
+func (suite *ServiceTestSuite) TestSaveCheckpoint_WritesNothingWhenTheSessionEndedMeanwhile() {
+	for _, tc := range []struct {
+		name      string
+		locked    *Session
+		lockErr   error
+		wantEnded bool
+	}{
+		{name: "the session is gone", wantEnded: true},
+		{name: "the session expired while the lock waited", locked: expiredStoreSession(), wantEnded: true},
+		{name: "the lock fails", lockErr: errors.New("db down")},
+	} {
+		suite.Run(tc.name, func() {
+			svc, m := suite.newService()
+			m.store.EXPECT().GetByHandle(mock.Anything, testHandle).Return(liveStoreSession(), nil)
+			m.store.EXPECT().TouchAuthenticatedAt(mock.Anything, "sess-1", mock.Anything, mock.Anything,
+				mock.Anything).Return(nil)
+			runTx(m)
+			m.store.EXPECT().LockSession(mock.Anything, "sess-1").Return(tc.locked, tc.lockErr).Once()
+			in := saveInput()
+			in.HandleHint = testHandle
+
+			res, err := svc.SaveCheckpoint(context.Background(), in)
+
+			if tc.wantEnded {
+				suite.Require().NoError(err)
+				suite.Equal(SaveCheckpointResult{Ended: true}, res)
+			} else {
+				suite.Require().Error(err)
+			}
+			m.store.AssertNotCalled(suite.T(), "CreateContext", mock.Anything, mock.Anything)
+			m.store.AssertNotCalled(suite.T(), "Record", mock.Anything, mock.Anything)
+		})
+	}
+}
+
+// A load records its participant under the loaded session's lock, in one transaction.
+func (suite *ServiceTestSuite) TestLoadCheckpoint_RecordsTheParticipantUnderTheSessionsLock() {
+	svc, m := suite.newService()
+	m.store.EXPECT().Update(mock.Anything, mock.Anything).Return(nil).Maybe()
+	m.tx.EXPECT().Transact(mock.Anything, mock.Anything).RunAndReturn(
+		func(ctx context.Context, fn func(context.Context) error) error {
+			return fn(context.WithValue(ctx, txContextKey{}, true))
+		}).Once()
+	insideTx := mock.MatchedBy(func(ctx context.Context) bool { return ctx.Value(txContextKey{}) != nil })
+	var locked bool
+	m.store.EXPECT().LockSession(insideTx, "sess-1").RunAndReturn(
+		func(context.Context, string) (*Session, error) {
+			locked = true
+			return liveStoreSession(), nil
+		}).Once()
+	m.store.EXPECT().Record(insideTx, mock.Anything).RunAndReturn(
+		func(context.Context, Participant) (string, error) {
+			suite.True(locked, "the participant is written after the lock")
+			return testTokenFamilyID, nil
+		}).Once()
+	in := loadInput()
+	in.Session = liveStoreSession()
+	in.Context = &SessionContext{SessionID: "sess-1", CheckpointID: "session"}
+
+	loaded, err := svc.LoadCheckpoint(context.Background(), in)
+
+	suite.Require().NoError(err)
+	suite.Equal(testTokenFamilyID, loaded.TokenFamilyID)
+}
+
+// A sign-out that ended the session after the SSO-Check node resolved it, or its deadline passing while the lock
+// waited, fails the load, even for a grant with no token family, whose participant write is otherwise best-effort.
+func (suite *ServiceTestSuite) TestLoadCheckpoint_FailsWhenTheSessionEndedMeanwhile() {
+	for ended, locked := range map[string]*Session{"gone": nil, "expired while it waited": expiredStoreSession()} {
+		for name, in := range map[string]LoadCheckpointInput{
+			"with a token family": loadInput(), "without a token family": noTFIDLoadInput(),
+		} {
+			suite.Run(ended+", "+name, func() {
+				svc, m := suite.newService()
+				m.store.EXPECT().Update(mock.Anything, mock.Anything).Return(nil).Maybe()
+				runTx(m)
+				m.store.EXPECT().LockSession(mock.Anything, "sess-1").Return(locked, nil).Once()
+				in.Session = liveStoreSession()
+				in.Context = &SessionContext{SessionID: "sess-1", CheckpointID: "session"}
+
+				loaded, err := svc.LoadCheckpoint(context.Background(), in)
+
+				suite.Require().ErrorIs(err, errSessionEnded)
+				suite.Nil(loaded.Session)
+				m.store.AssertNotCalled(suite.T(), "Record", mock.Anything, mock.Anything)
+			})
+		}
+	}
+}
+
+// --- RemoveParticipant ---
+
+// removedParticipant is the participant of sess-1 that holds tfid-a.
+func removedParticipant() Participant {
+	return Participant{SessionID: "sess-1", AppID: "app-1", TokenFamilyID: "tfid-a"}
+}
+
+// expectRemovalFrom sets up the read RemoveParticipant makes before its transaction, for the participant of a
+// session of the given type, and the transaction that locks the session against every writer and removes it.
+func expectRemovalFrom(m *serviceMocks, sessionType Type) {
+	p := removedParticipant()
+	m.store.EXPECT().GetParticipantByTokenFamily(mock.Anything, "tfid-a").Return(&p, nil).Once()
+	runTx(m)
+	m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-1").
+		Return(&Session{SessionID: "sess-1", Type: sessionType, SubjectID: "user-1"}, nil).Once()
+	m.store.EXPECT().DeleteParticipantByTokenFamily(mock.Anything, "sess-1", "tfid-a").
+		Return([]Participant{p}, nil).Once()
+}
+
+// Revoking the only grant of a direct session ends it, and the end is announced like any other termination.
+func (suite *ServiceTestSuite) TestRemoveParticipant_EndsADirectSessionLeftWithNoParticipant() {
+	svc, m, listener := suite.newServiceWithListener(nil)
+	expectRemovalFrom(m, TypeDirect)
+	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return(nil, nil).Once()
+	expectDeleted(m, "sess-1")
+	listener.EXPECT().OnEvent(mock.Anything, terminatedEvent(TerminatedSession{
+		SessionID: "sess-1", SubjectID: "user-1", Reason: TerminationReasonGrantRevoked,
+	})).Once()
+
+	suite.Require().NoError(svc.RemoveParticipant(context.Background(), "tfid-a", "app-1", audit.Actor{}))
+}
+
+// Revoking the last grant of a direct session that expiry had already ended deletes the session without announcing it.
+func (suite *ServiceTestSuite) TestRemoveParticipant_AnnouncesNothingForAnExpiredSession() {
+	svc, m, listener := suite.newServiceWithListener(nil)
+	p := removedParticipant()
+	m.store.EXPECT().GetParticipantByTokenFamily(mock.Anything, "tfid-a").Return(&p, nil).Once()
+	runTx(m)
+	m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-1").Return(&Session{SessionID: "sess-1",
+		Type: TypeDirect, SubjectID: "user-1", IdleExpiresAt: time.Now().Add(-time.Minute)}, nil).Once()
+	m.store.EXPECT().DeleteParticipantByTokenFamily(mock.Anything, "sess-1", "tfid-a").
+		Return([]Participant{p}, nil).Once()
+	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return(nil, nil).Once()
+	expectDeleted(m, "sess-1")
+
+	suite.Require().NoError(svc.RemoveParticipant(context.Background(), "tfid-a", "app-1", audit.Actor{}))
+	listener.AssertNotCalled(suite.T(), "OnEvent", mock.Anything, mock.Anything)
+}
+
+// A direct session another participant still takes part in continues.
+func (suite *ServiceTestSuite) TestRemoveParticipant_KeepsADirectSessionWithAnotherParticipant() {
+	svc, m := suite.newService()
+	expectRemovalFrom(m, TypeDirect)
+	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").
+		Return([]Participant{{SessionID: "sess-1", AppID: "app-1", OUID: "ou-2", TokenFamilyID: "tfid-b"}}, nil).
+		Once()
+
+	suite.Require().NoError(svc.RemoveParticipant(context.Background(), "tfid-a", "app-1", audit.Actor{}))
+	m.store.AssertNotCalled(suite.T(), "DeleteSession", mock.Anything, mock.Anything)
+}
+
+// An SSO session continues without the participant, so the application can sign in again through it.
+func (suite *ServiceTestSuite) TestRemoveParticipant_KeepsAnSSOSession() {
+	svc, m := suite.newService()
+	expectRemovalFrom(m, TypeSSO)
+
+	suite.Require().NoError(svc.RemoveParticipant(context.Background(), "tfid-a", "app-1", audit.Actor{}))
+	m.store.AssertNotCalled(suite.T(), "ListBySessionID", mock.Anything, mock.Anything)
+	m.store.AssertNotCalled(suite.T(), "DeleteSession", mock.Anything, mock.Anything)
+}
+
+// Nothing is removed when no participant of the application holds the family, its session is gone, or the
+// participant took a new family before the delete.
+func (suite *ServiceTestSuite) TestRemoveParticipant_RemovesNothingThatNoLongerHoldsTheFamily() {
+	suite.Run("no family", func() {
+		svc, m := suite.newService()
+		suite.NoError(svc.RemoveParticipant(context.Background(), "", "app-1", audit.Actor{}))
+		m.store.AssertNotCalled(suite.T(), "GetParticipantByTokenFamily", mock.Anything, mock.Anything)
+	})
+	suite.Run("no application", func() {
+		svc, m := suite.newService()
+		suite.NoError(svc.RemoveParticipant(context.Background(), "tfid-a", "", audit.Actor{}))
+		m.store.AssertNotCalled(suite.T(), "GetParticipantByTokenFamily", mock.Anything, mock.Anything)
+	})
+	suite.Run("no participant holds the family", func() {
+		svc, m := suite.newService()
+		m.store.EXPECT().GetParticipantByTokenFamily(mock.Anything, "tfid-a").Return(nil, nil)
+		suite.NoError(svc.RemoveParticipant(context.Background(), "tfid-a", "app-1", audit.Actor{}))
+	})
+	suite.Run("another application's participant holds the family", func() {
+		// A token exchange gives the client it issues to the subject token's family.
+		svc, m := suite.newService()
+		p := removedParticipant()
+		m.store.EXPECT().GetParticipantByTokenFamily(mock.Anything, "tfid-a").Return(&p, nil)
+		suite.NoError(svc.RemoveParticipant(context.Background(), "tfid-a", "app-exchanging", audit.Actor{}))
+		m.store.AssertNotCalled(suite.T(), "LockSessionForDelete", mock.Anything, mock.Anything)
+	})
+	suite.Run("the session is gone when locked", func() {
+		// A second revocation of the grant waits on the lock, and finds the session the first one ended.
+		svc, m := suite.newService()
+		p := removedParticipant()
+		m.store.EXPECT().GetParticipantByTokenFamily(mock.Anything, "tfid-a").Return(&p, nil)
+		runTx(m)
+		m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-1").Return(nil, nil)
+		suite.NoError(svc.RemoveParticipant(context.Background(), "tfid-a", "app-1", audit.Actor{}))
+		m.store.AssertNotCalled(suite.T(), "DeleteParticipantByTokenFamily", mock.Anything, mock.Anything,
+			mock.Anything)
+	})
+	suite.Run("the participant took a new family", func() {
+		svc, m := suite.newService()
+		p := removedParticipant()
+		m.store.EXPECT().GetParticipantByTokenFamily(mock.Anything, "tfid-a").Return(&p, nil)
+		runTx(m)
+		m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-1").
+			Return(&Session{SessionID: "sess-1", Type: TypeDirect}, nil)
+		m.store.EXPECT().DeleteParticipantByTokenFamily(mock.Anything, "sess-1", "tfid-a").Return(nil, nil)
+		suite.NoError(svc.RemoveParticipant(context.Background(), "tfid-a", "app-1", audit.Actor{}))
+		m.store.AssertNotCalled(suite.T(), "DeleteSession", mock.Anything, mock.Anything)
+	})
+}
+
+// A failed read or write is returned, and the transaction it ran in rolls back, so nothing is removed.
+func (suite *ServiceTestSuite) TestRemoveParticipant_ReturnsAStoreFailure() {
+	p := removedParticipant()
+	suite.Run("the lookup fails", func() {
+		svc, m := suite.newService()
+		m.store.EXPECT().GetParticipantByTokenFamily(mock.Anything, "tfid-a").Return(nil, errors.New("db down"))
+		suite.ErrorContains(svc.RemoveParticipant(context.Background(), "tfid-a", "app-1", audit.Actor{}),
+			"failed to find the participant")
+	})
+	suite.Run("the lock fails", func() {
+		svc, m := suite.newService()
+		m.store.EXPECT().GetParticipantByTokenFamily(mock.Anything, "tfid-a").Return(&p, nil)
+		runTx(m)
+		m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-1").Return(nil, errors.New("db down"))
+		suite.ErrorContains(svc.RemoveParticipant(context.Background(), "tfid-a", "app-1", audit.Actor{}),
+			"failed to remove the session participant")
+		m.store.AssertNotCalled(suite.T(), "DeleteParticipantByTokenFamily", mock.Anything, mock.Anything,
+			mock.Anything)
+	})
+	suite.Run("the delete fails", func() {
+		svc, m := suite.newService()
+		m.store.EXPECT().GetParticipantByTokenFamily(mock.Anything, "tfid-a").Return(&p, nil)
+		runTx(m)
+		m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-1").
+			Return(&Session{SessionID: "sess-1", Type: TypeDirect}, nil)
+		m.store.EXPECT().DeleteParticipantByTokenFamily(mock.Anything, "sess-1", "tfid-a").
+			Return(nil, errors.New("db down"))
+		suite.ErrorContains(svc.RemoveParticipant(context.Background(), "tfid-a", "app-1", audit.Actor{}),
+			"failed to remove the session participant")
+	})
+	suite.Run("reading the remaining participants fails", func() {
+		svc, m := suite.newService()
+		expectRemovalFrom(m, TypeDirect)
+		m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return(nil, errors.New("db down")).Once()
+		suite.ErrorContains(svc.RemoveParticipant(context.Background(), "tfid-a", "app-1", audit.Actor{}),
+			"failed to remove the session participant")
+		m.store.AssertNotCalled(suite.T(), "DeleteSession", mock.Anything, mock.Anything)
+	})
+	suite.Run("deleting the session fails", func() {
+		svc, m := suite.newService()
+		expectRemovalFrom(m, TypeDirect)
+		m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return(nil, nil).Once()
+		m.store.EXPECT().DeleteSession(mock.Anything, "sess-1").Return(false, errors.New("db down")).Once()
+		suite.ErrorContains(svc.RemoveParticipant(context.Background(), "tfid-a", "app-1", audit.Actor{}),
+			"failed to remove the session participant")
 	})
 }

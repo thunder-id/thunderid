@@ -33,7 +33,11 @@ type accessChange struct {
 	recordsHolderScopes bool
 	// ouInput names the input holding the organization unit the scopes are revoked within; empty revokes them in
 	// every unit.
-	ouInput    string
+	ouInput string
+	// ouListInput names the input listing, as a JSON array, the organization units within which every token issued
+	// for the target's audiences is revoked, whoever holds it, rather than scopes for named principals.
+	ouListInput string
+
 	notAllowed tidcommon.ServiceError
 	validate   func(e *accessChangeValidator, ctx context.Context, inputs map[string]string) (
 		*revocation.AccessRevocationTarget, *tidcommon.ServiceError, error)
@@ -84,6 +88,16 @@ var accessChangesByMode = map[string]accessChange{
 		notAllowed:          ErrRoleUnshareNotAllowed,
 		validate:            (*accessChangeValidator).validateRoleUnshare,
 	},
+	ExecutorModeResourceServerUnshare: {
+		reason: revocation.ReasonResourceUnshared,
+		inputs: []providers.Input{
+			requiredTextInput(revocationInputResourceServer), requiredTextInput(revocationInputOUs),
+		},
+		targetInput: revocationInputResourceServer,
+		ouListInput: revocationInputOUs,
+		notAllowed:  errResourceServerUnshareNotAllowed,
+		validate:    (*accessChangeValidator).validateResourceServerUnshare,
+	},
 	ExecutorModeMandateRemoval: {
 		reason: revocation.ReasonRoleAssignmentRemoved,
 		inputs: []providers.Input{
@@ -127,7 +141,7 @@ var accessChangesByMode = map[string]accessChange{
 	},
 }
 
-// accessChangeValidator validates a role, group or scope change and publishes its revocation plan.
+// accessChangeValidator validates a role, group, scope or sharing change and publishes its revocation plan.
 type accessChangeValidator struct {
 	providers.Executor
 	roles       roleAdminProvider
@@ -137,7 +151,7 @@ type accessChangeValidator struct {
 
 var _ providers.Executor = (*accessChangeValidator)(nil)
 
-// newAccessChangeValidator creates the preparatory executor for the role, group and scope flows.
+// newAccessChangeValidator creates the preparatory executor for the role, group, scope and sharing flows.
 func newAccessChangeValidator(factory core.FlowFactoryInterface, roles roleAdminProvider,
 	assignments roleAssignmentAdminProvider, resources resourceAdminProvider) *accessChangeValidator {
 	base := factory.CreateExecutor(ExecutorNameAccessChangeValidator, providers.ExecutorTypeUtility, nil, nil,
@@ -189,7 +203,11 @@ func (e *accessChangeValidator) Execute(ctx *providers.NodeContext) (
 			fmt.Sprintf("failed to validate %s", change.reason))
 	}
 
-	encoded, err := encodeRevocationPlan(e.buildPlan(change, inputs, target))
+	plan, err := e.buildPlan(change, inputs, target)
+	if err != nil {
+		return nil, err
+	}
+	encoded, err := encodeRevocationPlan(plan)
 	if err != nil {
 		return nil, err
 	}
@@ -217,9 +235,10 @@ func (e *accessChangeValidator) HasRequiredInputs(ctx *providers.NodeContext,
 	return complete
 }
 
-// buildPlan pairs every affected entity with every revoked scope, or declares that nothing is revoked.
+// buildPlan pairs every affected entity with every revoked scope, or revokes every token for the target's audiences
+// in each unit listed, or declares that nothing is revoked.
 func (e *accessChangeValidator) buildPlan(change accessChange, inputs map[string]string,
-	target *revocation.AccessRevocationTarget) revocationPlan {
+	target *revocation.AccessRevocationTarget) (revocationPlan, error) {
 	plan := revocationPlan{
 		Mode:     revocation.ModeBeforeAction,
 		Reason:   change.reason,
@@ -245,10 +264,23 @@ func (e *accessChangeValidator) buildPlan(change accessChange, inputs map[string
 	if change.ouInput != "" {
 		plan.OUID = inputs[change.ouInput]
 	}
+	if change.ouListInput != "" {
+		ouIDs, err := decodeOUIDs(inputs[change.ouListInput])
+		if err != nil {
+			return revocationPlan{}, err
+		}
+		if target != nil {
+			for _, ouID := range ouIDs {
+				plan.Criteria = append(plan.Criteria, revocation.OUAudienceCriteria(ouID, target.Audiences)...)
+			}
+		}
+		plan.NothingToRevoke = len(plan.Criteria) == 0
+		return plan, nil
+	}
 	if target == nil || len(target.Scopes) == 0 ||
 		(!change.deploymentWide && len(target.EntityIDs) == 0) {
 		plan.NothingToRevoke = true
-		return plan
+		return plan, nil
 	}
 
 	rows := len(target.Scopes)
@@ -263,7 +295,7 @@ func (e *accessChangeValidator) buildPlan(change accessChange, inputs map[string
 				Value: revocation.ScopeCriterionValue(scope.Audience, scope.Scope),
 			})
 		}
-		return plan
+		return plan, nil
 	}
 	for _, entityID := range target.EntityIDs {
 		for _, scope := range target.Scopes {
@@ -274,7 +306,7 @@ func (e *accessChangeValidator) buildPlan(change accessChange, inputs map[string
 			plan.Criteria = append(plan.Criteria, entityScopeCriterion(entityID, scope))
 		}
 	}
-	return plan
+	return plan, nil
 }
 
 // validateRoleAssignmentRemoval validates removing the assignee from the role.
@@ -320,6 +352,17 @@ func (e *accessChangeValidator) validateRoleUnshare(ctx context.Context,
 		return nil, nil, errors.New("role service is not configured")
 	}
 	target, svcErr := e.roles.GetUnshareRevocationTarget(ctx, inputs[revocationInputRole], inputs[revocationInputOU])
+	return target, svcErr, nil
+}
+
+// validateResourceServerUnshare finds the audience whose tokens the organization unit loses with the resource server.
+// The sharing service has already decided the change may be made.
+func (e *accessChangeValidator) validateResourceServerUnshare(ctx context.Context,
+	inputs map[string]string) (*revocation.AccessRevocationTarget, *tidcommon.ServiceError, error) {
+	if e.resources == nil {
+		return nil, nil, errors.New("resource service is not configured")
+	}
+	target, svcErr := e.resources.GetUnshareRevocationTarget(ctx, inputs[revocationInputResourceServer])
 	return target, svcErr, nil
 }
 

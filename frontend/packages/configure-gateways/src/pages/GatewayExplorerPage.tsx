@@ -243,7 +243,7 @@ export default function GatewayExplorerPage(): JSX.Element {
   } else if (!gateway) {
     body = (
       <Box sx={{p: 4}}>
-        <Alert severity="error">{t('explorer.noGateway', 'No gateway is registered under this id.')}</Alert>
+        <Alert severity="error">{t('explorer.noGateway', 'No runtime is registered under this id.')}</Alert>
       </Box>
     );
   } else if (configuration.isError) {
@@ -270,7 +270,7 @@ export default function GatewayExplorerPage(): JSX.Element {
   } else if (!configuration.data?.version) {
     body = (
       <Box sx={{p: 4}}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('explorer.nothingDeployed', 'Nothing has been deployed to {{gateway}} yet.', {gateway: gateway.name})}
         </Typography>
       </Box>

@@ -2697,6 +2697,7 @@ func TestUserService_MoreErrorCases(t *testing.T) {
 func TestCredentialType_Methods(t *testing.T) {
 	t.Run("IsSystemManaged", func(t *testing.T) {
 		require.True(t, CredentialTypePasskey.IsSystemManaged())
+		require.True(t, CredentialTypeTOTP.IsSystemManaged())
 		require.False(t, CredentialType("password").IsSystemManaged())
 		require.False(t, CredentialType("pin").IsSystemManaged())
 		require.False(t, CredentialType("invalid").IsSystemManaged())
@@ -7019,7 +7020,7 @@ func newProjectCreateService(t *testing.T, validator projectOUValidator,
 
 func TestUserService_CreateUser_InProject(t *testing.T) {
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOrgID).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOrgID, security.ResourceTypeUser).
 		Return((*tidcommon.ServiceError)(nil)).Once()
 	storeMock := entitymock.NewEntityServiceInterfaceMock(t)
 	storeMock.On("CreateEntity", mock.Anything, mock.MatchedBy(func(e *providers.Entity) bool {
@@ -7079,6 +7080,10 @@ func TestUserService_CreateUser_InProjectRefused(t *testing.T) {
 			validatorErr: &tidcommon.ServiceError{Code: projectscope.OUNotInProjectErrorCode},
 			expected:     ErrorOUNotInProject.Code,
 		},
+		"type not managed by the project": {
+			validatorErr: &tidcommon.ServiceError{Code: projectscope.TypeNotManagedErrorCode},
+			expected:     projectscope.TypeNotManagedErrorCode,
+		},
 		"validator failure": {
 			validatorErr: &tidcommon.InternalServerError,
 			expected:     tidcommon.InternalServerError.Code,
@@ -7086,7 +7091,7 @@ func TestUserService_CreateUser_InProjectRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			validator := newProjectOUValidatorMock(t)
-			validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOrgID).
+			validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOrgID, security.ResourceTypeUser).
 				Return(tc.validatorErr).Once()
 			service := newProjectCreateService(t, validator, entitymock.NewEntityServiceInterfaceMock(t))
 
@@ -7148,7 +7153,7 @@ func TestUserService_UpdateUser_KeepsTheProject(t *testing.T) {
 
 func TestUserService_UpdateUser_MovesToAProject(t *testing.T) {
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testOtherProjectID, testOrgID).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testOtherProjectID, testOrgID, security.ResourceTypeUser).
 		Return((*tidcommon.ServiceError)(nil)).Once()
 	service, storeMock := newProjectUpdateService(t, testProjectID, validator, unsharedSharing(t))
 	storeMock.On("UpdateEntity", mock.Anything, svcTestUserID1, mock.MatchedBy(func(e *providers.Entity) bool {
@@ -7164,7 +7169,7 @@ func TestUserService_UpdateUser_MovesToAProject(t *testing.T) {
 
 func TestUserService_UpdateUser_RefusesAMissingProject(t *testing.T) {
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOrgID).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOrgID, security.ResourceTypeUser).
 		Return(&tidcommon.ServiceError{Code: projectscope.ProjectNotFoundErrorCode}).Once()
 	service, _ := newProjectUpdateService(t, "", validator, unsharedSharing(t))
 
@@ -7399,25 +7404,38 @@ func TestUserService_GetOrganizationUserList_IncludeAll(t *testing.T) {
 	}
 }
 
-// A deployment that serves no projects lists every user, with or without includeAll.
+// A deployment without a project validator also leaves the users of projects out unless includeAll is set.
 func TestUserService_GetOrganizationUserList_NoProjects(t *testing.T) {
-	for name, includeAll := range map[string]bool{"without includeAll": false, "with includeAll": true} {
-		t.Run(name, func(t *testing.T) {
-			filters := map[string]interface{}{}
-			storeMock := entitymock.NewEntityServiceInterfaceMock(t)
-			storeMock.On("IsEntityDeclarative", mock.Anything, mock.Anything).Return(false, nil).Maybe()
-			storeMock.On("GetEntityListCount", mock.Anything, providers.EntityCategoryUser, filters).
-				Return(1, nil).Once()
-			storeMock.On("GetEntityList", mock.Anything, providers.EntityCategoryUser, 10, 0, filters).
-				Return([]providers.Entity{{ID: svcTestUserID1}}, nil).Once()
-			service := newProjectListService(t, true, nil, storeMock)
+	t.Run("without includeAll", func(t *testing.T) {
+		filters := map[string]interface{}{}
+		storeMock := entitymock.NewEntityServiceInterfaceMock(t)
+		storeMock.On("IsEntityDeclarative", mock.Anything, mock.Anything).Return(false, nil).Maybe()
+		storeMock.On("GetEntityListCountOutsideProjects", mock.Anything, providers.EntityCategoryUser, filters).
+			Return(1, nil).Once()
+		storeMock.On("GetEntityListOutsideProjects", mock.Anything, providers.EntityCategoryUser, 10, 0, filters).
+			Return([]providers.Entity{{ID: svcTestUserID1}}, nil).Once()
+		service := newProjectListService(t, true, nil, storeMock)
 
-			resp, err := service.GetOrganizationUserList(context.Background(), 10, 0, filters, false, includeAll)
+		resp, err := service.GetOrganizationUserList(context.Background(), 10, 0, filters, false, false)
 
-			require.Nil(t, err)
-			require.Equal(t, 1, resp.TotalResults)
-		})
-	}
+		require.Nil(t, err)
+		require.Equal(t, 1, resp.TotalResults)
+	})
+	t.Run("with includeAll", func(t *testing.T) {
+		filters := map[string]interface{}{}
+		storeMock := entitymock.NewEntityServiceInterfaceMock(t)
+		storeMock.On("IsEntityDeclarative", mock.Anything, mock.Anything).Return(false, nil).Maybe()
+		storeMock.On("GetEntityListCount", mock.Anything, providers.EntityCategoryUser, filters).
+			Return(2, nil).Once()
+		storeMock.On("GetEntityList", mock.Anything, providers.EntityCategoryUser, 10, 0, filters).
+			Return([]providers.Entity{{ID: svcTestUserID1}, {ID: "user-2", ProjectID: testProjectID}}, nil).Once()
+		service := newProjectListService(t, true, nil, storeMock)
+
+		resp, err := service.GetOrganizationUserList(context.Background(), 10, 0, filters, false, true)
+
+		require.Nil(t, err)
+		require.Equal(t, 2, resp.TotalResults)
+	})
 }
 
 // An organization unit filter lists what that unit sees, the users of projects included.
@@ -7464,7 +7482,7 @@ func TestUserService_GetOrganizationUserList_StoreErrors(t *testing.T) {
 // A user in a project that names no organization unit goes to the system organization unit.
 func TestUserService_CreateUser_InProjectWithoutOUGoesToTheSystemOU(t *testing.T) {
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOrgID).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOrgID, security.ResourceTypeUser).
 		Return((*tidcommon.ServiceError)(nil)).Once()
 	storeMock := entitymock.NewEntityServiceInterfaceMock(t)
 	storeMock.On("CreateEntity", mock.Anything, mock.MatchedBy(func(e *providers.Entity) bool {
@@ -7491,4 +7509,26 @@ func TestUserService_CreateUser_InProjectWithoutOUSystemOUFailure(t *testing.T) 
 
 	require.NotNil(t, err)
 	require.Equal(t, tidcommon.InternalServerError.Code, err.Code)
+}
+
+func (s *UserServiceTestSuite) TestGetSelfFlows() {
+	testCases := []struct {
+		name     string
+		handle   string
+		expected SelfFlows
+	}{
+		{"Configured", "acme-self-attribute-verification",
+			SelfFlows{AttributeVerification: &SelfFlow{Handle: "acme-self-attribute-verification"}}},
+		{"Unset", "", SelfFlows{}},
+	}
+
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			provider := newSelfFlowHandleProviderMock(s.T())
+			provider.EXPECT().GetSelfAttributeVerificationFlowHandle(mock.Anything).Return(tc.handle).Once()
+			service := &userService{selfFlowHandles: provider}
+
+			s.Equal(tc.expected, service.GetSelfFlows(context.Background()))
+		})
+	}
 }

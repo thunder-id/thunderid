@@ -99,10 +99,16 @@ export default function GuideCode({
     <Box sx={{border: 1, borderColor: 'divider', borderRadius: 1, overflow: 'hidden', minWidth: 0}}>
       <Stack
         direction="row"
-        alignItems="center"
-        justifyContent="space-between"
         spacing={1}
-        sx={{pl: options.length > 1 ? 0.5 : 2, pr: 1, borderBottom: 1, borderColor: 'divider', bgcolor: 'action.hover'}}
+        sx={{
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          pl: options.length > 1 ? 0.5 : 2,
+          pr: 1,
+          borderBottom: 1,
+          borderColor: 'divider',
+          bgcolor: 'action.hover',
+        }}
       >
         {options.length > 1 ? (
           <Tabs
@@ -134,7 +140,7 @@ export default function GuideCode({
             ))}
           </Tabs>
         ) : (
-          <Typography variant="caption" color="text.secondary" sx={{fontFamily: 'monospace'}} noWrap>
+          <Typography variant="caption" noWrap sx={{color: 'text.secondary', fontFamily: 'monospace'}}>
             {title ?? active.language}
           </Typography>
         )}

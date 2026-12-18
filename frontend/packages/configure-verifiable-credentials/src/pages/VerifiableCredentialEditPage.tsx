@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {DocumentTitle, PageLoadingAnimation, QueryErrorNotice} from '@thunderid/components';
-import {useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext} from '@thunderid/contexts';
 import {getErrorMessage} from '@thunderid/utils';
 import {Alert, Button, IconButton, PageContent, PageTitle, Stack, TextField, Typography} from '@wso2/oxygen-ui';
 import {ArrowLeft, Edit} from '@wso2/oxygen-ui-icons-react';
@@ -62,7 +63,7 @@ export default function VerifiableCredentialEditPage(): JSX.Element {
     updateVC.mutate({id: vcId, data: formData});
   };
 
-  const resourceTypeTitle = t('verifiable-credentials:listing.title', 'Credential templates');
+  const resourceTypeTitle = t('verifiable-credentials:listing.title', 'Issuance profiles');
 
   // Another project's configuration is not shown in the selected one: a deep link, a stale tab or a switch of
   // project goes to the selected project's configurations instead.
@@ -98,7 +99,7 @@ export default function VerifiableCredentialEditPage(): JSX.Element {
           error={error}
           t={tForErrors}
           variant="block"
-          title={t('verifiable-credentials:edit.loadError', 'Failed to load credential template')}
+          title={t('verifiable-credentials:edit.loadError', 'Failed to load issuance profile')}
           onRetry={() => void refetch()}
           action={backButton}
         />
@@ -134,7 +135,7 @@ export default function VerifiableCredentialEditPage(): JSX.Element {
           {t('verifiable-credentials:edit.back')}
         </PageTitle.BackButton>
         <PageTitle.Header component="div">
-          <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
             {isEditingName ? (
               <TextField
                 aria-label={t('verifiable-credentials:edit.name.ariaLabel')}
@@ -184,7 +185,7 @@ export default function VerifiableCredentialEditPage(): JSX.Element {
           </Stack>
         </PageTitle.Header>
         <PageTitle.SubHeader component="div">
-          <Stack direction="row" alignItems="flex-start" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
             {isEditingDescription ? (
               <TextField
                 aria-label={t('verifiable-credentials:edit.description.ariaLabel')}
@@ -223,7 +224,7 @@ export default function VerifiableCredentialEditPage(): JSX.Element {
               />
             ) : (
               <>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {description || t('verifiable-credentials:edit.description.empty')}
                 </Typography>
                 {can('vc', 'update') && (
@@ -258,7 +259,7 @@ export default function VerifiableCredentialEditPage(): JSX.Element {
         readOnly={!can('vc', 'update')}
         error={
           updateVC.error
-            ? getErrorMessage(updateVC.error, tForErrors, 'update.error', 'Failed to update credential template')
+            ? getErrorMessage(updateVC.error, tForErrors, 'update.error', 'Failed to update issuance profile')
             : undefined
         }
         onErrorClear={() => {

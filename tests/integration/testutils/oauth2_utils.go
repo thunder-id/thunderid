@@ -112,7 +112,13 @@ func InitiateAuthorizationFlowWithPrompt(
 // optional parameters.
 func initiateAuthorizationFlow(clientID, redirectURI, responseType, scope, state, resource,
 	codeChallenge, codeChallengeMethod, claimsParam, claimsLocales, nonce, prompt string) (*http.Response, error) {
-	authURL := TestServerURL + "/oauth2/authorize"
+	return initiateAuthorizationFlowAt(TestServerURL+"/oauth2/authorize", clientID, redirectURI, responseType, scope,
+		state, resource, codeChallenge, codeChallengeMethod, claimsParam, claimsLocales, nonce, prompt)
+}
+
+// initiateAuthorizationFlowAt is initiateAuthorizationFlow against the given authorization endpoint.
+func initiateAuthorizationFlowAt(authURL, clientID, redirectURI, responseType, scope, state, resource,
+	codeChallenge, codeChallengeMethod, claimsParam, claimsLocales, nonce, prompt string) (*http.Response, error) {
 	params := url.Values{}
 	params.Set("client_id", clientID)
 	params.Set("redirect_uri", redirectURI)
@@ -769,10 +775,28 @@ func ObtainAccessTokenWithPassword(clientID, redirectURI, scope, username, passw
 	if len(optionalParams) > 1 && optionalParams[1] != "" {
 		resource = optionalParams[1]
 	}
+	return obtainAccessTokenWithPassword(TestServerURL+"/oauth2/authorize", clientID, clientSecret, redirectURI,
+		scope, username, password, resource, codeVerifier, codeChallenge)
+}
 
+// ObtainOUAccessTokenWithPassword is ObtainAccessTokenWithPassword with PKCE on ouID's authorization path, so the
+// sign-in lands in that unit. clientSecret, for a client_secret_post client, and resource may be empty.
+func ObtainOUAccessTokenWithPassword(ouID, clientID, clientSecret, redirectURI, scope, username, password,
+	resource string) (*TokenResponse, error) {
+	codeVerifier, err := generateCodeVerifier()
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate code verifier: %w", err)
+	}
+	return obtainAccessTokenWithPassword(TestServerURL+"/ou/"+ouID+"/oauth2/authorize", clientID, clientSecret,
+		redirectURI, scope, username, password, resource, codeVerifier, generateCodeChallenge(codeVerifier))
+}
+
+// obtainAccessTokenWithPassword runs the authorization code flow with password authentication against authURL.
+func obtainAccessTokenWithPassword(authURL, clientID, clientSecret, redirectURI, scope, username, password,
+	resource, codeVerifier, codeChallenge string) (*TokenResponse, error) {
 	// Step 1: Initiate authorization flow with PKCE
-	resp, err := InitiateAuthorizationFlowWithPKCE(clientID, redirectURI, "code", scope, "test-state", resource,
-		codeChallenge, "S256")
+	resp, err := initiateAuthorizationFlowAt(authURL, clientID, redirectURI, "code", scope, "test-state", resource,
+		codeChallenge, "S256", "", "", "", "")
 	if err != nil {
 		return nil, fmt.Errorf("failed to initiate authorization: %w", err)
 	}

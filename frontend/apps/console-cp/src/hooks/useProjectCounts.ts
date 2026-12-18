@@ -2,31 +2,47 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {useQuery} from '@tanstack/react-query';
-import {useConfig} from '@thunderid/contexts';
 import {useThunderID} from '@thunderid/react';
 import {useTranslation} from 'react-i18next';
+import useDataPlane from './useDataPlane';
 
-/** Reads how many of a listed resource there are, from a list of one. */
-export function useCountReader(): (path: string) => Promise<number> {
+/**
+ * Reads how many of a listed resource there are, from a list of one, through the runtime chosen to work on: that is
+ * where the applications, agents and users are held. Until the runtime is known there is nothing to read from.
+ */
+export function useCountReader(): {
+  read: (path: string) => Promise<number>;
+  /** Which runtime is read, to key what is read by. */
+  runtimeId: string | undefined;
+  ready: boolean;
+} {
   const {http} = useThunderID();
-  const {getServerUrl} = useConfig();
-  return async (path: string): Promise<number> => {
+  const {status, gatewayId, serverUrl} = useDataPlane();
+  const read = async (path: string): Promise<number> => {
     const separator = path.includes('?') ? '&' : '?';
     const response = (await http.request({
-      url: `${getServerUrl()}${path}${separator}limit=1&offset=0`,
+      url: `${serverUrl ?? ''}${path}${separator}limit=1&offset=0`,
       method: 'GET',
     } as unknown as Parameters<typeof http.request>[0])) as {data: {totalResults?: number}};
     return response.data.totalResults ?? 0;
   };
+  return {read, runtimeId: gatewayId, ready: status === 'ready' && serverUrl !== undefined};
 }
 
+/** The key a count is cached under: it is the runtime's, so another runtime is read afresh. */
+export const countKey = (runtimeId: string | undefined, path: string | undefined): unknown[] => [
+  'organization-home-count',
+  runtimeId,
+  path,
+];
+
 /** How many of a listed resource there are, once a path is known. */
-function useCount(path: string | undefined): number | undefined {
-  const read = useCountReader();
+export function useCount(path: string | undefined): number | undefined {
+  const {read, runtimeId, ready} = useCountReader();
   return useQuery<number>({
-    queryKey: ['organization-home-count', path],
+    queryKey: countKey(runtimeId, path),
     queryFn: () => read(path ?? ''),
-    enabled: path !== undefined,
+    enabled: ready && path !== undefined,
     retry: false,
     staleTime: 60_000,
   }).data;
@@ -53,3 +69,5 @@ export default function useProjectCounts(projectId: string | undefined): string 
     .filter(Boolean)
     .join(' · ');
 }
+
+export const usersPath = (projectId: string): string => `/users?projectId=${encodeURIComponent(projectId)}`;

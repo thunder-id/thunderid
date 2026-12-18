@@ -9,7 +9,7 @@ description: RFC 9396 Rich Authorization Requests in {{ProductName}}, to request
 
 **Rich Authorization Requests** ([RFC 9396](https://datatracker.ietf.org/doc/html/rfc9396)) let a client describe exactly what it wants to do, as structured JSON, instead of a fixed scope string. The client sends an `authorization_details` parameter: a JSON array of objects, each naming a `type` and carrying the fields of one authorization. One object can describe a payment of 120.50 EUR to a named creditor. <ProductName /> validates each object against a registered type and lets the type's processor approve or enrich it. It then asks the user to consent, and issues the approved details in the access token.
 
-In <ProductName />, the authorization details types a client can request are called **Intents** in the Console. See [Intents](../../../intents) to register them.
+In <ProductName />, the authorization details types a client can request are called **Authorization intents** in the Console. See [Intents](../../../intents) to register them.
 
 ## Scopes or Authorization Details
 

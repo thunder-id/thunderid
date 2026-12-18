@@ -48,8 +48,8 @@ const loggerComponentName = "UserService"
 type UserServiceInterface interface {
 	GetUserList(ctx context.Context, limit, offset int,
 		filters map[string]interface{}, includeDisplay bool) (*UserListResponse, *tidcommon.ServiceError)
-	// GetOrganizationUserList retrieves the users the organization view lists. On a deployment that
-	// serves projects it leaves out the users of projects unless includeAll is set.
+	// GetOrganizationUserList retrieves the users the organization view lists. It leaves out the users
+	// of projects unless includeAll is set.
 	GetOrganizationUserList(ctx context.Context, limit, offset int, filters map[string]interface{},
 		includeDisplay, includeAll bool) (*UserListResponse, *tidcommon.ServiceError)
 	GetUserListByProject(ctx context.Context, projectID string, limit, offset int,
@@ -71,6 +71,8 @@ type UserServiceInterface interface {
 	// a recent sign-in.
 	UpdateSelfUserAttributes(ctx context.Context, attributes json.RawMessage) (*providers.User, *tidcommon.ServiceError)
 	GetUserMetadata(ctx context.Context, userID string) (*entitytype.EntityType, *tidcommon.ServiceError)
+	// GetSelfFlows returns the SELF flow applications start for each self-service task.
+	GetSelfFlows(ctx context.Context) SelfFlows
 	UpdateUserCredentials(ctx context.Context, userID string,
 		credentials json.RawMessage) *tidcommon.ServiceError
 	// UpdateSelfUserCredential changes one of the signed-in user's own credentials. A credential the user holds
@@ -112,9 +114,15 @@ type ConfigurableUserService interface {
 	SetRoleAssignmentService(ctx context.Context, roleAssignments role.RoleAssignmentServiceInterface) error
 }
 
-// projectOUValidator checks that the organization unit of a resource scoped to a project belongs to it.
+// projectOUValidator checks the project of a resource scoped to a project, and that its organization unit exists.
 type projectOUValidator interface {
-	ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError
+	ValidateProjectOU(ctx context.Context, projectID, ouID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
+}
+
+// selfFlowHandleProvider names the SELF flow applications start for a self-service task.
+type selfFlowHandleProvider interface {
+	GetSelfAttributeVerificationFlowHandle(ctx context.Context) string
 }
 
 // userService is the default implementation of the UserServiceInterface.
@@ -134,6 +142,7 @@ type userService struct {
 	bus                eventbus.EventBusInterface
 	// projectValidator is nil on a deployment that serves no projects.
 	projectValidator projectOUValidator
+	selfFlowHandles  selfFlowHandleProvider
 	// managed says which users a control plane deployed, which stay read only here, credentials included.
 	// Nil where nothing is deployed from one.
 	managed managedresource.StoreInterface
@@ -177,12 +186,12 @@ func (us *userService) GetUserList(ctx context.Context, limit, offset int,
 	return us.getUserList(ctx, limit, offset, filters, includeDisplay, false, "")
 }
 
-// GetOrganizationUserList retrieves the users the organization view lists. On a deployment that serves
-// projects it leaves out the users of projects unless includeAll is set. An organization unit filter, or
+// GetOrganizationUserList retrieves the users the organization view lists. It leaves out the users of
+// projects unless includeAll is set. An organization unit filter, or
 // a caller limited to some organization units, lists what those units hold as GetUserList does.
 func (us *userService) GetOrganizationUserList(ctx context.Context, limit, offset int,
 	filters map[string]interface{}, includeDisplay, includeAll bool) (*UserListResponse, *tidcommon.ServiceError) {
-	excludeProjects := !includeAll && us.projectValidator != nil
+	excludeProjects := !includeAll
 	return us.getUserList(ctx, limit, offset, filters, includeDisplay, excludeProjects,
 		utils.IncludeAllQueryParam(includeAll))
 }
@@ -519,7 +528,7 @@ func (us *userService) createUser(
 		return nil, svcErr
 	}
 
-	// A project checks that the user's organization unit belongs to it. A user in no project belongs to
+	// A project checks that the user's organization unit exists. A user in no project belongs to
 	// the organization.
 	if user.ProjectID != "" {
 		if svcErr := us.validateProjectOU(ctx, user.ProjectID, user.OUID); svcErr != nil {
@@ -791,6 +800,16 @@ func (us *userService) GetUserMetadata(
 	return schema, nil
 }
 
+// GetSelfFlows returns the SELF flow applications start for each self-service task. A task with no configured flow
+// is left out.
+func (us *userService) GetSelfFlows(ctx context.Context) SelfFlows {
+	flows := SelfFlows{}
+	if handle := us.selfFlowHandles.GetSelfAttributeVerificationFlowHandle(ctx); handle != "" {
+		flows.AttributeVerification = &SelfFlow{Handle: handle}
+	}
+	return flows
+}
+
 // GetUserGroups retrieves groups of a user with pagination.
 func (as *userService) GetUserGroups(ctx context.Context, userID string, limit, offset int) (
 	*UserGroupListResponse, *tidcommon.ServiceError) {
@@ -937,7 +956,7 @@ func (us *userService) updateUser(
 		return nil, svcErr
 	}
 
-	// A project checks that the user's organization unit belongs to it. It is checked only when the update
+	// A project checks that the user's organization unit exists. It is checked only when the update
 	// changes the project or the organization unit, so a user whose project is gone can still be edited.
 	if user.ProjectID != "" && (user.ProjectID != existingUser.ProjectID || user.OUID != existingUser.OUID) {
 		if svcErr := us.validateProjectOU(ctx, user.ProjectID, user.OUID); svcErr != nil {
@@ -1924,9 +1943,10 @@ func (us *userService) validateOrganizationUnitForUserType(
 	return nil
 }
 
-// validateProjectOU checks that a user's organization unit belongs to its project. It returns
-// ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization unit is
-// outside the project.
+// validateProjectOU checks a user's project and that its organization unit exists, which may be any organization
+// unit. It returns ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization
+// unit does not exist.
+// A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the
 // project ID and organization unit as given so that imported configuration retains them.
@@ -1934,7 +1954,7 @@ func (us *userService) validateProjectOU(ctx context.Context, projectID, ouID st
 	if us.projectValidator == nil {
 		return nil
 	}
-	svcErr := us.projectValidator.ValidateProjectOU(ctx, projectID, ouID)
+	svcErr := us.projectValidator.ValidateProjectOU(ctx, projectID, ouID, security.ResourceTypeUser)
 	switch {
 	case svcErr == nil:
 		return nil
@@ -1942,6 +1962,8 @@ func (us *userService) validateProjectOU(ctx context.Context, projectID, ouID st
 		return &ErrorInvalidProject
 	case svcErr.Code == projectscope.OUNotInProjectErrorCode:
 		return &ErrorOUNotInProject
+	case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+		return svcErr
 	default:
 		return &tidcommon.InternalServerError
 	}

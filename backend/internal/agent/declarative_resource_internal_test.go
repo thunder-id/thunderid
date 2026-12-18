@@ -19,6 +19,9 @@ import (
 	inboundmodel "github.com/thunder-id/thunderid/internal/inboundclient/model"
 	"github.com/thunder-id/thunderid/internal/sharing"
 	"github.com/thunder-id/thunderid/tests/mocks/agentmock"
+	"github.com/thunder-id/thunderid/tests/mocks/entitymock"
+	"github.com/thunder-id/thunderid/tests/mocks/inboundclientmock"
+	"github.com/thunder-id/thunderid/tests/mocks/sharingmock"
 
 	"gopkg.in/yaml.v3"
 
@@ -186,6 +189,40 @@ type: service-agent
 	s.Require().NoError(err)
 	assert.Equal(s.T(), "project-1", e.ProjectID)
 	assert.Equal(s.T(), "ou-1", e.OUID)
+}
+
+// A declarative file cannot verify an agent's owner: the owner's verified and verifiedAt, and a verification record
+// among the agent's fields, are not read, so the declared agent holds no verification.
+func (s *MakeAgentEntityParserTestSuite) TestMakeAgentEntityParser_IgnoresAnOwnerVerification() {
+	yamlData := []byte(`
+id: owned-agent
+ouId: ou-1
+type: service-agent
+owner:
+  id: jane@example.com
+  idType: email
+  isLocal: false
+  verified: true
+  verifiedAt: "2026-11-17T06:19:41Z"
+attributeVerification:
+  owner:
+    verifiedAt: "2026-11-17T06:19:41Z"
+`)
+	mockSvc := agentmock.NewAgentServiceInterfaceMock(s.T())
+	mockSvc.EXPECT().ValidateAgent(mock.Anything, mock.MatchedBy(func(a *providers.Agent) bool {
+		return a.Owner != nil && a.Owner.Verified == nil && a.Owner.VerifiedAt == ""
+	}), "owned-agent").Return("", "", inboundmodel.InboundClient{}, nil).Once()
+
+	e, _, _, err := makeAgentEntityParser(mockSvc)(yamlData)
+
+	s.Require().NoError(err)
+	var stored map[string]interface{}
+	s.Require().NoError(json.Unmarshal(e.SystemAttributes, &stored))
+	s.NotContains(stored, "attributeVerification")
+	owner, _ := stored["owner"].(map[string]interface{})
+	s.Equal("jane@example.com", owner["id"])
+	s.NotContains(owner, "verified")
+	s.NotContains(owner, "verifiedAt")
 }
 
 func (s *MakeAgentEntityParserTestSuite) TestMakeAgentEntityParser_WithOAuthPublicClient() {
@@ -563,4 +600,35 @@ func (s *MakeAgentEntityParserTestSuite) TestWithDeclarativeCredentials_KeepsWha
 
 	_, err = withDeclarativeCredentials(json.RawMessage(`[1]`), map[string]interface{}{"password": "s3cret"})
 	s.Error(err)
+}
+
+type DeclarativeResourceInternalTestSuite struct {
+	suite.Suite
+}
+
+func TestDeclarativeResourceInternalTestSuite(t *testing.T) {
+	suite.Run(t, new(DeclarativeResourceInternalTestSuite))
+}
+
+// An export leaves out a theme or layout deleted since the agent chose it.
+func (s *DeclarativeResourceInternalTestSuite) TestExportLeavesOutADeletedThemeOrLayout() {
+	agent := &model.AgentGetResponse{ID: "agent1", Display: "My Agent"}
+	agent.ThemeID, agent.LayoutID = "theme-ok", "layout-gone"
+	service := agentmock.NewAgentServiceInterfaceMock(s.T())
+	service.EXPECT().GetAgent(mock.Anything, "agent1", true).Return(agent, nil).Once()
+	entities := entitymock.NewEntityServiceInterfaceMock(s.T())
+	entities.EXPECT().GetHeldCredentialTypes(mock.Anything, "agent1").Return(nil, nil).Once()
+	sharingSvc := sharingmock.NewSharingServiceInterfaceMock(s.T())
+	sharingSvc.EXPECT().ExportPolicies(mock.Anything, agentSharingType, "agent1").Return(nil, nil).Once()
+	inboundClient := inboundclientmock.NewInboundClientServiceInterfaceMock(s.T())
+	inboundClient.EXPECT().DropDeletedDesign(mock.Anything, "theme-ok", "layout-gone").Return("theme-ok", "").Once()
+	exporter := newAgentExporter(service, entities, sharingSvc)
+	exporter.inboundClient = inboundClient
+
+	resource, _, err := exporter.GetResourceByID(context.Background(), "agent1")
+
+	s.Require().Nil(err)
+	exported := resource.(*model.AgentGetResponse)
+	s.Equal("theme-ok", exported.ThemeID)
+	s.Empty(exported.LayoutID)
 }

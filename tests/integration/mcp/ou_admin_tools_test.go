@@ -144,9 +144,9 @@ func (ts *MCPTestSuite) TestOUAdminTools_ApprovalFlowOfAnotherUnit() {
 	ts.T().Cleanup(func() { _ = testutils.DeleteAgent(agentID) })
 
 	refused, raw := ts.callMCPTool(token, "update_agent", map[string]any{
-		"agentId": agentID, "actsForUsers": []string{"approval"}, "authFlowId": flowID})
-	ts.Truef(refused.Result.IsError, "approval must be refused with the default flow: %s", raw)
-	ts.Contains(raw, "can't reach a user who isn't there")
+		"agentId": agentID, "actsForUsers": []string{"approval"}, "cibaFlowId": flowID})
+	ts.Truef(refused.Result.IsError, "approval must be refused with a flow that is not a CIBA flow: %s", raw)
+	ts.Contains(raw, "names a AUTHENTICATION flow, and approval needs a CIBA flow")
 	ts.NotContains(raw, "names no flow")
 }
 

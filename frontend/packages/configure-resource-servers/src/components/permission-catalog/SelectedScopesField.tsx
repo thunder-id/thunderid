@@ -41,28 +41,30 @@ export default function SelectedScopesField({selected}: SelectedScopesFieldProps
         size="small"
         value={scopes}
         placeholder={t('resourceServers:permissionCatalog.scopes.placeholder', 'No permissions selected')}
-        InputProps={{
-          readOnly: true,
-          sx: {fontFamily: 'monospace'},
-          endAdornment: (
-            <InputAdornment position="end">
-              <Tooltip
-                title={copied ? t('resourceServers:permissionCatalog.scopes.copied', 'Copied') : ''}
-                open={copied}
-              >
-                <span>
-                  <IconButton
-                    size="small"
-                    disabled={scopes === ''}
-                    onClick={handleCopy}
-                    aria-label={t('resourceServers:permissionCatalog.scopes.copy', 'Copy scopes')}
-                  >
-                    {copied ? <Check size={16} /> : <Copy size={16} />}
-                  </IconButton>
-                </span>
-              </Tooltip>
-            </InputAdornment>
-          ),
+        slotProps={{
+          input: {
+            readOnly: true,
+            sx: {fontFamily: 'monospace'},
+            endAdornment: (
+              <InputAdornment position="end">
+                <Tooltip
+                  title={copied ? t('resourceServers:permissionCatalog.scopes.copied', 'Copied') : ''}
+                  open={copied}
+                >
+                  <span>
+                    <IconButton
+                      size="small"
+                      disabled={scopes === ''}
+                      onClick={handleCopy}
+                      aria-label={t('resourceServers:permissionCatalog.scopes.copy', 'Copy scopes')}
+                    >
+                      {copied ? <Check size={16} /> : <Copy size={16} />}
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              </InputAdornment>
+            ),
+          },
         }}
       />
     </FormControl>

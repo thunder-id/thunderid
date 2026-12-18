@@ -35,11 +35,11 @@ export default function ColorEditRow({label, value, onChange, compact = false}: 
   if (compact) {
     // Legacy compact row for default accordion mode
     return (
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{py: 0.5}}>
-        <Typography variant="caption" color="text.secondary" sx={{fontSize: '0.75rem'}}>
+      <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between', py: 0.5}}>
+        <Typography variant="caption" sx={{color: 'text.secondary', fontSize: '0.75rem'}}>
           {label}
         </Typography>
-        <Stack direction="row" alignItems="center" spacing={0.75}>
+        <Stack direction="row" spacing={0.75} sx={{alignItems: 'center'}}>
           <Box
             onClick={() => isHex && pickerRef.current?.click()}
             sx={{
@@ -74,7 +74,7 @@ export default function ColorEditRow({label, value, onChange, compact = false}: 
   return (
     <Box sx={{mb: 2}}>
       {/* Label + hex hint */}
-      <Stack direction="row" alignItems="baseline" justifyContent="space-between" mb={0.875}>
+      <Stack direction="row" sx={{alignItems: 'baseline', justifyContent: 'space-between', mb: 0.875}}>
         <Typography variant="body2" sx={{fontWeight: 600, fontSize: '0.875rem'}}>
           {label}
         </Typography>
@@ -84,7 +84,7 @@ export default function ColorEditRow({label, value, onChange, compact = false}: 
       </Stack>
 
       {/* Swatch + text input */}
-      <Stack direction="row" spacing={1} alignItems="stretch">
+      <Stack direction="row" spacing={1} sx={{alignItems: 'stretch'}}>
         {/* Swatch — opens native color picker */}
         <Box
           onClick={() => pickerRef.current?.click()}

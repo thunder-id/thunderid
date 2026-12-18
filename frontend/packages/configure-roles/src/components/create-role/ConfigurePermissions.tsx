@@ -26,7 +26,7 @@ export default function ConfigurePermissions({
         <Typography variant="h4" sx={{mb: 1}}>
           {t('roles:createWizard.permissions.title')}
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('roles:createWizard.permissions.subtitle')}
         </Typography>
       </Box>

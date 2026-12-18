@@ -191,7 +191,7 @@ export default function DurationField({
 
   return (
     <Box sx={{flexShrink: 0}}>
-      <Stack direction="row" spacing={1} useFlexGap alignItems="flex-start" sx={{flexWrap: 'wrap'}}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{alignItems: 'flex-start', flexWrap: 'wrap'}}>
         {!isZero && (
           <TextField
             id={id}

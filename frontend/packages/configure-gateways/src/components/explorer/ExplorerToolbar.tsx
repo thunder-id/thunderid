@@ -29,19 +29,19 @@ export default function ExplorerToolbar({
 }: ExplorerToolbarProps): JSX.Element {
   const {t} = useTranslation('deploy');
   return (
-    <Stack direction="row" alignItems="center" spacing={1.5} sx={{px: 4, pb: 2, flexShrink: 0}}>
-      <Typography variant="subtitle1" fontWeight={600} noWrap>
+    <Stack direction="row" spacing={1.5} sx={{alignItems: 'center', px: 4, pb: 2, flexShrink: 0}}>
+      <Typography variant="subtitle1" noWrap sx={{fontWeight: 600}}>
         {gateway.name}
       </Typography>
       {gateway.baseUrl && (
-        <Typography variant="caption" color="text.secondary" sx={{fontFamily: 'monospace'}} noWrap>
+        <Typography variant="caption" noWrap sx={{color: 'text.secondary', fontFamily: 'monospace'}}>
           {gateway.baseUrl}
         </Typography>
       )}
       {version && <Chip size="small" label={version} sx={{fontFamily: 'monospace', height: 20, fontSize: 11}} />}
       <Box sx={{flex: 1}} />
       {counts && (
-        <Typography variant="caption" color="text.secondary" noWrap>
+        <Typography variant="caption" noWrap sx={{color: 'text.secondary'}}>
           {counts}
         </Typography>
       )}
@@ -53,7 +53,7 @@ export default function ExplorerToolbar({
           onChange={(_event, value: string | null) => {
             if (value) onSwitch(value);
           }}
-          aria-label={t('explorer.switch', 'Gateway')}
+          aria-label={t('explorer.switch', 'Runtime')}
           sx={{'& .MuiToggleButton-root': {borderRadius: 100, px: 1.5, py: 0.25, textTransform: 'none'}}}
         >
           {gateways.map((entry: Gateway) => (
@@ -68,7 +68,7 @@ export default function ExplorerToolbar({
           size="small"
           value={gateway.id}
           onChange={(event) => onSwitch(String(event.target.value))}
-          inputProps={{'aria-label': t('explorer.switch', 'Gateway')}}
+          inputProps={{'aria-label': t('explorer.switch', 'Runtime')}}
           sx={{minWidth: 140}}
         >
           {gateways.map((entry: Gateway) => (

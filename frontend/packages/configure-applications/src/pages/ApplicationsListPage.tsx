@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {DocumentTitle, ExternalLink} from '@thunderid/components';
-import {useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {Button, PageContent, PageTitle} from '@wso2/oxygen-ui';
 import {Plus} from '@wso2/oxygen-ui-icons-react';
-import type {JSX} from 'react';
+import {useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import ApplicationsList from '../components/ApplicationsList';
@@ -27,10 +28,30 @@ export default function ApplicationsListPage({createInProjectsOnly = false}: App
   const routes = useApplicationRoutes();
   const navigate = useNavigate();
   const {t} = useTranslation();
+  const [isListEmpty, setIsListEmpty] = useState(false);
   const logger = useLogger('ApplicationsListPage');
   const {can} = useCapabilitiesContext();
   const {projectId} = useProjectScope();
   const canCreate = !createInProjectsOnly || Boolean(projectId);
+
+  // The create action. While the list is empty it moves from the page title into the empty notice.
+  const addAction =
+    canCreate && can('app', 'create') ? (
+      <Button
+        data-testid="application-add-button"
+        variant="contained"
+        startIcon={<Plus size={18} />}
+        onClick={() => {
+          (async () => {
+            await navigate(routes.applications.types());
+          })().catch((error: unknown) => {
+            logger.error('Failed to navigate to create application page', {error});
+          });
+        }}
+      >
+        {t('applications:listing.addApplication')}
+      </Button>
+    ) : undefined;
 
   return (
     <PageContent>
@@ -41,27 +62,10 @@ export default function ApplicationsListPage({createInProjectsOnly = false}: App
         <PageTitle.SubHeader>
           {t('applications:listing.subtitle')} <ExternalLink docKey="applications" confirmBeforeNavigate={false} />
         </PageTitle.SubHeader>
-        <PageTitle.Actions>
-          {canCreate && can('app', 'create') && (
-            <Button
-              data-testid="application-add-button"
-              variant="contained"
-              startIcon={<Plus size={18} />}
-              onClick={() => {
-                (async () => {
-                  await navigate(routes.applications.types());
-                })().catch((error: unknown) => {
-                  logger.error('Failed to navigate to create application page', {error});
-                });
-              }}
-            >
-              {t('applications:listing.addApplication')}
-            </Button>
-          )}
-        </PageTitle.Actions>
+        <PageTitle.Actions>{!isListEmpty && addAction}</PageTitle.Actions>
       </PageTitle>
 
-      <ApplicationsList />
+      <ApplicationsList emptyAction={addAction} onEmptyChange={setIsListEmpty} />
     </PageContent>
   );
 }

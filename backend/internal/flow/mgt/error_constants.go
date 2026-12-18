@@ -601,17 +601,17 @@ var (
 			DefaultValue: "No project exists with the given project ID",
 		},
 	}
-	// ErrorOUNotInProject is returned when a flow names an organization unit outside its project.
+	// ErrorOUNotInProject is returned when a flow in a project names an organization unit that does not exist.
 	ErrorOUNotInProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "FLM-1046",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.flowmgtservice.ou_not_in_project",
-			DefaultValue: "Organization unit not in project",
+			DefaultValue: "Organization unit not found",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.flowmgtservice.ou_not_in_project_description",
-			DefaultValue: "The organization unit must belong to the project",
+			DefaultValue: "The organization unit does not exist",
 		},
 	}
 	// ErrorProjectRequired is returned when a flow is created without a project.
@@ -653,6 +653,20 @@ var (
 			Key: "error.flowmgtservice.provisioning_role_not_found_description",
 			DefaultValue: "Node '{{param(nodeID)}}' assigns roles that do not exist: {{param(roleIDs)}}. " +
 				"Remove them from assignRole",
+		},
+	}
+	// ErrorInvalidIncludeAll is the error returned when a flow listing carries an includeAll value that is not
+	// a boolean.
+	ErrorInvalidIncludeAll = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FLM-1051",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.invalid_include_all_parameter",
+			DefaultValue: "Invalid includeAll parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.invalid_include_all_parameter_description",
+			DefaultValue: "The includeAll parameter must be true or false",
 		},
 	}
 )

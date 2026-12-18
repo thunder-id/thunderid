@@ -239,19 +239,18 @@ var (
 			DefaultValue: "No project exists with the given project ID",
 		},
 	}
-	// ErrorOUNotInProject is the error returned when a group names an organization unit outside the
-	// project it names.
+	// ErrorOUNotInProject is the error returned when a group in a project names an organization unit that does
+	// not exist.
 	ErrorOUNotInProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "GRP-1022",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.groupservice.ou_not_in_project",
-			DefaultValue: "Organization unit not in project",
+			DefaultValue: "Organization unit not found",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key: "error.groupservice.ou_not_in_project_description",
-			DefaultValue: "A group in a project must be in the system organization unit " +
-				"or in an organization unit of the project",
+			Key:          "error.groupservice.ou_not_in_project_description",
+			DefaultValue: "The organization unit does not exist",
 		},
 	}
 )

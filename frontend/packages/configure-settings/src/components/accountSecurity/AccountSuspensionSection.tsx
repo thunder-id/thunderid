@@ -78,7 +78,7 @@ export default function AccountSuspensionSection(): JSX.Element {
   let body: JSX.Element;
   if (purposes.length === 0) {
     body = (
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t(
           'settings:accountSuspension.noFlowOperations',
           'Suspend, unsuspend, and unlock do not run through flows in this console, so there are no flows to manage.',

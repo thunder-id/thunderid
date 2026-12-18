@@ -74,7 +74,7 @@ describe('useGetLayouts', () => {
     ).toHaveLength(1);
   });
 
-  it('lists every layout without a project', async () => {
+  it('lists the layouts outside every project without a project', async () => {
     mockHttpRequest.mockResolvedValueOnce({data: layoutList});
 
     renderHook(() => useGetLayouts());
@@ -86,5 +86,66 @@ describe('useGetLayouts', () => {
     const callArgs = mockHttpRequest.mock.calls[0][0];
     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
     expect(callArgs.url).not.toContain('projectId');
+  });
+
+  it('also lists the layouts of every project when asked', async () => {
+    mockHttpRequest.mockResolvedValueOnce({data: layoutList});
+
+    renderHook(() => useGetLayouts({includeAll: true}));
+
+    await waitFor(() => {
+      expect(mockHttpRequest).toHaveBeenCalledTimes(1);
+    });
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    const callArgs = mockHttpRequest.mock.calls[0][0];
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+    expect(callArgs.url).toContain('includeAll=true');
+  });
+
+  it('reads and combines every page when asked', async () => {
+    const page = (from: number, size: number): LayoutListResponse => ({
+      totalResults: 3,
+      startIndex: from + 1,
+      count: size,
+      layouts: Array.from({length: size}, (_, i) => {
+        const index = from + i;
+        return {id: `layout-${index}`, handle: `l${index}`, displayName: `L${index}`, layout: null};
+      }),
+      links: [],
+    });
+    mockHttpRequest.mockReset();
+    mockHttpRequest.mockResolvedValueOnce({data: page(0, 2)}).mockResolvedValueOnce({data: page(2, 1)});
+
+    const {result} = renderHook(() => useGetLayouts({limit: 2, includeAll: true, fetchAllPages: true}));
+
+    await waitFor(() => {
+      expect(result.current.data?.layouts).toHaveLength(3);
+    });
+    expect(mockHttpRequest).toHaveBeenCalledTimes(2);
+    expect((mockHttpRequest.mock.calls[1][0] as {url: string}).url).toContain('offset=2');
+  });
+
+  it('reads every page the largest the server allows when no limit is given', async () => {
+    mockHttpRequest.mockReset();
+    mockHttpRequest.mockResolvedValueOnce({data: {totalResults: 0, startIndex: 1, count: 0, layouts: [], links: []}});
+
+    const {result} = renderHook(() => useGetLayouts({fetchAllPages: true}));
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect((mockHttpRequest.mock.calls[0][0] as {url: string}).url).toContain('limit=100');
+  });
+
+  it('reads the default page when it reads one page and no limit is given', async () => {
+    mockHttpRequest.mockReset();
+    mockHttpRequest.mockResolvedValueOnce({data: {totalResults: 0, startIndex: 1, count: 0, layouts: [], links: []}});
+
+    const {result} = renderHook(() => useGetLayouts());
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect((mockHttpRequest.mock.calls[0][0] as {url: string}).url).toContain('limit=30');
   });
 });

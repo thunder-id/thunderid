@@ -4,6 +4,7 @@
 package ou
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -34,13 +35,14 @@ func Initialize(
 	cacheManager cache.CacheManagerInterface,
 	authzService sysauthz.SystemAuthorizationServiceInterface,
 	servesProjects bool,
+	projectsRequired bool,
 	bus eventbus.EventBusInterface,
 ) (ConfigurableOUService, sysauthz.OUHierarchyResolver, HierarchyEnumeratorInterface,
 	declarativeresource.ResourceExporter, error) {
 	if bus == nil {
 		return nil, nil, nil, nil, errNilEventBus
 	}
-	projectRequired := servesProjects && projectscope.ProjectRequired(security.ResourceTypeOU)
+	projectRequired := servesProjects && projectsRequired && projectscope.RequiredInProject(security.ResourceTypeOU)
 	ouStore, transactioner, err := initializeStore(cacheManager, projectRequired)
 	if err != nil {
 		return nil, nil, nil, nil, err
@@ -67,6 +69,17 @@ func Initialize(
 	// Create and return exporter
 	exporter := newOUExporter(ouService)
 	return ouService, hierarchyResolver, hierarchyEnumerator, exporter, nil
+}
+
+// SetExporterDesignChecker gives the exporter Initialize returned the check that clears a deleted theme or layout.
+// The inbound client service holds it and starts after organization units, so it is set once it exists.
+func SetExporterDesignChecker(exporter declarativeresource.ResourceExporter, design designChecker) error {
+	e, ok := exporter.(*ouExporter)
+	if !ok {
+		return fmt.Errorf("organization unit exporter does not support design checker injection")
+	}
+	e.design = design
+	return nil
 }
 
 // Store Selection (based on organization_unit.store configuration):

@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/thunder-id/thunderid/internal/system/constants"
+	"github.com/thunder-id/thunderid/internal/system/export"
 	syshttp "github.com/thunder-id/thunderid/internal/system/http"
 )
 
@@ -111,7 +112,6 @@ func TestTheClientReportsAGatewayWithNoImport(t *testing.T) {
 	_, _, err := testGatewayClient().Import(context.Background(), gw, "k", gatewayImportRequest{})
 
 	assert.True(t, errors.Is(err, errGatewayRefused))
-	assert.True(t, errors.Is(err, errImportNotWritten))
 }
 
 // A gateway answering with anything but success is reported as refusing.
@@ -123,49 +123,10 @@ func TestTheClientReportsARefusal(t *testing.T) {
 	_, _, err := testGatewayClient().Import(context.Background(), gw, "wrong", gatewayImportRequest{})
 
 	assert.True(t, errors.Is(err, errGatewayRefused))
-	assert.True(t, errors.Is(err, errImportNotWritten), "a 4xx is answered before anything is written")
 }
 
-// Only a failure that shows the gateway received none of the import says so: a server error or a
-// connection lost after the request went out leaves open whether the gateway wrote it.
-func TestTheClientSaysWhenTheGatewayWroteNothing(t *testing.T) {
-	failing := gatewayFor(t, func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	})
-	_, _, err := testGatewayClient().Import(context.Background(), failing, "k", gatewayImportRequest{})
-	assert.True(t, errors.Is(err, errGatewayRefused))
-	assert.False(t, errors.Is(err, errImportNotWritten), "a server error may follow a partial write")
-
-	hangingUp := gatewayFor(t, func(w http.ResponseWriter, _ *http.Request) {
-		conn, _, hijackErr := w.(http.Hijacker).Hijack()
-		require.NoError(t, hijackErr)
-		_ = conn.Close()
-	})
-	_, _, err = testGatewayClient().Import(context.Background(), hangingUp, "k", gatewayImportRequest{})
-	assert.Error(t, err)
-	assert.False(t, errors.Is(err, errImportNotWritten), "a connection lost after sending may have written")
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	closedAddress := listener.Addr().String()
-	require.NoError(t, listener.Close())
-	_, _, err = testGatewayClient().Import(context.Background(),
-		&Gateway{ID: "gw-1", BaseURL: "https://" + closedAddress}, "k", gatewayImportRequest{})
-	assert.True(t, errors.Is(err, errImportNotWritten), "a refused connection sent nothing")
-
-	untrusted := *failing
-	untrusted.CACertificate = ""
-	_, _, err = testGatewayClient().Import(context.Background(), &untrusted, "k", gatewayImportRequest{})
-	assert.True(t, errors.Is(err, errImportNotWritten), "a certificate that does not verify sent nothing")
-
-	_, _, err = testGatewayClient().Import(context.Background(), &Gateway{ID: "gw-1", BaseURL: "http://dp.test"}, "k",
-		gatewayImportRequest{})
-	assert.True(t, errors.Is(err, errImportNotWritten), "a plain HTTP gateway is never called")
-}
-
-// A gateway the dialer refuses for its private address was never called, so its import is reported
-// as not written and an apply puts back what it saved before sending.
-func TestAnImportRefusedForAPrivateAddressWroteNothing(t *testing.T) {
+// A gateway the dialer refuses for its private address is never called.
+func TestAnImportRefusedForAPrivateAddressIsReported(t *testing.T) {
 	refusePrivateAddresses(t)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -176,7 +137,6 @@ func TestAnImportRefusedForAPrivateAddressWroteNothing(t *testing.T) {
 
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, syshttp.ErrPrivateAddress), "the dialer did not refuse the address")
-	assert.True(t, errors.Is(err, errImportNotWritten), "a refused private address sent nothing")
 }
 
 // Verification stays on: a gateway whose certificate the registration does not trust is refused,
@@ -242,4 +202,108 @@ func TestTheClientRefusesAPrivateAddressUnlessAllowed(t *testing.T) {
 	_, _, err = testGatewayClient().Import(context.Background(), gw, "k", gatewayImportRequest{})
 	assert.NoError(t, err)
 	assert.True(t, called)
+}
+
+// An export is posted to the gateway with its key, and each file the gateway answers with is read.
+func TestTheClientExportsWithTheKeyAndReadsEachFile(t *testing.T) {
+	withRuntime(t)
+	var asked export.ExportRequest
+	gw := gatewayFor(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/export", r.URL.Path)
+		assert.Equal(t, "the-key", r.Header.Get(constants.APIKeyHeaderName))
+		assert.Equal(t, constants.ContentTypeJSON, r.Header.Get(constants.ContentTypeHeaderName))
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&asked))
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(export.JSONExportResponse{
+			Files: []export.ExportFile{{ResourceType: "application", ResourceID: "app-1", Content: "name: App"}},
+		})
+	})
+
+	exported, err := testGatewayClient().Export(context.Background(), gw, "the-key", &export.ExportRequest{
+		Applications: []string{"app-1"}, Options: &export.ExportOptions{ValueReferences: true}})
+
+	require.NoError(t, err)
+	require.Len(t, exported.Files, 1)
+	assert.Equal(t, "app-1", exported.Files[0].ResourceID)
+	assert.True(t, asked.Options.ValueReferences)
+}
+
+// A gateway refusing the export is reported with its status and the code it named.
+func TestTheClientReportsTheCodeAGatewayRefusedAnExportWith(t *testing.T) {
+	withRuntime(t)
+	gw := gatewayFor(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"code":"EXP-1007"}`))
+	})
+
+	_, err := testGatewayClient().Export(context.Background(), gw, "k", &export.ExportRequest{})
+
+	var refusal *exportRefusal
+	require.ErrorAs(t, err, &refusal)
+	assert.Equal(t, http.StatusForbidden, refusal.status)
+	assert.Equal(t, "EXP-1007", refusal.code)
+	assert.Equal(t, "EXP-1007, status 403", refusal.Error())
+}
+
+// A refusal that names no code, or whose body is not JSON, is reported by its status alone.
+func TestTheClientReportsARefusedExportThatNamesNoCode(t *testing.T) {
+	withRuntime(t)
+	gw := gatewayFor(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte("<html>bad gateway</html>"))
+	})
+
+	_, err := testGatewayClient().Export(context.Background(), gw, "k", &export.ExportRequest{})
+
+	var refusal *exportRefusal
+	require.ErrorAs(t, err, &refusal)
+	assert.Equal(t, "status 502", refusal.Error())
+}
+
+// An export larger than a version may hold is reported as such, not as the gateway being unreachable.
+func TestTheClientReportsAnExportThatIsTooLarge(t *testing.T) {
+	withRuntime(t)
+	gw := gatewayFor(t, func(w http.ResponseWriter, _ *http.Request) {
+		chunk := make([]byte, 1<<20)
+		for written := 0; written <= maxExportAnswer; written += len(chunk) {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	})
+
+	_, err := testGatewayClient().Export(context.Background(), gw, "k", &export.ExportRequest{})
+
+	assert.ErrorIs(t, err, errExportTooLarge)
+}
+
+// An answer that ends before its length is an error reading the gateway's answer.
+func TestTheClientReportsAnExportItCouldNotReadToTheEnd(t *testing.T) {
+	withRuntime(t)
+	gw := gatewayFor(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("{"))
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler)
+	})
+
+	_, err := testGatewayClient().Export(context.Background(), gw, "k", &export.ExportRequest{})
+
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, errExportTooLarge)
+	assert.Contains(t, err.Error(), "failed to read the gateway's answer")
+}
+
+// A success that is not an export is an error reading the gateway's export.
+func TestTheClientReportsAnExportThatIsNotJSON(t *testing.T) {
+	withRuntime(t)
+	gw := gatewayFor(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("not json"))
+	})
+
+	_, err := testGatewayClient().Export(context.Background(), gw, "k", &export.ExportRequest{})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to read the gateway's export")
 }

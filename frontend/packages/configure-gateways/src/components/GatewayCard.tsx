@@ -80,7 +80,7 @@ function Highlight({
   // Information reads in the muted text of the card, with only its icon in a soft accent.
   const color = {warning: 'warning.main', error: 'error.main', neutral: 'text.secondary', info: 'text.secondary'}[tone];
   return (
-    <Stack direction="row" spacing={0.75} alignItems="center" sx={{color}} data-testid={testId}>
+    <Stack direction="row" spacing={0.75} data-testid={testId} sx={{alignItems: 'center', color}}>
       {tone === 'info' ? (
         <Box component="span" sx={{display: 'flex', color: 'info.light', opacity: 0.8}}>
           {icon}
@@ -88,7 +88,7 @@ function Highlight({
       ) : (
         icon
       )}
-      <Typography variant="body2" color="inherit">
+      <Typography variant="body2" sx={{color: 'inherit'}}>
         {children}
       </Typography>
     </Stack>
@@ -125,7 +125,7 @@ function DeployedBy({
       : t('card.deployed', 'Deployed {{when}}', {when});
   }
   return (
-    <Typography variant="body2" color="text.secondary" data-testid="card-deployed">
+    <Typography variant="body2" data-testid="card-deployed" sx={{color: 'text.secondary'}}>
       {text}
     </Typography>
   );
@@ -286,12 +286,12 @@ export default function GatewayCard({
       })}
     >
       {/* The gateway's name once, with the version it runs beside it; the top border carries its colour. */}
-      <Stack direction="row" alignItems="center" spacing={1}>
-        <Typography variant="h6" component="h3" fontWeight={500} noWrap sx={{flex: 1, minWidth: 0}}>
+      <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
+        <Typography variant="h6" component="h3" noWrap sx={{fontWeight: 500, flex: 1, minWidth: 0}}>
           {stage.name}
         </Typography>
         {running && (
-          <Typography sx={{fontFamily: 'monospace', fontSize: 12}} color="text.secondary" data-testid="card-version">
+          <Typography data-testid="card-version" sx={{color: 'text.secondary', fontFamily: 'monospace', fontSize: 12}}>
             {running}
           </Typography>
         )}
@@ -307,7 +307,7 @@ export default function GatewayCard({
               rolledBack={projectStatus.lastAction === 'rolledBack'}
             />
           ) : projectStatus ? (
-            <Typography variant="body2" color="text.secondary" data-testid="card-deployed">
+            <Typography variant="body2" data-testid="card-deployed" sx={{color: 'text.secondary'}}>
               {t('card.noProjectResources', 'No project resources yet')}
             </Typography>
           ) : null)}
@@ -315,12 +315,12 @@ export default function GatewayCard({
           (hash && applied ? (
             <DeployedBy at={applied.appliedAt} by={applied.appliedBy} promoted={index > 0} />
           ) : (
-            <Typography variant="body2" color="text.secondary" data-testid="card-deployed">
+            <Typography variant="body2" data-testid="card-deployed" sx={{color: 'text.secondary'}}>
               {t('stage.nothingDeployed', 'Nothing deployed yet')}
             </Typography>
           ))}
         {scoped && !projectStatus && statusFailed && (
-          <Stack direction="row" alignItems="center" spacing={1} sx={{flexWrap: 'wrap'}}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', flexWrap: 'wrap'}}>
             <Highlight tone="error" icon={<CircleAlert size={14} />} testId="card-status-failed">
               {t('card.statusFailed', "This project's status here could not be read.")}
             </Highlight>
@@ -345,7 +345,7 @@ export default function GatewayCard({
           </Highlight>
         )}
         {projectStatus?.autoSync?.lastRun?.error && (
-          <Stack direction="row" alignItems="center" spacing={1} sx={{flexWrap: 'wrap'}}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', flexWrap: 'wrap'}}>
             <Highlight tone="warning" icon={<CircleAlert size={14} />} testId="card-auto-sync-failed">
               {t('card.autoSyncFailed', 'Auto-sync failed: {{message}}', {
                 message: projectStatus.autoSync.lastRun.error,
@@ -480,16 +480,15 @@ export default function GatewayCard({
           sx={{alignSelf: 'flex-start', whiteSpace: 'nowrap', borderColor: 'divider'}}
           data-testid="stage-open"
         >
-          {t('stage.open', 'Open gateway')}
+          {t('stage.open', 'Open runtime')}
         </Button>
       )}
       {/* Rollback and promote keep to one row, promote at the end: a long rollback label gives way first. */}
       <Stack
         direction="row"
-        alignItems="center"
         spacing={1}
-        sx={{flexWrap: 'nowrap', minWidth: 0}}
         data-testid="card-actions"
+        sx={{alignItems: 'center', flexWrap: 'nowrap', minWidth: 0}}
       >
         {canDeploy && (
           <Tooltip

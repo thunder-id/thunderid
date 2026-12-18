@@ -27,7 +27,7 @@ import (
 // every type belongs to a project.
 func Initialize(
 	mux *http.ServeMux, mcpServer *mcp.Server, valueCapturer declarativeresource.ValueCapturer,
-	authzService sysauthz.SystemAuthorizationServiceInterface, projects projectChecker,
+	authzService sysauthz.SystemAuthorizationServiceInterface, projects projectChecker, projectsRequired bool,
 ) (AuthorizationDetailMgtServiceInterface, declarativeresource.ResourceExporter, error) {
 	typeStore, fileStore, dbStore := initializeStore()
 	service := newAuthorizationDetailMgtService(typeStore, valueCapturer, authzService)
@@ -35,7 +35,7 @@ func Initialize(
 	impl.managed = managedresource.GetStore()
 	impl.projects = projects
 	impl.projectRequired = projects != nil &&
-		projectscope.ProjectRequired(security.ResourceTypeAuthorizationDetailType)
+		projectsRequired && projectscope.RequiredInProject(security.ResourceTypeAuthorizationDetailType)
 
 	if fileStore != nil {
 		if err := loadDeclarativeResources(fileStore, dbStore, impl.projectRequired); err != nil {

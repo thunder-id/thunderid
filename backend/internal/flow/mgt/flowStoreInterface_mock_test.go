@@ -1004,6 +1004,92 @@ func (_c *flowStoreInterfaceMock_ListFlowsByProject_Call) RunAndReturn(run func(
 	return _c
 }
 
+// ListFlowsOutsideProjects provides a mock function for the type flowStoreInterfaceMock
+func (_mock *flowStoreInterfaceMock) ListFlowsOutsideProjects(ctx context.Context, limit int, offset int, flowType string) ([]BasicFlowDefinition, int, error) {
+	ret := _mock.Called(ctx, limit, offset, flowType)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListFlowsOutsideProjects")
+	}
+
+	var r0 []BasicFlowDefinition
+	var r1 int
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int, string) ([]BasicFlowDefinition, int, error)); ok {
+		return returnFunc(ctx, limit, offset, flowType)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int, string) []BasicFlowDefinition); ok {
+		r0 = returnFunc(ctx, limit, offset, flowType)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]BasicFlowDefinition)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int, int, string) int); ok {
+		r1 = returnFunc(ctx, limit, offset, flowType)
+	} else {
+		r1 = ret.Get(1).(int)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, int, int, string) error); ok {
+		r2 = returnFunc(ctx, limit, offset, flowType)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// flowStoreInterfaceMock_ListFlowsOutsideProjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListFlowsOutsideProjects'
+type flowStoreInterfaceMock_ListFlowsOutsideProjects_Call struct {
+	*mock.Call
+}
+
+// ListFlowsOutsideProjects is a helper method to define mock.On call
+//   - ctx context.Context
+//   - limit int
+//   - offset int
+//   - flowType string
+func (_e *flowStoreInterfaceMock_Expecter) ListFlowsOutsideProjects(ctx any, limit any, offset any, flowType any) *flowStoreInterfaceMock_ListFlowsOutsideProjects_Call {
+	return &flowStoreInterfaceMock_ListFlowsOutsideProjects_Call{Call: _e.mock.On("ListFlowsOutsideProjects", ctx, limit, offset, flowType)}
+}
+
+func (_c *flowStoreInterfaceMock_ListFlowsOutsideProjects_Call) Run(run func(ctx context.Context, limit int, offset int, flowType string)) *flowStoreInterfaceMock_ListFlowsOutsideProjects_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *flowStoreInterfaceMock_ListFlowsOutsideProjects_Call) Return(basicFlowDefinitions []BasicFlowDefinition, n int, err error) *flowStoreInterfaceMock_ListFlowsOutsideProjects_Call {
+	_c.Call.Return(basicFlowDefinitions, n, err)
+	return _c
+}
+
+func (_c *flowStoreInterfaceMock_ListFlowsOutsideProjects_Call) RunAndReturn(run func(ctx context.Context, limit int, offset int, flowType string) ([]BasicFlowDefinition, int, error)) *flowStoreInterfaceMock_ListFlowsOutsideProjects_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // RestoreFlowVersion provides a mock function for the type flowStoreInterfaceMock
 func (_mock *flowStoreInterfaceMock) RestoreFlowVersion(ctx context.Context, flowID string, version int) (*providers.CompleteFlowDefinition, error) {
 	ret := _mock.Called(ctx, flowID, version)

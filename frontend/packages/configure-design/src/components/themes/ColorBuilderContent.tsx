@@ -50,7 +50,7 @@ export default function ColorBuilderContent({colors, onUpdate}: ColorBuilderCont
   const contrastText = t('themes.forms.color_builder.fields.contrast_text.label', 'Contrast text');
 
   return (
-    <Stack gap={1}>
+    <Stack sx={{gap: 1}}>
       {/* Primary */}
       <ConfigCard title={t('themes.forms.color_builder.primary.title', 'Primary')}>
         {field(['primary', 'main'], main)}

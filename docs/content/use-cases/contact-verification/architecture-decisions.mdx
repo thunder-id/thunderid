@@ -1,0 +1,75 @@
+---
+title: Design Decisions & Alternatives
+docType: use-case
+sidebar_position: 2
+description: The reasoning behind how contact verification works, and what to choose instead when your journeys, applications, or users need something different.
+---
+
+# Design Decisions & Alternatives
+
+You have seen the pattern for [confirming users control their email address and mobile number](../overview). What follows is the reasoning behind its defaults, and what to choose when your product does not match the assumptions they make.
+
+The decisions fall into five groups:
+
+- Where in the customer's journey verification happens.
+- What proves control of the contact.
+- Where an application reads the status, and which source it trusts.
+- What an unverified contact is allowed to do.
+- What to plan for before production.
+
+## Choose Where Verification Happens
+
+The default places verification after sign-in, on the profile, because a contact can change long after sign-up and has to be proven again each time.
+
+- Verify **from the profile** when signed-in users verify, or verify again after a change. The identity layer takes the user from their access token, never from the request.
+- Verify **during registration** when a contact must be proven before the account is usable. Record it on the created account only if its stored value is still the one that received the code.
+- Verify **during recovery** when the recovery journey already sends a code to the contact. Recording it there saves the user a second confirmation.
+- Let an **administrator ask** a user to verify when the user has not done it themselves. Send the proof to the user alone. A link or code the administrator can also see, such as an invite link returned to the administrator who sent it, proves only that the administrator received it.
+
+Run verification as a journey the identity layer controls, not as code in each application. You then change the challenge, the channel, or the screens without changing the applications that start it.
+
+## Choose the Proof
+
+Let the type of the contact choose the channel: a code by email for an email address, by SMS for a mobile number. The application then asks to verify a contact and never names a channel. Each channel can use a different proof.
+
+- A **one-time code** keeps the customer inside the application and works for both email and SMS. Keep it short-lived, and limit wrong entries and new codes per attempt.
+- An **email link** suits customers who read email on another device. Mail scanners open links on their own, so put a confirmation step between opening the link and recording verification.
+
+## Choose Where Applications Read the Status
+
+The identity layer's record reaches applications through two paths, which trade freshness for convenience.
+
+- **Token claims** such as `email_verified` cost no extra call, but they are read at sign-in. A verification or a contact change after sign-in appears after the user signs in again.
+- The **user API** returns the current state and the time of each verification. Read it before an action that needs the current address to be verified, such as sending a receipt or a reset link to it.
+
+Some deployments already have a verification source, such as an external identity provider that asserts `email_verified` when the user signs in through it. Store the provider's value apart from the identity layer's own record, and decide which of the two your tokens release. The provider's value is not a verification record: a contact change does not clear it, and the user API's verification status still reports only the identity layer's own proofs.
+
+The same choice covers migration. Imported users arrive unverified, because nothing should set verification without a proof. Ask them to verify, or carry an earlier system's status in a stored attribute, with the same limits as a provider's value.
+
+## Decide What an Unverified Contact May Do
+
+The identity layer records and reports verification. Blocking sign-in or profile updates because a contact is unverified is a separate decision, and no one, an administrator included, should be able to mark a contact verified without the user's proof.
+
+That leaves enforcement to the application, which knows what each message is worth. A booking application might hold confirmations until the user record shows the address verified, or ask the customer to verify right after a change. A sign-in that must wait for a verified contact belongs in your sign-in journey or application logic.
+
+A code that proves a contact is not a sign-in. Keep it out of the sign-in lockout count, so a user locked out of password sign-in can still verify, and refuse it for a suspended account.
+
+Verification shows that the user received a message at an address at one moment, not who the person is. If you need that, add identity proofing, such as checking an identity document, on top of it.
+
+## Plan for Production
+
+Settle these before customers rely on the status:
+
+- **Senders.** Each channel sends through an email or SMS provider. Without a provider for a channel, verification on that channel sends nothing.
+- **Sending limits.** Limits on one verification attempt do not stop a caller from starting another. Rate-limit the requests that start verification at your gateway, as for any other public endpoint.
+- **Lifetime.** Bound how long a started verification stays open, which also bounds how long an email link works.
+- **Audit.** Record when verification is requested, recorded, refused, or cleared by a contact change, without the code, the link, or the full address.
+
+## Next Steps
+
+With these settled, a verified contact means the same thing everywhere: one record on the user, proven against the stored value, cleared when that value changes, and read alike by every application. To build it in <ProductName />:
+
+- Set up the verification flows in [Build a Flow](../../../guides/flows/build-a-flow#go-further), and their senders in [Configure an Email Provider](../../../guides/notifications/email-providers) and [Configure an SMS Provider](../../../guides/notifications/sms-providers).
+- See verification status on user records, and send a user a verification link, in [Users](../../../guides/users/manage-users#email-address-and-mobile-number-verification).
+- Release `email_verified` and the other verification claims in [Claims & Scopes](../../../guides/protocols/oauth-oidc/claims-and-scopes#verified-contact-claims).
+- Set how long a verification stays open in [Flow Defaults](../../../deployment/configuration#flow-defaults), and gateway rate limits for public endpoints in [Configure Rate Limiting](../../../deployment/production-guidelines#configure-rate-limiting).

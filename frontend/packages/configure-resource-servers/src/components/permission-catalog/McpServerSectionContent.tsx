@@ -35,8 +35,8 @@ function CatalogSubsection({
     <>
       <Typography
         variant="caption"
-        color="text.secondary"
         sx={{
+          color: 'text.secondary',
           display: 'block',
           pl: 3,
           py: 0.25,

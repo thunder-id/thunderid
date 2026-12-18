@@ -186,7 +186,7 @@ function VariableEditor({
             displayEmpty
             renderValue={(value: string) =>
               value === '' ? (
-                <Typography component="span" color="text.disabled">
+                <Typography component="span" sx={{color: 'text.disabled'}}>
                   {definition.type === 'CONNECTION_SELECT'
                     ? t('flows:core.variables.editor.blankDefault', 'None')
                     : t('flows:core.variables.editor.selectDefault', 'Select a default')}
@@ -231,7 +231,6 @@ function VariableEditor({
               t('flows:core.variables.editor.defaultPlaceholder', 'No default')
             }
             value={definition.defaultValue === undefined ? '' : String(definition.defaultValue)}
-            inputProps={{'aria-label': t('flows:core.variables.editor.defaultValue', 'Default value')}}
             error={problems.includes('default')}
             helperText={
               problems.includes('default')
@@ -247,13 +246,14 @@ function VariableEditor({
                   definition.type === 'NUMBER_INPUT' && raw !== '' && !Number.isNaN(Number(raw)) ? Number(raw) : raw,
               });
             }}
+            slotProps={{htmlInput: {'aria-label': t('flows:core.variables.editor.defaultValue', 'Default value')}}}
           />
         );
     }
   };
 
   return (
-    <Stack gap={2.5} data-testid="variable-editor">
+    <Stack data-testid="variable-editor" sx={{gap: 2.5}}>
       <FormControl fullWidth size="small" error={candidateProblem !== null}>
         <FormLabel htmlFor="variable-identifier">{t('flows:core.variables.editor.identifier', 'Identifier')}</FormLabel>
         <TextField
@@ -390,7 +390,7 @@ function VariableEditor({
       )}
 
       {definition.type === 'NUMBER_INPUT' && (
-        <Stack direction="row" gap={2}>
+        <Stack direction="row" sx={{gap: 2}}>
           <TextField
             size="small"
             type="number"
@@ -482,8 +482,8 @@ function VariableEditor({
           <Typography variant="subtitle2" sx={{mb: 1}}>
             {t('flows:core.variables.editor.rules', 'Rules')}
           </Typography>
-          <Stack gap={2}>
-            <Stack direction="row" gap={2}>
+          <Stack sx={{gap: 2}}>
+            <Stack direction="row" sx={{gap: 2}}>
               <TextField
                 size="small"
                 type="number"

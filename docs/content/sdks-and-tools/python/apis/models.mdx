@@ -1,0 +1,100 @@
+---
+displayed_sidebar: null
+title: Models
+docType: reference
+description: The immutable models the {{ProductName}} Python SDK returns and accepts, including TokenResponse, Session, FlowResult, and the CIBA request and result types.
+---
+
+# Models
+
+The models are frozen dataclasses, imported from `thunderid`. Credential fields are left out of their representations, but the application must still avoid logging model contents or serializing secrets.
+
+## `TokenResponse`
+
+A token endpoint response.
+
+```python
+TokenResponse(
+    access_token: str,
+    token_type: str = "Bearer",
+    expires_in: float | None = None,
+    refresh_token: str | None = None,
+    id_token: str | None = None,
+    scope: str | None = None,
+    issued_token_type: str | None = None,
+    expires_at: float | None = None,
+)
+```
+
+`expires_at` is the expiry as a Unix epoch time. `TokenResponse.from_dict(mapping)` validates an untrusted token response and computes `expires_at`.
+
+## `Session`
+
+A signed-in user's tokens.
+
+```python
+Session(tokens: TokenResponse, user: dict[str, Any] | None = None, context_id: str | None = None)
+```
+
+`user` holds the verified ID token claims. `context_id` is internal, and callers must not fabricate it to claim provenance. See [`get_obo_token()`](./async-thunderid-client.mdx#get_obo_token).
+
+## `AuthorizationRequest`
+
+What [`sign_in()`](./async-thunderid-client.mdx#sign_in) returns in redirect mode.
+
+```python
+AuthorizationRequest(url: str, state: str)
+```
+
+Send the user to `url`. Keep both values private: the client consumes `state` when it handles the callback.
+
+## `FlowResult`
+
+One step of an embedded flow.
+
+```python
+FlowResult(flow_id: str, flow_status: str, data: dict[str, Any], assertion: str | None = None)
+```
+
+`data` describes the step to render. `assertion` is set when the flow completes. The `execution_id` property is an alias for `flow_id`; pass it to the next `sign_in()` or `sign_up()` call.
+
+## `BackchannelAuthenticationRequest`
+
+A started CIBA request.
+
+```python
+BackchannelAuthenticationRequest(
+    auth_req_id: str,
+    expires_in: float,
+    interval: float,
+    expires_at: float,
+    resource: str | None = None,
+)
+```
+
+`expires_at` is a Unix epoch time. Hand the original object back to the client that created it.
+
+## `BackchannelAuthenticationResult`
+
+The outcome of one CIBA poll.
+
+```python
+BackchannelAuthenticationResult(status: str, tokens: TokenResponse | None = None)
+```
+
+`status` is `authorization_pending`, `slow_down`, `access_denied`, `expired_token`, or `success`. `tokens` is set on `success`.
+
+## `TokenExchangeAuthorization`
+
+Authorization material for an on-behalf-of token by exchange.
+
+```python
+TokenExchangeAuthorization(
+    subject_token: str,
+    actor_token: str | None = None,
+    subject_token_type: str = "urn:ietf:params:oauth:token-type:jwt",
+    actor_token_type: str = "urn:ietf:params:oauth:token-type:jwt",
+)
+```
+
+Pass it as `authorization` to [`get_obo_token()`](./async-thunderid-client.mdx#get_obo_token). The server validates the subject and actor authority.

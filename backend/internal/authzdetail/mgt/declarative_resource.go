@@ -10,13 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"testing"
-	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 
+	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -30,6 +31,8 @@ const (
 type typeExporter struct {
 	service AuthorizationDetailMgtServiceInterface
 }
+
+var _ declarativeresource.ProjectScopedExporter = (*typeExporter)(nil)
 
 // newTypeExporter creates a new authorization details type exporter.
 func newTypeExporter(service AuthorizationDetailMgtServiceInterface) *typeExporter {
@@ -61,6 +64,39 @@ func (e *typeExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tidcom
 	if svcErr != nil {
 		return nil, svcErr
 	}
+	return e.mutableTypeIDs(ctx, types)
+}
+
+// GetProjectResourceIDs returns the ids of the project's types, leaving out declarative ones as
+// GetAllResourceIDs does.
+func (e *typeExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	var types []providers.AuthorizationDetailType
+	for {
+		page, svcErr := e.service.ListAuthorizationDetailTypesByProject(ctx, projectID, serverconst.MaxPageSize,
+			len(types))
+		if svcErr != nil {
+			return nil, svcErr
+		}
+		types = append(types, page.Types...)
+		if len(page.Types) < serverconst.MaxPageSize {
+			break
+		}
+	}
+	return e.mutableTypeIDs(ctx, types)
+}
+
+// GetResourceProjectID returns the project an exported type belongs to.
+func (e *typeExporter) GetResourceProjectID(resource interface{}) string {
+	if t, ok := resource.(*typeDeclarativeResource); ok {
+		return t.ProjectID
+	}
+	return ""
+}
+
+// mutableTypeIDs returns the ids of the database-backed types in a list.
+func (e *typeExporter) mutableTypeIDs(ctx context.Context,
+	types []providers.AuthorizationDetailType) ([]string, *tidcommon.ServiceError) {
 	ids := make([]string, 0, len(types))
 	for _, t := range types {
 		isDeclarative, svcErr := e.service.IsAuthorizationDetailTypeDeclarative(ctx, t.ID)
@@ -168,7 +204,8 @@ func (e *typeExporter) GetResourceRules() *declarativeresource.ResourceRules {
 }
 
 // GetResourceRulesForResource externalizes each processor credential of a type to a template variable.
-func (e *typeExporter) GetResourceRulesForResource(resource interface{}) *declarativeresource.ResourceRules {
+func (e *typeExporter) GetResourceRulesForResource(ctx context.Context,
+	resource interface{}) *declarativeresource.ResourceRules {
 	t, ok := resource.(*typeDeclarativeResource)
 	if !ok || t.Processor == nil {
 		return nil
@@ -395,7 +432,7 @@ func validateTypeWrapper(data interface{}, fileStore *typeFileBasedStore, dbStor
 		return fmt.Errorf("invalid authorization details type '%s': %s", t.ID,
 			ErrorProjectRequired.ErrorDescription.String())
 	}
-	if utf8.RuneCountInString(t.ProjectID) > maxProjectIDLength {
+	if projectscope.ProjectIDTooLong(t.ProjectID) {
 		return fmt.Errorf("invalid authorization details type '%s': %s", t.ID,
 			ErrorInvalidProject.ErrorDescription.String())
 	}

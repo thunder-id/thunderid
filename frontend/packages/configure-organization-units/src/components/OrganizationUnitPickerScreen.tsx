@@ -36,8 +36,8 @@ export interface OrganizationUnitPickerScreenProps {
   rootOuId?: string;
 
   /**
-   * When set, lists where a resource of this project can be placed: the system organization unit,
-   * which is selected when nothing else is, then the project's own organization units.
+   * The project the resource is created in. A resource of a project can be placed in any organization
+   * unit, so the root organization units of projects are listed too.
    */
   projectId?: string;
 
@@ -173,7 +173,7 @@ export default function OrganizationUnitPickerScreen({
           <Typography variant="h4" gutterBottom>
             {title}
           </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{mb: 4}}>
+          <Typography variant="body1" sx={{color: 'text.secondary', mb: 4}}>
             {subtitle}
           </Typography>
         </MotionBox>

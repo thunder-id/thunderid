@@ -40,11 +40,13 @@ func requestWithAPIKey(method, path, key string) *http.Request {
 	return request
 }
 
-// The key opens the import APIs, managed or plain, and the variable store APIs, and those only.
+// The key opens the export, the import APIs, managed or plain, and the variable store APIs, and those
+// only.
 func TestManagementAPIKeyHandlesOnlyTheTrustedPaths(t *testing.T) {
 	authenticator := newTestManagementAuthenticator(t, testManagementAPIKeyHash)
 
 	trusted := []struct{ method, path string }{
+		{http.MethodPost, "/export"},
 		{http.MethodPost, "/import"},
 		{http.MethodPost, "/import/delete"},
 		{http.MethodPost, "/import/managed"},
@@ -70,6 +72,7 @@ func TestManagementAPIKeyHandlesOnlyTheTrustedPaths(t *testing.T) {
 		{http.MethodPost, "/groups"},
 		{http.MethodGet, "/flows"},
 		{http.MethodGet, "/users/me"},
+		{http.MethodPost, "/export/other"},
 	}
 	for _, request := range refused {
 		assert.False(t, authenticator.CanHandle(requestWithAPIKey(request.method, request.path, testManagementAPIKey)),

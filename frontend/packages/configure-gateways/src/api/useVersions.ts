@@ -40,12 +40,40 @@ export function useVersion(ref: string | undefined, enabled = true, targetId?: s
   });
 }
 
+/**
+ * The resources a capture takes, in the shape of an export request: each resource type a list of IDs, or `['*']`
+ * for every resource of that type.
+ */
+export interface CaptureSelection {
+  applications?: string[];
+  agents?: string[];
+  agentTypes?: string[];
+  users?: string[];
+  userTypes?: string[];
+  groups?: string[];
+  roles?: string[];
+  organizationUnits?: string[];
+  resourceServers?: string[];
+  authorizationDetailTypes?: string[];
+  connections?: string[];
+  flows?: string[];
+  notificationTemplates?: string[];
+  themes?: string[];
+  layouts?: string[];
+  translations?: string[];
+  serverConfigs?: string[];
+  credentialConfigurations?: string[];
+  presentationDefinitions?: string[];
+}
+
 export interface CaptureInput {
   name?: string;
   note?: string;
+  /** What to capture, with what it needs. Without one, every resource is captured. */
+  selection?: CaptureSelection;
 }
 
-/** Captures the control plane's configuration as a new version. */
+/** Captures the default gateway's configuration as a new version. */
 export function useCaptureVersion(): UseMutationResult<Version, Error, CaptureInput> {
   const request = useRequest();
   const queryClient = useQueryClient();
@@ -55,5 +83,19 @@ export function useCaptureVersion(): UseMutationResult<Version, Error, CaptureIn
       void queryClient.invalidateQueries({queryKey: [DeployQueryKeys.VERSIONS]});
       void queryClient.invalidateQueries({queryKey: [DeployQueryKeys.VERSION]});
     },
+  });
+}
+
+/**
+ * What a capture of a selection would hold, with what the selected resources need, read without keeping
+ * anything. It is read again whenever the selection changes.
+ */
+export function useCapturePreview(selection: CaptureSelection | undefined, enabled: boolean): UseQueryResult<Version> {
+  const request = useRequest();
+  return useQuery<Version>({
+    queryKey: [DeployQueryKeys.VERSION, 'capture-preview', selection],
+    queryFn: (): Promise<Version> => request<Version>('POST', '/configuration-versions', {selection, dryRun: true}),
+    enabled,
+    staleTime: 0,
   });
 }

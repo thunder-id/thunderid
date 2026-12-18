@@ -48,7 +48,7 @@ func (s *ProjectToolsTestSuite) SetupTest() {
 
 func (s *ProjectToolsTestSuite) project(id string) *Project {
 	return &Project{
-		ID: id, Handle: "shop", DisplayName: "Shop", Description: testDescription,
+		ID: id, Handle: "shop", DisplayName: "Shop", Description: testDescription, ManagedTypes: []string{"app"},
 		CreatedAt: time.Date(2026, 10, 23, 8, 30, 0, 123456000, time.UTC),
 	}
 }
@@ -97,6 +97,12 @@ func (s *ProjectToolsTestSuite) TestRegisterMCPTools() {
 	s.True(tools["update_project"].Annotations.IdempotentHint)
 	s.Require().NotNil(tools["update_project"].Annotations.DestructiveHint)
 	s.True(*tools["update_project"].Annotations.DestructiveHint)
+	for _, name := range []string{"create_project", "update_project"} {
+		schema, ok := tools[name].InputSchema.(map[string]any)
+		s.Require().True(ok, name)
+		items := schema["properties"].(map[string]any)["managedTypes"].(map[string]any)["items"].(map[string]any)
+		s.Len(items["enum"], len(managedTypeOrder), name)
+	}
 }
 
 func (s *ProjectToolsTestSuite) TestListProjects() {
@@ -111,7 +117,8 @@ func (s *ProjectToolsTestSuite) TestListProjects() {
 		s.Equal(1, out.TotalResults)
 		s.Equal([]projectMCPItem{{
 			ID: testProjectID, Handle: "shop", DisplayName: "Shop", Description: testDescription,
-			CreatedAt: "2026-10-23T08:30:00.123456Z",
+			ManagedTypes: []string{"app"},
+			CreatedAt:    "2026-10-23T08:30:00.123456Z",
 		}}, out.Projects)
 	})
 	s.Run("reads every page", func() {
@@ -211,6 +218,20 @@ func (s *ProjectToolsTestSuite) TestUpdateProject() {
 		var out projectMCPItem
 		s.structured(s.call("update_project", map[string]any{
 			"id": testProjectID, "displayName": "Shop (EU)", "description": "EU shop",
+		}), &out)
+
+		s.Equal(testProjectID, out.ID)
+		s.Equal([]string{"app"}, out.ManagedTypes)
+	})
+	s.Run("replaces the managed types when given", func() {
+		s.SetupTest()
+		s.mockService.On("UpdateProject", mock.Anything, testProjectID, ProjectRequest{
+			DisplayName: "Shop", ManagedTypes: []string{"app", "flow"},
+		}).Return(s.project(testProjectID), nil)
+
+		var out projectMCPItem
+		s.structured(s.call("update_project", map[string]any{
+			"id": testProjectID, "displayName": "Shop", "managedTypes": []string{"app", "flow"},
 		}), &out)
 
 		s.Equal(testProjectID, out.ID)

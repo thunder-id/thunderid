@@ -123,7 +123,7 @@ function ChoiceCard({
           <Box sx={{display: 'flex', color: 'text.secondary', pt: 0.25}}>{icon}</Box>
           <Box sx={{minWidth: 0}}>
             <Typography variant="subtitle2">{title}</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {description}
             </Typography>
           </Box>
@@ -152,7 +152,7 @@ function ActionCard({
       <Box sx={{display: 'flex', color: 'text.secondary'}}>{icon}</Box>
       <Box sx={{flex: 1, minWidth: 0}}>
         <Typography variant="subtitle2">{title}</Typography>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{color: 'text.secondary'}}>
           {description}
         </Typography>
       </Box>
@@ -196,7 +196,7 @@ function SignInHelp({
 
   return (
     <Stack spacing={1}>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {isSelfSignUpEnabled
           ? t(
               'applications:edit.overview.connect.signInHelp.leadWithSignUp',
@@ -225,7 +225,7 @@ function SignInHelp({
               <Typography variant="subtitle2">
                 {t('applications:edit.overview.connect.signInHelp.signUpOn', 'Self sign-up is on')}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{color: 'text.secondary'}}>
                 {t(
                   'applications:edit.overview.connect.signInHelp.signUpOnHint',
                   'Select Sign up on the sign-in page to create your user.',
@@ -313,12 +313,18 @@ function CodingAgentPrompt({
     <Box sx={{border: 1, borderColor: 'divider', borderRadius: 1, overflow: 'hidden'}}>
       <Stack
         direction="row"
-        alignItems="center"
-        justifyContent="space-between"
         spacing={1}
-        sx={{px: 2, py: 1, borderBottom: 1, borderColor: 'divider', bgcolor: 'action.hover'}}
+        sx={{
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          px: 2,
+          py: 1,
+          borderBottom: 1,
+          borderColor: 'divider',
+          bgcolor: 'action.hover',
+        }}
       >
-        <Typography variant="caption" color="text.secondary" sx={{fontFamily: 'monospace'}} noWrap>
+        <Typography variant="caption" noWrap sx={{color: 'text.secondary', fontFamily: 'monospace'}}>
           {promptLabel}
         </Typography>
         <Button
@@ -416,7 +422,7 @@ export default function ConnectAppGuide({
   return (
     <Paper variant="outlined" component="section" aria-labelledby="connect-app-guide-title" sx={{p: 3}}>
       <Stack spacing={3}>
-        <Stack direction="row" alignItems="center" flexWrap="wrap" gap={2}>
+        <Stack direction="row" sx={{alignItems: 'center', flexWrap: 'wrap', gap: 2}}>
           <Box
             sx={{
               width: 44,
@@ -520,7 +526,7 @@ export default function ConnectAppGuide({
                 title: t('applications:edit.overview.connect.agent.promptTitle', 'Prompt your coding agent'),
                 content: (
                   <>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{color: 'text.secondary'}}>
                       {t(
                         'applications:edit.overview.connect.agent.promptDescription',
                         'Paste this into Claude Code, Cursor, Copilot, or any coding agent. It walks the agent through installing the SDK and wiring up sign-in for this application.',
@@ -540,7 +546,7 @@ export default function ConnectAppGuide({
                 title: t('applications:edit.overview.connect.agent.runTitle', 'Run your app and sign in'),
                 content: (
                   <>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{color: 'text.secondary'}}>
                       {devServerUrl
                         ? t(
                             'applications:edit.overview.connect.agent.runWithUrl',

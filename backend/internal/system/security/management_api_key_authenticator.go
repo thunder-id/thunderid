@@ -21,7 +21,11 @@ const managementAPIKeySubject = "management-api-key"
 //
 // Deliberately short. The key is one long-lived credential that cannot be scoped per caller or
 // revoked without a restart, so widening this list hands every holder of it the new surface too.
+//
+// "/export" is there for a control plane to capture a version from a gateway. The export service gives
+// the key value references alone, so it reads the configuration but never a value.
 var managementAPIKeyPaths = []string{
+	"/export",
 	"/import",
 	"/import/**",
 	"/variables",

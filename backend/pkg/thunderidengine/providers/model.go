@@ -826,11 +826,14 @@ type AttributeVerificationRequest struct {
 
 // AttributeVerificationPin binds proof to one contact value: an entity's stored value, or a value
 // collected for an entity pending creation, which has no subject until the contact is recorded.
+// SubjectCategory is the category of the entity the contact belongs to, so a refusal can name it even
+// after the entity is gone.
 type AttributeVerificationPin struct {
-	Subject   string              `json:"subject"`
-	Attribute string              `json:"attribute"`
-	Value     string              `json:"value"`
-	Channel   VerificationChannel `json:"channel"`
+	Subject         string              `json:"subject"`
+	Attribute       string              `json:"attribute"`
+	Value           string              `json:"value"`
+	Channel         VerificationChannel `json:"channel"`
+	SubjectCategory EntityCategory      `json:"subjectCategory,omitempty"`
 }
 
 // User represents a user in the system. Status is derived at read time and read-only. LastLoginAt is
@@ -968,6 +971,11 @@ type AgentOwner struct {
 	IDType AgentOwnerIDType `json:"idType,omitempty" yaml:"idType,omitempty"`
 	// IsLocal is empty when the owner does not say, which reads as local.
 	IsLocal AgentOwnerLocality `json:"isLocal,omitempty" yaml:"isLocal,omitempty"`
+	// Verified says, for an owner managed in another identity system, whether it proved control of its email
+	// address or mobile number. VerifiedAt is when it did. The server sets both on reads; they are never
+	// accepted as input, stored with the owner or exported.
+	Verified   *bool  `json:"verified,omitempty"   yaml:"-"`
+	VerifiedAt string `json:"verifiedAt,omitempty" yaml:"-"`
 }
 
 // Local reports whether the owner is an entity of this deployment. An owner whose locality is a
@@ -1020,6 +1028,7 @@ type InboundClient struct {
 	ID                        string
 	AuthFlowID                string
 	DeviceGrantFlowID         string
+	CIBAFlowID                string
 	RegistrationFlowID        string
 	IsRegistrationFlowEnabled bool
 	RecoveryFlowID            string
@@ -1713,6 +1722,8 @@ type InboundAuthProfile struct {
 	AuthFlowID                string              `json:"authFlowId,omitempty"             yaml:"authFlowId,omitempty"             jsonschema:"Authentication flow ID. Optional. Specifies which login flow to use (e.g., MFA, passwordless). If omitted, the default authentication flow is used."`
 	DeviceGrantFlowID         string              `json:"deviceGrantFlowId,omitempty"      yaml:"deviceGrantFlowId,omitempty"      jsonschema:"Device Grant flow ID. Optional. Specifies the flow used to approve device authorization requests."`
 	DeviceGrantFlowHandle     string              `json:"deviceGrantFlowHandle,omitempty"  yaml:"deviceGrantFlowHandle,omitempty"  jsonschema:"Device Grant flow handle. Optional. Alternative to deviceGrantFlowId — resolved to an ID at import time."`
+	CIBAFlowID                string              `json:"cibaFlowId,omitempty"             yaml:"cibaFlowId,omitempty"             jsonschema:"CIBA flow ID. Optional. Specifies the flow that notifies the user and asks for approval of a backchannel authentication request. If omitted, the authentication flow is used."`
+	CIBAFlowHandle            string              `json:"cibaFlowHandle,omitempty"         yaml:"cibaFlowHandle,omitempty"         jsonschema:"CIBA flow handle. Optional. Alternative to cibaFlowId, resolved to an ID at import time."`
 	AuthFlowHandle            string              `json:"authFlowHandle,omitempty"         yaml:"authFlowHandle,omitempty"         jsonschema:"Authentication flow handle. Optional. Alternative to authFlowId — resolved to an ID at import time."`
 	RegistrationFlowID        string              `json:"registrationFlowId,omitempty"     yaml:"registrationFlowId,omitempty"     jsonschema:"Registration flow ID. Optional. Specifies the user registration/signup flow."`
 	RegistrationFlowHandle    string              `json:"registrationFlowHandle,omitempty" yaml:"registrationFlowHandle,omitempty" jsonschema:"Registration flow handle. Optional. Alternative to registrationFlowId — resolved to an ID at import time."`

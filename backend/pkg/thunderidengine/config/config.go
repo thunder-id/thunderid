@@ -36,6 +36,10 @@ type TrustedIssuerConfig struct {
 	JWKSURL        string          `yaml:"jwks_url"        json:"jwks_url"`
 	Audience       string          `yaml:"audience"        json:"audience"`
 	RequiredClaims []RequiredClaim `yaml:"required_claims" json:"required_claims"`
+	// CACertFile is a PEM file of the certificate authorities the issuer's endpoints are verified
+	// against, for an issuer whose certificate the system does not already trust. Unset, the system's
+	// authorities are used.
+	CACertFile string `yaml:"ca_cert_file" json:"ca_cert_file"`
 	// UserIDClaim names the claim a caller's id is read from where the caller is recorded, such as who
 	// captured a configuration version or applied one to a gateway. It defaults to sub.
 	UserIDClaim string `yaml:"user_id_claim" json:"user_id_claim"`
@@ -479,6 +483,9 @@ type OAuthConfig struct {
 	AllowedResponseTypes []string `yaml:"allowed_response_types" json:"allowed_response_types"`
 	// AllowedAuthMethods lists allowed client token endpoint auth methods
 	AllowedAuthMethods []string `yaml:"allowed_auth_methods" json:"allowed_auth_methods"`
+	// ProtectedResources lists the protected resource identifiers advertised in the authorization
+	// server metadata (RFC 9728 Section 4).
+	ProtectedResources []string `yaml:"protected_resources" json:"protected_resources"`
 	// AllowedScopes lists the OAuth scopes advertised as allowed by the server.
 	AllowedScopes []string `yaml:"allowed_scopes" json:"allowed_scopes"`
 	// AllowedClaims lists the claims advertised as allowed by the server.

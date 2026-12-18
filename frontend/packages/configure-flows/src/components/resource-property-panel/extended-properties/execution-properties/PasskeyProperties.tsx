@@ -40,23 +40,17 @@ function PasskeyProperties({resource, onChange}: CommonResourcePropertiesPropsIn
       ...((resource?.data as StepData) ?? {}),
       action: {
         ...((resource?.data as StepData)?.action ?? {}),
-        executor: {
-          ...((resource?.data as StepData)?.action?.executor ?? {}),
-          mode: selectedMode,
-        },
+        executor: {...((resource?.data as StepData)?.action?.executor ?? {}), mode: selectedMode},
       },
-      display: {
-        ...((resource?.data as StepData)?.['display'] ?? {}),
-        label: modeConfig?.displayLabel ?? 'Passkey',
-      },
+      display: {...((resource?.data as StepData)?.['display'] ?? {}), label: modeConfig?.displayLabel ?? 'Passkey'},
     };
 
     onChange('data', updatedData, resource);
   };
 
   return (
-    <Stack gap={2}>
-      <Typography variant="body2" color="text.secondary">
+    <Stack sx={{gap: 2}}>
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t('flows:core.executions.passkey.description')}
       </Typography>
 

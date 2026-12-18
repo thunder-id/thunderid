@@ -334,7 +334,7 @@ func TestHandleUpdatePassesThePartialThrough(t *testing.T) {
 	if svc.updatedID != testGatewayID {
 		t.Fatalf("the id did not reach the service: %q", svc.updatedID)
 	}
-	if svc.req.Name == nil || *svc.req.Name != "prod" {
+	if svc.req.Name == nil || *svc.req.Name != testProdName {
 		t.Fatal("the name did not reach the service")
 	}
 	// What the body omits must arrive as omitted, not as an empty string.
@@ -365,7 +365,7 @@ func (u *updateStub) Update(_ context.Context, id string,
 // The pipeline is answered as the service reports it, and a refusal with its own status.
 func TestPipelineReturnsTheStages(t *testing.T) {
 	svc := &stubService{pipeline: &Pipeline{Stages: []PipelineStage{
-		{Name: "Development", AdminConsoleURL: "https://dev.test/console", Gateway: Gateway{ID: testGatewayID}},
+		{Name: "Development", ConsoleURL: "https://dev.test/console", Gateway: Gateway{ID: testGatewayID}},
 	}}}
 
 	response := httptest.NewRecorder()
@@ -374,7 +374,7 @@ func TestPipelineReturnsTheStages(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", response.Code)
 	}
-	for _, want := range []string{`"name":"Development"`, `"adminConsoleUrl":"https://dev.test/console"`} {
+	for _, want := range []string{`"name":"Development"`, `"consoleUrl":"https://dev.test/console"`} {
 		if !strings.Contains(response.Body.String(), want) {
 			t.Fatalf("the pipeline did not carry %s: %s", want, response.Body.String())
 		}

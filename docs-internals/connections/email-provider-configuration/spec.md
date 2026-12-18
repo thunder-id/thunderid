@@ -1,7 +1,7 @@
 # Email Provider Configuration Specification
 
 - **Status:** Draft
-- **Version:** 0.5
+- **Version:** 0.6
 - **Related documents:** [Design discussion #3277](https://github.com/thunder-id/thunderid/discussions/3277), [Feature issue #5415](https://github.com/thunder-id/thunderid/issues/5415), [Feature issue #3276](https://github.com/thunder-id/thunderid/issues/3276)
 
 ## Summary
@@ -201,10 +201,11 @@ A `senderId` that is not a string fails the step with an error reporting the typ
 | Dispatch outcome | Flow result |
 |---|---|
 | Empty `senderId`, or a sender that does not resolve | A flow failure carrying "email provider not configured", recording that no email was sent. In a user onboarding or invitation flow, the failure also carries the invite link the email would have carried, for the administrator's screen that shows it instead; every other flow returns no link. |
-| Any other dispatch failure | The step fails as a server error, with the cause logged for diagnosis and nothing about the provider returned to the caller. |
+| The provider cannot deliver the email | A flow failure carrying "email could not be delivered", recording that no email was sent. The cause is logged for diagnosis, and nothing about the provider is returned to the caller. In a user onboarding or invitation flow, the failure carries the invite link, as above. |
+| Any other server failure, such as reading the sender or building its client | A server error. |
 | Success | The step continues, recording that the email was sent. |
 
-A missing or unnamed provider is a configuration problem the flow can surface to the caller. Every other failure is a delivery problem that is logged rather than described to the caller.
+Both flow failures go to the step's failure path, so a flow can offer a fallback such as the invite link screen. A missing or unnamed provider is reported as a configuration problem. A provider that cannot deliver is a delivery problem whose cause is logged rather than described to the caller.
 
 ### Declarative configuration
 
@@ -298,7 +299,9 @@ A flow that references a provider reports its usage as restricting deletion, so 
 | `MNS-1018` | New | The `ouId` given for a notification sender names no existing organization unit. A client error. |
 | `MNS-1019` | New | An update names a different organization unit than the notification sender has. A client error. |
 | `MNS-1020` | New | A notification sender is created, or a declarative document is loaded or imported, with no `ouId` or `ouHandle`. A client error. |
+| `MNS-5001` | New | The email provider could not deliver an email. A server error. |
 | `FET-1038` | Reused | An email step ran without a usable provider. The code previously reported that the deployment email service was not configured, and its message changes to name the provider. |
+| `FET-1146` | New | An email step's provider could not deliver the email. |
 
 A payload naming an unimplemented method is the caller's mistake and is reported as a client error, distinct from a genuine failure to build a property, which is a server fault. Property validation failures are reported as an invalid request with the specific rule that failed.
 
@@ -455,7 +458,7 @@ This specification does not define the following.
 
 - **AC6.1:** Given an email step with no `senderId`, when it runs, then the dispatch is refused and the step reports that no email provider is configured.
 - **AC6.2:** Given an email step naming a provider that does not resolve, when it runs, then the step reports that no email provider is configured rather than a delivery failure.
-- **AC6.3:** Given an email step naming a resolvable provider, when a dispatch fails for any other reason, then the step fails as a server error, the cause is logged, and nothing about the provider is returned to the caller.
+- **AC6.3:** Given an email step naming a resolvable provider, when the provider cannot deliver the email, then the step fails with "email could not be delivered" and takes its failure path, the cause is logged, and nothing about the provider is returned to the caller.
 - **AC6.4:** Given a shipped default flow whose email step names no provider, when the flow is loaded or saved, then the declaration is accepted and the executor still refuses the dispatch at execution.
 
 ### R7. Channel isolation across senders
@@ -515,3 +518,4 @@ This specification does not define the following.
 | 0.3 | 2026-10-26 | Every email provider is owned by exactly one organization unit. `ouId` is required on create and immutable, a declarative document names its owner with `ouId` or `ouHandle`, `NOTIFICATION_SENDER` gains `OU_ID VARCHAR(36) NOT NULL`, and `MNS-1018`, `MNS-1019`, and `MNS-1020` report an unknown, changed, and missing owner. |
 | 0.4 | 2026-11-09 | The flow create wizard fills in a template's email provider before it saves the flow, rather than leaving the assignment to the builder, as implemented in #6669. |
 | 0.5 | 2026-11-21 | A failed email step returns the invite link only in user onboarding and invitation flows; other flows deliver their link by email only. |
+| 0.6 | 2026-12-11 | A provider that cannot deliver fails the step with "email could not be delivered" and takes its failure path, rather than failing as a server error. |

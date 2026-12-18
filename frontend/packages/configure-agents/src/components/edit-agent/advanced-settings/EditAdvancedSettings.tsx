@@ -122,7 +122,7 @@ export default function EditAdvancedSettings({
               </Typography>
             }
           />
-          <Typography variant="caption" color="text.secondary" sx={{display: 'block', ml: '52px'}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', ml: '52px'}}>
             {isUnlocked
               ? t('agents:edit.advanced.mode.onBehalfOfUser.description', 'This agent can act on behalf of a user.')
               : t(

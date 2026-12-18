@@ -3,8 +3,9 @@
 
 import {useMutation} from '@tanstack/react-query';
 import {DocumentTitle, FullScreenCreationWizardLayout, QueryErrorNotice} from '@thunderid/components';
-import {OrganizationUnitTreePicker, useGetOrganizationUnits} from '@thunderid/configure-organization-units';
-import {useConfig, useProjectScope} from '@thunderid/contexts';
+import {OrganizationUnitTreePicker} from '@thunderid/configure-organization-units';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useConfig} from '@thunderid/contexts';
 import {useResolveDisplayName} from '@thunderid/hooks';
 import {orderAttributes} from '@thunderid/utils';
 import {
@@ -66,17 +67,7 @@ export default function UserAddFormPage(): JSX.Element {
       }
     },
   });
-  // Inside a project the user goes to the system organization unit or one of the project's own,
-  // picked on the organization unit step. The step is offered only when the project has
-  // organization units; without any, the API places the user in the system organization unit.
   const isInProject = Boolean(projectId);
-  const {
-    data: projectOus,
-    isLoading: projectOusLoading,
-    error: projectOusError,
-    refetch: refetchProjectOus,
-  } = useGetOrganizationUnits({limit: 1, offset: 0, projectId}, isInProject);
-  const hasProjectOus = (projectOus?.totalResults ?? 0) > 0;
   // Inside a project the user can be given the project's roles, picked on the roles step. The step is
   // offered only when the project has roles.
   const {
@@ -95,8 +86,8 @@ export default function UserAddFormPage(): JSX.Element {
   // With a single user type there is nothing to choose, so it is used without offering the choice.
   const soleType: SchemaInterface | undefined = types.length === 1 ? types[0] : undefined;
   const selectedType: SchemaInterface | undefined = soleType ?? types.find((type) => type.id === typeId);
-  // Outside a project the type's own organization unit starts selected, as it does when a type is chosen.
-  const ouId: string = chosenOuId || (soleType && !isInProject ? soleType.ouId : '');
+  // The type's own organization unit starts selected, as it does when a type is chosen.
+  const ouId: string = chosenOuId || (soleType ? soleType.ouId : '');
   const {data: userType} = useGetUserType(selectedType?.id);
 
   // A previously chosen type's fields are cleared when the type changes, so they are not posted.
@@ -107,25 +98,6 @@ export default function UserAddFormPage(): JSX.Element {
     reset,
   } = useForm<AttributeFormData>({mode: 'onBlur', shouldUnregister: true});
 
-  // A user of a type belongs to the type's organization unit or one beneath it, so inside a project only
-  // the placements in that subtree are offered. None means the type cannot be used in this project.
-  const {
-    data: typePlacements,
-    isLoading: typePlacementsLoading,
-    error: typePlacementsError,
-    refetch: refetchTypePlacements,
-  } = useGetOrganizationUnits(
-    {limit: 1, offset: 0, projectId, placement: true, within: selectedType?.ouId},
-    isInProject && Boolean(selectedType),
-  );
-  const isTypeOutsideProject = isInProject && typePlacements?.totalResults === 0;
-  // Until both reads succeed it is not known where the user can go, so the user is not created.
-  const projectOusReadError = projectOus ? null : projectOusError;
-  const typePlacementsReadError = typePlacements ? null : typePlacementsError;
-  const placementsReadError = projectOusReadError ?? typePlacementsReadError;
-  // The picker selects the first placement once its own listing loads, so the user waits for it rather than being
-  // sent without an organization unit, which would place it in the system organization unit.
-  const isAwaitingPick = isInProject && hasProjectOus && !ouId;
   const schema: Record<string, PropertyDefinition> = userType?.schema ?? {};
 
   const handleClose = (): void => {
@@ -171,7 +143,7 @@ export default function UserAddFormPage(): JSX.Element {
           <Typography variant="h1" gutterBottom>
             {t('users:addUser', 'Add user')}
           </Typography>
-          <Typography variant="body1" color="text.secondary">
+          <Typography variant="body1" sx={{color: 'text.secondary'}}>
             {t('users:addForm.subtitle')}
           </Typography>
         </Box>
@@ -252,9 +224,8 @@ export default function UserAddFormPage(): JSX.Element {
                   onChange={(event) => {
                     const nextTypeId = String(event.target.value);
                     setTypeId(nextTypeId);
-                    // The type's own organization unit is the picker's root, so it starts selected. Inside a
-                    // project the picker selects the first placement the type allows instead.
-                    setOuId(isInProject ? '' : (types.find((type) => type.id === nextTypeId)?.ouId ?? ''));
+                    // The type's own organization unit is the picker's root, so it starts selected.
+                    setOuId(types.find((type) => type.id === nextTypeId)?.ouId ?? '');
                     // Another type's schema can share a field name, so its values are not carried over.
                     reset({});
                   }}
@@ -271,7 +242,7 @@ export default function UserAddFormPage(): JSX.Element {
               </FormControl>
             )}
 
-            {selectedType && !isInProject && (
+            {selectedType && (
               <FormControl fullWidth required>
                 <FormLabel htmlFor="user-ou">{t('users:addForm.organizationUnit')}</FormLabel>
                 {/* A user of a type belongs to the type's organization unit or one beneath it. */}
@@ -281,43 +252,7 @@ export default function UserAddFormPage(): JSX.Element {
                   value={ouId}
                   onChange={setOuId}
                   rootOuId={selectedType.ouId || undefined}
-                />
-              </FormControl>
-            )}
-
-            {selectedType && placementsReadError && (
-              <QueryErrorNotice
-                variant="inline"
-                error={placementsReadError}
-                t={(key, options) => t(key.includes(':') ? key : `users:${key}`, options)}
-                fallbackKey="users:addForm.placementsError"
-                fallbackDefaultValue="The organization units this user can be placed in could not be loaded."
-                onRetry={() => {
-                  if (projectOusReadError) void refetchProjectOus();
-                  if (typePlacementsReadError) void refetchTypePlacements();
-                }}
-              />
-            )}
-
-            {selectedType && isTypeOutsideProject && (
-              <Alert severity="warning">
-                {t(
-                  'users:addForm.typeOutsideProject',
-                  "Users of this type cannot be created in this project. Choose a type whose organization unit is the system organization unit or one of this project's.",
-                )}
-              </Alert>
-            )}
-
-            {selectedType && isInProject && hasProjectOus && !isTypeOutsideProject && !placementsReadError && (
-              <FormControl fullWidth>
-                <FormLabel htmlFor="user-ou">{t('users:addForm.organizationUnit')}</FormLabel>
-                <OrganizationUnitTreePicker
-                  key={selectedType.id}
-                  id="user-ou"
-                  value={ouId}
-                  onChange={setOuId}
                   projectId={projectId}
-                  withinOuId={selectedType.ouId || undefined}
                 />
               </FormControl>
             )}
@@ -376,13 +311,7 @@ export default function UserAddFormPage(): JSX.Element {
                 variant="contained"
                 disabled={
                   !selectedType ||
-                  (!isInProject && !ouId) ||
-                  (isInProject &&
-                    (projectOusLoading ||
-                      typePlacementsLoading ||
-                      isTypeOutsideProject ||
-                      Boolean(placementsReadError) ||
-                      isAwaitingPick)) ||
+                  !ouId ||
                   !userType ||
                   addUser.isPending ||
                   // The user exists once assigning its roles is tried, so submitting again would create another.

@@ -14,7 +14,13 @@ import {
   parseKeyValuePairs,
 } from '@thunderid/components';
 import type {ConnectionFieldDef} from '../config/connectionFormFields';
-import type {ConnectionRequest, ConnectionResponse, OutboundAuthConfig, OutboundAuthMethod} from '../models/connection';
+import type {
+  ConnectionRequest,
+  ConnectionResponse,
+  OutboundAuthConfig,
+  OutboundAuthMethod,
+  TrustedCertificate,
+} from '../models/connection';
 
 export {MASKED_SECRET, outboundAuthenticationFromFormValues};
 
@@ -35,6 +41,48 @@ function valueAtPath(source: unknown, path: string): unknown {
     }
     return (value as Record<string, unknown>)[key];
   }, source);
+}
+
+/** The most trusted certificates a credential issuer can hold. */
+export const MAX_TRUSTED_CERTIFICATES = 10;
+
+/** Reads a 'certificates' field's value, which is held as JSON in the flat form state. */
+export function decodeCertificates(raw: string): TrustedCertificate[] {
+  try {
+    const parsed: unknown = JSON.parse(raw || '[]');
+    return Array.isArray(parsed) ? (parsed as TrustedCertificate[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function encodeCertificates(certificates: TrustedCertificate[]): string {
+  return JSON.stringify(certificates);
+}
+
+/**
+ * Error key for a certificate list, or undefined when it is valid. A row without a `certificate`
+ * is a stored one (its PEM stays on the server); a row with one, even empty, is being added and
+ * needs a PEM.
+ */
+export function certificatesError(raw: string): string | undefined {
+  const certificates: TrustedCertificate[] = decodeCertificates(raw);
+  if (certificates.length < 1 || certificates.length > MAX_TRUSTED_CERTIFICATES) {
+    return 'connections:validation.certificates.count';
+  }
+  const names: string[] = certificates.map((entry) => entry.name.trim());
+  if (names.some((name) => name === '')) {
+    return 'connections:validation.certificates.name';
+  }
+  if (new Set(names).size !== names.length) {
+    return 'connections:validation.certificates.duplicate';
+  }
+  if (
+    certificates.some((entry) => entry.certificate !== undefined && !entry.certificate.includes('BEGIN CERTIFICATE'))
+  ) {
+    return 'connections:validation.certificates.pem';
+  }
+  return undefined;
 }
 
 /**
@@ -216,6 +264,10 @@ export function responseToFormValues(
       values[field.name] = (response.scopes ?? []).join(' ');
       continue;
     }
+    if (field.kind === 'certificates') {
+      values[field.name] = encodeCertificates((response.trustedCertificates ?? []).map(({name}) => ({name})));
+      continue;
+    }
     if (field.name === 'apiKeyHeaders' || field.name === 'httpHeaders') {
       values[field.name] = outboundAuthenticationToFormValues(response.authentication).httpHeaders;
       continue;
@@ -318,6 +370,14 @@ export function formValuesToRequest(
       if (!keep && raw !== '' && raw !== MASKED_SECRET) {
         payload[field.name] = raw;
       }
+      continue;
+    }
+
+    if (field.kind === 'certificates') {
+      payload[field.name] = decodeCertificates(raw).map(({name, certificate}) => ({
+        name: name.trim(),
+        ...(certificate?.trim() ? {certificate: certificate.trim()} : {}),
+      }));
       continue;
     }
 
@@ -475,6 +535,14 @@ export function validateConnectionForm(
     }
 
     if (field.kind === 'readonly-copy' || field.kind === 'scopes' || field.kind === 'switch') {
+      continue;
+    }
+
+    if (field.kind === 'certificates') {
+      const error: string | undefined = certificatesError(raw);
+      if (error) {
+        errors[field.name] = error;
+      }
       continue;
     }
 

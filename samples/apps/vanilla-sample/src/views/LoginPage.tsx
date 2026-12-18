@@ -983,7 +983,7 @@ const LoginPage = () => {
 
             if (isDropdown && input.options) {
                 return (
-                    <Box key={inputId} display="flex" flexDirection="column" gap={0.5}>
+                    <Box key={inputId} sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
                         <InputLabel htmlFor={inputId} sx={{ mb: 1 }}>{label}</InputLabel>
                         <Select
                             id={inputId}
@@ -1007,7 +1007,7 @@ const LoginPage = () => {
                 );
             } else if (isPassword) {
                 return (
-                    <Box key={inputId} display="flex" flexDirection="column" gap={0.5}>
+                    <Box key={inputId} sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
                         <InputLabel htmlFor={inputId} sx={{ mb: 1 }}>{label}</InputLabel>
                         <OutlinedInput
                             type={showPassword ? 'text' : 'password'}
@@ -1035,7 +1035,7 @@ const LoginPage = () => {
                 );
             } else if (isOTP) {
                 return (
-                    <Box key={inputId} display="flex" flexDirection="column" gap={0.5}>
+                    <Box key={inputId} sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
                         <InputLabel htmlFor={inputId} sx={{ mb: 1 }}>{label}</InputLabel>
                         <Box 
                             sx={{ 
@@ -1069,7 +1069,7 @@ const LoginPage = () => {
                 );
             } else {
                 return (
-                    <Box key={inputId} display="flex" flexDirection="column" gap={0.5}>
+                    <Box key={inputId} sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
                         <InputLabel htmlFor={inputId} sx={{ mb: 1 }}>{label}</InputLabel>
                         <OutlinedInput
                             type={input.type || "text"}
@@ -1109,14 +1109,14 @@ const LoginPage = () => {
 
         return (
             <Box sx={{ my: 4 }}>
-                <Box display="flex" gap={4}>
+                <Box sx={{ display: "flex", gap: 4 }}>
                     {/* Left: Basic Login */}
                     <Box sx={{ flex: 1 }}>
                         <form onSubmit={handleSubmit} data-action-id={credentialsAuthAction?.ref}>
-                            <Box display="flex" flexDirection="column" gap={2}  sx={{ mb: 2, mt: 6.8 }}>
+                            <Box sx={{ display: "flex", flexDirection: "column", gap: 2, mb: 2, mt: 6.8 }}>
                             </Box>
-                            <Box display="flex" flexDirection="column" gap={2} sx={{ mt: 3 }}>
-                                <Box display="flex" flexDirection="column" gap={0.5}>
+                            <Box sx={{ display: "flex", flexDirection: "column", gap: 2, mt: 3 }}>
+                                <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
                                     <InputLabel htmlFor="username">Username</InputLabel>
                                     <OutlinedInput
                                         type="text"
@@ -1129,7 +1129,7 @@ const LoginPage = () => {
                                         required
                                     />
                                 </Box>
-                                <Box display="flex" flexDirection="column" gap={0.5} sx={{ mt: 1 }}>
+                                <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, mt: 1 }}>
                                     <InputLabel htmlFor="password">Password</InputLabel>
                                     <OutlinedInput
                                         type={showPassword ? 'text' : 'password'}
@@ -1156,7 +1156,7 @@ const LoginPage = () => {
                                 </Box>
 
                                 {(showRememberMe || showForgotPassword) && (
-                                <Box display="flex" justifyContent="space-between" alignItems="center">
+                                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                                     {showRememberMe && (
                                         <FormControlLabel
                                             control={<Checkbox name="remember-me-checkbox" />}
@@ -1219,8 +1219,8 @@ const LoginPage = () => {
                                 onSubmit={handleSubmit}
                                 data-action-id={mobileAuthActions[0]?.ref}
                             >
-                                <Box display="flex" flexDirection="column" gap={2}>
-                                    <Box display="flex" flexDirection="column" gap={0.5}>
+                                <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                                    <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
                                         <InputLabel htmlFor={usesMobileNumberField(mobileAuthActions[0]) ? "mobile_number" : "username"}>
                                             {usesMobileNumberField(mobileAuthActions[0]) ? "Mobile Number" : "Username"}
                                         </InputLabel>
@@ -1322,8 +1322,8 @@ const LoginPage = () => {
                 {/* Basic auth form */}
                 {hasCredentialsAuth && (
                     <form onSubmit={handleSubmit} data-action-id={credentialsAuthAction?.ref}>
-                        <Box display="flex" flexDirection="column" gap={2}>
-                            <Box display="flex" flexDirection="column" gap={0.5}>
+                        <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                            <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
                                 <InputLabel htmlFor="username">Username</InputLabel>
                                 <OutlinedInput
                                     type="text"
@@ -1336,7 +1336,7 @@ const LoginPage = () => {
                                     required
                                 />
                             </Box>
-                            <Box display="flex" flexDirection="column" gap={0.5}>
+                            <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
                                 <InputLabel htmlFor="password">Password</InputLabel>
                                 <OutlinedInput
                                     type={showPassword ? 'text' : 'password'}
@@ -1407,8 +1407,8 @@ const LoginPage = () => {
                         onSubmit={handleSubmit}
                         data-action-id={mobileAuthActions[0]?.ref}
                     >
-                        <Box display="flex" flexDirection="column" gap={2}>
-                            <Box display="flex" flexDirection="column" gap={0.5}>
+                        <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                            <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
                                 <InputLabel htmlFor={usesMobileNumberField(mobileAuthActions[0]) ? "mobile_number" : "username"}>
                                     {usesMobileNumberField(mobileAuthActions[0]) ? "Mobile Number" : "Username"}
                                 </InputLabel>
@@ -1461,7 +1461,7 @@ const LoginPage = () => {
     const renderInputPromptForm = () => {
         return (
             <form onSubmit={handleSubmit}>
-                <Box display="flex" flexDirection="column" gap={2}>
+                <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
                     {renderInputFields()}
                     
                     {(showRememberMe || showForgotPassword) && (

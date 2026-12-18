@@ -30,7 +30,7 @@ Each layout includes the following configurable properties. For detailed propert
 
 The Console does not create layouts. Send a `POST` request to `/design/layouts` with the layout's handle, display name, and configuration. On the control plane, also set `projectId` to the project the layout belongs to. The server returns `201` with the created layout.
 
-The layout requests on this page target the control plane, on port `8095` by default. A data plane, including the all-in-one server on port `8090`, refuses layout writes from an access token, so import layouts there with the management API key. See [Resources Imported Only With the Management API Key](../declarative-configurations/import-resources.mdx#resources-imported-only-with-the-management-api-key).
+A token with the matching permission writes layouts on any plane, including the all-in-one server on port `8090`. Layouts a control plane deployed to a data plane are read only there. See [Resources That Apply to the Whole Deployment](../declarative-configurations/import-resources.mdx#resources-that-apply-to-the-whole-deployment).
 
 **Request:**
 ```bash
@@ -85,23 +85,23 @@ curl -X DELETE https://localhost:8095/design/layouts/{id} \
   -H "Authorization: Bearer <access_token>"
 ```
 
-:::warning
-You cannot delete a layout that is currently assigned to an application. Remove the layout from all applications before deleting it.
+:::note
+You can delete a layout that applications, agents, or organization units use. An application's sign-in pages then use the default layout, and a deployment leaves the deleted layout out of their configuration.
 :::
 
 ## Layouts in Projects
 
-On the control plane, every layout belongs to a project. Create a layout with the `projectId` of its project in the request body of `POST /design/layouts`. A request without `projectId` fails with `LAY-1020`, and a project that does not exist fails it with `LAY-1019`. To learn what a project is, see [Projects](../../key-concepts/projects.mdx).
+On the control plane, a layout can belong to a project. Create a layout with the `projectId` of its project in the request body of `POST /design/layouts`. A project that does not exist fails the request with `LAY-1019`. When `project.required` is `true`, every layout belongs to a project, and a request without `projectId` fails with `LAY-1020`. To learn what a project is, see [Projects](../../key-concepts/projects.mdx).
 
-- **List**: `GET /design/layouts?projectId=<project-id>` returns the layouts of the project. A project that does not exist returns an empty list.
+- **List**: `GET /design/layouts?projectId=<project-id>` returns the layouts of the project. A project that does not exist returns an empty list. When projects are optional, `GET /design/layouts` without `projectId` leaves out the layouts of projects. Add `includeAll=true` to list every layout, and the pagination links keep it. When `project.required` is `true`, it lists every layout. An `includeAll` value other than `true` or `false` fails with `LAY-1022`.
 - **Update**: an update without `projectId` keeps the layout in its current project. A different `projectId` moves the layout to that project.
 - **Delete a project**: a project that still has layouts cannot be deleted. The request fails with `409` (`PRJ-1013`) until its layouts are deleted or moved to another project.
 
 In the control plane Console, open a project and select **Design** under **Customize** to see the layouts of that project.
 
-The built-in **Centered** layout belongs to the **Default** project. A server without projects, such as the all-in-one server, does not require a project and keeps the `projectId` it receives without checking it, but refuses one longer than 36 characters with `LAY-1019`.
+When `project.required` is `true`, the built-in **Centered** layout belongs to the **Default** project. Otherwise, it stays at the organization level. A server without projects, such as the all-in-one server, does not require a project and keeps the `projectId` it receives without checking it, but refuses one longer than 36 characters with `LAY-1019`.
 
-On the control plane, a declarative layout file must set `projectId`. A file without it stops the server from starting. Export and import keep `projectId`.
+When `project.required` is `true`, a declarative layout file must set `projectId`, and a file without it stops the server from starting. Export and import keep `projectId`.
 
 
 ## Next Steps

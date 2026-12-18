@@ -19,9 +19,11 @@ const (
 	serverErrClientID     = "authz_server_err_client_123"
 	serverErrClientSecret = "authz_server_err_secret_123"
 	serverErrRedirect     = "https://localhost:3000"
-	// A port with nothing listening, so the notification send fails with a connection error. This
-	// stands in for any infrastructure dependency being unreachable mid-flow.
-	serverErrDeadSenderURL = "http://127.0.0.1:65533/send"
+	// A sender ID that names no sender. The flow fails before the send looks it up.
+	serverErrSenderID = "authz-server-err-sender"
+	// An SMS template that does not exist, so rendering fails before anything is sent. This stands in
+	// for any dependency failing mid-flow.
+	serverErrMissingTemplate = "authz-server-err-missing-template"
 )
 
 // ServerErrorTestSuite covers the engine-failure channel: an infrastructure dependency that goes down
@@ -29,16 +31,15 @@ const (
 // error assertion travels in the 4xx/5xx body instead of the flow response. It must still reach the
 // waiting OAuth request, as server_error rather than access_denied.
 //
-// The dependency broken here is the notification gateway, because SMSExecutor returns a bare Go error
-// on any send failure in an AUTHENTICATION flow (sms_executor.go), which the task node converts to
-// InternalServerError. That is the same path a userdb outage takes out of CredentialsAuthExecutor.
+// The failure forced here is an SMS template that cannot be loaded, because SMSExecutor returns a bare
+// Go error when rendering fails (sms_executor.go), which the task node converts to InternalServerError.
+// That is the same path a userdb outage takes out of CredentialsAuthExecutor.
 type ServerErrorTestSuite struct {
 	suite.Suite
-	ouID     string
-	senderID string
-	flowID   string
-	appID    string
-	client   *http.Client
+	ouID   string
+	flowID string
+	appID  string
+	client *http.Client
 }
 
 func TestServerErrorTestSuite(t *testing.T) {
@@ -56,19 +57,6 @@ func (ts *ServerErrorTestSuite) SetupSuite() {
 	})
 	ts.Require().NoError(err, "Failed to create test organization unit")
 	ts.ouID = ouID
-
-	senderID, err := testutils.CreateNotificationSender(testutils.NotificationSender{
-		Name:        "Unreachable Test Sender",
-		Description: "Sender pointed at a dead port to force a server-side send failure",
-		Provider:    "custom",
-		Properties: []testutils.SenderProperty{
-			{Name: "url", Value: serverErrDeadSenderURL},
-			{Name: "http_method", Value: "POST"},
-			{Name: "content_type", Value: "JSON"},
-		},
-	})
-	ts.Require().NoError(err, "Failed to create notification sender")
-	ts.senderID = senderID
 
 	flowID, err := testutils.CreateFlow(testutils.Flow{
 		Name:     "Authz Server Error Flow",
@@ -100,8 +88,8 @@ func (ts *ServerErrorTestSuite) SetupSuite() {
 				"id":   "send_sms",
 				"type": "TASK_EXECUTION",
 				"properties": map[string]interface{}{
-					"senderId":    senderID,
-					"smsTemplate": "ciba-notification",
+					"senderId":    serverErrSenderID,
+					"smsTemplate": serverErrMissingTemplate,
 				},
 				"executor":  map[string]interface{}{"name": "SMSExecutor"},
 				"onSuccess": "auth_assert",
@@ -128,9 +116,6 @@ func (ts *ServerErrorTestSuite) TearDownSuite() {
 	if ts.flowID != "" {
 		_ = testutils.DeleteFlow(ts.flowID)
 	}
-	if ts.senderID != "" {
-		_ = testutils.DeleteNotificationSender(ts.senderID)
-	}
 	if ts.ouID != "" {
 		if err := testutils.DeleteOrganizationUnit(ts.ouID); err != nil {
 			ts.T().Logf("Failed to delete test organization unit: %v", err)
@@ -155,7 +140,7 @@ func (ts *ServerErrorTestSuite) TestServerErrorPropagatesToClientRedirect() {
 	initialStep, err := testutils.ExecuteAuthenticationFlow(executionID, nil, "")
 	ts.Require().NoError(err, "Failed to initiate authentication flow")
 
-	// Submitting the recipient advances into the SMS node, whose gateway is unreachable.
+	// Submitting the recipient advances into the SMS node, whose template cannot be loaded.
 	status, errBody, err := testutils.ExecuteAuthenticationFlowExpectingError(executionID,
 		map[string]string{"mobile_number": "+1987654321"}, "action_001", initialStep.ChallengeToken)
 	ts.Require().NoError(err, "Failed to execute the flow")

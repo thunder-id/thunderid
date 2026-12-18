@@ -62,7 +62,7 @@ const renderSchemaField = <T extends Record<string, unknown>>(
       </FormLabel>
     );
     const labelRow = labelSuffix ? (
-      <Stack direction="row" alignItems="center" spacing={1} sx={{mb: 1}}>
+      <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
         {label}
         <Box id={suffixId}>{labelSuffix}</Box>
       </Stack>

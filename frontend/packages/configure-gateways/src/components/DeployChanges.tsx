@@ -81,7 +81,7 @@ export default function DeployChanges({
 
   if (active.length === 0) {
     return (
-      <Typography variant="body2" color="text.secondary" data-testid="deploy-changes-none">
+      <Typography variant="body2" data-testid="deploy-changes-none" sx={{color: 'text.secondary'}}>
         {t('changes.noneAt', '{{target}} already runs this version as it is.', {target})}
       </Typography>
     );
@@ -110,14 +110,14 @@ export default function DeployChanges({
         data-testid={`change-${change.key}`}
         sx={{border: 1, borderColor: 'divider', borderRadius: 2, px: 1.5, py: 1}}
       >
-        <Stack direction="row" alignItems="center" spacing={1.5}>
+        <Stack direction="row" spacing={1.5} sx={{alignItems: 'center'}}>
           <Checkbox
             size="small"
             checked={!change.sourceExcluded && !readOnly && (locked || selected.has(change.key))}
             disabled={change.sourceExcluded === true || locked || readOnly}
             onChange={() => onToggle(change.key)}
-            inputProps={{'aria-label': t('changes.selectOne', 'Write {{name}}', {name})}}
             sx={{p: 0.5}}
+            slotProps={{input: {'aria-label': t('changes.selectOne', 'Write {{name}}', {name})}}}
           />
           <Chip
             size="small"
@@ -127,10 +127,10 @@ export default function DeployChanges({
             sx={{height: 20, fontSize: 11, minWidth: 72, flexShrink: 0}}
           />
           <Box sx={{flex: 1, minWidth: 0}}>
-            <Typography variant="body2" fontWeight={500} noWrap>
+            <Typography variant="body2" noWrap sx={{fontWeight: 500}}>
               {name}
             </Typography>
-            <Typography variant="caption" color="text.secondary" component="div" noWrap>
+            <Typography variant="caption" component="div" noWrap sx={{color: 'text.secondary'}}>
               {summary(change)}
             </Typography>
             <Stack direction="row" spacing={0.75} sx={{flexWrap: 'wrap', rowGap: 0.5, '&:empty': {display: 'none'}}}>
@@ -204,15 +204,15 @@ export default function DeployChanges({
     const someChecked = keys.some((key: string) => selected.has(key));
     return (
       <Stack spacing={1.25} component="section" aria-label={title} data-testid={`deploy-changes-${id}`}>
-        <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
           {keys.length > 0 && (
             <Checkbox
               size="small"
               checked={allChecked}
               indeterminate={!allChecked && someChecked}
               onChange={(_event, checked: boolean) => onToggleAll(keys, checked)}
-              inputProps={{'aria-label': t('deployChanges.selectAll', 'Write every one of {{title}}', {title})}}
               sx={{p: 0.5}}
+              slotProps={{input: {'aria-label': t('deployChanges.selectAll', 'Write every one of {{title}}', {title})}}}
             />
           )}
           <Typography variant="subtitle2" sx={{flex: 1}}>
@@ -238,8 +238,7 @@ export default function DeployChanges({
         {note && (
           <Typography
             variant="body2"
-            color="text.secondary"
-            sx={{px: 1.5, py: 1, borderRadius: 1.5, bgcolor: 'action.hover'}}
+            sx={{color: 'text.secondary', px: 1.5, py: 1, borderRadius: 1.5, bgcolor: 'action.hover'}}
           >
             {note}
           </Typography>
@@ -282,9 +281,16 @@ export default function DeployChanges({
             <Stack
               direction="row"
               spacing={1.5}
-              alignItems="center"
               data-testid="deploy-changes-project-none"
-              sx={{px: 2, py: 1.75, borderRadius: 1.5, border: 1, borderStyle: 'dashed', borderColor: 'divider'}}
+              sx={{
+                alignItems: 'center',
+                px: 2,
+                py: 1.75,
+                borderRadius: 1.5,
+                border: 1,
+                borderStyle: 'dashed',
+                borderColor: 'divider',
+              }}
             >
               <Box sx={{display: 'flex', color: 'success.main'}}>
                 <CircleCheck size={18} />
@@ -293,7 +299,7 @@ export default function DeployChanges({
                 <Typography variant="body2">
                   {t('deployChanges.thisProjectNone', '{{target}} is up to date with this project', {target})}
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{color: 'text.secondary'}}>
                   {t(
                     'deployChanges.thisProjectNoneHint',
                     "The project's applications and agents on {{target}} already match this version.",
@@ -351,7 +357,7 @@ export default function DeployChanges({
             t('deployChanges.otherProjectsNote', 'Each project promotes its own, so these stay as they are.'),
           )}
         {unchanged > 0 && (
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{color: 'text.secondary'}}>
             {t('changes.unchangedCount', '{{count}} resources are already as the version has them.', {
               count: unchanged,
             })}
@@ -374,11 +380,11 @@ export default function DeployChanges({
         active.filter(isShared),
         t(
           'deployChanges.sharedNote',
-          'Organization resources ship with the deploy, so every gateway runs the same flows, connections and branding.',
+          'Organization resources ship with the deploy, so every runtime runs the same flows, connections and branding.',
         ),
       )}
       {unchanged > 0 && (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{color: 'text.secondary'}}>
           {t('changes.unchangedCount', '{{count}} resources are already as the version has them.', {count: unchanged})}
         </Typography>
       )}

@@ -194,6 +194,26 @@ func (ts *OUChildManagementTestSuite) TestAPathNamingNoUnitIsRefused() {
 	}
 }
 
+// A unit with no parent lies outside the token's unit, so only the system permission creates a root unit.
+func (ts *OUChildManagementTestSuite) TestCreatingARootUnitNeedsSystem() {
+	for scope, client := range ts.admins {
+		ts.Run(scope, func() {
+			status, body := ts.send(client, http.MethodPost, "/organization-units", CreateOURequest{
+				Handle: "child-mgmt-root-refused-" + scope[len(scope)-2:], Name: "Refused root"})
+			if status == http.StatusCreated {
+				var created OrganizationUnit
+				if json.Unmarshal(body, &created) == nil && created.ID != "" {
+					_ = testutils.DeleteOrganizationUnit(created.ID)
+				}
+			}
+			ts.Require().Equal(http.StatusForbidden, status, string(body))
+			var errResp testutils.ErrorResponse
+			ts.Require().NoError(json.Unmarshal(body, &errResp), string(body))
+			ts.Equal("SSE-4030", errResp.Code)
+		})
+	}
+}
+
 // The token's direct children are updated, by ID and by handle path, but not moved out from under the token's
 // unit. The token's own unit, the grandchild and the sibling are not updated.
 func (ts *OUChildManagementTestSuite) TestOnlyDirectChildrenAreUpdated() {

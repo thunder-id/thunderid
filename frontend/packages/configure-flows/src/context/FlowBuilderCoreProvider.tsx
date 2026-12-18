@@ -180,7 +180,7 @@ function FlowContextWrapper({
     const headerText = resource?.display?.header ?? startCase(resource?.type?.toLowerCase());
 
     setResourcePropertiesPanelHeadingRef.current(
-      <Stack direction="row" className="sub-title" gap={1.25} alignItems="center" sx={{minWidth: 0}}>
+      <Stack direction="row" className="sub-title" sx={{gap: 1.25, alignItems: 'center', minWidth: 0}}>
         <CogIcon size={18} />
         <Typography variant="h6" noWrap title={`${headerText} Properties`}>
           {headerText} Properties

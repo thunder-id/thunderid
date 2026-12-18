@@ -146,8 +146,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         "403":
           description: |
-            The caller may not write server configuration (`SSE-4030`). On a data plane, no token writes it,
-            whatever its permissions: only an import with the management API key does. Declarative resources
+            The caller may not write server configuration (`SSE-4030`), because its token lacks the permission.
+            A token with the matching permission writes it on any plane, a data plane included. Declarative resources
             set the section, so it can only be changed there (`SCF-1007`). On a data plane, the control plane
             deployed the section, so it can only be changed there (`SCF-1006`).
           content:
@@ -328,8 +328,9 @@ components:
         The value of the `gateway` section: how a control plane deploys to its gateways, changed
         without a restart.
 
-        `autoApply` makes each change captured on the control plane deploy to the first gateway
-        of the pipeline (`GET /gateways/pipeline`). Unset, `gateway.auto_apply` in the deployment
+        `autoApply` deploys a version captured from everything to the first gateway of the
+        pipeline (`GET /gateways/pipeline`). A capture of a selection is not deployed on its own, and
+        without a configured pipeline there is no stage, so nothing is deployed. Unset, `gateway.auto_apply` in the deployment
         configuration decides. A declarative `gateway` resource, when present, makes the section
         read-only, so a `PUT` is rejected with `SCF-1007`.
 
@@ -361,6 +362,14 @@ components:
               firstGateway:
                 type: string
                 description: The id of the gateway the project's pipeline starts at.
+        maxRuntimes:
+          type: integer
+          readOnly: true
+          description: |
+            How many gateways the control plane may register, `gateway.max_gateways` in the
+            deployment configuration. The API names this setting `maxRuntimes`, and the deployment configuration `gateway.max_gateways`. It counts the
+            default gateway, which is never deployed to, so deploying to one other gateway needs 2. Present
+            in `merged` only. A `PUT` or declarative document that sets it is rejected with `SCF-1003`.
 
     AccountAccessConfig:
       type: object

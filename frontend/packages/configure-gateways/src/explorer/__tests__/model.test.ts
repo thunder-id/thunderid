@@ -168,7 +168,7 @@ describe('buildGraph', () => {
     expect(node('presentation_definition/vp-lounge').name).toBe('lounge-access');
     expect(node('presentation_definition/vp-lounge').kind).toEqual({
       key: 'deploy:explorer.kinds.presentation_definition',
-      defaultValue: 'Presentation definition',
+      defaultValue: 'Verification profile',
     });
   });
 
@@ -209,7 +209,7 @@ describe('buildGraph', () => {
       'organization_unit/root: Credential configuration in ThunderID',
     ]);
     expect(edgeLabels('presentation_definition/vp-lounge')).toEqual([
-      'organization_unit/eng: Presentation definition in Engineering',
+      'organization_unit/eng: Verification profile in Engineering',
     ]);
     expect(edgeLabels('connection/google-1')).toEqual([
       'user_type/ut-person: Provisions users as Person',

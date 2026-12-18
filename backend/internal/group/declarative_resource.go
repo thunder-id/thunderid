@@ -29,6 +29,8 @@ type groupExporter struct {
 	service GroupServiceInterface
 }
 
+var _ declarativeresource.ProjectScopedExporter = (*groupExporter)(nil)
+
 // newGroupExporter creates a new group exporter.
 func newGroupExporter(service GroupServiceInterface) *groupExporter {
 	return &groupExporter{service: service}
@@ -47,18 +49,48 @@ func (e *groupExporter) GetParameterizerType() string {
 // GetAllResourceIDs retrieves all non-declarative group IDs.
 // In composite mode this excludes YAML-backed groups so exports only capture mutable DB groups.
 func (e *groupExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tidcommon.ServiceError) {
+	return e.groupIDs(ctx, func(limit, offset int) (*GroupListResponse, *tidcommon.ServiceError) {
+		return e.service.GetGroupList(ctx, limit, offset, nil, false)
+	})
+}
+
+// GetProjectResourceIDs returns the IDs of the project's groups, read as GetAllResourceIDs reads them.
+func (e *groupExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	return e.groupIDs(ctx, func(limit, offset int) (*GroupListResponse, *tidcommon.ServiceError) {
+		return e.service.GetGroupListByProject(ctx, projectID, limit, offset, nil, false)
+	})
+}
+
+// GetResourceProjectID returns the project an exported group belongs to.
+func (e *groupExporter) GetResourceProjectID(resource interface{}) string {
+	if grp, ok := resource.(*groupDeclarativeResource); ok {
+		return grp.ProjectID
+	}
+	return ""
+}
+
+// groupIDs pages through a group list and returns the IDs of its groups, leaving out declarative ones.
+func (e *groupExporter) groupIDs(ctx context.Context,
+	list func(limit, offset int) (*GroupListResponse, *tidcommon.ServiceError),
+) ([]string, *tidcommon.ServiceError) {
 	offset := 0
 	limit := serverconst.MaxPageSize
-	var ids []string
+	ids := []string{}
 
 	for {
-		groups, err := e.service.GetGroupList(ctx, limit, offset, nil, false)
+		groups, err := list(limit, offset)
 		if err != nil {
 			return nil, err
 		}
 
 		for _, g := range groups.Groups {
-			ids = append(ids, g.ID)
+			isDeclarative, svcErr := e.service.IsGroupDeclarative(ctx, g.ID)
+			if svcErr != nil {
+				return nil, svcErr
+			} else if !isDeclarative {
+				ids = append(ids, g.ID)
+			}
 		}
 
 		offset += len(groups.Groups)

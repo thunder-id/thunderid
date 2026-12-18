@@ -23,7 +23,7 @@ export default function Timestamp({value = undefined, dateOnly = false}: Timesta
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return (
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{color: 'text.secondary'}}>
         {value}
       </Typography>
     );
@@ -42,7 +42,7 @@ export default function Timestamp({value = undefined, dateOnly = false}: Timesta
     </Stack>
   );
   const part = (icon: JSX.Element, text: string): JSX.Element => (
-    <Stack direction="row" alignItems="center" spacing={0.5} sx={{color: 'text.secondary'}}>
+    <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', color: 'text.secondary'}}>
       <Box sx={{display: 'flex'}} aria-hidden>
         {icon}
       </Box>
@@ -53,7 +53,7 @@ export default function Timestamp({value = undefined, dateOnly = false}: Timesta
   );
   return (
     <Tooltip title={details}>
-      <Stack direction="row" alignItems="center" spacing={1.25} sx={{width: 'fit-content'}} data-testid="timestamp">
+      <Stack direction="row" spacing={1.25} data-testid="timestamp" sx={{alignItems: 'center', width: 'fit-content'}}>
         {part(<Calendar size={12} />, date.toLocaleDateString(undefined, {dateStyle: 'medium'}))}
         {!dateOnly && part(<Clock size={12} />, date.toLocaleTimeString(undefined, {timeStyle: 'short'}))}
       </Stack>

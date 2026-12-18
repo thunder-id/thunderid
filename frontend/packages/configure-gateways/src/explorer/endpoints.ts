@@ -70,3 +70,9 @@ export function clientEndpoints(baseUrl: string | undefined): Endpoint[] {
     url: join(baseUrl, path),
   }));
 }
+
+/** The URL one endpoint of a gateway's clients is reached at, such as its discovery document, token endpoint or JWKS. */
+export function clientEndpointUrl(baseUrl: string, key: 'discovery' | 'authorize' | 'token' | 'jwks'): string {
+  const path = CLIENT_PATHS.find(([candidate]) => candidate === key)?.[2] ?? '';
+  return join(baseUrl, path);
+}

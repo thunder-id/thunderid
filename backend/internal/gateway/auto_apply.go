@@ -40,7 +40,7 @@ func (s *versionService) autoApplyRef(ctx context.Context, captured *Version) st
 	if captured == nil || captured.Hash == "" {
 		return latestVersion
 	}
-	latest, err := s.versions.Latest(ctx)
+	latest, err := s.versions.LatestFull(ctx)
 	if err != nil {
 		s.logger.Warn(ctx, "Failed to read the latest version", log.Error(err))
 		return captured.Hash

@@ -59,6 +59,26 @@ describe('useCapabilities', () => {
     expect(result.current.can('flow')).toBe(false);
   });
 
+  it('reports whether the deployment requires projects', async () => {
+    mockHttpRequest.mockResolvedValue({data: {...response, projects: {required: true}}});
+    const {result} = renderHook(() => useCapabilities());
+
+    await waitFor(() => {
+      expect(result.current.projectsRequired).toBe(true);
+    });
+  });
+
+  it('treats projects as optional when the server does not say', async () => {
+    mockHttpRequest.mockResolvedValue({data: response});
+    const {result} = renderHook(() => useCapabilities());
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.projectsRequired).toBe(false);
+  });
+
   it('waits for sign-in before reading', () => {
     mockIsSignedIn = false;
     const {result} = renderHook(() => useCapabilities());

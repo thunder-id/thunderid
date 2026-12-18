@@ -74,7 +74,8 @@ describe('Error', () => {
     render(<Error />);
 
     const logo = screen.getByAltText('Logo (Light)');
-    expect(logo).toHaveStyle({height: '40px'});
+    // Oxygen's ColorSchemeImage sets its size as the image's own attributes.
+    expect(logo).toHaveAttribute('height', '40');
   });
 
   it('renders the error images', () => {

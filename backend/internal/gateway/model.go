@@ -86,6 +86,9 @@ type UpdateRequest struct {
 	BaseURL       *string `json:"baseUrl,omitempty"`
 	CACertificate *string `json:"caCertificate,omitempty"`
 	Key           *string `json:"key,omitempty"`
+	// IsDefault makes the gateway the default, taking it from the one that holds it, or, set to false,
+	// leaves the deployment with no default.
+	IsDefault *bool `json:"isDefault,omitempty"`
 }
 
 // Registration is what a registration returns: the gateway, and the key once.

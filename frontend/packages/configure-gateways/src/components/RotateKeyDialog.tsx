@@ -79,7 +79,7 @@ export default function RotateKeyDialog({open, gatewayId, gatewayName, onClose}:
           setRotated(newKey);
         },
         onError: (err: Error) => {
-          logger.error('Failed to rotate gateway key', {error: err});
+          logger.error('Failed to rotate runtime key', {error: err});
         },
       },
     );
@@ -99,7 +99,7 @@ export default function RotateKeyDialog({open, gatewayId, gatewayName, onClose}:
               )}
             </Typography>
             <CopyableField
-              label={t('gateways:rotateKey.copyLabel', 'Key to give the gateway')}
+              label={t('gateways:rotateKey.copyLabel', 'Key to give the runtime')}
               value={rotated}
               copyLabel={t('gateways:register.copyKey', 'Copy key')}
             />
@@ -125,16 +125,16 @@ export default function RotateKeyDialog({open, gatewayId, gatewayName, onClose}:
       <DialogTitle>{t('gateways:rotateKey.title', 'Rotate key')}</DialogTitle>
       <DialogContent>
         <Stack spacing={3} sx={{pt: 1}}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t(
               'gateways:rotateKey.description',
-              'Replace the key presented to {{name}}. Give the gateway the same key, or it will refuse configuration from here.',
+              'Replace the key presented to {{name}}. Give the runtime the same key, or it will refuse configuration from here.',
               {name: gatewayName},
             )}
           </Typography>
           <FormControl fullWidth required>
             <FormLabel htmlFor="gateway-new-key-input">{t('gateways:rotateKey.label', 'New key')}</FormLabel>
-            <Stack direction="row" spacing={1} alignItems="flex-start">
+            <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
               <TextField
                 id="gateway-new-key-input"
                 fullWidth

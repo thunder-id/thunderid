@@ -14,7 +14,7 @@ export default function LoginBoxCard(): JSX.Element {
   const {t} = useTranslation('home');
 
   const preview = (
-    <Stack direction="row" spacing={0.75} alignItems="center">
+    <Stack direction="row" spacing={0.75} sx={{alignItems: 'center'}}>
       {SWATCH_COLORS.map((color, i) => (
         <motion.div
           key={color}

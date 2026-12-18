@@ -5,12 +5,11 @@ import {useMutation, type UseMutationResult} from '@tanstack/react-query';
 import {useConfig, useToast} from '@thunderid/contexts';
 import {useThunderID} from '@thunderid/react';
 import {
-  AdministrationFlowData,
   AdministrationFlowInput,
-  FlowExecutionFailure,
-  FlowStatus,
+  readSentVerificationLink,
   startAdminInitiatedFlow,
   type HttpLike,
+  type SentVerificationLink,
 } from '@thunderid/utils';
 import {useTranslation} from 'react-i18next';
 
@@ -27,14 +26,6 @@ export interface SendUserAttributeVerificationVariables {
 }
 
 /**
- * What the flow reports once it has sent the link. It never carries the link or the full address.
- */
-export interface SendUserAttributeVerificationResult {
-  channel: string;
-  maskedDestination?: string;
-}
-
-/**
  * Sends a user a link to verify an attribute by starting the administrator-initiated verification
  * flow the server configures. The flow pauses once the link is sent, and the user finishes it from the link.
  * Failures are left to the caller to show.
@@ -42,7 +33,7 @@ export interface SendUserAttributeVerificationResult {
  * @returns TanStack Query mutation object for sending a verification link
  */
 export default function useSendUserAttributeVerification(): UseMutationResult<
-  SendUserAttributeVerificationResult,
+  SentVerificationLink,
   Error,
   SendUserAttributeVerificationVariables
 > {
@@ -51,25 +42,15 @@ export default function useSendUserAttributeVerification(): UseMutationResult<
   const {t} = useTranslation('users');
   const {showToast} = useToast();
 
-  return useMutation<SendUserAttributeVerificationResult, Error, SendUserAttributeVerificationVariables>({
+  return useMutation<SentVerificationLink, Error, SendUserAttributeVerificationVariables>({
     // Not executeAdministrationFlow: it treats INCOMPLETE as a failure, but this flow pauses once the link is sent.
-    mutationFn: async ({userId, attribute, handle}): Promise<SendUserAttributeVerificationResult> => {
+    mutationFn: async ({userId, attribute, handle}): Promise<SentVerificationLink> => {
       const result = await startAdminInitiatedFlow(http as unknown as HttpLike, getServerUrl(), handle, {
         [AdministrationFlowInput.SUBJECT]: userId,
         [AdministrationFlowInput.ATTRIBUTE]: attribute,
       });
-      const data = result.data?.additionalData ?? {};
-      const channel = data[AdministrationFlowData.CHANNEL];
 
-      if (result.flowStatus === FlowStatus.INCOMPLETE && channel) {
-        if (data[AdministrationFlowData.EMAIL_SENT] !== 'true') {
-          throw new FlowExecutionFailure({}, 'The verification link was not sent');
-        }
-
-        return {channel, maskedDestination: data[AdministrationFlowData.MASKED_DESTINATION] || undefined};
-      }
-
-      throw new FlowExecutionFailure(result.error ?? {}, 'The verification flow did not report a sent link');
+      return readSentVerificationLink(result);
     },
     onSuccess: ({maskedDestination}) => {
       showToast(

@@ -128,7 +128,7 @@ export default function ExternalLinkConfirmDialog({
         <X size={18} />
       </IconButton>
       <DialogContent sx={{pt: 5, pb: 1}}>
-        <Stack direction="column" spacing={2} alignItems="center" sx={{textAlign: 'center'}}>
+        <Stack direction="column" spacing={2} sx={{alignItems: 'center', textAlign: 'center'}}>
           <Box
             sx={{
               width: 56,
@@ -146,7 +146,7 @@ export default function ExternalLinkConfirmDialog({
           <Typography variant="h6" component="h2">
             {t('common:externalLink.title', {productName})}
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t(
               'common:externalLink.message',
               'This link leads to an external site. Please verify the destination before proceeding:',

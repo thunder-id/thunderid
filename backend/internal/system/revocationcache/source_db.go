@@ -33,13 +33,14 @@ const (
 	criterionTypeAppKeyOU             = string(revocation.CriterionTypeApplicationKeyOU)
 	criterionTypeEntityScopeOU        = string(revocation.CriterionTypeEntityScopeOU)
 	criterionTypeEntityScopeSubtreeOU = string(revocation.CriterionTypeEntityScopeSubtreeOU)
+	criterionTypeAudienceOU           = string(revocation.CriterionTypeAudienceOU)
 )
 
 // boundedCriterionTypes are the criterion types read with their reason and cutoff, all in one query.
 var boundedCriterionTypes = []string{
 	criterionTypeSubject, criterionTypeAppKey, criterionTypeEntityScope, criterionTypeEntityScopeSubtree,
 	criterionTypeScope, criterionTypeSubjectOU, criterionTypeAppKeyOU, criterionTypeEntityScopeOU,
-	criterionTypeEntityScopeSubtreeOU,
+	criterionTypeEntityScopeSubtreeOU, criterionTypeAudienceOU,
 }
 
 // dbSource reads the deny-list snapshot from the runtime persistent database. It is the only source today; it
@@ -96,6 +97,7 @@ func (s *dbSource) Snapshot(ctx context.Context) (revokedSnapshot, error) {
 		Scopes: bounded[criterionTypeScope], SubjectOUs: bounded[criterionTypeSubjectOU],
 		AppKeyOUs: bounded[criterionTypeAppKeyOU], EntityScopeOUs: bounded[criterionTypeEntityScopeOU],
 		EntityScopeSubtreeOUs: bounded[criterionTypeEntityScopeSubtreeOU],
+		AudienceOUs:           bounded[criterionTypeAudienceOU],
 	}, nil
 }
 

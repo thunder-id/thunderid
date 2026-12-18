@@ -326,6 +326,74 @@ func (_c *OutboundClientFactoryInterfaceMock_NewHTTPClientWithoutRedirects_Call)
 	return _c
 }
 
+// NewTrustedIssuerHTTPClient provides a mock function for the type OutboundClientFactoryInterfaceMock
+func (_mock *OutboundClientFactoryInterfaceMock) NewTrustedIssuerHTTPClient(timeout time.Duration, caFile string) (http.HTTPClientInterface, error) {
+	ret := _mock.Called(timeout, caFile)
+
+	if len(ret) == 0 {
+		panic("no return value specified for NewTrustedIssuerHTTPClient")
+	}
+
+	var r0 http.HTTPClientInterface
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(time.Duration, string) (http.HTTPClientInterface, error)); ok {
+		return returnFunc(timeout, caFile)
+	}
+	if returnFunc, ok := ret.Get(0).(func(time.Duration, string) http.HTTPClientInterface); ok {
+		r0 = returnFunc(timeout, caFile)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(http.HTTPClientInterface)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(time.Duration, string) error); ok {
+		r1 = returnFunc(timeout, caFile)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// OutboundClientFactoryInterfaceMock_NewTrustedIssuerHTTPClient_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'NewTrustedIssuerHTTPClient'
+type OutboundClientFactoryInterfaceMock_NewTrustedIssuerHTTPClient_Call struct {
+	*mock.Call
+}
+
+// NewTrustedIssuerHTTPClient is a helper method to define mock.On call
+//   - timeout time.Duration
+//   - caFile string
+func (_e *OutboundClientFactoryInterfaceMock_Expecter) NewTrustedIssuerHTTPClient(timeout any, caFile any) *OutboundClientFactoryInterfaceMock_NewTrustedIssuerHTTPClient_Call {
+	return &OutboundClientFactoryInterfaceMock_NewTrustedIssuerHTTPClient_Call{Call: _e.mock.On("NewTrustedIssuerHTTPClient", timeout, caFile)}
+}
+
+func (_c *OutboundClientFactoryInterfaceMock_NewTrustedIssuerHTTPClient_Call) Run(run func(timeout time.Duration, caFile string)) *OutboundClientFactoryInterfaceMock_NewTrustedIssuerHTTPClient_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 time.Duration
+		if args[0] != nil {
+			arg0 = args[0].(time.Duration)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *OutboundClientFactoryInterfaceMock_NewTrustedIssuerHTTPClient_Call) Return(hTTPClientInterface http.HTTPClientInterface, err error) *OutboundClientFactoryInterfaceMock_NewTrustedIssuerHTTPClient_Call {
+	_c.Call.Return(hTTPClientInterface, err)
+	return _c
+}
+
+func (_c *OutboundClientFactoryInterfaceMock_NewTrustedIssuerHTTPClient_Call) RunAndReturn(run func(timeout time.Duration, caFile string) (http.HTTPClientInterface, error)) *OutboundClientFactoryInterfaceMock_NewTrustedIssuerHTTPClient_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // NewUnguardedHTTPClient provides a mock function for the type OutboundClientFactoryInterfaceMock
 func (_mock *OutboundClientFactoryInterfaceMock) NewUnguardedHTTPClient(timeout time.Duration) http.HTTPClientInterface {
 	ret := _mock.Called(timeout)

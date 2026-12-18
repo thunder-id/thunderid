@@ -45,6 +45,8 @@ type OUResourceTestSuite struct {
 	adminClient *http.Client
 
 	cleanups []func()
+	// issuers holds the credential issuer connection created in each organization unit.
+	issuers map[string]string
 }
 
 const (

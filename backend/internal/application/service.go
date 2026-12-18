@@ -50,6 +50,10 @@ type ApplicationServiceInterface interface {
 		*model.ApplicationProcessedDTO, *providers.InboundAuthConfigWithSecret, *tidcommon.ServiceError)
 	GetApplicationList(ctx context.Context, filters map[string]interface{}) (
 		*model.ApplicationListResponse, *tidcommon.ServiceError)
+	// GetOrganizationApplicationList lists the applications for the organization view. Where projects are optional it
+	// leaves out the applications of a project unless includeAll is set.
+	GetOrganizationApplicationList(ctx context.Context, filters map[string]interface{}, includeAll bool) (
+		*model.ApplicationListResponse, *tidcommon.ServiceError)
 	GetApplicationListByProject(ctx context.Context, projectID string, filters map[string]interface{}) (
 		*model.ApplicationListResponse, *tidcommon.ServiceError)
 	GetOAuthApplication(
@@ -88,9 +92,10 @@ type ApplicationServiceInterface interface {
 // duration, leaves the revocation service on its configured default.
 type artifactLifetimeResolver func(client *providers.OAuthClient) time.Duration
 
-// projectOUValidator checks that the organization unit of a resource scoped to a project belongs to it.
+// projectOUValidator checks the project of a resource scoped to a project, and that its organization unit exists.
 type projectOUValidator interface {
-	ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError
+	ValidateProjectOU(ctx context.Context, projectID, ouID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
 // ApplicationService is the default implementation of the ApplicationServiceInterface.
@@ -150,7 +155,6 @@ func newApplicationService(
 		authzService:         authzService,
 		governance:           governance,
 		projectValidator:     projectValidator,
-		projectRequired:      projectValidator != nil && projectscope.ProjectRequired(security.ResourceTypeApplication),
 		bus:                  bus,
 	}
 }
@@ -277,6 +281,7 @@ func (as *applicationService) createApplication(ctx context.Context, app *model.
 	appForReturn := *app
 	appForReturn.AuthFlowID = inboundClient.AuthFlowID
 	appForReturn.DeviceGrantFlowID = inboundClient.DeviceGrantFlowID
+	appForReturn.CIBAFlowID = inboundClient.CIBAFlowID
 	appForReturn.RegistrationFlowID = inboundClient.RegistrationFlowID
 	appForReturn.RecoveryFlowID = inboundClient.RecoveryFlowID
 	appForReturn.SignOutFlowID = inboundClient.SignOutFlowID
@@ -371,6 +376,7 @@ func (as *applicationService) ValidateApplication(ctx context.Context, app *mode
 	}
 	processedDTO.AuthFlowID = inboundClient.AuthFlowID
 	processedDTO.DeviceGrantFlowID = inboundClient.DeviceGrantFlowID
+	processedDTO.CIBAFlowID = inboundClient.CIBAFlowID
 	processedDTO.RegistrationFlowID = inboundClient.RegistrationFlowID
 	processedDTO.RecoveryFlowID = inboundClient.RecoveryFlowID
 	processedDTO.SignOutFlowID = inboundClient.SignOutFlowID
@@ -383,6 +389,21 @@ func (as *applicationService) ValidateApplication(ctx context.Context, app *mode
 // an organization unit.
 func (as *applicationService) GetApplicationList(
 	ctx context.Context, filters map[string]interface{}) (*model.ApplicationListResponse, *tidcommon.ServiceError) {
+	return as.listApplications(ctx, filters, false)
+}
+
+// GetOrganizationApplicationList lists the applications for the organization view. Where projects are optional, the
+// organization-wide listing leaves out the applications of a project unless includeAll is set. An organization unit
+// filter, or a caller confined to an organization unit, lists what that unit holds as GetApplicationList does.
+func (as *applicationService) GetOrganizationApplicationList(ctx context.Context, filters map[string]interface{},
+	includeAll bool) (*model.ApplicationListResponse, *tidcommon.ServiceError) {
+	return as.listApplications(ctx, filters, !includeAll && !as.projectRequired)
+}
+
+// listApplications lists applications, leaving the applications of a project out of the organization-wide
+// listing when excludeProjects is set.
+func (as *applicationService) listApplications(ctx context.Context, filters map[string]interface{},
+	excludeProjects bool) (*model.ApplicationListResponse, *tidcommon.ServiceError) {
 	requestedOUID, rest, err := filter.SplitOUIDFilter(filters)
 	if err != nil || len(rest) > 0 {
 		return nil, &ErrorInvalidFilter
@@ -399,14 +420,27 @@ func (as *applicationService) GetApplicationList(
 		return as.listApplicationsInOU(ctx, ouID)
 	}
 
-	totalResults, entErr := as.entityService.GetEntityListCount(ctx, providers.EntityCategoryApp, nil)
+	var totalResults int
+	var entErr error
+	if excludeProjects {
+		totalResults, entErr = as.entityService.GetEntityListCountOutsideProjects(
+			ctx, providers.EntityCategoryApp, nil)
+	} else {
+		totalResults, entErr = as.entityService.GetEntityListCount(ctx, providers.EntityCategoryApp, nil)
+	}
 	if entErr != nil {
 		as.logger.Error(ctx, "Failed to count application entities", log.Error(entErr))
 		return nil, &tidcommon.InternalServerError
 	}
 
-	entities, entErr := as.entityService.GetEntityList(
-		ctx, providers.EntityCategoryApp, serverconst.MaxCompositeStoreRecords, 0, nil)
+	var entities []providers.Entity
+	if excludeProjects {
+		entities, entErr = as.entityService.GetEntityListOutsideProjects(
+			ctx, providers.EntityCategoryApp, serverconst.MaxCompositeStoreRecords, 0, nil)
+	} else {
+		entities, entErr = as.entityService.GetEntityList(
+			ctx, providers.EntityCategoryApp, serverconst.MaxCompositeStoreRecords, 0, nil)
+	}
 	if entErr != nil {
 		as.logger.Error(ctx, "Failed to list application entities", log.Error(entErr))
 		return nil, &tidcommon.InternalServerError
@@ -462,9 +496,10 @@ func (as *applicationService) checkProjectGiven(projectID string) *tidcommon.Ser
 	return nil
 }
 
-// validateProjectOU checks that an application's organization unit belongs to its project. It returns
-// ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization unit is
-// outside the project.
+// validateProjectOU checks an application's project and that its organization unit exists, which may be any
+// organization unit. It returns ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the
+// organization unit does not exist.
+// A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the
 // project ID and organization unit as given so that imported configuration retains them.
@@ -472,7 +507,7 @@ func (as *applicationService) validateProjectOU(ctx context.Context, projectID, 
 	if as.projectValidator == nil {
 		return nil
 	}
-	svcErr := as.projectValidator.ValidateProjectOU(ctx, projectID, ouID)
+	svcErr := as.projectValidator.ValidateProjectOU(ctx, projectID, ouID, security.ResourceTypeApplication)
 	switch {
 	case svcErr == nil:
 		return nil
@@ -480,6 +515,8 @@ func (as *applicationService) validateProjectOU(ctx context.Context, projectID, 
 		return &ErrorInvalidProject
 	case svcErr.Code == projectscope.OUNotInProjectErrorCode:
 		return &ErrorOUNotInProject
+	case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+		return svcErr
 	default:
 		return &tidcommon.InternalServerError
 	}
@@ -796,6 +833,7 @@ func (as *applicationService) updateApplication(ctx context.Context, appID strin
 	appForReturn := *app
 	appForReturn.AuthFlowID = inboundClient.AuthFlowID
 	appForReturn.DeviceGrantFlowID = inboundClient.DeviceGrantFlowID
+	appForReturn.CIBAFlowID = inboundClient.CIBAFlowID
 	appForReturn.RegistrationFlowID = inboundClient.RegistrationFlowID
 	appForReturn.RecoveryFlowID = inboundClient.RecoveryFlowID
 	appForReturn.SignOutFlowID = inboundClient.SignOutFlowID
@@ -1552,6 +1590,7 @@ func toInboundClient(dto *model.ApplicationProcessedDTO) inboundmodel.InboundCli
 		ID:                        dto.ID,
 		AuthFlowID:                dto.AuthFlowID,
 		DeviceGrantFlowID:         dto.DeviceGrantFlowID,
+		CIBAFlowID:                dto.CIBAFlowID,
 		RegistrationFlowID:        dto.RegistrationFlowID,
 		IsRegistrationFlowEnabled: dto.IsRegistrationFlowEnabled,
 		RecoveryFlowID:            dto.RecoveryFlowID,
@@ -1611,6 +1650,7 @@ func toProcessedDTO(
 		InboundAuthProfile: providers.InboundAuthProfile{
 			AuthFlowID:                dao.AuthFlowID,
 			DeviceGrantFlowID:         dao.DeviceGrantFlowID,
+			CIBAFlowID:                dao.CIBAFlowID,
 			RegistrationFlowID:        dao.RegistrationFlowID,
 			IsRegistrationFlowEnabled: dao.IsRegistrationFlowEnabled,
 			RecoveryFlowID:            dao.RecoveryFlowID,
@@ -1871,7 +1911,13 @@ func (as *applicationService) validateApplicationForUpdate(
 	if app.OUID == "" && app.OUHandle == "" {
 		app.OUID = existingApp.OUID
 	}
-	requestedProjectID := app.ProjectID
+	// An update that names no project, or the current one, keeps the application in its project. It is
+	// checked below only when the application moves to another organization unit, so a project that has
+	// stopped managing applications keeps the ones it has.
+	keepsProject := app.ProjectID == "" || app.ProjectID == existingApp.ProjectID
+	if keepsProject {
+		app.ProjectID = ""
+	}
 	if svcErr := as.validateApplicationFields(ctx, app); svcErr != nil {
 		return nil, nil, svcErr
 	}
@@ -1882,12 +1928,12 @@ func (as *applicationService) validateApplicationForUpdate(
 			return nil, nil, svcErr
 		}
 	}
-	// An update that names no project keeps the application in its project, so the organization unit
-	// must still belong to it.
-	if requestedProjectID == "" && existingApp.ProjectID != "" {
+	if keepsProject && existingApp.ProjectID != "" {
 		app.ProjectID = existingApp.ProjectID
-		if svcErr := as.validateProjectOU(ctx, app.ProjectID, app.OUID); svcErr != nil {
-			return nil, nil, svcErr
+		if app.OUID != existingApp.OUID {
+			if svcErr := as.validateProjectOU(ctx, app.ProjectID, app.OUID); svcErr != nil {
+				return nil, nil, svcErr
+			}
 		}
 	}
 
@@ -1940,7 +1986,7 @@ func (as *applicationService) validateApplicationFields(
 		}
 		app.OUID = systemOUID
 	}
-	// A project checks that the application's organization unit belongs to it.
+	// A project checks that the application's organization unit exists.
 	if app.ProjectID != "" {
 		if svcErr := as.validateProjectOU(ctx, app.ProjectID, app.OUID); svcErr != nil {
 			return svcErr
@@ -2406,6 +2452,10 @@ func translateInboundClientFKError(err error) *tidcommon.ServiceError {
 		return &ErrorDeviceGrantFlowRequired
 	case errors.Is(err, inboundclient.ErrFKInvalidDeviceGrantFlow):
 		return &ErrorInvalidDeviceGrantFlowID
+	case errors.Is(err, inboundclient.ErrFKCIBAFlowRequired):
+		return &errCIBAFlowRequired
+	case errors.Is(err, inboundclient.ErrFKInvalidCIBAFlow):
+		return &errInvalidCIBAFlowID
 	case errors.Is(err, inboundclient.ErrFKFlowDefinitionRetrievalFailed):
 		return &ErrorWhileRetrievingFlowDefinition
 	case errors.Is(err, inboundclient.ErrFKFlowServerError):
@@ -2679,6 +2729,7 @@ func buildApplicationResponse(dto *model.ApplicationProcessedDTO) *providers.App
 		InboundAuthProfile: providers.InboundAuthProfile{
 			AuthFlowID:                dto.AuthFlowID,
 			DeviceGrantFlowID:         dto.DeviceGrantFlowID,
+			CIBAFlowID:                dto.CIBAFlowID,
 			RegistrationFlowID:        dto.RegistrationFlowID,
 			IsRegistrationFlowEnabled: dto.IsRegistrationFlowEnabled,
 			RecoveryFlowID:            dto.RecoveryFlowID,
@@ -2744,6 +2795,7 @@ func buildBasicApplicationResponse(
 		ID:                        cfg.ID,
 		AuthFlowID:                cfg.AuthFlowID,
 		DeviceGrantFlowID:         cfg.DeviceGrantFlowID,
+		CIBAFlowID:                cfg.CIBAFlowID,
 		RegistrationFlowID:        cfg.RegistrationFlowID,
 		IsRegistrationFlowEnabled: cfg.IsRegistrationFlowEnabled,
 		RecoveryFlowID:            cfg.RecoveryFlowID,
@@ -2799,6 +2851,7 @@ func buildBaseApplicationProcessedDTO(appID string, app *model.ApplicationDTO,
 		InboundAuthProfile: providers.InboundAuthProfile{
 			AuthFlowID:                app.AuthFlowID,
 			DeviceGrantFlowID:         app.DeviceGrantFlowID,
+			CIBAFlowID:                app.CIBAFlowID,
 			RegistrationFlowID:        app.RegistrationFlowID,
 			IsRegistrationFlowEnabled: app.IsRegistrationFlowEnabled,
 			RecoveryFlowID:            app.RecoveryFlowID,
@@ -2890,6 +2943,7 @@ func buildReturnApplicationDTO(
 		InboundAuthProfile: providers.InboundAuthProfile{
 			AuthFlowID:                app.AuthFlowID,
 			DeviceGrantFlowID:         app.DeviceGrantFlowID,
+			CIBAFlowID:                app.CIBAFlowID,
 			RegistrationFlowID:        app.RegistrationFlowID,
 			IsRegistrationFlowEnabled: app.IsRegistrationFlowEnabled,
 			RecoveryFlowID:            app.RecoveryFlowID,

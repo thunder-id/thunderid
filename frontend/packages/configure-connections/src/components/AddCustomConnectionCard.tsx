@@ -27,7 +27,7 @@ export default function AddCustomConnectionCard({onClick}: AddCustomConnectionCa
         onClick={onClick}
         sx={{height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', p: 3}}
       >
-        <Stack direction="column" spacing={1.5} alignItems="center" textAlign="center">
+        <Stack direction="column" spacing={1.5} sx={{alignItems: 'center', textAlign: 'center'}}>
           <Box
             sx={{
               width: 48,
@@ -41,10 +41,10 @@ export default function AddCustomConnectionCard({onClick}: AddCustomConnectionCa
           >
             <Plus size={20} />
           </Box>
-          <Typography variant="subtitle1" fontWeight={600}>
+          <Typography variant="subtitle1" sx={{fontWeight: 600}}>
             {t('card.addCustom.title')}
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{maxWidth: 260}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', maxWidth: 260}}>
             {t('card.addCustom.description')}
           </Typography>
         </Stack>

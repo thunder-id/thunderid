@@ -19,6 +19,7 @@ import {
   UserMenu,
 } from '@wso2/oxygen-ui';
 import {
+  Bell,
   Bot,
   Building,
   Group,
@@ -226,7 +227,7 @@ export default function DashboardLayout({collapseSidebar = false}: DashboardLayo
           {
             id: 'authorization-detail-types',
             resource: 'authzdetail',
-            text: t('navigation:pages.authorizationDetailTypes', 'Intents'),
+            text: t('navigation:pages.authorizationDetailTypes', 'Authorization intents'),
             icon: <ListChecks />,
             path: RouteConfig.authorizationDetailTypes.list(),
           },
@@ -277,6 +278,27 @@ export default function DashboardLayout({collapseSidebar = false}: DashboardLayo
             icon: <BotCogIcon />,
             path: RouteConfig.agentTypes.list(),
           },
+          {
+            id: 'verifiable-credentials',
+            text: t('navigation:pages.verifiableCredentials'),
+            icon: <Wallet />,
+            children: [
+              {
+                id: 'credentials',
+                resource: 'vc',
+                text: t('navigation:pages.credentials'),
+                icon: <IdCard />,
+                path: RouteConfig.verifiableCredentials.list(),
+              },
+              {
+                id: 'presentations',
+                resource: 'vc',
+                text: t('navigation:pages.presentations'),
+                icon: <ShieldCheck />,
+                path: RouteConfig.verifiablePresentations.list(),
+              },
+            ],
+          },
         ],
       },
       {
@@ -303,27 +325,6 @@ export default function DashboardLayout({collapseSidebar = false}: DashboardLayo
             icon: <Layers />,
             path: RouteConfig.connections.list(),
           },
-          {
-            id: 'verifiable-credentials',
-            text: t('navigation:pages.verifiableCredentials'),
-            icon: <Wallet />,
-            children: [
-              {
-                id: 'credentials',
-                resource: 'vc',
-                text: t('navigation:pages.credentials'),
-                icon: <IdCard />,
-                path: RouteConfig.verifiableCredentials.list(),
-              },
-              {
-                id: 'presentations',
-                resource: 'vc',
-                text: t('navigation:pages.presentations'),
-                icon: <ShieldCheck />,
-                path: RouteConfig.verifiablePresentations.list(),
-              },
-            ],
-          },
         ],
       },
       {
@@ -339,7 +340,7 @@ export default function DashboardLayout({collapseSidebar = false}: DashboardLayo
           {
             id: 'notifications',
             text: t('navigation:pages.notifications', 'Notifications'),
-            icon: <Mail />,
+            icon: <Bell />,
             children: [
               {
                 id: 'email-templates',
@@ -458,8 +459,7 @@ export default function DashboardLayout({collapseSidebar = false}: DashboardLayo
                 alt={{light: 'Logo (Light)', dark: 'Logo (Dark)'}}
                 height={27}
                 width="auto"
-                alignItems="center"
-                marginBottom="3px"
+                sx={{alignItems: 'center', marginBottom: '3px'}}
               />
             </Header.BrandLogo>
             <Header.BrandTitle>Console</Header.BrandTitle>

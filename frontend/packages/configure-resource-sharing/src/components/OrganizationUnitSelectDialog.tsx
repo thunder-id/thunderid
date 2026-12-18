@@ -140,7 +140,7 @@ function UnitLevel({
 
   if (visible.length === 0 && depth === 0) {
     return (
-      <Typography variant="body2" color="text.secondary" sx={{py: 2, textAlign: 'center'}}>
+      <Typography variant="body2" sx={{color: 'text.secondary', py: 2, textAlign: 'center'}}>
         {t('resourceSharing:picker.empty', 'No organization units to show.')}
       </Typography>
     );
@@ -162,9 +162,9 @@ function UnitLevel({
           <Box component="li" key={unit.id}>
             <Stack
               direction="row"
-              alignItems="center"
               spacing={0.5}
               sx={{
+                alignItems: 'center',
                 pl: depth * 3,
                 pr: 1,
                 borderRadius: '8px',
@@ -209,10 +209,10 @@ function UnitLevel({
                   onChange={() => onToggle(unit)}
                 />
                 <Box sx={{minWidth: 0}}>
-                  <Typography variant="body2" fontWeight={600} noWrap>
+                  <Typography variant="body2" noWrap sx={{fontWeight: 600}}>
                     {unit.name}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary" sx={{fontFamily: 'monospace'}} noWrap>
+                  <Typography variant="caption" noWrap sx={{color: 'text.secondary', fontFamily: 'monospace'}}>
                     {unit.handle}
                   </Typography>
                 </Box>
@@ -329,13 +329,13 @@ export default function OrganizationUnitSelectDialog({
             </Box>
           </Stack>
           <Stack spacing={1} sx={{minWidth: 0, bgcolor: 'action.hover', borderRadius: '10px', p: 2}}>
-            <Typography variant="subtitle2" color="text.secondary">
+            <Typography variant="subtitle2" sx={{color: 'text.secondary'}}>
               {tone === 'exclude'
                 ? t('resourceSharing:picker.toExclude', 'To exclude')
                 : t('resourceSharing:picker.toGrant', 'To grant')}
             </Typography>
             {picked.length === 0 && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{color: 'text.secondary'}}>
                 {t('resourceSharing:picker.noneSelected', 'Nothing selected yet.')}
               </Typography>
             )}
@@ -354,8 +354,8 @@ export default function OrganizationUnitSelectDialog({
                     p: 1.5,
                   }}
                 >
-                  <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
-                    <Typography variant="body2" fontWeight={600} noWrap>
+                  <Stack direction="row" spacing={1} sx={{alignItems: 'center', justifyContent: 'space-between'}}>
+                    <Typography variant="body2" noWrap sx={{fontWeight: 600}}>
                       {name}
                     </Typography>
                     <IconButton

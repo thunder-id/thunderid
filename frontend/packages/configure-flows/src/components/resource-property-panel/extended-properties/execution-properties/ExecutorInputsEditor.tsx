@@ -106,17 +106,10 @@ const InputRow = memo(function InputRow({input, index, onUpdate, onRemove}: Inpu
   const invalid = hasInvalidInputConfig(input);
 
   return (
-    <Box
-      sx={{
-        border: '1px solid',
-        borderColor: 'divider',
-        borderRadius: 1,
-        p: 1.5,
-      }}
-    >
-      <Stack gap={1.5}>
+    <Box sx={{border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5}}>
+      <Stack sx={{gap: 1.5}}>
         <div>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Stack direction="row" sx={{justifyContent: 'space-between', alignItems: 'center'}}>
             <FormLabel>{t('flows:core.executions.inputs.typeLabel')}</FormLabel>
             <Tooltip title={t('flows:core.executions.inputs.remove')}>
               <IconButton
@@ -265,7 +258,7 @@ function ExecutorInputsEditor({
   }, [inputs, onChange]);
 
   return (
-    <Stack gap={1.5}>
+    <Stack sx={{gap: 1.5}}>
       <FormLabel>{t('flows:core.executions.inputs.title')}</FormLabel>
       {errorMessage && <FormHelperText error>{errorMessage}</FormHelperText>}
       {inputs.length === 0 && <Alert severity="info">{t('flows:core.executions.inputs.empty')}</Alert>}

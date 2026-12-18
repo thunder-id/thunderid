@@ -10,7 +10,8 @@ import {
   type RenderOptions,
   type RenderResult,
 } from '@testing-library/react';
-import {CapabilitiesProvider, ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
+import {CapabilitiesProvider} from '@thunderid/contexts';
 import type {Node, Edge} from '@xyflow/react';
 import type {JSX, ReactElement, ReactNode} from 'react';
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
@@ -113,6 +114,8 @@ vi.mock('@wso2/oxygen-ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@wso2/oxygen-ui')>();
   return {
     ...actual,
+    // The status illustration reads Oxygen palette tokens that the test theme does not provide.
+    StatusIllustration: () => null,
     Snackbar: ({open, onClose, children}: {open: boolean; onClose: () => void; children: React.ReactNode}) =>
       open ? (
         <div data-testid="snackbar" data-open={open}>

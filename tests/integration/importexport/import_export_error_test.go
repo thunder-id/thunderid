@@ -24,7 +24,7 @@ type ImportExportErrorSuite struct {
 	suite.Suite
 	client      *http.Client
 	plainClient *http.Client
-	// keyClient imports with the management API key, which a root organization unit needs.
+	// keyClient imports with the management API key.
 	keyClient *http.Client
 }
 
@@ -294,9 +294,9 @@ func (suite *ImportExportErrorSuite) TestImportDryRunDoesNotPersist() {
 	suite.deleteImportedOU(&confirmResp)
 }
 
-// TestImportRootOUWithTokenIsRefused asserts a token, even one holding "system", cannot import a root
-// OU: only the management API key brings one in.
-func (suite *ImportExportErrorSuite) TestImportRootOUWithTokenIsRefused() {
+// TestImportRootOUWithSystemTokenSucceeds asserts a token holding "system" imports a root OU, as the
+// management API key does.
+func (suite *ImportExportErrorSuite) TestImportRootOUWithSystemTokenSucceeds() {
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	payload := suite.importBody(testutils.ImportRequest{
 		Content: fmt.Sprintf("resource_type: organization_unit\nname: Token Root OU %s\nhandle: token-root-ou-%s\n",
@@ -311,9 +311,9 @@ func (suite *ImportExportErrorSuite) TestImportRootOUWithTokenIsRefused() {
 	suite.Require().NoError(json.Unmarshal(body, &resp))
 	defer suite.deleteImportedOU(&resp)
 	suite.Require().Len(resp.Results, 1)
-	suite.Equal("failed", resp.Results[0].Status, "body: %s", body)
-	suite.Equal("SSE-4030", resp.Results[0].Code, "body: %s", body)
-	suite.Equal(0, resp.Summary.Imported)
+	suite.Equal("success", resp.Results[0].Status, "body: %s", body)
+	suite.Equal("create", resp.Results[0].Operation, "body: %s", body)
+	suite.Equal(1, resp.Summary.Imported)
 }
 
 // --- POST /import/delete ---
@@ -391,6 +391,16 @@ func (suite *ImportExportErrorSuite) TestExportUnknownIDReturnsError() {
 
 	suite.Equal(http.StatusBadRequest, status)
 	suite.Equal("EXP-1002", suite.errorCode(body))
+}
+
+// TestExportLimitedToAProjectReturns400 asserts a server that serves no projects refuses an export limited to
+// one.
+func (suite *ImportExportErrorSuite) TestExportLimitedToAProjectReturns400() {
+	status, body := suite.postJSON(suite.client, "/export",
+		`{"applications":["*"],"projectId":"019a0000-0000-7000-8000-00000000dead"}`)
+
+	suite.Equal(http.StatusBadRequest, status)
+	suite.Equal("EXP-1004", suite.errorCode(body))
 }
 
 // --- Auth gate ---

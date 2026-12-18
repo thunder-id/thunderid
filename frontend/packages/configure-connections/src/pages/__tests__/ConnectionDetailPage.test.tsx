@@ -299,6 +299,13 @@ vi.mock('../../components/ConnectionForm', () => ({
         </button>
         <button
           type="button"
+          data-testid="edit-subject-claim"
+          onClick={() => onFieldChange('subjectClaim', 'tax_number')}
+        >
+          edit subject claim
+        </button>
+        <button
+          type="button"
           data-testid="edit-endpoint"
           onClick={() => onFieldChange('endpoint', 'https://other.example.com/access/v1/evaluation')}
         >
@@ -1750,5 +1757,64 @@ describe('ConnectionDetailPage default email sender', () => {
     fireEvent.click(screen.getByTestId('connection-tab-advanced'));
     expect(screen.getByText(/It cannot be deleted while a flow sends email through it/)).toBeInTheDocument();
     expect(screen.queryByText(/stop accepting logins/)).not.toBeInTheDocument();
+  });
+});
+
+describe('ConnectionDetailPage credential issuer', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockParams.type = 'vc-issuer';
+    mockParams.id = 'vc1';
+    mockConn.data = {
+      id: 'vc1',
+      type: 'vc-issuer',
+      name: 'National ID',
+      credentialIssuer: 'https://issuer.example.gov',
+      subjectClaim: 'personal_administrative_number',
+      trustedCertificates: [{name: 'primary'}],
+    };
+    mockMeta.methods = [];
+    mockMeta.isError = false;
+    mockUsages.data = {
+      totalResults: 1,
+      count: 1,
+      summary: {presentationDefinition: 1},
+      usages: [
+        {resourceType: 'presentationDefinition', id: 'p1', displayName: 'Age check', behaviorOnDelete: 'restrict'},
+      ],
+    };
+  });
+
+  it('shows no outbound authentication, and lists the presentation definitions that use the issuer', () => {
+    render(<ConnectionDetailPage />);
+
+    expect(screen.queryByRole('region', {name: 'Authentication'})).not.toBeInTheDocument();
+    expect(screen.getByRole('region', {name: 'Usages'})).toHaveTextContent('Presentation definition');
+    expect(screen.getByTestId('connection-tab-attributes')).toBeInTheDocument();
+    expect(screen.queryByTestId('subject-claim-change-warning')).not.toBeInTheDocument();
+  });
+
+  it('warns, naming the affected presentation definitions, only once the subject claim differs', () => {
+    render(<ConnectionDetailPage />);
+
+    fireEvent.click(screen.getByTestId('edit-subject-claim'));
+
+    const warning = screen.getByTestId('subject-claim-change-warning');
+    expect(warning).toHaveTextContent('sign in as new users');
+    expect(warning).toHaveTextContent('Age check');
+  });
+
+  it('saves stored certificates by name and keeps the credential issuer', () => {
+    render(<ConnectionDetailPage />);
+
+    fireEvent.click(screen.getByTestId('edit-subject-claim'));
+    fireEvent.click(screen.getByTestId('save-bar'));
+
+    expect(updateMock.mock.calls[0][0]).toMatchObject({
+      name: 'National ID',
+      credentialIssuer: 'https://issuer.example.gov',
+      subjectClaim: 'tax_number',
+      trustedCertificates: [{name: 'primary'}],
+    });
   });
 });

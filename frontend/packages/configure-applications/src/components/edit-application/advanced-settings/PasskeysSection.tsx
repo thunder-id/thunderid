@@ -121,7 +121,7 @@ export default function PasskeysSection({
     >
       <FormControl fullWidth>
         <FormLabel>{t('applications:edit.advanced.passkeys.allowedOrigins.label', 'Allowed origins')}</FormLabel>
-        <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 1}}>
+        <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 1}}>
           {t(
             'applications:edit.advanced.passkeys.allowedOrigins.hint',
             'Allowed origins for passkey operations initiated through this application.',
@@ -130,7 +130,7 @@ export default function PasskeysSection({
         <Stack spacing={2} sx={{mt: 1}}>
           {displayOrigins.map((origin, index) => (
             // eslint-disable-next-line react/no-array-index-key
-            <Stack key={index} direction="row" spacing={1} alignItems="flex-start">
+            <Stack key={index} direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
               <FormControl fullWidth sx={{flex: 1}}>
                 <TextField
                   fullWidth

@@ -542,9 +542,9 @@ export default function ConfigureDetails({
                   helperText={t('applications:onboarding.configure.details.userTypes.helperText')}
                 />
               )}
-              renderTags={(value: string[], getTagProps) =>
+              renderValue={(value: string[], getItemProps) =>
                 value.map((option: string, index: number) => (
-                  <Chip {...getTagProps({index})} key={option} label={getUserTypeLabel(userTypes, option)} />
+                  <Chip {...getItemProps({index})} key={option} label={getUserTypeLabel(userTypes, option)} />
                 ))
               }
             />
@@ -638,7 +638,7 @@ export default function ConfigureDetails({
                             {Logo ? (
                               <Logo height={28} />
                             ) : (
-                              <Typography variant="body2" color="text.secondary">
+                              <Typography variant="body2" sx={{color: 'text.secondary'}}>
                                 {t('applications:onboarding.configure.details.wallet.vendor.custom')}
                               </Typography>
                             )}
@@ -753,12 +753,12 @@ export default function ConfigureDetails({
                           value="same"
                           control={<Radio />}
                           label={
-                            <Stack direction="row" alignItems="center" spacing={1}>
+                            <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                               <Typography variant="body1">
                                 {t('applications:onboarding.configure.details.callbackMode.same')}
                               </Typography>
                               {defaultHostDisplay && (
-                                <Typography variant="body2" color="text.secondary">
+                                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                                   ({defaultHostDisplay})
                                 </Typography>
                               )}

@@ -20,10 +20,10 @@ Author identity configuration in one place and apply it to every <ProductName />
 
 A <ProductName /> instance takes one of two roles, and each is a separate build containing only what that role needs.
 
-- **Control plane**: where identity configuration is authored. Applications, connections, login and registration flows, roles, resource definitions and branding are all decided here. It serves no live authentication traffic.
-- **Data plane**: where your users authenticate. Tokens are issued, users sign in and register, login journeys run, and live user and role assignment operations happen here.
+- **Control plane**: where configuration versions are captured and deployed. It holds the registry of your data planes, your projects and the versions, and serves no live authentication traffic.
+- **Data plane**: where your users authenticate. Tokens are issued, users sign in and register, login journeys run, and live user and role assignment operations happen here. One data plane, the default gateway, is also where you author configuration: applications, connections, login and registration flows, roles, resource definitions and branding are all built there, through the Console.
 
-One control plane can manage many data planes. Configuration authored on the control plane is applied to a data plane, so every deployment you run can be brought up from the same authoritative configuration and kept consistent with the rest.
+One control plane can manage many data planes. You capture the configuration authored on the default gateway as a version, on request, and the control plane applies it to the other data planes, so every deployment you run can be brought up from the same authoritative configuration and kept consistent with the rest.
 
 ## What You Can Do With It
 
@@ -35,7 +35,7 @@ Configured individually, they start the same and do not stay that way. A flow is
 
 #### How <ProductName /> Helps
 
-- Authors applications, connections, login and registration flows, roles, resource definitions and branding once, on the control plane.
+- Authors applications, connections, login and registration flows, roles, resource definitions and branding once, on the default gateway, and captures them as a version when you are ready.
 - Applies that same configuration to as many data planes as you run, so they are consistent by construction rather than by discipline.
 - Gives you one place to answer what the configuration is meant to be, separate from the deployments that are running it.
 - Applies the same configuration repeatedly without changing the outcome, so re-applying it to a deployment that has drifted brings it back.
@@ -48,7 +48,7 @@ The risk is not that the change is wrong. It is that the place it is made is the
 
 #### How <ProductName /> Helps
 
-- Separates where configuration is authored from where users authenticate, so an edit can be made, reviewed and corrected without a live deployment observing it.
+- Separates the default gateway, where configuration is authored, from the data planes where your users authenticate, so an edit can be made, reviewed and corrected before it reaches them.
 - Applies a change to a deployment as a deliberate step, rather than the moment someone saves a form.
 - Lets you apply a change to one data plane before the others, so it is proven somewhere narrow first.
 - Reports the outcome of every resource in the configuration separately, so a failure names the resource and what was wrong with it rather than leaving you to find it.
@@ -73,7 +73,7 @@ Meeting that with independent deployments means maintaining the same configurati
 #### How <ProductName /> Helps
 
 - Runs a data plane wherever the data has to stay, each holding its own users, sessions and credentials.
-- Authors the configuration governing all of them in one place, so a journey or a role is defined once rather than per region.
+- Authors the configuration governing all of them in one place, the default gateway, so a journey or a role is defined once rather than per region.
 - Keeps deployment owned values, including client credentials, on the deployment that uses them rather than gathered centrally.
 
 ### Operate a Runtime With No Administrative Surface
@@ -82,8 +82,9 @@ The deployment serving your users is the one exposed to them, and every administ
 
 #### How <ProductName /> Helps
 
-- Ships the data plane as its own build, so the code for configuration authoring is absent rather than disabled.
-- Keeps the control plane off the path your users take, so the place configuration is authored need not be publicly reachable at all.
+- Ships the control plane as its own build, with no authentication runtime, so it never serves your users.
+- Keeps the control plane off the path your users take, so the place versions are captured and deployed need not be publicly reachable at all.
+- Marks what a version deployed to a data plane as read only there, so it changes only through a later version.
 - Shows each plane a console carrying only the operations that plane offers, so an operator is not presented with actions the deployment cannot perform.
 - Accepts configuration from a control plane the deployment has been told to trust, and from nothing else.
 
@@ -91,6 +92,6 @@ The deployment serving your users is the one exposed to them, and every administ
 
 Adopting this pattern does not require adopting all of it.
 
-- The all-in-one instance remains supported. A single deployment that authors and serves configuration in one place is a complete setup.
-- Creating a resource directly against a data plane behaves as it always has, except for root organization units and the resources that apply to the whole deployment: themes, layouts, translations, server configuration, and authorization details types. A data plane, including the all-in-one instance, takes these only from an import with the management API key. See [Import Resources](../../guides/declarative-configurations/import-resources.mdx#resources-imported-only-with-the-management-api-key).
-- The management APIs are the same APIs. Configuration authored on a control plane is authored through the interface you already know.
+- The all-in-one instance remains supported. A single deployment that authors and serves configuration in one place is a complete setup, and the default gateway works the same way.
+- Creating a resource directly against a data plane behaves as it always has. A token with the matching permission also writes the resources that apply to the whole deployment: root organization units, themes, layouts, translations, server configuration, and authorization details types. See [Import Resources](../../guides/declarative-configurations/import-resources.mdx#resources-that-apply-to-the-whole-deployment).
+- The management APIs are the same APIs. Configuration authored on the default gateway is authored through the interface you already know.

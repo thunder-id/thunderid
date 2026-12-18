@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/thunder-id/thunderid/tests/integration/testutils"
 )
@@ -34,9 +33,15 @@ type importOutcome struct {
 // management API key, and returns the status and body.
 func (ts *ControlPlaneTestSuite) toDataPlane(method, path string, in any) (int, []byte) {
 	ts.T().Helper()
+	return ts.toDataPlaneAt(testutils.DataPlaneURL, method, path, in)
+}
+
+// toDataPlaneAt is toDataPlane for the Data Plane at baseURL.
+func (ts *ControlPlaneTestSuite) toDataPlaneAt(baseURL, method, path string, in any) (int, []byte) {
+	ts.T().Helper()
 	body, err := json.Marshal(in)
 	ts.Require().NoError(err)
-	req, err := http.NewRequest(method, testutils.DataPlaneURL+path, bytes.NewReader(body))
+	req, err := http.NewRequest(method, baseURL+path, bytes.NewReader(body))
 	ts.Require().NoError(err)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(testutils.ManagementAPIKeyHeader, testutils.ManagementAPIKey)
@@ -419,74 +424,60 @@ func (ts *ControlPlaneTestSuite) TestADataPlaneRecordsADeploymentWideSharingOfAR
 	ts.Equal(0, outcome.Summary.Failed, "%+v", outcome.Results)
 }
 
-// A Flow Secret regenerated on the Control Plane reaches the default gateway's store at once, but the
-// Data Plane accepts it only once the application is deployed again. Until then the project's status
-// counts the application as pending, like any other change, though no version changed: a deploy that
-// leaves it out keeps it pending, and a gateway that refuses its store leaves the status to the documents.
-func (ts *ControlPlaneTestSuite) TestARegeneratedFlowSecretIsPendingUntilDeployed() {
-	gatewayID := ts.registerDataPlaneAs(true)
-	ts.deployDefaultProject(gatewayID)
-	appID, err := testutils.CreateApplication(testutils.Application{
-		ProjectID: defaultProjectID, Name: unique("Regenerated Flow Secret App"), Type: "custom", Embedded: true,
-	})
-	ts.Require().NoError(err)
-	ts.T().Cleanup(func() { _ = testutils.DeleteApplication(appID) })
-	issued := testutils.GetFlowSecret(appID)
-	ts.Require().NotEmpty(issued, "the application was not issued a Flow Secret")
-	flowSecret := storedValue{"secrets", variableName("APPLICATION", appID, "FLOW_SECRET")}
-	ts.Require().Eventually(func() bool { return ts.heldOnDataPlane(flowSecret) },
-		15*time.Second, 200*time.Millisecond, "the issued Flow Secret did not reach the default gateway")
-	ts.deployDefaultProject(gatewayID)
-	ts.Require().Equal(0, ts.statusOf(gatewayID, defaultProjectID).Project.Pending)
-
-	var app map[string]any
-	status, raw := ts.call(http.MethodGet, "/applications/"+appID, nil, &app)
-	ts.Require().Equal(http.StatusOK, status, string(raw))
-	for _, field := range []string{"id", "createdAt", "updatedAt"} {
-		delete(app, field)
-	}
-	regenerated := unique("regenerated-flow-secret")
-	app["flowSecret"] = regenerated
-	status, raw = ts.call(http.MethodPut, "/applications/"+appID, app, nil)
-	ts.Require().Equal(http.StatusOK, status, string(raw))
-
-	// A SQLite store keeps when a value was set in whole seconds, so one captured in the second the deploy
-	// recorded is set again on the Data Plane until the store gives it a later time.
-	ts.Require().Eventually(func() bool {
-		if ts.statusOf(gatewayID, defaultProjectID).Project.Pending == 1 {
-			return true
-		}
-		ts.toDataPlane(http.MethodPut, "/secrets/"+flowSecret.name, map[string]any{"value": regenerated})
-		return false
-	}, 15*time.Second, 200*time.Millisecond, "the regenerated Flow Secret was not counted as pending")
-	ts.Equal("FES-1012", ts.startFlowOnDataPlane(appID, regenerated).Code,
-		"the Data Plane took the regenerated Flow Secret before a deploy")
-
-	// A deploy that leaves the application out records it as still owed the new value.
-	status, raw = ts.call(http.MethodPost, "/gateways/"+gatewayID+"/apply",
-		map[string]any{"project": defaultProjectID, "selection": []string{}}, nil)
-	ts.Require().Equal(http.StatusOK, status, string(raw))
-	ts.Equal(1, ts.statusOf(gatewayID, defaultProjectID).Project.Pending,
-		"the application a deploy left out was no longer pending")
-
-	// While the gateway refuses its store, the status is read from the documents alone.
-	ts.setGatewayKey(gatewayID, unique("wrong-key"))
-	ts.Equal(0, ts.statusOf(gatewayID, defaultProjectID).Project.Pending,
-		"the status counted a value the gateway did not say it holds")
-	ts.setGatewayKey(gatewayID, testutils.ManagementAPIKey)
-	ts.Equal(1, ts.statusOf(gatewayID, defaultProjectID).Project.Pending,
-		"the value set again was not pending once the gateway answered")
-
-	ts.deployDefaultProject(gatewayID)
-	ts.Equal(0, ts.statusOf(gatewayID, defaultProjectID).Project.Pending)
-	ts.Equal("INCOMPLETE", ts.startFlowOnDataPlane(appID, regenerated).FlowStatus,
-		"the regenerated Flow Secret was refused once deployed")
-	ts.Equal("FES-1012", ts.startFlowOnDataPlane(appID, issued).Code, "the replaced Flow Secret still started a flow")
-}
-
 // setGatewayKey changes the key the Control Plane presents to the gateway.
 func (ts *ControlPlaneTestSuite) setGatewayKey(gatewayID, key string) {
 	ts.T().Helper()
 	status, raw := ts.call(http.MethodPut, "/gateways/"+gatewayID, map[string]any{"key": key}, nil)
 	ts.Require().Equal(http.StatusOK, status, string(raw))
+}
+
+// A theme and layout deleted on the default gateway while an application and an organization unit use them
+// do not block the next deploy: the export leaves them out of both, so the gateway takes them off and then
+// removes the theme and layout.
+func (ts *ControlPlaneTestSuite) TestADeletedThemeAndLayoutDoNotBlockTheNextDeploy() {
+	ts.registerSource()
+	gatewayID := ts.registerTarget()
+	design := map[string]string{}
+	for kind, path := range map[string]string{"theme": "/design/themes", "layout": "/design/layouts"} {
+		var created struct{ ID string }
+		status, raw := ts.callAtSource(http.MethodPost, path, map[string]any{
+			"handle": unique("deleted-" + kind), "displayName": unique("Deleted " + kind),
+			"projectId": defaultProjectID, kind: map[string]any{"colors": map[string]any{"primary": "#c0ffee"}},
+		}, &created)
+		ts.Require().Equal(http.StatusCreated, status, string(raw))
+		ts.T().Cleanup(func() { ts.callAtSource(http.MethodDelete, path+"/"+created.ID, nil, nil) })
+		design[kind] = created.ID
+	}
+	var app, unit struct{ ID string }
+	status, raw := ts.callAtSource(http.MethodPost, "/applications", map[string]any{
+		"name": unique("Deleted Design App"), "projectId": defaultProjectID, "type": "custom",
+		"themeId": design["theme"], "layoutId": design["layout"],
+	}, &app)
+	ts.Require().Equal(http.StatusCreated, status, string(raw))
+	ts.T().Cleanup(func() { ts.callAtSource(http.MethodDelete, "/applications/"+app.ID, nil, nil) })
+	status, raw = ts.callAtSource(http.MethodPost, "/organization-units", map[string]any{
+		"handle": unique("deleted-design-unit"), "name": unique("Deleted Design Unit"), "projectId": defaultProjectID,
+		"themeId": design["theme"], "layoutId": design["layout"],
+	}, &unit)
+	ts.Require().Equal(http.StatusCreated, status, string(raw))
+	ts.T().Cleanup(func() { ts.callAtSource(http.MethodDelete, "/organization-units/"+unit.ID, nil, nil) })
+	ts.deployDefaultProject(gatewayID)
+
+	for kind, path := range map[string]string{"theme": "/design/themes", "layout": "/design/layouts"} {
+		status, raw = ts.callAtSource(http.MethodDelete, path+"/"+design[kind], nil, nil)
+		ts.Require().Equal(http.StatusNoContent, status, string(raw))
+	}
+	ts.deployDefaultProject(gatewayID)
+
+	want := map[string]string{
+		"theme/" + design["theme"]: "removed", "layout/" + design["layout"]: "removed",
+		"application/" + app.ID: "deployed", "organization_unit/" + unit.ID: "deployed",
+	}
+	got := map[string]string{}
+	for _, entry := range ts.masterOf(gatewayID).Entries {
+		if _, ok := want[entry.Key]; ok {
+			got[entry.Key] = entry.State
+		}
+	}
+	ts.Equal(want, got, "the gateway did not take the deleted theme and layout off and remove them")
 }

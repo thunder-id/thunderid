@@ -103,6 +103,7 @@ const createMockResource = (overrides: Partial<Step> = {}): Step =>
         testConfig: 'value',
       },
     },
+
     config: {},
     ...overrides,
   }) as Step;

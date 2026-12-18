@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import userEvent from '@testing-library/user-event';
-import {ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import {render, renderHook, screen} from '@thunderid/test-utils';
 import {useTranslation} from 'react-i18next';
 import {describe, expect, it, vi, beforeAll, beforeEach} from 'vitest';
@@ -241,6 +241,33 @@ describe('NotificationTemplateCreatePage', () => {
       }),
     );
     expect(mockNavigate).toHaveBeenCalledWith('/notification-templates/email/new-id');
+  });
+
+  // A failed lookup says nothing about how many organization units exist, so the wizard neither skips the
+  // step nor creates the template without one.
+  it('stays on the organization unit step and offers a retry when the organization units cannot be loaded', async () => {
+    const mockRefetch = vi.fn();
+    mockUseHasMultipleOUs.mockReturnValue({
+      hasMultipleOUs: false,
+      isLoading: false,
+      isError: true,
+      error: new Error('Boom'),
+      refetch: mockRefetch,
+      ouList: [{id: 'ou-default'}],
+    });
+    const user = userEvent.setup();
+    render(<NotificationTemplateCreatePage />);
+
+    expect(screen.getByText('The organization units could not be loaded.')).toBeInTheDocument();
+    expect(screen.queryByText('Boom')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('select-blank')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: t('common:actions.refresh')}));
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
+    expect(mockMutate).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', {name: t('common:actions.cancel')}));
+    expect(mockNavigate).toHaveBeenCalledWith('/notification-templates/email');
   });
 
   describe('inside a project', () => {

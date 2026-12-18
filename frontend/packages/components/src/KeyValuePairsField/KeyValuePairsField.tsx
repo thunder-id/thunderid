@@ -227,10 +227,10 @@ export default function KeyValuePairsField({
       {label && <FormLabel htmlFor={`${id}-name-1`}>{label}</FormLabel>}
       <Stack direction="column" spacing={1.5} sx={label ? {mt: 1} : undefined} data-testid={`${id}-rows`}>
         <Stack direction="row" spacing={1.5}>
-          <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{flex: 1}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', fontWeight: 600, flex: 1}}>
             {t('keyValuePairsField.name', 'Name')}
           </Typography>
-          <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{flex: 1}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', fontWeight: 600, flex: 1}}>
             {t('keyValuePairsField.value', 'Value')}
           </Typography>
           <Box sx={{width: ACTIONS_WIDTH, flexShrink: 0}} />
@@ -252,7 +252,7 @@ export default function KeyValuePairsField({
           else if (row.storedValue !== undefined && !row.replacing) displayedValue = '';
           return (
             <Box key={row.key}>
-              <Stack direction="row" spacing={1.5} alignItems="center">
+              <Stack direction="row" spacing={1.5} sx={{alignItems: 'center'}}>
                 <TextField
                   fullWidth
                   id={`${id}-name-${index + 1}`}

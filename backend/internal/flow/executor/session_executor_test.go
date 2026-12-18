@@ -98,6 +98,13 @@ func freshCtx() *providers.NodeContext {
 			"basic_auth": {NodeID: "basic_auth", ExecutorName: "CredentialsAuthExecutor",
 				ExecutorType: providers.ExecutorTypeAuthentication, Status: providers.FlowStatusComplete,
 				EndTime: 1700000005000},
+			// A TOTP challenge checks no code, so it is not a completed authentication step.
+			"totp_challenge": {NodeID: "totp_challenge", ExecutorName: ExecutorNameTOTPAuth,
+				ExecutorMode: ExecutorModeChallenge, ExecutorType: providers.ExecutorTypeAuthentication,
+				Status: providers.FlowStatusComplete, EndTime: 1700000006000},
+			"totp_verify": {NodeID: "totp_verify", ExecutorName: ExecutorNameTOTPAuth,
+				ExecutorMode: ExecutorModeVerify, ExecutorType: providers.ExecutorTypeAuthentication,
+				Status: providers.FlowStatusComplete, EndTime: 1700000007000},
 		},
 		Application: providers.Application{ID: "app-123"},
 	}
@@ -140,10 +147,12 @@ func (suite *SessionExecutorTestSuite) TestFreshSave() {
 	var snapAuthUser providers.AuthUser
 	suite.Require().NoError(json.Unmarshal(in.AuthUser, &snapAuthUser))
 	suite.True(snapAuthUser.IsAuthenticated())
-	// Only the completed authentication step is recorded (control node excluded), ms → s.
+	// Completed authentication steps are recorded (the control node and the TOTP challenge excluded), ms → s.
 	suite.Contains(in.CompletedSteps, "basic_auth")
 	suite.NotContains(in.CompletedSteps, "sso_check")
 	suite.Equal(int64(1700000005), in.CompletedSteps["basic_auth"].CompletedAt)
+	suite.NotContains(in.CompletedSteps, "totp_challenge", "a TOTP challenge checks no code")
+	suite.Contains(in.CompletedSteps, "totp_verify")
 
 	// A minted session emits the handle to the transport (EngineData, never returned to the client)
 	// and records it per-checkpoint for idempotency plus as the shared hint.
@@ -864,6 +873,30 @@ func (suite *SessionExecutorTestSuite) TestFreshSave_SkippedClearsCarriedSession
 	suite.Empty(published)
 }
 
+// TestFreshSave_EndedSessionDropsItsIDAndFamily covers a save into a session that ended after an earlier node joined
+// it: the grant takes this join's family and no session id.
+func (suite *SessionExecutorTestSuite) TestFreshSave_EndedSessionDropsItsIDAndFamily() {
+	sso := sessionmock.NewServiceMock(suite.T())
+	var in session.SaveCheckpointInput
+	sso.EXPECT().SaveCheckpoint(mock.Anything, mock.Anything).
+		Run(func(_ context.Context, saveIn session.SaveCheckpointInput) { in = saveIn }).
+		Return(session.SaveCheckpointResult{Ended: true}, nil)
+	exec := suite.newExecutor(sso, suite.saveAuthnMock())
+	ctx := freshCtx()
+	ctx.RuntimeData[common.RuntimeKeySSOSessionID] = "sess-ended"
+	ctx.RuntimeData[common.RuntimeKeyTokenFamilyID] = "tfid-earlier"
+
+	resp, err := exec.Execute(ctx)
+	suite.Require().NoError(err)
+
+	sessionID, present := resp.RuntimeData[common.RuntimeKeySSOSessionID]
+	suite.True(present, "the key must be republished so the merge overwrites the carried value")
+	suite.Empty(sessionID)
+	suite.NotEmpty(in.TokenFamilyID)
+	suite.Equal(in.TokenFamilyID, resp.RuntimeData[common.RuntimeKeyTokenFamilyID],
+		"the grant takes the family this join offered")
+}
+
 // TestFreshSave_TokenFamily covers the family each join offers and the one its grant carries.
 func (suite *SessionExecutorTestSuite) TestFreshSave_TokenFamily() {
 	held := session.SaveCheckpointResult{Handle: "handle-abc", TokenFamilyID: "tfid-held"}
@@ -931,4 +964,15 @@ func (suite *SessionExecutorTestSuite) TestSSOLoad_PublishesTheParticipantsToken
 	suite.Require().NoError(err)
 
 	suite.Equal("tfid-held", resp.RuntimeData[common.RuntimeKeyTokenFamilyID])
+}
+
+// TestSanitizeSnapshotRuntimeData_DropsTheUserARequestNames verifies the user a CIBA request names never enters
+// a snapshot, so a later sign-in that reuses the session is not held to that request's user.
+func (suite *SessionExecutorTestSuite) TestSanitizeSnapshotRuntimeData_DropsTheUserARequestNames() {
+	sanitized := sanitizeSnapshotRuntimeData(map[string]string{
+		common.RuntimeKeyRequestedSubjectID: "user-123", "keep_me": "value",
+	})
+
+	suite.NotContains(sanitized, common.RuntimeKeyRequestedSubjectID)
+	suite.Equal("value", sanitized["keep_me"])
 }

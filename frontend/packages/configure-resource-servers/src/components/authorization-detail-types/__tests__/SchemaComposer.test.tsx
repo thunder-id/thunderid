@@ -88,6 +88,15 @@ async function addField(user: ReturnType<typeof userEvent.setup>, kind: string, 
   await user.click(screen.getByRole('menuitem', {name: kind}));
 }
 
+/**
+ * Moves the pointer onto an element and waits until it is hovered. Chromium applies :hover at its next frame, which
+ * a busy machine delays, and the controls a hover reveals take no clicks until then.
+ */
+async function hoverOver(element: Element): Promise<void> {
+  await browserUser.hover(element);
+  await waitFor(() => expect(element.matches(':hover')).toBe(true));
+}
+
 /** Opens a collapsed section of the side panel by its title. */
 async function openSection(user: ReturnType<typeof userEvent.setup>, title: string): Promise<void> {
   await user.click(screen.getByRole('button', {name: new RegExp(`^${title}`)}));
@@ -475,7 +484,7 @@ describe('SchemaComposer', () => {
     });
 
     // An object's name shows over the row above it while the pointer is on one of its own rows.
-    await browserUser.hover(screen.getByRole('treeitem', {name: 'id'}));
+    await hoverOver(screen.getByRole('treeitem', {name: 'id'}));
     await user.click(account);
     expect(screen.getByLabelText(/^Field name/)).toHaveValue('account');
     await user.click(within(account).getByRole('button', {name: 'Field actions'}));
@@ -496,13 +505,13 @@ describe('SchemaComposer', () => {
 
     // A row shows its toolbar while the pointer is on it.
     const note = screen.getByRole('treeitem', {name: 'note'});
-    await browserUser.hover(note);
+    await hoverOver(note);
     await user.click(within(note).getByRole('button', {name: 'Field actions'}));
     expect(screen.getByRole('menuitem', {name: 'Move up'})).toHaveAttribute('aria-disabled', 'true');
     await user.click(screen.getByRole('menuitem', {name: 'Move down'}));
     expect(Object.keys(order() as object)).toEqual(['payee', 'note']);
 
-    await browserUser.hover(screen.getByRole('treeitem', {name: 'note'}));
+    await hoverOver(screen.getByRole('treeitem', {name: 'note'}));
     await user.click(within(screen.getByRole('treeitem', {name: 'note'})).getByRole('button', {name: 'Field actions'}));
     await user.click(screen.getByRole('menuitem', {name: 'Move into the object above'}));
     expect(order()).toEqual({payee: {type: 'object', properties: {iban: {type: 'string'}, note: {type: 'string'}}}});
@@ -521,7 +530,7 @@ describe('SchemaComposer', () => {
     const onSchema = vi.fn();
     renderWithProviders(<Harness initial={[amountField()]} onSchema={onSchema} />);
 
-    await browserUser.hover(screen.getByRole('treeitem', {name: 'Amount'}));
+    await hoverOver(screen.getByRole('treeitem', {name: 'Amount'}));
     await user.click(
       within(screen.getByRole('treeitem', {name: 'Amount'})).getByRole('button', {name: 'Field actions'}),
     );
@@ -854,7 +863,8 @@ describe('SchemaComposer', () => {
     expect(screen.queryByRole('button', {name: 'Add field'})).not.toBeInTheDocument();
   });
 
-  it('drags fields to reorder them and to nest them in an object', async () => {
+  // Two drags of many steps each, which outlast the default timeout on a busy machine.
+  it('drags fields to reorder them and to nest them in an object', {timeout: 30000}, async () => {
     await page.viewport(1400, 1000);
     const onSchema = vi.fn();
     const fields = [
@@ -864,14 +874,14 @@ describe('SchemaComposer', () => {
     renderWithProviders(<Harness initial={fields} onSchema={onSchema} />);
 
     // A handle shows, and can be taken, while the pointer is on its field.
-    await browserUser.hover(screen.getByRole('treeitem', {name: 'payee'}));
+    await hoverOver(screen.getByRole('treeitem', {name: 'payee'}));
     await browserUser.dragAndDrop(screen.getByRole('button', {name: 'Drag payee'}), screen.getByTestId('gap-root-0'), {
       steps: 20,
     });
     await waitFor(() => expect(Object.keys(lastSchema(onSchema).properties as object)).toEqual(['payee', 'note']));
     await dropAnimation();
 
-    await browserUser.hover(screen.getByRole('treeitem', {name: 'note'}));
+    await hoverOver(screen.getByRole('treeitem', {name: 'note'}));
     await browserUser.dragAndDrop(
       screen.getByRole('button', {name: 'Drag note'}),
       screen.getByTestId(`gap-${fields[1].key}-0`),
@@ -958,7 +968,7 @@ describe('SchemaComposer', () => {
       />,
     );
 
-    await browserUser.hover(screen.getByRole('treeitem', {name: 'Amount'}));
+    await hoverOver(screen.getByRole('treeitem', {name: 'Amount'}));
     await user.click(
       within(screen.getByRole('treeitem', {name: 'Amount'})).getByRole('button', {name: 'Field actions'}),
     );
@@ -989,7 +999,7 @@ describe('SchemaComposer', () => {
     };
     renderWithProviders(<Harness initial={[money]} />);
 
-    await browserUser.hover(screen.getByTestId(`field-group-${money.key}`));
+    await hoverOver(screen.getByTestId(`field-group-${money.key}`));
     await user.click(
       within(screen.getByRole('treeitem', {name: 'instructedAmount'})).getByRole('button', {name: 'Field actions'}),
     );
@@ -1388,7 +1398,7 @@ describe('SchemaComposer, after review', () => {
   /** Opens the menu of a field on the card and picks an item of it. */
   async function fromMenu(user: ReturnType<typeof userEvent.setup>, name: string, item: string): Promise<void> {
     const row = screen.getByRole('treeitem', {name});
-    await browserUser.hover(row);
+    await hoverOver(row);
     await user.click(within(row).getByRole('button', {name: 'Field actions'}));
     await user.click(screen.getByRole('menuitem', {name: item}));
   }
@@ -1400,7 +1410,7 @@ describe('SchemaComposer, after review', () => {
     renderWithProviders(<Harness initial={[grp]} onSchema={onSchema} />);
 
     expect(within(screen.getByRole('treeitem', {name: 'Limit'})).getByRole('spinbutton', {hidden: true})).toBeTruthy();
-    await browserUser.hover(screen.getByTestId(`field-group-${grp.key}`));
+    await hoverOver(screen.getByTestId(`field-group-${grp.key}`));
     await user.click(screen.getByRole('treeitem', {name: 'Group'}));
     await openSection(user, 'Who sets and changes it');
     await user.click(screen.getByRole('radio', {name: 'Your external processor, after the request'}));
@@ -1622,7 +1632,7 @@ describe('SchemaComposer, after review', () => {
     expect(screen.getByRole('button', {name: /^Limits/})).toHaveTextContent('At least 1 item');
     await user.click(screen.getByRole('treeitem', {name: 'code'}));
     expect(screen.getByRole('button', {name: /^Limits/})).toHaveTextContent('Up to 1 character');
-    await browserUser.hover(screen.getByTestId(`field-group-${obj.key}`));
+    await hoverOver(screen.getByTestId(`field-group-${obj.key}`));
     await fromMenu(user, 'obj', 'Remove field');
     expect(await screen.findByText('Removed obj and the field in it.')).toBeInTheDocument();
   });

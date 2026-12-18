@@ -52,7 +52,7 @@ export default function KeyValueListAdapter({
       sx={{display: 'flex', flexDirection: 'column', gap: 0.5, width: '100%'}}
     >
       {label && (
-        <Typography variant="body2" color="text.secondary" sx={{fontWeight: 500}}>
+        <Typography variant="body2" sx={{color: 'text.secondary', fontWeight: 500}}>
           {label}
         </Typography>
       )}
@@ -75,7 +75,7 @@ export default function KeyValueListAdapter({
           // Pairs are positional and carry no id, so the index is the only stable key available.
           // eslint-disable-next-line react/no-array-index-key
           <Fragment key={`${pair.label}-${index}`}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {t(resolve(pair.label) ?? pair.label)}
             </Typography>
             <Typography variant="body2" sx={{fontWeight: 500, overflowWrap: 'anywhere'}}>

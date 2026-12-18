@@ -4,18 +4,21 @@
 import {
   AccessStatusIndicator,
   EditOrViewAction,
+  type EmptyListActionProps,
+  EmptyListNotice,
   QueryErrorNotice,
   ResourceAvatar,
   ResourceDeployStatus,
   useDeployStatusSource,
 } from '@thunderid/components';
 import {useGetAllAgentTypes} from '@thunderid/configure-agent-types';
-import {isRecordLocked, useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {isRecordLocked, useCapabilitiesContext} from '@thunderid/contexts';
 import {useDataGridLocaleText, useResolveDisplayName} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {Box, Chip, IconButton, Stack, Tab, Tabs, Tooltip, Typography, ListingTable, DataGrid} from '@wso2/oxygen-ui';
 import {Eye, Trash2} from '@wso2/oxygen-ui-icons-react';
-import {useMemo, useCallback, useState, type JSX} from 'react';
+import {useMemo, useCallback, useState, type JSX, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import AgentDeleteDialog from './AgentDeleteDialog';
@@ -30,7 +33,10 @@ import {PERSONAL_AGENT_KIND, type BasicAgent} from '../models/agent';
  */
 type AgentsListView = 'all' | 'personal';
 
-export default function AgentsList(): JSX.Element {
+export default function AgentsList({
+  emptyAction = undefined,
+  onEmptyChange = undefined,
+}: EmptyListActionProps): JSX.Element {
   const routes = useAgentRoutes();
   const navigate = useNavigate();
   const {t} = useTranslation();
@@ -41,11 +47,12 @@ export default function AgentsList(): JSX.Element {
   const [view, setView] = useState<AgentsListView>('all');
   // A project's agents list filters only by organization unit, and personal agents are registered on a data
   // plane rather than in a project, so the personal view is offered only outside a project.
-  const {projectId} = useProjectScope();
+  const {projectId, includeAll} = useProjectScope();
   const showsPersonalView = !projectId;
-  const {data, isLoading, error, refetch} = useGetAgents(
-    showsPersonalView && view === 'personal' ? {kind: PERSONAL_AGENT_KIND} : undefined,
-  );
+  const {data, isLoading, error, refetch} = useGetAgents({
+    ...(showsPersonalView && view === 'personal' ? {kind: PERSONAL_AGENT_KIND} : {}),
+    includeAll,
+  });
   const {data: agentTypes} = useGetAllAgentTypes();
   // A stable handlers object keeps resolveDisplayName, and with it the grid's columns, stable.
   const displayNameHandlers = useMemo(() => ({t}), [t]);
@@ -116,7 +123,7 @@ export default function AgentsList(): JSX.Element {
             icon={<ResourceAvatar size={30} value={params.row.logoUrl} fallback={AgentConstants.DEFAULT_AVATAR} />}
             primary={
               params.row.kind === PERSONAL_AGENT_KIND ? (
-                <Stack direction="row" alignItems="center" spacing={1} component="span">
+                <Stack direction="row" spacing={1} component="span" sx={{alignItems: 'center'}}>
                   <span>{params.row.display ?? params.row.id}</span>
                   <Chip size="small" color="primary" variant="outlined" label={t('agents:kind.personal', 'Personal')} />
                 </Stack>
@@ -252,6 +259,14 @@ export default function AgentsList(): JSX.Element {
     </Tabs>
   );
 
+  // An empty list shows what is missing and why it is useful, in place of an empty grid.
+  const isEmpty = !isLoading && !error && !data?.agents?.length;
+
+  // The page hides its own create action while the empty notice offers it.
+  useEffect(() => {
+    onEmptyChange?.(isEmpty);
+  }, [isEmpty, onEmptyChange]);
+
   if (error) {
     return (
       <>
@@ -270,30 +285,49 @@ export default function AgentsList(): JSX.Element {
   return (
     <Box data-testid="agents-list">
       {viewTabs}
-      <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
-        <ListingTable.Container disablePaper>
-          <ListingTable.DataGrid
-            rows={data?.agents ?? []}
-            columns={columns}
-            getRowId={(row): string => (row as BasicAgent).id}
-            onRowClick={(params) => {
-              handleEditClick((params.row as BasicAgent).id);
-            }}
-            initialState={{
-              pagination: {paginationModel: {pageSize: 10}},
-            }}
-            pageSizeOptions={[5, 10, 25, 50]}
-            disableRowSelectionOnClick
-            // Filtering is not wired end to end, so the column filter panel stays hidden.
-            disableColumnFilter
-            localeText={dataGridLocaleText}
-            sx={{
-              height: 'auto',
-              '& .MuiDataGrid-row': {cursor: 'pointer'},
-            }}
-          />
-        </ListingTable.Container>
-      </ListingTable.Provider>
+      {isEmpty ? (
+        <EmptyListNotice
+          action={emptyAction}
+          title={
+            view === 'personal'
+              ? t('agents:listing.empty.personal.title', 'No personal agents yet')
+              : t('agents:listing.empty.title', 'No agents yet')
+          }
+          description={
+            view === 'personal'
+              ? t('agents:listing.empty.personal.description', 'Agents that users own appear here.')
+              : t(
+                  'agents:listing.empty.description',
+                  'Create an agent to give a service or machine client its own identity.',
+                )
+          }
+        />
+      ) : (
+        <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
+          <ListingTable.Container disablePaper>
+            <ListingTable.DataGrid
+              rows={data?.agents ?? []}
+              columns={columns}
+              getRowId={(row): string => (row as BasicAgent).id}
+              onRowClick={(params) => {
+                handleEditClick((params.row as BasicAgent).id);
+              }}
+              initialState={{
+                pagination: {paginationModel: {pageSize: 10}},
+              }}
+              pageSizeOptions={[5, 10, 25, 50]}
+              disableRowSelectionOnClick
+              // Filtering is not wired end to end, so the column filter panel stays hidden.
+              disableColumnFilter
+              localeText={dataGridLocaleText}
+              sx={{
+                height: 'auto',
+                '& .MuiDataGrid-row': {cursor: 'pointer'},
+              }}
+            />
+          </ListingTable.Container>
+        </ListingTable.Provider>
+      )}
 
       <AgentDeleteDialog open={deleteDialogOpen} agentId={selectedAgentId} onClose={handleDeleteDialogClose} />
     </Box>

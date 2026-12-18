@@ -149,7 +149,7 @@ export default function EditAgentAttributes({
               renderSchemaField(fieldName, fieldDef, control, errors, resolveDisplayName),
             )
           ) : (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {t('agents:edit.attributes.noSchema', 'No schema available for editing')}
             </Typography>
           )}

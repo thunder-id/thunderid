@@ -30,15 +30,9 @@ function InviteProperties({resource, onChange}: CommonResourcePropertiesPropsInt
         ...((resource?.data as StepData) ?? {}),
         action: {
           ...((resource?.data as StepData)?.action ?? {}),
-          executor: {
-            ...((resource?.data as StepData)?.action?.executor ?? {}),
-            mode: selectedMode,
-          },
+          executor: {...((resource?.data as StepData)?.action?.executor ?? {}), mode: selectedMode},
         },
-        display: {
-          ...((resource?.data as StepData)?.['display'] ?? {}),
-          label: modeConfig?.displayLabel ?? 'Invite',
-        },
+        display: {...((resource?.data as StepData)?.['display'] ?? {}), label: modeConfig?.displayLabel ?? 'Invite'},
       };
 
       onChange('data', updatedData, resource);
@@ -47,8 +41,8 @@ function InviteProperties({resource, onChange}: CommonResourcePropertiesPropsInt
   );
 
   return (
-    <Stack gap={2}>
-      <Typography variant="body2" color="text.secondary">
+    <Stack sx={{gap: 2}}>
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t('flows:core.executions.invite.description')}
       </Typography>
 

@@ -187,7 +187,7 @@ export default function IntegrationGuide({
   return (
     <Stack direction="column" spacing={4} sx={{maxWidth: 900, width: '100%', alignItems: 'center'}}>
       {/* Success Header */}
-      <Stack direction="column" spacing={2} alignItems="center" sx={{width: '100%'}}>
+      <Stack direction="column" spacing={2} sx={{alignItems: 'center', width: '100%'}}>
         <Box
           role="img"
           aria-label="Success"
@@ -256,7 +256,7 @@ export default function IntegrationGuide({
                 : undefined
             }
           >
-            <Stack direction="row" spacing={3} alignItems="center">
+            <Stack direction="row" spacing={3} sx={{alignItems: 'center'}}>
               {appLogo ? (
                 <Avatar src={appLogo} alt={`${appName} logo`} sx={{width: 64, height: 64, bgcolor: selectedColor}} />
               ) : (
@@ -268,7 +268,7 @@ export default function IntegrationGuide({
                 <Typography variant="h5" component="h2" gutterBottom>
                   {appName}
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {t('applications:onboarding.summary.appDetails')}
                 </Typography>
               </Box>
@@ -287,33 +287,35 @@ export default function IntegrationGuide({
 
               <Stack direction="column" spacing={2}>
                 <Box>
-                  <Typography variant="body2" color="text.secondary" sx={{mb: 1, textAlign: 'left'}}>
+                  <Typography variant="body2" sx={{color: 'text.secondary', mb: 1, textAlign: 'left'}}>
                     {t('applications:clientSecret.clientIdLabel')}
                   </Typography>
                   <TextField
                     fullWidth
                     value={clientId}
-                    InputProps={{
-                      readOnly: true,
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <IconButton
-                            onClick={() => {
-                              handleCopy(clientId, 'clientId').catch(() => {
-                                // Error already handled in handleCopy
-                              });
-                            }}
-                            edge="end"
-                            size="small"
-                          >
-                            <Copy size={16} />
-                          </IconButton>
-                        </InputAdornment>
-                      ),
+                    slotProps={{
+                      input: {
+                        readOnly: true,
+                        endAdornment: (
+                          <InputAdornment position="end">
+                            <IconButton
+                              onClick={() => {
+                                handleCopy(clientId, 'clientId').catch(() => {
+                                  // Error already handled in handleCopy
+                                });
+                              }}
+                              edge="end"
+                              size="small"
+                            >
+                              <Copy size={16} />
+                            </IconButton>
+                          </InputAdornment>
+                        ),
+                      },
                     }}
                   />
                   {copied.clientId && (
-                    <Typography variant="caption" color="success.main" sx={{mt: 0.5, display: 'block'}}>
+                    <Typography variant="caption" sx={{color: 'success.main', mt: 0.5, display: 'block'}}>
                       {t('applications:clientSecret.copied')}
                     </Typography>
                   )}
@@ -322,38 +324,40 @@ export default function IntegrationGuide({
                 {/* Only show client secret for confidential clients (public clients don't have secrets) */}
                 {clientSecret && (
                   <Box>
-                    <Typography variant="body2" color="text.secondary" sx={{mb: 1, textAlign: 'left'}}>
+                    <Typography variant="body2" sx={{color: 'text.secondary', mb: 1, textAlign: 'left'}}>
                       {t('applications:clientSecret.clientSecretLabel')}
                     </Typography>
                     <TextField
                       fullWidth
                       type={showSecret ? 'text' : 'password'}
                       value={clientSecret}
-                      InputProps={{
-                        readOnly: true,
-                        endAdornment: (
-                          <InputAdornment position="end">
-                            <IconButton onClick={handleToggleVisibility} edge="end" size="small">
-                              {showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
-                            </IconButton>
-                            <IconButton
-                              onClick={() => {
-                                handleCopy(clientSecret, 'clientSecret').catch(() => {
-                                  // Error already handled in handleCopy
-                                });
-                              }}
-                              edge="end"
-                              size="small"
-                              sx={{ml: 0.5}}
-                            >
-                              <Copy size={16} />
-                            </IconButton>
-                          </InputAdornment>
-                        ),
+                      slotProps={{
+                        input: {
+                          readOnly: true,
+                          endAdornment: (
+                            <InputAdornment position="end">
+                              <IconButton onClick={handleToggleVisibility} edge="end" size="small">
+                                {showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
+                              </IconButton>
+                              <IconButton
+                                onClick={() => {
+                                  handleCopy(clientSecret, 'clientSecret').catch(() => {
+                                    // Error already handled in handleCopy
+                                  });
+                                }}
+                                edge="end"
+                                size="small"
+                                sx={{ml: 0.5}}
+                              >
+                                <Copy size={16} />
+                              </IconButton>
+                            </InputAdornment>
+                          ),
+                        },
                       }}
                     />
                     {copied.clientSecret && (
-                      <Typography variant="caption" color="success.main" sx={{mt: 0.5, display: 'block'}}>
+                      <Typography variant="caption" sx={{color: 'success.main', mt: 0.5, display: 'block'}}>
                         {t('applications:clientSecret.copied')}
                       </Typography>
                     )}

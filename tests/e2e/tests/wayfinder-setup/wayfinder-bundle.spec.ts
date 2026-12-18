@@ -36,21 +36,21 @@ const RESOURCE_MANIFEST: Array<{
 }> = [
   {
     label: "Applications",
-    path: "/applications?limit=100",
+    path: "/applications?limit=100&includeAll=true",
     listKey: "applications",
     getName: a => a.name,
     expected: ["Wayfinder", "External MCP Client", "Heidi Wallet", "Lissi Wallet"],
   },
   {
     label: "Agents",
-    path: "/agents?limit=100&include=display",
+    path: "/agents?limit=100&include=display&includeAll=true",
     listKey: "agents",
     getName: a => a.display,
     expected: ["WAYFINDER-CONCIERGE", "WAYFINDER-UPGRADE-AGENT"],
   },
   {
     label: "Users",
-    path: "/users?limit=100",
+    path: "/users?limit=100&includeAll=true",
     listKey: "users",
     getName: u => u.attributes?.username,
     expected: ["john.doe", "jane.smith", "alex.carter"],
@@ -64,14 +64,14 @@ const RESOURCE_MANIFEST: Array<{
   },
   {
     label: "Resource servers",
-    path: "/resource-servers?limit=100",
+    path: "/resource-servers?limit=100&includeAll=true",
     listKey: "resourceServers",
     getName: r => r.name,
     expected: ["Wayfinder Agent", "Wayfinder Booking"],
   },
   {
     label: "Roles",
-    path: "/roles?limit=100",
+    path: "/roles?limit=100&includeAll=true",
     listKey: "roles",
     getName: r => r.name,
     expected: [
@@ -87,7 +87,7 @@ const RESOURCE_MANIFEST: Array<{
   },
   {
     label: "Flows",
-    path: "/flows?limit=100",
+    path: "/flows?limit=100&includeAll=true",
     listKey: "flows",
     getName: f => f.name,
     expected: [

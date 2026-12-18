@@ -125,7 +125,7 @@ export default function AuthenticationMethodItem({
           {icon}
         </Box>
         <Box sx={{minWidth: 0}}>
-          <Typography variant="body2" fontWeight={600} sx={{opacity: disabled ? 0.6 : 1}}>
+          <Typography variant="body2" sx={{fontWeight: 600, opacity: disabled ? 0.6 : 1}}>
             {name}
           </Typography>
         </Box>
@@ -134,7 +134,7 @@ export default function AuthenticationMethodItem({
       {isAvailable ? (
         <Switch checked={isEnabled} disabled={disabled} onChange={handleToggle} color="primary" />
       ) : (
-        <Typography variant="body2" color="text.secondary" fontWeight={600} sx={{whiteSpace: 'nowrap'}}>
+        <Typography variant="body2" sx={{color: 'text.secondary', fontWeight: 600, whiteSpace: 'nowrap'}}>
           {t('applications:onboarding.configure.SignInOptions.notConfigured')}
         </Typography>
       )}

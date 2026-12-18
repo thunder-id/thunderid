@@ -42,8 +42,8 @@ function MagicLinkProperties({resource, onChange}: CommonResourcePropertiesProps
   );
 
   return (
-    <Stack gap={2}>
-      <Typography variant="body2" color="text.secondary">
+    <Stack sx={{gap: 2}}>
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t('flows:core.executions.magicLink.description', 'Configure the magic link step behavior.')}
       </Typography>
 

@@ -295,4 +295,18 @@ var (
 			DefaultValue: "No project exists with the given project ID",
 		},
 	}
+	// ErrorInvalidIncludeAll is the error returned when a type listing carries an includeAll value that is not a
+	// boolean.
+	ErrorInvalidIncludeAll = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "RAR-1033",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.authorizationdetailservice.invalid_include_all_parameter",
+			DefaultValue: "Invalid includeAll parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.authorizationdetailservice.invalid_include_all_parameter_description",
+			DefaultValue: "The includeAll parameter must be true or false",
+		},
+	}
 )

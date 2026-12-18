@@ -1,7 +1,8 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {HiddenResourcesProvider, ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
+import {HiddenResourcesProvider} from '@thunderid/contexts';
 import {render, screen, userEvent, waitFor, within} from '@thunderid/test-utils';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {fakeHttp, SERVER, type Call} from '../../__tests__/fakeHttp';
@@ -43,8 +44,8 @@ beforeEach(() => {
   routes = {
     'GET /gateways/pipeline': {
       stages: [
-        {name: 'Development', adminConsoleUrl: 'https://dev.test/console', gateway: dev},
-        {name: 'Production', adminConsoleUrl: 'https://prod.test/console', gateway: prod},
+        {name: 'Development', consoleUrl: 'https://dev.test/console', gateway: dev},
+        {name: 'Production', consoleUrl: 'https://prod.test/console', gateway: prod},
       ],
     },
     'GET /configuration-versions': versions,
@@ -129,17 +130,16 @@ beforeEach(() => {
 });
 
 describe('GatewayPage', () => {
-  it('shows what the gateway runs, resource by resource, against the configuration', async () => {
+  it('shows what the runtime runs, resource by resource, against the configuration', async () => {
     render(<GatewayPage />);
 
-    expect(await screen.findByRole('heading', {name: 'Development gateway'})).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'Development runtime'})).toBeInTheDocument();
     expect(screen.getByTestId('gateway-tag')).toHaveTextContent('Development · v1');
     // How the gateway stands is told resource by resource, without a banner across the page.
     expect(screen.queryByTestId('gateway-status')).not.toBeInTheDocument();
     const endpoints = screen.getByTestId('gateway-endpoints');
     expect(within(endpoints).getByText('Issuer')).toBeInTheDocument();
     expect(within(endpoints).getByText('https://dev.test/.well-known/openid-configuration')).toBeInTheDocument();
-    expect(screen.queryByText('Open the admin portal')).not.toBeInTheDocument();
 
     expect(await screen.findByText('Compared with configuration v2')).toBeInTheDocument();
     const orders = await screen.findByTestId('gateway-resource-application/a-1');
@@ -157,7 +157,7 @@ describe('GatewayPage', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
-  it('leaves a hidden resource out of what the gateway runs', async () => {
+  it('leaves a hidden resource out of what the runtime runs', async () => {
     render(
       <HiddenResourcesProvider hidden={{ids: {application: ['a-2']}}}>
         <GatewayPage />
@@ -193,25 +193,25 @@ describe('GatewayPage', () => {
     expect(within(history).queryByText(/Billing/)).not.toBeInTheDocument();
   });
 
-  it("opens the gateway's admin portal, and lists the administrators who sign in to it", async () => {
+  it("opens the runtime's Console, and lists the administrators who sign in to it", async () => {
     render(<GatewayPage />);
 
-    const portal = await screen.findByTestId('gateway-admin-portal');
-    expect(within(portal).getByRole('heading', {name: 'Development admin portal'})).toBeInTheDocument();
+    const portal = await screen.findByTestId('gateway-console');
+    expect(within(portal).getByRole('heading', {name: 'Development Console'})).toBeInTheDocument();
     expect(portal).toHaveTextContent('dev.test');
     expect(portal).toHaveTextContent(
-      'Manage the resources that live in this gateway, such as its users, groups, agents and roles.',
+      'Manage the resources that live in this runtime, such as its users, groups, agents and roles.',
     );
     for (const kind of ['Users', 'Groups', 'Agents', 'Roles'])
       expect(within(portal).getByText(kind)).toBeInTheDocument();
-    const open = within(portal).getByRole('link', {name: 'Open admin portal (opens in a new tab)'});
+    const open = within(portal).getByRole('link', {name: 'Open Console (opens in a new tab)'});
     expect(open).toHaveAttribute('href', 'https://dev.test/console');
     expect(open).toHaveAttribute('target', '_blank');
     expect(open).toHaveAttribute('rel', 'noopener noreferrer');
 
     const administrators = screen.getByTestId('gateway-administrators');
     await waitFor(() => expect(administrators).toHaveTextContent('Administrators 13'));
-    expect(administrators).toHaveTextContent('They can sign in to the Development admin portal');
+    expect(administrators).toHaveTextContent('They can sign in to the Development Console');
     expect(within(administrators).getByRole('link', {name: 'View all'})).toHaveAttribute('href', '/users');
     const jerad = within(administrators).getByTestId('gateway-administrator-u-1');
     expect(jerad).toHaveTextContent('Jerad');
@@ -255,7 +255,7 @@ describe('GatewayPage', () => {
     expect(within(endpoints).getByText('https://dev.test/oauth2/token')).toBeInTheDocument();
   });
 
-  it("sets the gateway's values resource by resource, the others on request", async () => {
+  it("sets the runtime's values resource by resource, the others on request", async () => {
     routes[`GET /configuration-versions/${v1}`] = {
       ...versions[1],
       references: [{name: 'APP_SECRET', kind: 'secret', resourceType: 'application', resourceId: 'a-1'}],
@@ -302,7 +302,7 @@ describe('GatewayPage', () => {
     await waitFor(() => expect(screen.getByTestId('resource-value-edit-APP_ID')).toBeEnabled());
   });
 
-  it('lists a value the next deploy needs that the version the gateway runs does not refer to', async () => {
+  it('lists a value the next deploy needs that the version the runtime runs does not refer to', async () => {
     const password = 'USER__019000000000700080000000000000F9__PASSWORD';
     const reference = {
       name: password,
@@ -552,7 +552,7 @@ describe('GatewayPage', () => {
     );
   });
 
-  it("names the versions a project's own resources came from beside the gateway's name", async () => {
+  it("names the versions a project's own resources came from beside the runtime's name", async () => {
     routes['GET /gateways/gw-dev/project-status'] = {
       project: {
         versions: [
@@ -575,10 +575,10 @@ describe('GatewayPage', () => {
     await waitFor(() => expect(screen.getByTestId('gateway-tag')).toHaveTextContent('Development · v2, partly v1'));
   });
 
-  it('says so when no gateway runs on the gateway', async () => {
+  it('says so when no runtime runs on the runtime', async () => {
     gatewayId = 'gw-none';
     render(<GatewayPage />);
 
-    expect(await screen.findByText('No gateway runs on this gateway.')).toBeInTheDocument();
+    expect(await screen.findByText('This runtime is not registered.')).toBeInTheDocument();
   });
 });

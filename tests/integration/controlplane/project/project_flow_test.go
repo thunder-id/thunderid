@@ -51,7 +51,9 @@ func (ts *ProjectAPITestSuite) TestCreateFlowInProject() {
 	ts.Equal(shop.ID, fetched.ProjectID)
 }
 
-// A flow in a project is in the system organization unit, and no other.
+// A flow in a project is placed in any existing organization unit: the system one, or one of another project at
+// the root or below the system one. It stays in its project, and a unit that does not exist is refused before the
+// project is checked.
 func (ts *ProjectAPITestSuite) TestFlowInProjectOrganizationUnit() {
 	shop := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Shop"}`, ts.handle("flow-ou-shop")))
 	otherRoot := ts.createRootOU("flow-ou-other")
@@ -59,19 +61,24 @@ func (ts *ProjectAPITestSuite) TestFlowInProjectOrganizationUnit() {
 
 	inDefault := ts.createFlow(ts.flowBody("ou-default", `"projectId":%q,"ouId":%q`, shop.ID, defaultOUID))
 	ts.Equal(defaultOUID, inDefault.OUID)
+	inChild := ts.createFlow(ts.flowBody("ou-child", `"projectId":%q,"ouId":%q`, shop.ID, childOUID))
+	ts.Equal(childOUID, inChild.OUID)
+	ts.Equal(shop.ID, inChild.ProjectID)
+	outside := ts.createFlow(ts.flowBody("ou-outside", `"projectId":%q,"ouId":%q`, shop.ID, otherRoot))
+	ts.Equal(otherRoot, outside.OUID)
+	ts.Equal(shop.ID, outside.ProjectID)
 
-	for name, ouID := range map[string]string{"ou-child": childOUID, "ou-outside": otherRoot} {
-		status, body := ts.do(http.MethodPost, "/flows",
-			ts.flowBody(name, `"projectId":%q,"ouId":%q`, shop.ID, ouID))
-		ts.Equal(http.StatusBadRequest, status, body)
-		ts.Equal("FLM-1046", codeOf(ts.T(), body), name)
-	}
+	status, body := ts.do(http.MethodPost, "/flows", ts.flowBody("ou-unknown", `"projectId":%q,"ouId":%q`,
+		shop.ID, "019a0000-0000-7000-8000-00000000beef"))
+	ts.Equal(http.StatusBadRequest, status, body)
+	ts.Equal("FLM-1027", codeOf(ts.T(), body))
 
-	ts.Equal([]string{inDefault.ID}, ts.flowIDs(ts.listFlows("?limit=100&projectId="+url.QueryEscape(shop.ID))))
+	ts.ElementsMatch([]string{inDefault.ID, inChild.ID, outside.ID},
+		ts.flowIDs(ts.listFlows("?limit=100&projectId="+url.QueryEscape(shop.ID))))
 
 	list := ts.listFlows("?projectId=" + url.QueryEscape(shop.ID) + "&filter=" +
 		url.QueryEscape(fmt.Sprintf("ouId eq %q", otherRoot)))
-	ts.Empty(list.Flows)
+	ts.Equal([]string{outside.ID}, ts.flowIDs(list))
 }
 
 // An update keeps a flow in its project unless it names another one, and moves it between projects.

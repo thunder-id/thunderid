@@ -47,7 +47,8 @@ func (ts *ProjectAPITestSuite) TestCreateResourceServerInProject() {
 	ts.Equal(shop.ID, fetched.ProjectID)
 }
 
-// A resource server in a project is in the system organization unit; any other organization unit is refused.
+// A resource server in a project is placed in any existing organization unit: the system one, or one of another
+// project at the root or below the system one. It stays in its project, and a unit that does not exist is refused.
 func (ts *ProjectAPITestSuite) TestResourceServerInProjectOrganizationUnit() {
 	shop := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Shop"}`, ts.handle("rs-ou-shop")))
 	otherRoot := ts.createRootOU("rs-ou-other")
@@ -59,21 +60,26 @@ func (ts *ProjectAPITestSuite) TestResourceServerInProjectOrganizationUnit() {
 		ts.resourceServerBody("ou-named", `"projectId":%q,"ouId":%q`, shop.ID, defaultOUID))
 	ts.Equal(defaultOUID, named.OUID)
 	ts.Equal(shop.ID, named.ProjectID)
+	inChild := ts.createResourceServer(
+		ts.resourceServerBody("ou-child", `"projectId":%q,"ouId":%q`, shop.ID, childOUID))
+	ts.Equal(childOUID, inChild.OUID)
+	ts.Equal(shop.ID, inChild.ProjectID)
+	outside := ts.createResourceServer(
+		ts.resourceServerBody("ou-outside", `"projectId":%q,"ouId":%q`, shop.ID, otherRoot))
+	ts.Equal(otherRoot, outside.OUID)
+	ts.Equal(shop.ID, outside.ProjectID)
 
-	for name, ouID := range map[string]string{
-		"ou-child": childOUID, "ou-outside": otherRoot, "ou-missing": "019a0000-0000-7000-8000-0000000beef0",
-	} {
-		status, body := ts.do(http.MethodPost, "/resource-servers",
-			ts.resourceServerBody(name, `"projectId":%q,"ouId":%q`, shop.ID, ouID))
-		ts.Equal(http.StatusBadRequest, status, body)
-		ts.Equal("RES-1026", codeOf(ts.T(), body), name)
-	}
+	status, body := ts.do(http.MethodPost, "/resource-servers", ts.resourceServerBody("ou-missing",
+		`"projectId":%q,"ouId":%q`, shop.ID, "019a0000-0000-7000-8000-0000000beef0"))
+	ts.Equal(http.StatusBadRequest, status, body)
+	ts.Equal("RES-1026", codeOf(ts.T(), body))
 
 	project := "?limit=100&projectId=" + url.QueryEscape(shop.ID)
-	ts.ElementsMatch([]string{placed.ID, named.ID}, ts.resourceServerIDs(ts.listResourceServers(project)))
+	ts.ElementsMatch([]string{placed.ID, named.ID, inChild.ID, outside.ID},
+		ts.resourceServerIDs(ts.listResourceServers(project)))
 	ts.ElementsMatch([]string{placed.ID, named.ID},
 		ts.resourceServerIDs(ts.listResourceServers(project+ouFilter(defaultOUID))))
-	ts.Empty(ts.listResourceServers(project + ouFilter(childOUID)).ResourceServers)
+	ts.Equal([]string{inChild.ID}, ts.resourceServerIDs(ts.listResourceServers(project+ouFilter(childOUID))))
 }
 
 // A resource server that names no organization unit or project goes to the system organization unit and
@@ -101,8 +107,9 @@ func (ts *ProjectAPITestSuite) TestListResourceServersByOrganizationUnit() {
 	ts.Equal("RES-1027", codeOf(ts.T(), body))
 }
 
-// An update keeps a resource server in its organization unit and project unless it names others, refuses an
-// organization unit outside the project, and moves it between projects.
+// An update keeps a resource server in its organization unit and project unless it names others, moves it to any
+// existing organization unit without changing its project, refuses one that does not exist, and moves it between
+// projects.
 func (ts *ProjectAPITestSuite) TestUpdateResourceServerWithProject() {
 	first := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"First"}`, ts.handle("rs-upd-first")))
 	second := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Second"}`, ts.handle("rs-upd-second")))
@@ -115,11 +122,15 @@ func (ts *ProjectAPITestSuite) TestUpdateResourceServerWithProject() {
 	ts.Equal(first.ID, updated.ProjectID, "an update without a project keeps it")
 
 	for _, ouID := range []string{childOUID, otherRoot} {
-		status, body := ts.do(http.MethodPut, "/resource-servers/"+rs.ID,
-			ts.resourceServerBody("updated", `"ouId":%q`, ouID))
-		ts.Equal(http.StatusBadRequest, status, body)
-		ts.Equal("RES-1026", codeOf(ts.T(), body))
+		updated = ts.updateResourceServer(rs.ID, ts.resourceServerBody("updated", `"ouId":%q`, ouID))
+		ts.Equal(ouID, updated.OUID)
+		ts.Equal(first.ID, updated.ProjectID, "a move to another organization unit keeps the project")
 	}
+
+	status, body := ts.do(http.MethodPut, "/resource-servers/"+rs.ID,
+		ts.resourceServerBody("updated", `"ouId":%q`, "019a0000-0000-7000-8000-0000000beef0"))
+	ts.Equal(http.StatusBadRequest, status, body)
+	ts.Equal("RES-1026", codeOf(ts.T(), body))
 
 	updated = ts.updateResourceServer(rs.ID, ts.resourceServerBody("updated", `"projectId":%q`, second.ID))
 	ts.Equal(second.ID, updated.ProjectID)

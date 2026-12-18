@@ -21,7 +21,7 @@ export default function AskEveryTimeSetting({form, readOnly = false}: AskEveryTi
         <Typography variant="body2" id="authz-type-ask-every-time" sx={{fontWeight: 500}}>
           {t('authorizationDetailTypes:consent.askEveryTime', 'Ask every time')}
         </Typography>
-        <Typography variant="caption" color="text.secondary" component="p">
+        <Typography variant="caption" component="p" sx={{color: 'text.secondary'}}>
           {t(
             'authorizationDetailTypes:consent.askEveryTimeHint',
             'On by default, for one-off approvals such as a single payment. Turn off to let an earlier approval of the same version stand in, while it is valid and covers the request.',

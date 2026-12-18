@@ -161,7 +161,7 @@ The flow designer does not have a sender field for email steps, so set `senderId
 The executor schema lists `senderId` as optional, because the built-in flows include email steps before any provider exists. A step still needs it to send email:
 
 - If `senderId` is missing or empty, does not match a connection, or points to a connection that is not an email provider, the step fails with the flow error `FET-1038` (**Email provider is not configured**).
-- If the SMTP server is unreachable, rejects the credentials, or does not offer STARTTLS in `starttls` mode, the flow execution request fails with a server error.
+- If the SMTP server is unreachable, rejects the credentials, or does not offer STARTTLS in `starttls` mode, the step fails with **Email could not be delivered**. The cause is in the server log.
 
 For the full executor reference, see [Send Email](../../flows/advanced-configurations#executor-details-and-configuration).
 

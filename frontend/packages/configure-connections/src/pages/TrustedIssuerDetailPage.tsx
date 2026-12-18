@@ -8,6 +8,7 @@ import {
   ResourceAvatar,
   SettingsCard,
   UnsavedChangesBar,
+  StatusNotice,
 } from '@thunderid/components';
 import {useConfig, useRecordAccess} from '@thunderid/contexts';
 import {getErrorMessage} from '@thunderid/utils';
@@ -15,7 +16,6 @@ import {
   Alert,
   Box,
   Button,
-  ListingTable,
   PageContent,
   Skeleton,
   Stack,
@@ -26,7 +26,7 @@ import {
   Tooltip,
   Typography,
 } from '@wso2/oxygen-ui';
-import {AlertCircle, ChevronLeft, Trash2} from '@wso2/oxygen-ui-icons-react';
+import {ChevronLeft, Trash2} from '@wso2/oxygen-ui-icons-react';
 import {useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode, type SyntheticEvent} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate, useParams} from 'react-router';
@@ -304,8 +304,8 @@ export default function TrustedIssuerDetailPage(): JSX.Element {
           onRetry={() => void trustedIssuerQuery.refetch()}
         />
       ) : notFound ? (
-        <ListingTable.EmptyState
-          illustration={<AlertCircle size={40} />}
+        <StatusNotice
+          status={404}
           title={t('trustedIssuers:detail.notFound.title', 'Trusted issuer not found')}
           description={t(
             'trustedIssuers:detail.notFound.description',
@@ -319,7 +319,7 @@ export default function TrustedIssuerDetailPage(): JSX.Element {
         />
       ) : (
         <>
-          <Stack direction="row" spacing={2} alignItems="flex-start" sx={{mb: 3}}>
+          <Stack direction="row" spacing={2} sx={{alignItems: 'flex-start', mb: 3}}>
             <Box
               sx={{
                 width: 52,
@@ -335,10 +335,10 @@ export default function TrustedIssuerDetailPage(): JSX.Element {
               <ResourceAvatar variant="rounded" size={55} fallback={ConnectionConstants.DEFAULT_TRUSTED_IDP_AVATAR} />
             </Box>
             <Stack direction="column" spacing={0.5}>
-              <Typography variant="h5" fontWeight={700}>
+              <Typography variant="h5" sx={{fontWeight: 700}}>
                 {data?.name}
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{color: 'text.secondary'}}>
                 {data?.issuer}
               </Typography>
             </Stack>
@@ -503,7 +503,7 @@ export default function TrustedIssuerDetailPage(): JSX.Element {
                   }
                 >
                   {(values.idJagEnabled || isIdJagAcceptanceUnavailable) && (
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{color: 'text.secondary'}}>
                       {isIdJagAcceptanceUnavailable
                         ? idJagUnavailableHint
                         : t(
@@ -549,7 +549,7 @@ export default function TrustedIssuerDetailPage(): JSX.Element {
                 <Typography variant="h6" gutterBottom color="error">
                   {t('trustedIssuers:detail.dangerZone.delete.title', 'Delete trusted issuer')}
                 </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{mb: 3}}>
+                <Typography variant="body2" sx={{color: 'text.secondary', mb: 3}}>
                   {t(
                     'trustedIssuers:detail.dangerZone.delete.description',
                     'Applications relying on assertions from this issuer will stop receiving tokens. This cannot be undone.',

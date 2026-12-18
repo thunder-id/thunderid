@@ -139,7 +139,7 @@ func selfIssuedBearerToken(issuedAt time.Time, audience interface{}) string {
 		"aud":       audience,
 		"scope":     "read:docs write:docs",
 		"iat":       float64(issuedAt.Unix()),
-		"exp":       float64(issuedAt.Add(time.Hour).Unix()),
+		"exp":       float64(time.Now().Add(time.Hour).Unix()),
 	})
 }
 

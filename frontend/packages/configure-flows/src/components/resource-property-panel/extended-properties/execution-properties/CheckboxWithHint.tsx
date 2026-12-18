@@ -55,7 +55,7 @@ function CheckboxWithHint({
         sx={{mr: 0}}
       />
       {hint && (
-        <Typography variant="caption" color="text.secondary" sx={{display: 'block', ml: '38px'}}>
+        <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', ml: '38px'}}>
           {hint}
         </Typography>
       )}

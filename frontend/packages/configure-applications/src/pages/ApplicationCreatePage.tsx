@@ -1,7 +1,7 @@
 // Copyright 2025-2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {DocumentTitle, FullScreenCreationWizardLayout} from '@thunderid/components';
+import {DocumentTitle, FullScreenCreationWizardLayout, QueryErrorNotice} from '@thunderid/components';
 import {AuthenticatorTypes, IdentityProviderTypes, useIdentityProviders} from '@thunderid/configure-connections';
 import {GatePreview, VIEWPORT_WIDTHS, VIEWPORT_HEIGHTS} from '@thunderid/configure-design';
 import {
@@ -17,11 +17,13 @@ import {
 import {
   OrganizationUnitPickerScreen,
   useGetOrganizationUnit,
+  useGetOrganizationUnits,
   useHasMultipleOUs,
 } from '@thunderid/configure-organization-units';
 import {isRowEmpty, useGetCorsConfig, useUpdateCorsConfig} from '@thunderid/configure-settings';
 import {useGetUserTypes} from '@thunderid/configure-user-types';
-import {useCapabilitiesContext, useProjectScope, useToast} from '@thunderid/contexts';
+import {ManagedTypes, useManagedProjectId, useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext, useToast} from '@thunderid/contexts';
 import {DefaultTheme, useGetTheme, type Theme} from '@thunderid/design';
 import {useTemplateLiteralResolver} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
@@ -114,7 +116,6 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
     recoveryFlowId,
     isRecoveryFlowEnabled,
     signOutFlowId,
-    isSignOutFlowEnabled,
     redirectUris,
     postLogoutRedirectUris,
     corsOrigins,
@@ -177,21 +178,30 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
   const logger = useLogger('ApplicationCreatePage');
   const createApplication = useCreateApplication();
   const {data: userTypesData} = useGetUserTypes();
-  const {data: applicationsData} = useGetApplications({limit: 100});
+  const {data: applicationsData} = useGetApplications({limit: 100, includeAll: true});
   const {data: corsConfigData} = useGetCorsConfig();
   const updateCorsConfig = useUpdateCorsConfig();
   const {can} = useCapabilitiesContext();
   const {projectId} = useProjectScope();
-  // Inside a project the application goes to the system organization unit or one of the project's
-  // own, picked on the organization unit step. The step is offered only when the project has
-  // organization units; without any, the API places the application in the system organization
-  // unit.
+  // The project the generated sign-in flow goes to: none when the project does not manage flows.
+  const flowProjectId = useManagedProjectId(ManagedTypes.FLOW);
+  // Inside a project the application can go to any organization unit, picked on the organization
+  // unit step. The step is offered only when there is more than one; otherwise the API places the
+  // application in the system organization unit.
   const isInProject = Boolean(projectId);
   const ouLookup = useHasMultipleOUs(projectId);
   const {hasMultipleOUs, isLoading: isOuLoading} = ouLookup;
   const defaultOuId: string | undefined = isInProject
     ? ApplicationConstants.SYSTEM_ORGANIZATION_UNIT_ID
     : ouLookup.ouList[0]?.id;
+  // When the project does not manage flows, the generated flow goes to the organization, in the system organization
+  // unit the deployment configures. The project's placement listing names it first. Finish waits for it, and a
+  // failed read is shown with a retry.
+  const placementLookup = useGetOrganizationUnits(
+    {limit: 1, offset: 0, projectId, placement: true},
+    isInProject && !flowProjectId,
+  );
+  const systemOuId: string | undefined = placementLookup.data?.organizationUnits.find((ou) => ou.isSystem)?.id;
   // The organization unit picked for the application inside a project, if any.
   const pickedProjectOuId: string | undefined = isInProject && hasMultipleOUs ? ouId || undefined : undefined;
 
@@ -201,7 +211,7 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
 
   // The organization unit whose defaults are offered on the Details step: the picked one when
   // there are multiple, or the deployment's sole one otherwise. Inside a project, the picked organization
-  // unit, or the system one when the project has none to pick from.
+  // unit, or the system one when there is none to pick from.
   const resolvedOuId: string | undefined = isInProject
     ? (pickedProjectOuId ?? defaultOuId)
     : hasMultipleOUs
@@ -433,11 +443,18 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
 
   // The organization unit is the wizard's first step whenever there's a choice to make. Single-OU
   // deployments never need it, so once that's known, skip straight past it.
+  // A failed lookup says nothing about how many there are, so the step stays and shows the failure instead.
   useEffect((): void => {
-    if (isOuLoading || hasMultipleOUs || currentStep !== ApplicationCreateFlowStep.ORGANIZATION_UNIT) return;
+    if (
+      isOuLoading ||
+      ouLookup.isError ||
+      hasMultipleOUs ||
+      currentStep !== ApplicationCreateFlowStep.ORGANIZATION_UNIT
+    )
+      return;
     const next = creationFlow.steps[creationFlow.steps.indexOf(ApplicationCreateFlowStep.ORGANIZATION_UNIT) + 1];
     if (next) setCurrentStep(next);
-  }, [isOuLoading, hasMultipleOUs, currentStep, creationFlow, setCurrentStep]);
+  }, [isOuLoading, ouLookup.isError, hasMultipleOUs, currentStep, creationFlow, setCurrentStep]);
 
   // The canonical application type, resolved once from the template, falling back to the OAuth
   // profile for legacy/custom templates without an explicit type.
@@ -646,9 +663,6 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
     const finalSignOutFlowId: string | undefined = ouDefaults[OrganizationUnitDefaultItem.SIGN_OUT]
       ? (resolvedOrganizationUnit?.signOutFlowId ?? undefined)
       : (signOutFlowId ?? undefined);
-    const finalIsSignOutFlowEnabled: boolean = ouDefaults[OrganizationUnitDefaultItem.SIGN_OUT]
-      ? Boolean(resolvedOrganizationUnit?.isSignOutFlowEnabled)
-      : isSignOutFlowEnabled;
     const finalThemeId: string | undefined = ouDefaults[OrganizationUnitDefaultItem.THEME]
       ? (resolvedOrganizationUnit?.themeId ?? undefined)
       : (themeId ?? undefined);
@@ -752,10 +766,7 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
         mcpClientType === McpClientTypes.USER_DELEGATED && {
           isRegistrationFlowEnabled: true,
         }),
-      ...(finalSignOutFlowId && {
-        signOutFlowId: finalSignOutFlowId,
-        isSignOutFlowEnabled: finalIsSignOutFlowEnabled,
-      }),
+      ...(finalSignOutFlowId && {signOutFlowId: finalSignOutFlowId}),
       ...(allowedUserTypes && {allowedUserTypes}),
       ...(!skipOAuthConfig && {
         inboundAuthConfig: [{type: 'oauth2', config: cimdOAuth2Config ?? mcpOAuth2Config ?? effectiveOauthConfig}],
@@ -882,13 +893,22 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
         smsOtpSenderId,
       };
 
-      // The generated flow belongs to the same project or organization unit as the application.
-      const flowOuId = isInProject ? pickedProjectOuId : hasMultipleOUs ? ouId : defaultOuId;
-      if (!isInProject && !flowOuId) {
+      // The generated flow belongs to the same project or organization unit as the application. When the
+      // project does not manage flows, it goes to the organization, in the system organization unit.
+      const flowOuId = flowProjectId
+        ? pickedProjectOuId
+        : isInProject
+          ? systemOuId
+          : !hasMultipleOUs
+            ? defaultOuId
+            : ouId;
+      if (!flowProjectId && !flowOuId) {
         setError(t('flows:create.organizationUnit.required', 'Organization unit is required'));
         return;
       }
-      const flowScope = isInProject ? {projectId, ...(flowOuId && {ouId: flowOuId})} : {ouId: flowOuId};
+      const flowScope = flowProjectId
+        ? {projectId: flowProjectId, ...(flowOuId && {ouId: flowOuId})}
+        : {ouId: flowOuId};
 
       // Generation randomizes the flow handle so retries never collide, which also means a retry
       // always mints a duplicate. Keying the generated flow on its inputs and owning scope is what
@@ -1201,6 +1221,21 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
   }
 
   if (currentStep === ApplicationCreateFlowStep.ORGANIZATION_UNIT) {
+    if (ouLookup.error) {
+      return (
+        <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', px: 2}}>
+          <DocumentTitle title={pageTitle} />
+          <QueryErrorNotice
+            error={ouLookup.error}
+            t={t}
+            title={t('applications:create.organizationUnitsLoadError', 'The organization units could not be loaded.')}
+            onRetry={ouLookup.refetch}
+            action={<Button onClick={handleClose}>{t('common:actions.cancel', 'Cancel')}</Button>}
+          />
+        </Box>
+      );
+    }
+
     if (isOuLoading || !hasMultipleOUs) {
       return (
         <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
@@ -1268,7 +1303,7 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
                     >
                       <ChevronLeft size={18} />
                     </IconButton>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{color: 'text.secondary'}}>
                       {t('applications:onboarding.preview.stepOf', 'Step {{n}} of {{total}}', {
                         n: previewStepIndex + 1,
                         total: totalPreviewSteps,
@@ -1314,7 +1349,12 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
             <Button
               data-testid="application-wizard-next-button"
               variant="contained"
-              disabled={!stepReady[currentStep] || createFlow.isPending || createApplication.isPending}
+              disabled={
+                !stepReady[currentStep] ||
+                createFlow.isPending ||
+                createApplication.isPending ||
+                (isLastStep && placementLookup.isLoading)
+              }
               sx={{minWidth: 100}}
               onClick={handleNextStep}
             >
@@ -1329,6 +1369,16 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
         <Alert severity="error" sx={{mb: 3}} onClose={() => setError(null)}>
           {error}
         </Alert>
+      )}
+      {placementLookup.error && (
+        <QueryErrorNotice
+          variant="inline"
+          error={placementLookup.error}
+          t={t}
+          fallbackKey="applications:create.flowOrganizationUnitFailed"
+          fallbackDefaultValue="Could not read the organization unit for the sign-in flow."
+          onRetry={() => void placementLookup.refetch()}
+        />
       )}
 
       {renderStepContent()}

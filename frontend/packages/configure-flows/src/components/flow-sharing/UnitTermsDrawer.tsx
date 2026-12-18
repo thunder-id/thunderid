@@ -60,14 +60,19 @@ function UnitTermsDrawer({
     >
       <Stack
         direction="row"
-        justifyContent="space-between"
-        alignItems="flex-start"
-        gap={2}
-        sx={{borderBottom: '1px solid', borderColor: 'divider', px: 3.5, py: 3}}
+        sx={{
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          gap: 2,
+          borderBottom: '1px solid',
+          borderColor: 'divider',
+          px: 3.5,
+          py: 3,
+        }}
       >
         <Box>
           <Typography variant="h6">{title}</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {subtitle}
           </Typography>
         </Box>
@@ -76,7 +81,7 @@ function UnitTermsDrawer({
         </IconButton>
       </Stack>
       <Box sx={{flex: 1, overflowY: 'auto', px: 3.5, py: 2.5}}>
-        <Typography variant="body2" color="text.secondary" sx={{mb: 2}}>
+        <Typography variant="body2" sx={{color: 'text.secondary', mb: 2}}>
           {t(
             'flows:core.sharing.terms.intro',
             'Without a rule, a variable works as the flow sets it. Lock a variable, or let the organization unit choose within limits you set.',
@@ -86,9 +91,7 @@ function UnitTermsDrawer({
       </Box>
       <Stack
         direction="row"
-        justifyContent="flex-end"
-        gap={1.5}
-        sx={{borderTop: '1px solid', borderColor: 'divider', px: 3.5, py: 2}}
+        sx={{justifyContent: 'flex-end', gap: 1.5, borderTop: '1px solid', borderColor: 'divider', px: 3.5, py: 2}}
       >
         <Button variant="text" onClick={onClose}>
           {t('common:actions.cancel', 'Cancel')}

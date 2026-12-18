@@ -44,15 +44,15 @@ func (v storedValue) String() string { return v.collection + "/" + v.name }
 // setOnDataPlane sets a value in the data plane's store and removes it again when the test ends.
 func (ts *ControlPlaneTestSuite) setOnDataPlane(v storedValue, value string) {
 	ts.T().Helper()
-	status, raw := ts.toDataPlane(http.MethodPut, "/"+v.collection+"/"+v.name, map[string]any{"value": value})
+	status, raw := ts.toTarget(http.MethodPut, "/"+v.collection+"/"+v.name, map[string]any{"value": value})
 	ts.Require().Less(status, http.StatusBadRequest, "%s: %s", v, raw)
-	ts.T().Cleanup(func() { ts.toDataPlane(http.MethodDelete, "/"+v.collection+"/"+v.name, nil) })
+	ts.T().Cleanup(func() { ts.toTarget(http.MethodDelete, "/"+v.collection+"/"+v.name, nil) })
 }
 
 // heldOnDataPlane reports whether the data plane's store holds the value.
 func (ts *ControlPlaneTestSuite) heldOnDataPlane(v storedValue) bool {
 	ts.T().Helper()
-	status, raw := ts.toDataPlane(http.MethodGet, "/"+v.collection+"/"+v.name, nil)
+	status, raw := ts.toTarget(http.MethodGet, "/"+v.collection+"/"+v.name, nil)
 	ts.Require().Contains([]int{http.StatusOK, http.StatusNotFound}, status, "%s: %s", v, raw)
 	return status == http.StatusOK
 }
@@ -85,12 +85,11 @@ func (ts *ControlPlaneTestSuite) goneSoon(values ...storedValue) bool {
 func (ts *ControlPlaneTestSuite) applySelection(gatewayID string, dryRun, withDependencies bool,
 	keys ...string) bool {
 	ts.T().Helper()
-	status, raw := ts.call(http.MethodPost, "/configuration-versions", map[string]any{"note": "unused values"}, nil)
-	ts.Require().Contains([]int{http.StatusCreated, http.StatusOK}, status, string(raw))
+	ts.captureVersion("unused values", nil)
 	var applied struct {
 		Recorded bool `json:"recorded"`
 	}
-	status, raw = ts.call(http.MethodPost, "/gateways/"+gatewayID+"/apply", map[string]any{
+	status, raw := ts.applyToTarget(gatewayID, map[string]any{
 		"selection": keys, "withDependencies": withDependencies, "dryRun": dryRun,
 	}, &applied)
 	ts.Require().Equal(http.StatusOK, status, string(raw))
@@ -102,33 +101,36 @@ func (ts *ControlPlaneTestSuite) applySelection(gatewayID string, dryRun, withDe
 // value an administrator named, the values of the application it deployed, and those of an
 // application that exists but was never deployed. A dry run removes nothing.
 func (ts *ControlPlaneTestSuite) TestAnApplyRemovesTheUnusedValuesFromTheDataPlanesStore() {
-	gatewayID := ts.registerDataPlane()
+	ts.registerSource()
+	gatewayID := ts.registerTarget()
 
-	ouID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
-		Handle: unique("swept"), Name: "Swept on the data plane", ProjectID: defaultProjectID,
+	ouID := ts.authorUnit("swept")
+	var deployedID, undeployedID string
+	var err error
+	ts.atSource(func() {
+		deployedID, err = testutils.CreateApplication(testutils.Application{
+			OUID:         ouID,
+			ProjectID:    defaultProjectID,
+			Name:         unique("Swept Deployed App"),
+			ClientID:     unique("swept-deployed-client"),
+			ClientSecret: unique("swept-deployed-secret"),
+			RedirectURIs: []string{"https://swept-deployed.example.com/callback"},
+		})
 	})
 	ts.Require().NoError(err)
-	ts.T().Cleanup(func() { _ = testutils.DeleteOrganizationUnit(ouID) })
-	deployedID, err := testutils.CreateApplication(testutils.Application{
-		OUID:         ouID,
-		ProjectID:    defaultProjectID,
-		Name:         unique("Swept Deployed App"),
-		ClientID:     unique("swept-deployed-client"),
-		ClientSecret: unique("swept-deployed-secret"),
-		RedirectURIs: []string{"https://swept-deployed.example.com/callback"},
+	ts.T().Cleanup(func() { ts.atSource(func() { _ = testutils.DeleteApplication(deployedID) }) })
+	ts.atSource(func() {
+		undeployedID, err = testutils.CreateApplication(testutils.Application{
+			OUID:         ouID,
+			ProjectID:    defaultProjectID,
+			Name:         unique("Swept Undeployed App"),
+			ClientID:     unique("swept-undeployed-client"),
+			ClientSecret: unique("swept-undeployed-secret"),
+			RedirectURIs: []string{"https://swept-undeployed.example.com/callback"},
+		})
 	})
 	ts.Require().NoError(err)
-	ts.T().Cleanup(func() { _ = testutils.DeleteApplication(deployedID) })
-	undeployedID, err := testutils.CreateApplication(testutils.Application{
-		OUID:         ts.ouID,
-		ProjectID:    defaultProjectID,
-		Name:         unique("Swept Undeployed App"),
-		ClientID:     unique("swept-undeployed-client"),
-		ClientSecret: unique("swept-undeployed-secret"),
-		RedirectURIs: []string{"https://swept-undeployed.example.com/callback"},
-	})
-	ts.Require().NoError(err)
-	ts.T().Cleanup(func() { _ = testutils.DeleteApplication(undeployedID) })
+	ts.T().Cleanup(func() { ts.atSource(func() { _ = testutils.DeleteApplication(undeployedID) }) })
 
 	// A resource that never existed here, as one deleted long ago leaves its values behind.
 	goneID := randomUUID()
@@ -164,13 +166,11 @@ func (ts *ControlPlaneTestSuite) TestAnApplyRemovesTheUnusedValuesFromTheDataPla
 	}
 
 	ts.T().Cleanup(func() {
-		// Take the deployed resources off the shared data plane again.
-		_ = testutils.DeleteApplication(deployedID)
-		_ = testutils.DeleteOrganizationUnit(ouID)
-		// Only the two removals, so the flows sent with the application stay as every other test needs them.
+		// Take the deployed resources off the second data plane again, by capturing them gone.
 		// Best effort: a deploy that failed left nothing to remove.
+		ts.atSource(func() { _ = testutils.DeleteApplication(deployedID) })
 		ts.call(http.MethodPost, "/configuration-versions", map[string]any{"note": "unused values removed"}, nil)
-		ts.call(http.MethodPost, "/gateways/"+gatewayID+"/apply",
+		ts.applyToTarget(gatewayID,
 			map[string]any{"selection": keys, "withDependencies": false}, nil)
 	})
 	ts.Require().True(ts.applySelection(gatewayID, false, true, keys...), "the apply was not recorded")

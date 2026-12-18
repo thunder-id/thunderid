@@ -28,7 +28,7 @@ export interface SessionItemProps {
 function DetailField({label, children}: {label: string; children: ReactNode}): JSX.Element {
   return (
     <Box sx={{minWidth: 0, wordBreak: 'break-word'}}>
-      <Typography variant="caption" color="text.secondary" component="div" sx={{mb: 0.5}}>
+      <Typography variant="caption" component="div" sx={{color: 'text.secondary', mb: 0.5}}>
         {label}
       </Typography>
       {children}
@@ -124,7 +124,7 @@ function LastActive({session, showSubject}: {session: Session; showSubject: bool
 
   // No UTC tooltip here: the line is inside the card's button, so it can't take focus. The details have it.
   return (
-    <Typography variant="caption" color="text.secondary" component="div" noWrap>
+    <Typography variant="caption" component="div" noWrap sx={{color: 'text.secondary'}}>
       {showSubject
         ? t('item.userLastActive', '{{user}}, last active {{time}}', {
             user: session.subjectDisplayName ?? session.subjectId,
@@ -168,12 +168,12 @@ export default function SessionItem({
       plain(value)
     );
   const note = (text: string): JSX.Element => (
-    <Typography variant="caption" color="text.secondary" component="div">
+    <Typography variant="caption" component="div" sx={{color: 'text.secondary'}}>
       {text}
     </Typography>
   );
   const platform = (value: string, icon: ReactNode): ReactNode => (
-    <Stack direction="row" spacing={1} alignItems="center">
+    <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
       <Box sx={{display: 'flex', color: 'text.secondary'}}>{icon}</Box>
       <Typography variant="body2">{value}</Typography>
     </Stack>
@@ -213,7 +213,7 @@ export default function SessionItem({
             '&:hover': {bgcolor: 'action.hover'},
           }}
         >
-          <Stack direction="row" spacing={3} alignItems="center" sx={{minWidth: 0}}>
+          <Stack direction="row" spacing={3} sx={{alignItems: 'center', minWidth: 0}}>
             <DeviceAvatar os={os} browser={browser} app={app} />
             <Box sx={{minWidth: 0}}>
               <Typography variant="subtitle2" noWrap>
@@ -247,11 +247,11 @@ export default function SessionItem({
           >
             <DetailField label={app ? t('details.device', 'Device') : t('details.osAndBrowser', 'OS and browser')}>
               {deviceParts.length > 0 ? (
-                <Stack direction="row" alignItems="center" flexWrap="wrap" columnGap={1} rowGap={0.5}>
+                <Stack direction="row" sx={{alignItems: 'center', flexWrap: 'wrap', columnGap: 1, rowGap: 0.5}}>
                   {deviceParts.map(({key, label, icon}, index) => (
-                    <Stack key={key} direction="row" alignItems="center" columnGap={1}>
+                    <Stack key={key} direction="row" sx={{alignItems: 'center', columnGap: 1}}>
                       {index > 0 && (
-                        <Typography variant="body2" color="text.disabled" aria-hidden>
+                        <Typography variant="body2" aria-hidden sx={{color: 'text.disabled'}}>
                           ·
                         </Typography>
                       )}

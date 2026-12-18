@@ -340,7 +340,7 @@ func (ts *SessionAPITestSuite) TestSSOJoinListsBothApplications() {
 // as an agent, names by the agent type's display attribute and shows with the agent's logo.
 func (ts *SessionAPITestSuite) TestSSOJoinListsDelegatedAgent() {
 	userID := ts.createUser("session_api_agent_user")
-	agentID := ts.createDelegatedAgent()
+	agentID := ts.createDelegatedAgent(agentClientID)
 
 	client := ts.newSessionClient()
 	tokens := ts.signIn(client, "session_api_agent_user", "openid", "agent_1")

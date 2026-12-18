@@ -151,14 +151,14 @@ function VariablesProperties({resource, onChange}: VariablesPropertiesPropsInter
     save(variables.map((variable: FlowVariableDefinition, i: number) => (i === index ? definition : variable)));
 
   return (
-    <Stack gap={2} data-testid="variables-properties">
+    <Stack data-testid="variables-properties" sx={{gap: 2}}>
       <FormLabel>{t('flows:core.variables.properties.title', 'Variables')}</FormLabel>
       {variables.length === 0 ? (
-        <Typography variant="body2" color="text.secondary" data-testid="variables-empty">
+        <Typography variant="body2" data-testid="variables-empty" sx={{color: 'text.secondary'}}>
           {t('flows:core.variables.properties.empty', 'This node declares no variables yet. Add one to start.')}
         </Typography>
       ) : (
-        <Stack gap={1} data-testid="variables-list">
+        <Stack data-testid="variables-list" sx={{gap: 1}}>
           {variables.map((variable: FlowVariableDefinition, position: number) => {
             const isOpen: boolean = position === index;
             return (
@@ -175,8 +175,8 @@ function VariablesProperties({resource, onChange}: VariablesPropertiesPropsInter
               >
                 <Stack
                   direction="row"
-                  alignItems="center"
                   sx={{
+                    alignItems: 'center',
                     bgcolor: isOpen ? 'action.selected' : 'transparent',
                     '&:hover': {bgcolor: 'action.hover'},
                   }}
@@ -197,11 +197,16 @@ function VariablesProperties({resource, onChange}: VariablesPropertiesPropsInter
                     }}
                   >
                     {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                    <Box flex={1} minWidth={0}>
-                      <Typography variant="body2" component="span" noWrap display="block">
+                    <Box sx={{flex: 1, minWidth: 0}}>
+                      <Typography variant="body2" component="span" noWrap sx={{display: 'block'}}>
                         {variable.label ?? variable.identifier}
                       </Typography>
-                      <Typography variant="caption" component="span" color="text.secondary" noWrap display="block">
+                      <Typography
+                        variant="caption"
+                        component="span"
+                        noWrap
+                        sx={{color: 'text.secondary', display: 'block'}}
+                      >
                         {variable.identifier}
                       </Typography>
                     </Box>
@@ -235,7 +240,7 @@ function VariablesProperties({resource, onChange}: VariablesPropertiesPropsInter
         </Stack>
       )}
       {connectionsError && <ConnectionsLoadError error={connectionsError} onRetry={refetchConnections} />}
-      <Stack gap={1}>
+      <Stack sx={{gap: 1}}>
         <Button fullWidth variant="outlined" startIcon={<Plus size={16} />} onClick={add} data-testid="variables-add">
           {t('common:actions.add', 'Add')}
         </Button>

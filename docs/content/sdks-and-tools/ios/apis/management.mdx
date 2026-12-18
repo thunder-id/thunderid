@@ -86,6 +86,12 @@ showOnce(result.clientSecret)
 
 A `ManagedUser` is a user record on the server, with `id`, `ouId`, `type`, `attributes`, and the resolved `display` value. It is a different type from `User`, which describes the signed-in user.
 
+An agent's `owner` is an `AgentOwner`: the owner's `id`, `idType` for what the `id` holds (`.uuid`, `.email`, or `.mobile`, where `nil` reads as `.uuid`), and `isLocal` for whether the owner is a user of this deployment (`nil` reads as `true`). An agent's `kind` is set when it is created and never changes. A `nil` kind marks an ordinary agent, and `AgentKind.personal` (`personal-assistant`) marks a personal agent, which acts only for its owner. To create one, set `CreateAgentRequest.kind` to `.personal` and name a local user as `owner`. The server defaults `loginConsent.alwaysPrompt` to `true` for a personal agent, and to `false` otherwise.
+
+`Agent` and `BasicAgent` carry the agent's `status`. A personal agent can be suspended by more than the organization, and each party lifts only its own suspension. `status.details.appliedBy` lists who holds each suspension in force: `.organization`, `.owner`, or `.cascade` for one carried from the owner's own suspended account. `status.suspendedBy` reads it, and is empty unless the agent is suspended.
+
+`AccountLifecycleAction.available(for:status:configuredFlows:appliedBy:)` takes `appliedBy`, so for an agent that only other parties hold suspended it offers the organization's Suspend instead of Unsuspend. A suspension that names no party reads as the organization's. For the owner's side, see [Personal Agents](../thunderid-client#personal-agents).
+
 ## Flows and Connections
 
 `client.flows` and `client.connections` read the flows and connections an organization unit works with. Pass `ouId` to scope a request to one organization unit, which is what a delegated admin needs.

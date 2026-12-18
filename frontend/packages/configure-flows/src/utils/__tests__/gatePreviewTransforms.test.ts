@@ -70,7 +70,13 @@ describe('resolveTemplatesDeep', () => {
 
 describe('withDerivedEventTypes', () => {
   const makeAction = (overrides: Record<string, unknown> = {}): PreviewComponent =>
-    ({id: 'action_001', type: 'ACTION', category: 'ACTION', label: 'Continue', ...overrides}) as PreviewComponent;
+    ({
+      id: 'action_001',
+      type: 'ACTION',
+      category: 'ACTION',
+      label: 'Continue',
+      ...overrides,
+    }) as PreviewComponent;
 
   it('should derive TRIGGER for actions without a button type', () => {
     const [block] = withDerivedEventTypes([

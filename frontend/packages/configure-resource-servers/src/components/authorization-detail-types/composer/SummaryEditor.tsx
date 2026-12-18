@@ -156,7 +156,7 @@ export default function SummaryEditor({
       </Stack>
       {paths.length > 0 && (
         <Box>
-          <Typography variant="caption" color="text.secondary" component="div" sx={{mb: 0.75}}>
+          <Typography variant="caption" component="div" sx={{color: 'text.secondary', mb: 0.75}}>
             {t('authorizationDetailTypes:consent.insert', 'Insert a field:')}
           </Typography>
           <Box sx={{display: 'flex', gap: 0.75, flexWrap: 'wrap'}}>
@@ -175,7 +175,7 @@ export default function SummaryEditor({
         </Box>
       )}
       {!template.trim() && (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{color: 'text.secondary'}}>
           {t(
             'authorizationDetailTypes:consent.noSummary',
             'Without a summary, the consent screen shows the type identifier, {{type}}.',

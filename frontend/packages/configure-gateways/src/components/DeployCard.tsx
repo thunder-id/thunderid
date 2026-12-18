@@ -37,7 +37,7 @@ export default function DeployCard({
         <Box sx={{p: 2.5}}>
           <Typography variant="h6">{title}</Typography>
           {description && (
-            <Typography variant="body2" color="text.secondary" sx={{mt: 0.5}}>
+            <Typography variant="body2" sx={{color: 'text.secondary', mt: 0.5}}>
               {description}
             </Typography>
           )}

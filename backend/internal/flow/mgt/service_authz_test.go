@@ -239,6 +239,22 @@ func (s *FlowAuthzTestSuite) TestListFlows_OwnOUOnly() {
 	s.store.AssertNotCalled(s.T(), "ListFlows", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
+func (s *FlowAuthzTestSuite) TestListOrganizationFlows_OwnOUOnlyKeepsProjectFlows() {
+	s.service.projectValidator = newProjectOUValidatorMock(s.T())
+	expectOwnOUOnly(s.authz, security.ActionListFlows)
+	s.store.EXPECT().ListFlowsByOU(mock.Anything, authzOwnOU, defaultPageSize, 0, "").
+		Return([]BasicFlowDefinition{{ID: "flow-own", OUID: authzOwnOU, ProjectID: "project-1"}}, 1, nil)
+	s.sharing.EXPECT().ListVisibleResourceIDs(mock.Anything, FlowSharingType, authzOwnOU).
+		Return([]string{}, nil)
+
+	resp, svcErr := s.service.ListOrganizationFlows(context.Background(), 0, 0, "", false)
+	s.Require().Nil(svcErr)
+	s.Require().Len(resp.Flows, 1)
+	s.Equal("flow-own", resp.Flows[0].ID)
+	s.store.AssertNotCalled(s.T(), "ListFlowsOutsideProjects", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything)
+}
+
 func (s *FlowAuthzTestSuite) TestListFlowsForOU_OtherOU() {
 	expectOwnOUOnly(s.authz, security.ActionListFlows)
 	resp, svcErr := s.service.ListFlowsForOU(context.Background(), authzOtherOU, "", 10, 0)

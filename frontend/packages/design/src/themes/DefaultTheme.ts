@@ -28,6 +28,12 @@ const TYPOGRAPHY_VARIANTS = [
  * Features: Electric blue primary, indigo secondary, deep purple dark backgrounds with ambient glow
  * Evokes intelligence, creativity, and cutting-edge AI aesthetics
  */
+/**
+ * Oxygen's own Button variants, such as its `gradient` colour. ThunderID's theme keeps them, as a theme's variants
+ * replace the base theme's. Typed here, as their inferred type is internal to MUI and the theme's type can't name it.
+ */
+const oxygenButtonVariants: unknown[] = OxygenTheme.components?.MuiButton?.variants ?? [];
+
 export const DefaultThemeConfig = {
   colorSchemes: {
     light: {
@@ -279,76 +285,6 @@ export const DefaultThemeConfig = {
             marginRight: '0',
           },
         },
-        contained: ({ownerState}: {theme: OxygenThemeType; ownerState: {color?: string}}) => {
-          if (ownerState.color && ownerState.color !== 'primary') {
-            return {};
-          }
-
-          return {
-            color: '#ffffff',
-            background: 'inherit',
-            '&:hover': {
-              background: 'inherit',
-            },
-          };
-        },
-        // Oxygen fills contained primary with solid primary.main, and white on #3688FF misses WCAG AA contrast.
-        // ThunderID's buttons keep the blue gradient they had before Oxygen 0.27, with a white label throughout.
-        containedPrimary: ({theme}: {theme: OxygenThemeType}) => ({
-          backgroundImage: theme.gradient.primary,
-          color: '#ffffff',
-          '&:hover, &.Mui-focusVisible, &:active': {
-            backgroundImage: theme.gradient.primary,
-            color: '#ffffff',
-          },
-          // Disabled keeps Oxygen's flat disabled fill.
-          '&.Mui-disabled': {
-            backgroundImage: 'none',
-          },
-        }),
-        containedSecondary: ({theme}: {theme: OxygenThemeType}) => ({
-          '&:hover': {
-            backgroundColor: theme.vars.palette.secondary.dark,
-          },
-        }),
-        outlined: ({theme, ownerState}: {theme: OxygenThemeType; ownerState: {color?: string}}) => {
-          if (ownerState.color && ownerState.color !== 'primary') {
-            return {};
-          }
-
-          return {
-            color: theme.vars.palette.primary.main,
-            borderColor: theme.vars.palette.primary.main,
-            '&:hover': {
-              backgroundColor: `rgba(${theme.vars.palette.primary.mainChannel} / 0.06)`,
-              borderColor: theme.vars.palette.primary.main,
-              color: theme.vars.palette.primary.main,
-            },
-          };
-        },
-        // Oxygen's outlinedPrimary outranks `outlined` and presses to its orange, so it is replaced with ThunderID's.
-        outlinedPrimary: ({theme}: {theme: OxygenThemeType}) => ({
-          color: theme.vars.palette.primary.main,
-          borderColor: theme.vars.palette.primary.main,
-          '&:hover, &.Mui-focusVisible': {
-            backgroundColor: `rgba(${theme.vars.palette.primary.mainChannel} / 0.06)`,
-            borderColor: theme.vars.palette.primary.main,
-            color: theme.vars.palette.primary.main,
-          },
-          '&:active': {
-            backgroundColor: `rgba(${theme.vars.palette.primary.mainChannel} / 0.12)`,
-            borderColor: theme.vars.palette.primary.dark,
-            color: theme.vars.palette.primary.main,
-          },
-        }),
-        outlinedSecondary: ({theme}: {theme: OxygenThemeType}) => ({
-          color: theme.vars.palette.secondary.main,
-          borderColor: theme.vars.palette.secondary.main,
-          '&:hover': {
-            backgroundColor: `rgba(${theme.vars.palette.secondary.mainChannel} / 0.06)`,
-            borderColor: theme.vars.palette.secondary.main,
-          },
-        }),
         text: ({theme}: {theme: OxygenThemeType}) => ({
           color: theme.vars.palette.text.primary,
           '&:hover': {
@@ -356,13 +292,88 @@ export const DefaultThemeConfig = {
             color: theme.vars.palette.text.primary,
           },
         }),
-        textSecondary: ({theme}: {theme: OxygenThemeType}) => ({
-          color: theme.vars.palette.secondary.main,
-          '&:hover': {
-            backgroundColor: `rgba(${theme.vars.palette.secondary.mainChannel} / 0.06)`,
-          },
-        }),
       },
+      // MUI v9 no longer applies combined keys such as `containedPrimary`, and Oxygen styles each variant and colour
+      // pair in its own variants, which outrank the overrides above. So ThunderID's pairs follow Oxygen's here: the
+      // theme merge replaces arrays, so Oxygen's variants (such as its `gradient` colour) are kept first, and the
+      // later of two matching variants wins.
+      variants: [
+        ...oxygenButtonVariants,
+        // Oxygen fills contained primary with solid primary.main, and white on #3688FF misses WCAG AA contrast.
+        // ThunderID's buttons keep the blue gradient they had before Oxygen 0.27, with a white label throughout.
+        {
+          props: {variant: 'contained', color: 'primary'},
+          style: ({theme}: {theme: OxygenThemeType}) => ({
+            backgroundImage: theme.gradient.primary,
+            color: '#ffffff',
+            '&:hover, &.Mui-focusVisible, &:active': {
+              backgroundImage: theme.gradient.primary,
+              color: '#ffffff',
+            },
+            // Disabled keeps Oxygen's flat disabled fill.
+            '&.Mui-disabled': {
+              backgroundImage: 'none',
+            },
+          }),
+        },
+        {
+          props: {variant: 'contained', color: 'secondary'},
+          style: ({theme}: {theme: OxygenThemeType}) => ({
+            '&:hover': {
+              backgroundColor: theme.vars.palette.secondary.dark,
+            },
+          }),
+        },
+        // Oxygen's outlined primary presses to its orange, so it is replaced with ThunderID's.
+        {
+          props: {variant: 'outlined', color: 'primary'},
+          style: ({theme}: {theme: OxygenThemeType}) => ({
+            color: theme.vars.palette.primary.main,
+            borderColor: theme.vars.palette.primary.main,
+            '&:hover, &.Mui-focusVisible': {
+              backgroundColor: `rgba(${theme.vars.palette.primary.mainChannel} / 0.06)`,
+              borderColor: theme.vars.palette.primary.main,
+              color: theme.vars.palette.primary.main,
+            },
+            '&:active': {
+              backgroundColor: `rgba(${theme.vars.palette.primary.mainChannel} / 0.12)`,
+              borderColor: theme.vars.palette.primary.dark,
+              color: theme.vars.palette.primary.main,
+            },
+          }),
+        },
+        {
+          props: {variant: 'outlined', color: 'secondary'},
+          style: ({theme}: {theme: OxygenThemeType}) => ({
+            color: theme.vars.palette.secondary.main,
+            borderColor: theme.vars.palette.secondary.main,
+            '&:hover': {
+              backgroundColor: `rgba(${theme.vars.palette.secondary.mainChannel} / 0.06)`,
+              borderColor: theme.vars.palette.secondary.main,
+            },
+          }),
+        },
+        // Text buttons read as text, as the `text` override above has them, not in Oxygen's link colours.
+        {
+          props: {variant: 'text', color: 'primary'},
+          style: ({theme}: {theme: OxygenThemeType}) => ({
+            color: theme.vars.palette.text.primary,
+            '&:hover, &.Mui-focusVisible': {
+              backgroundColor: `rgba(${theme.vars.palette.primary.mainChannel} / 0.06)`,
+              color: theme.vars.palette.text.primary,
+            },
+          }),
+        },
+        {
+          props: {variant: 'text', color: 'secondary'},
+          style: ({theme}: {theme: OxygenThemeType}) => ({
+            color: theme.vars.palette.secondary.main,
+            '&:hover': {
+              backgroundColor: `rgba(${theme.vars.palette.secondary.mainChannel} / 0.06)`,
+            },
+          }),
+        },
+      ],
     },
     // Oxygen's Fab hovers and presses to its orange; ThunderID's blues take their place.
     MuiFab: {

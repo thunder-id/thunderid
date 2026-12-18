@@ -35,6 +35,7 @@ type User struct {
 	Display     string          `json:"display,omitempty"`
 	Attributes  json.RawMessage `json:"attributes"`
 	IsOwnedByOU *bool           `json:"isOwnedByOU,omitempty"`
+	ProjectID   string          `json:"projectId,omitempty"`
 }
 
 // VerifiedAttribute is one entry of a user response's verifiedAttributes.
@@ -54,6 +55,7 @@ type Application struct {
 	IsRecoveryFlowEnabled     bool                     `json:"isRecoveryFlowEnabled,omitempty"`
 	AuthFlowID                string                   `json:"authFlowId,omitempty"`
 	DeviceGrantFlowID         string                   `json:"deviceGrantFlowId,omitempty"`
+	CIBAFlowID                string                   `json:"cibaFlowId,omitempty"`
 	RegistrationFlowID        string                   `json:"registrationFlowId,omitempty"`
 	RecoveryFlowID            string                   `json:"recoveryFlowId,omitempty"`
 	SignOutFlowID             string                   `json:"signOutFlowId,omitempty"`
@@ -580,6 +582,7 @@ type Agent struct {
 	LoginConsent              *LoginConsent            `json:"loginConsent,omitempty"`
 	InboundAuthConfig         []AgentInboundAuthConfig `json:"inboundAuthConfig,omitempty"`
 	DeviceGrantFlowID         string                   `json:"deviceGrantFlowId,omitempty"`
+	CIBAFlowID                string                   `json:"cibaFlowId,omitempty"`
 	Delegated                 bool                     `json:"delegated,omitempty"`
 
 	Kind string `json:"kind,omitempty"`
@@ -648,26 +651,37 @@ type CredentialConfiguration struct {
 
 // PresentationDefinition is the request body for the OpenID4VP presentation
 // definition management API. Handle is the definition_id used on initiate and
-// the DCQL credential id; VCT and OUID are required.
+// the DCQL credential id; VCT and OUID are required. TrustedIssuers holds the IDs
+// of the credential issuer connections the definition trusts.
 type PresentationDefinition struct {
-	Handle             string              `json:"handle"`
-	OUID               string              `json:"ouId,omitempty"`
-	ProjectID          string              `json:"projectId,omitempty"`
-	Name               string              `json:"name,omitempty"`
-	Description        string              `json:"description,omitempty"`
-	VCT                string              `json:"vct"`
-	Format             string              `json:"format,omitempty"`
-	RequestedClaims    []string            `json:"requestedClaims,omitempty"`
-	MandatoryClaims    []string            `json:"mandatoryClaims,omitempty"`
-	OptionalClaims     []string            `json:"optionalClaims,omitempty"`
-	ClaimValues        map[string][]string `json:"claimValues,omitempty"`
-	TrustedAuthorities []TrustedAuthority  `json:"trustedAuthorities,omitempty"`
-	SubjectClaim       string              `json:"subjectClaim,omitempty"`
+	Handle          string              `json:"handle"`
+	OUID            string              `json:"ouId,omitempty"`
+	ProjectID       string              `json:"projectId,omitempty"`
+	Name            string              `json:"name,omitempty"`
+	Description     string              `json:"description,omitempty"`
+	VCT             string              `json:"vct"`
+	Format          string              `json:"format,omitempty"`
+	RequestedClaims []string            `json:"requestedClaims,omitempty"`
+	MandatoryClaims []string            `json:"mandatoryClaims,omitempty"`
+	OptionalClaims  []string            `json:"optionalClaims,omitempty"`
+	ClaimValues     map[string][]string `json:"claimValues,omitempty"`
+	TrustedIssuers  []string            `json:"trustedIssuers,omitempty"`
 }
 
-// TrustedAuthority is a trusted issuer certificate supplied on a presentation definition
-// request. On update, an entry with only a name keeps the certificate stored under that name.
-type TrustedAuthority struct {
+// VCIssuerConnection is the request body of the /connections/vc-issuer API. On update, a trusted
+// certificate with only a name keeps the certificate stored under that name.
+type VCIssuerConnection struct {
+	Name                   string               `json:"name"`
+	Description            string               `json:"description,omitempty"`
+	OUID                   string               `json:"ouId,omitempty"`
+	CredentialIssuer       string               `json:"credentialIssuer"`
+	TrustedCertificates    []TrustedCertificate `json:"trustedCertificates"`
+	SubjectClaim           string               `json:"subjectClaim"`
+	AttributeConfiguration map[string]any       `json:"attributeConfiguration,omitempty"`
+}
+
+// TrustedCertificate is a named issuer certificate of a credential issuer connection.
+type TrustedCertificate struct {
 	Name        string `json:"name"`
 	Certificate string `json:"certificate,omitempty"`
 }
@@ -755,4 +769,7 @@ type CapabilitiesResponse struct {
 		OUID string `json:"ouId"`
 	} `json:"scope"`
 	Resources map[string]map[string]bool `json:"resources"`
+	Projects  struct {
+		Required bool `json:"required"`
+	} `json:"projects"`
 }

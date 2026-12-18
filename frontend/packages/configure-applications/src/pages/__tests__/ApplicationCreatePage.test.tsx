@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import userEvent from '@testing-library/user-event';
-import {ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import type {Theme} from '@thunderid/design';
 import {fireEvent, render, screen, waitFor, within} from '@thunderid/test-utils';
 import type {JSX} from 'react';
@@ -207,15 +207,20 @@ vi.mock('../../utils/getConfigurationTypeFromTemplate', () => ({
   default: vi.fn(() => 'URL'),
 }));
 
-const {mockUseHasMultipleOUs, mockUseGetOrganizationUnit} = vi.hoisted(() => ({
+const {mockUseHasMultipleOUs, mockUseGetOrganizationUnit, mockUseGetOrganizationUnits} = vi.hoisted(() => ({
   mockUseHasMultipleOUs: vi.fn(),
   mockUseGetOrganizationUnit: vi.fn(),
+  // The placement listing names the system organization unit the deployment configures first.
+  mockUseGetOrganizationUnits: vi.fn(() => ({
+    data: {organizationUnits: [{id: 'configured-system-ou', handle: 'default', name: 'Default', isSystem: true}]},
+  })),
 }));
 
 vi.mock('@thunderid/configure-organization-units', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/configure-organization-units')>()),
   useHasMultipleOUs: mockUseHasMultipleOUs,
   useGetOrganizationUnit: mockUseGetOrganizationUnit,
+  useGetOrganizationUnits: mockUseGetOrganizationUnits,
   OrganizationUnitPickerScreen: ({
     value,
     projectId = undefined,
@@ -537,6 +542,22 @@ function TemplateSeeder(): JSX.Element {
         }
       >
         Seed Sign-In and Design OU Default
+      </button>
+      <button
+        type="button"
+        data-testid="seed-ou-default-sign-in-and-sign-out"
+        onClick={() =>
+          setOuDefaults({
+            [OrganizationUnitDefaultItem.SIGN_IN]: true,
+            [OrganizationUnitDefaultItem.SIGN_UP]: false,
+            [OrganizationUnitDefaultItem.RECOVERY]: false,
+            [OrganizationUnitDefaultItem.SIGN_OUT]: true,
+            [OrganizationUnitDefaultItem.THEME]: false,
+            [OrganizationUnitDefaultItem.LAYOUT]: false,
+          })
+        }
+      >
+        Seed Sign-In and Sign-Out OU Default
       </button>
       <button
         type="button"
@@ -889,6 +910,33 @@ describe('ApplicationCreatePage', () => {
       expect(screen.queryByTestId('application-configure-name')).not.toBeInTheDocument();
     });
 
+    // A failed lookup says nothing about how many organization units exist, so the wizard neither skips the
+    // step nor creates the application without one.
+    it('stays on the organization unit step and offers a retry when the organization units cannot be loaded', async () => {
+      const mockRefetch = vi.fn();
+      mockUseHasMultipleOUs.mockReturnValue({
+        hasMultipleOUs: false,
+        isLoading: false,
+        isError: true,
+        error: new Error('Boom'),
+        refetch: mockRefetch,
+        ouList: [{id: 'ou-1', name: 'Default'}],
+      });
+
+      renderWithProviders();
+
+      expect(screen.getByText('The organization units could not be loaded.')).toBeInTheDocument();
+      expect(screen.queryByText('Boom')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ou-picker-screen')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('application-configure-name')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', {name: 'Refresh'}));
+      expect(mockRefetch).toHaveBeenCalledTimes(1);
+
+      await user.click(screen.getByRole('button', {name: 'Cancel'}));
+      expect(mockNavigate).toHaveBeenCalledWith('/applications');
+    });
+
     it('does not show the picker when only one organization unit exists', () => {
       mockUseHasMultipleOUs.mockReturnValue({
         hasMultipleOUs: false,
@@ -1171,9 +1219,9 @@ describe('ApplicationCreatePage', () => {
   });
 
   describe('Inside a project', () => {
-    const renderInProject = () =>
+    const renderInProject = (project: {id: string; managedTypes?: string[]} = {id: 'project-1'}) =>
       render(
-        <ProjectScopeProvider project={{id: 'project-1'}}>
+        <ProjectScopeProvider project={project}>
           <ApplicationCreateProvider>
             <ApplicationCreatePage />
             <TemplateSeeder />
@@ -1215,7 +1263,7 @@ describe('ApplicationCreatePage', () => {
       expect(screen.getByTestId('application-configure-name')).toBeInTheDocument();
     });
 
-    it("asks for one of the project's organization units when the project has any", () => {
+    it('asks for an organization unit when there is more than one', () => {
       mockProjectOus();
 
       renderInProject();
@@ -1253,7 +1301,10 @@ describe('ApplicationCreatePage', () => {
       expect(request).toMatchObject({projectId: 'project-1', ouId: 'ou-1'});
     });
 
-    it('creates the generated sign-in flow in the project when the project has no organization units', async () => {
+    const generateFlowInProject = async (project?: {
+      id: string;
+      managedTypes?: string[];
+    }): Promise<Record<string, unknown>> => {
       mockCreateFlow.mockImplementation((_data, {onSuccess}: {onSuccess: (flow: unknown) => void}) => {
         onSuccess({id: 'generated-flow-id', name: 'Generated Flow', handle: 'generated-flow'});
       });
@@ -1282,7 +1333,7 @@ describe('ApplicationCreatePage', () => {
         },
       );
 
-      renderInProject();
+      renderInProject(project);
       await user.type(screen.getByTestId('app-name-input'), 'My App');
       await user.click(screen.getByRole('button', {name: /continue/i}));
       await waitFor(() => {
@@ -1306,10 +1357,39 @@ describe('ApplicationCreatePage', () => {
         expect(mockCreateFlow).toHaveBeenCalled();
       });
       const flowRequest = mockCreateFlow.mock.calls[0][0] as Record<string, unknown>;
+      vi.mocked(ConfigureSignInOptionsModule.default).mockImplementation(DefaultConfigureSignInOptionsImpl);
+      return flowRequest;
+    };
+
+    it('creates the generated sign-in flow in the project when the project has no organization units', async () => {
+      const flowRequest = await generateFlowInProject();
       expect(flowRequest.projectId).toBe('project-1');
       expect(flowRequest).not.toHaveProperty('ouId');
+    });
 
-      vi.mocked(ConfigureSignInOptionsModule.default).mockImplementation(DefaultConfigureSignInOptionsImpl);
+    it("creates the generated sign-in flow in the organization's system unit when the project does not manage flows", async () => {
+      const flowRequest = await generateFlowInProject({id: 'project-1', managedTypes: ['app']});
+      expect(flowRequest).not.toHaveProperty('projectId');
+      expect(flowRequest.ouId).toBe('configured-system-ou');
+      expect(mockUseGetOrganizationUnits).toHaveBeenCalledWith(
+        expect.objectContaining({projectId: 'project-1', placement: true}),
+        true,
+      );
+    });
+
+    it('shows a failed read of the organization unit for the sign-in flow, with a retry', async () => {
+      const refetch = vi.fn().mockResolvedValue(undefined);
+      const original = mockUseGetOrganizationUnits.getMockImplementation();
+      mockUseGetOrganizationUnits.mockImplementation(
+        () => ({isLoading: false, data: undefined, error: new Error('forbidden'), refetch}) as never,
+      );
+      try {
+        renderInProject({id: 'project-1', managedTypes: ['app']});
+        await user.click(screen.getByRole('button', {name: /refresh/i}));
+        expect(refetch).toHaveBeenCalled();
+      } finally {
+        if (original) mockUseGetOrganizationUnits.mockImplementation(original);
+      }
     });
 
     it('creates the application with the project alone', async () => {
@@ -1738,6 +1818,39 @@ describe('ApplicationCreatePage', () => {
         expect(mockCreateApplication).toHaveBeenCalled();
       });
       expect((mockCreateApplication.mock.calls[0][0] as Application).type).toBe('fullstack');
+    });
+  });
+
+  describe('Organization Unit Defaults (create payload)', () => {
+    it("should send the organization unit's sign-out flow without an isSignOutFlowEnabled field", async () => {
+      mockUseGetOrganizationUnit.mockReturnValue({
+        data: {id: 'ou-1', authFlowId: 'auth-flow-1', signOutFlowId: 'signout-flow-1', isSignOutFlowEnabled: true},
+        isLoading: false,
+      });
+      renderWithProviders();
+
+      await user.click(screen.getByTestId('select-browser-platform'));
+      await user.click(screen.getByTestId('seed-ou-default-sign-in-and-sign-out'));
+      await user.type(screen.getByTestId('app-name-input'), 'My App');
+      // DETAILS → DESIGN (SECURITY is skipped)
+      await user.click(screen.getByRole('button', {name: /continue/i}));
+      await waitFor(() => {
+        expect(screen.getByTestId('application-configure-design')).toBeInTheDocument();
+      });
+      // DESIGN → CONFIGURE
+      await user.click(screen.getByRole('button', {name: /continue/i}));
+      await waitFor(() => {
+        expect(screen.getByTestId('application-configure-details')).toBeInTheDocument();
+      });
+      // CONFIGURE → create
+      await user.click(screen.getByTestId('application-wizard-next-button'));
+
+      await waitFor(() => {
+        expect(mockCreateApplication).toHaveBeenCalled();
+      });
+      const payload = mockCreateApplication.mock.calls[0][0] as Record<string, unknown>;
+      expect(payload['signOutFlowId']).toBe('signout-flow-1');
+      expect(payload).not.toHaveProperty('isSignOutFlowEnabled');
     });
   });
 
@@ -3428,7 +3541,7 @@ describe('ApplicationCreatePage', () => {
       renderWithProviders();
       await selectMcpClientTemplateAndName();
 
-      expect(screen.getByRole('checkbox', {name: 'Confidential client'})).not.toBeChecked();
+      expect(screen.getByRole('switch', {name: 'Confidential client'})).not.toBeChecked();
     });
 
     it('should submit a confidential user-delegated oauth2 config when the confidential client switch is on', async () => {
@@ -3439,7 +3552,7 @@ describe('ApplicationCreatePage', () => {
       renderWithProviders();
       await selectMcpClientTemplateAndName();
 
-      await user.click(screen.getByRole('checkbox', {name: 'Confidential client'}));
+      await user.click(screen.getByRole('switch', {name: 'Confidential client'}));
       await user.type(
         screen.getByPlaceholderText('http://localhost:8080/callback'),
         'https://agent.example.com/oauth/cb',
@@ -3485,7 +3598,7 @@ describe('ApplicationCreatePage', () => {
       renderWithProviders();
       await selectMcpClientTemplateAndName();
 
-      await user.click(screen.getByRole('checkbox', {name: 'Confidential client'}));
+      await user.click(screen.getByRole('switch', {name: 'Confidential client'}));
       await user.type(
         screen.getByPlaceholderText('http://localhost:8080/callback'),
         'https://agent.example.com/oauth/cb',

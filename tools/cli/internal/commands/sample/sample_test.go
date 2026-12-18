@@ -4,7 +4,14 @@
 package sample
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
+	"math/big"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -231,6 +238,116 @@ func TestSetSkyPassIssuerCertificate(t *testing.T) {
 	}
 }
 
+// SKYPASS_CREDENTIAL_ISSUER follows a public https URI SAN of the signing certificate and otherwise the
+// started port, signing the certificate again when it does not name that port, and leaves an
+// operator-set value alone.
+func TestSetSkyPassCredentialIssuer(t *testing.T) {
+	root := t.TempDir()
+	certDir := filepath.Join(root, "config", "certs")
+	if err := os.MkdirAll(certDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	certPath := filepath.Join(certDir, "ecdsa-signing.cert")
+	writeCert := func(pkcs8 bool, uris ...*url.URL) []byte {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatalf("key: %v", err)
+		}
+		tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), URIs: uris, DNSNames: []string{"localhost"},
+			NotAfter: time.Now().Add(time.Hour)}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+		if err != nil {
+			t.Fatalf("cert: %v", err)
+		}
+		keyBlock := &pem.Block{Type: "EC PRIVATE KEY"}
+		if pkcs8 {
+			keyBlock.Type = "PRIVATE KEY"
+			keyBlock.Bytes, err = x509.MarshalPKCS8PrivateKey(key)
+		} else {
+			keyBlock.Bytes, err = x509.MarshalECPrivateKey(key)
+		}
+		if err != nil {
+			t.Fatalf("marshal key: %v", err)
+		}
+		data := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+		if err := os.WriteFile(certPath, data, 0o644); err != nil {
+			t.Fatalf("write cert: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(certDir, "ecdsa-signing.key"), pem.EncodeToMemory(keyBlock),
+			0o600); err != nil {
+			t.Fatalf("write key: %v", err)
+		}
+		return data
+	}
+	readCert := func() *x509.Certificate {
+		data, err := os.ReadFile(certPath)
+		if err != nil {
+			t.Fatalf("read cert: %v", err)
+		}
+		block, _ := pem.Decode(data)
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			t.Fatalf("parse cert: %v", err)
+		}
+		return cert
+	}
+	unchanged := func(want []byte) {
+		if got, _ := os.ReadFile(certPath); string(got) != string(want) {
+			t.Errorf("certificate rewritten although it names the issuer")
+		}
+	}
+	const key = "SKYPASS_CREDENTIAL_ISSUER"
+	run := func(initial string) string {
+		vars := map[string]string{key: initial}
+		if err := setSkyPassCredentialIssuer(vars, root, 9443); err != nil {
+			t.Fatalf("setSkyPassCredentialIssuer: %v", err)
+		}
+		return vars[key]
+	}
+
+	cert := writeCert(false, &url.URL{Scheme: "https", Host: "idp.example.com:8443"})
+	if got := run("https://localhost:8090"); got != "https://idp.example.com:8443" {
+		t.Errorf("public SAN issuer = %q", got)
+	}
+	unchanged(cert)
+	if got := run("https://operator.example.com"); got != "https://operator.example.com" {
+		t.Errorf("operator value overwritten: %q", got)
+	}
+
+	cert = writeCert(false, &url.URL{Scheme: "https", Host: "localhost:9443", Path: "/"})
+	if got := run(""); got != "https://localhost:9443" {
+		t.Errorf("SAN with a lone slash = %q", got)
+	}
+	unchanged(cert)
+
+	// Setup named 8090, and the REPL moved the server to 9443: the certificate is signed again for 9443.
+	for _, pkcs8 := range []bool{false, true} {
+		for _, uris := range [][]*url.URL{{{Scheme: "https", Host: "localhost:8090"}}, nil} {
+			writeCert(pkcs8, uris...)
+			before := readCert()
+			if got := run("https://localhost:8090"); got != "https://localhost:9443" {
+				t.Errorf("moved port issuer = %q", got)
+			}
+			after := readCert()
+			if len(after.URIs) != 1 || after.URIs[0].String() != "https://localhost:9443" {
+				t.Errorf("re-signed URIs = %v", after.URIs)
+			}
+			if !slices.Equal(after.DNSNames, before.DNSNames) ||
+				!after.PublicKey.(*ecdsa.PublicKey).Equal(before.PublicKey) {
+				t.Errorf("re-signing changed more than the URI SAN")
+			}
+			if err := after.CheckSignature(after.SignatureAlgorithm, after.RawTBSCertificate, after.Signature); err != nil {
+				t.Errorf("re-signed certificate does not verify: %v", err)
+			}
+		}
+	}
+
+	vars := map[string]string{}
+	if err := setSkyPassCredentialIssuer(vars, t.TempDir(), 9443); err != nil || len(vars) != 0 {
+		t.Errorf("sample without the key: vars=%v err=%v", vars, err)
+	}
+}
+
 // serviceDir creates <root>/<service> and returns the path of its .env.
 func serviceDir(t *testing.T, root, service string) string {
 	t.Helper()
@@ -378,6 +495,58 @@ func TestWriteServiceEnvPreservesShippedKeys(t *testing.T) {
 	}
 	if env["THUNDER_BASE_URL"] != "https://localhost:9443" {
 		t.Errorf("THUNDER_BASE_URL: got %q, want the current URL", env["THUNDER_BASE_URL"])
+	}
+}
+
+// A run reuses what it reads back from the sample's .env as collected config, so that
+// config can carry the shipped THUNDER_BASE_URL and agent secrets. The keys the CLI owns
+// must still come from this run, or the agent talks to the wrong server.
+func TestWriteServiceEnvKeepsCLIValuesOverConfig(t *testing.T) {
+	sampleDir := t.TempDir()
+	envPath := serviceDir(t, sampleDir, "ai-agent")
+	opts := Options{
+		EnvTarget: "ai-agent",
+		Config: map[string]string{
+			"LLM_API_KEY":      "secret-key",
+			"THUNDER_BASE_URL": "https://localhost:8090",
+			"AGENT_SECRET":     "shipped-secret",
+		},
+	}
+
+	if err := writeServiceEnv(sampleDir, "https://localhost:8091", sampleVars, opts); err != nil {
+		t.Fatalf("writeServiceEnv: %v", err)
+	}
+
+	env := readEnv(t, envPath)
+	if env["THUNDER_BASE_URL"] != "https://localhost:8091" {
+		t.Errorf("THUNDER_BASE_URL: got %q, want the current URL", env["THUNDER_BASE_URL"])
+	}
+	if env["AGENT_SECRET"] != "agent-secret" {
+		t.Errorf("AGENT_SECRET: got %q, want the one from the sample vars", env["AGENT_SECRET"])
+	}
+	if env["LLM_API_KEY"] != "secret-key" {
+		t.Errorf("LLM_API_KEY: got %q, want the collected key", env["LLM_API_KEY"])
+	}
+}
+
+func TestReadServiceEnvReturnsSavedAndShipped(t *testing.T) {
+	sampleDir := t.TempDir()
+	envPath := serviceDir(t, sampleDir, "ai-agent")
+	if err := os.WriteFile(envPath, []byte("LLM_API_KEY=real-key\n"), 0o644); err != nil {
+		t.Fatalf("write env: %v", err)
+	}
+	if err := os.WriteFile(envPath+".example", []byte("LLM_API_KEY=your-api-key\n"), 0o644); err != nil {
+		t.Fatalf("write example: %v", err)
+	}
+
+	saved, shipped := ReadServiceEnv(sampleDir, "ai-agent")
+	if saved["LLM_API_KEY"] != "real-key" || shipped["LLM_API_KEY"] != "your-api-key" {
+		t.Fatalf("got saved=%v shipped=%v", saved, shipped)
+	}
+
+	saved, shipped = ReadServiceEnv(t.TempDir(), "ai-agent")
+	if len(saved) != 0 || len(shipped) != 0 {
+		t.Fatalf("missing files must read as empty, got saved=%v shipped=%v", saved, shipped)
 	}
 }
 

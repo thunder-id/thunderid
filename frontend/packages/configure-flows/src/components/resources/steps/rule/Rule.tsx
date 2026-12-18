@@ -72,11 +72,9 @@ function Rule({data, id}: RulePropsInterface): ReactElement {
     >
       <Handle type="target" position={Position.Left} />
       <Box
-        display="flex"
-        justifyContent="space-between"
         data-testid="rule-action-panel"
-        sx={{p: 2.5}}
         onClick={() => setLastInteractedResource(ruleStep)}
+        sx={{display: 'flex', justifyContent: 'space-between', p: 2.5}}
       >
         <Typography variant="body2" sx={{color: 'primary.main'}}>
           {t('flows:core.rule.conditionalRule')}

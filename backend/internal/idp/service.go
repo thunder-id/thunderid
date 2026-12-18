@@ -319,7 +319,7 @@ func (is *idpService) updateIdentityProvider(
 	if strings.TrimSpace(idpID) == "" {
 		return nil, &ErrorInvalidIDPID
 	}
-	if svcErr := validateIDP(ctx, idp, logger); svcErr != nil {
+	if svcErr := validateIDPDetails(ctx, idp, logger); svcErr != nil {
 		return nil, svcErr
 	}
 	// Defaults are seeded on create only. An update replaces the whole connection, so an omitted
@@ -350,6 +350,18 @@ func (is *idpService) updateIdentityProvider(
 			return errors.New("organization unit of an identity provider cannot be resolved")
 		}
 		idp.OUID = ouID
+
+		if immutableErr := ValidateImmutableFields(idp, existingIDP); immutableErr != nil {
+			svcErr = immutableErr
+			return errors.New("identity provider update changes an immutable field")
+		}
+
+		if idp.Type == providers.IDPTypeVCIssuer {
+			if vcErr := reconcileVCIssuerUpdate(txCtx, idp, existingIDP, logger); vcErr != nil {
+				svcErr = vcErr
+				return errors.New("credential issuer update is not allowed")
+			}
+		}
 
 		if targetErr := is.ValidateAuthorizationRuleMappingTargets(txCtx, idp); targetErr != nil {
 			svcErr = targetErr

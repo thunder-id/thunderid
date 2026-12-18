@@ -5,6 +5,7 @@ package authentication
 
 import (
 	"encoding/json"
+	"net/http"
 	"testing"
 	"time"
 
@@ -678,6 +679,51 @@ func (ts *SMSAuthFlowTestSuite) TestSMSAuthFlowWithUsername_UserWithoutMobile() 
 	ts.Require().Nil(ts.mockServer.GetLastMessage(), "No SMS should be sent")
 }
 
+// A failed SMS send ends the sign-in with a flow error: the provider answering with an error, or a
+// sender ID that names no sender.
+func (ts *SMSAuthFlowTestSuite) TestSMSAuthFlowSendFailure() {
+	for name, tc := range map[string]struct {
+		unknownSender bool
+		wantCode      string
+	}{
+		"provider error": {wantCode: "FET-1147"},
+		"unknown sender": {unknownSender: true, wantCode: "FET-1042"},
+	} {
+		ts.Run(name, func() {
+			if tc.unknownSender {
+				flow := buildOTPPropertiesFlow("Unknown SMS Sender", "auth_flow_sms_unknown_sender_test",
+					map[string]interface{}{})
+				for _, node := range flow.Nodes.([]map[string]interface{}) {
+					if node["id"] == "sms_send" {
+						node["properties"] = map[string]interface{}{
+							"senderId": "019a0000-0000-7000-8000-0000000000ff", "smsTemplate": "otp"}
+					}
+				}
+				ts.useFlow(flow)
+			} else {
+				ts.mockServer.SetResponseStatus(http.StatusInternalServerError)
+				defer ts.mockServer.SetResponseStatus(0)
+			}
+
+			flowStep, err := common.InitiateAuthenticationFlow(smsAuthTestAppID, false, nil, "")
+			ts.Require().NoError(err, "Failed to initiate authentication flow")
+			userAttrs, err := testutils.GetUserAttributes(testUserWithMobile)
+			ts.Require().NoError(err, "Failed to get user attributes")
+
+			finalStep, err := common.CompleteFlow(flowStep.ExecutionID,
+				map[string]string{"mobile_number": userAttrs["mobile_number"].(string)}, "action_001",
+				flowStep.ChallengeToken)
+			ts.Require().NoError(err, "A failed SMS send must not fail the request")
+
+			// The SMS node has no onFailure, so the flow ends with the send failure.
+			ts.Require().Equal("ERROR", finalStep.FlowStatus)
+			ts.Require().NotNil(finalStep.Error, "The flow must report the failed send")
+			ts.Equal(tc.wantCode, finalStep.Error.Code)
+			ts.Empty(finalStep.Assertion, "No assertion should be issued")
+		})
+	}
+}
+
 func (ts *SMSAuthFlowTestSuite) TestSMSAuthFlowInvalidOTP() {
 	// Step 1: Initialize the flow and provide mobile number
 	var userAttrs map[string]interface{}
@@ -884,8 +930,15 @@ func buildOTPPropertiesFlow(name, handle string, otpProperties map[string]interf
 func (ts *SMSAuthFlowTestSuite) useOTPPropertiesFlow(
 	handle string, otpProperties map[string]interface{},
 ) {
-	flowID, err := testutils.CreateFlow(buildOTPPropertiesFlow("OTP Properties "+handle, handle, otpProperties))
-	ts.Require().NoError(err, "Failed to create OTP properties flow %s", handle)
+	ts.useFlow(buildOTPPropertiesFlow("OTP Properties "+handle, handle, otpProperties))
+}
+
+// useFlow creates the flow, points the test application at it, and restores the default mobile flow
+// when the test ends.
+func (ts *SMSAuthFlowTestSuite) useFlow(flow testutils.Flow) {
+	handle := flow.Handle
+	flowID, err := testutils.CreateFlow(flow)
+	ts.Require().NoError(err, "Failed to create flow %s", handle)
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
 
 	ts.Require().NoError(common.UpdateAppConfig(smsAuthTestAppID, flowID, ""),

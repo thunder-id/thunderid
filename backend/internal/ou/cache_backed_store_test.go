@@ -407,6 +407,18 @@ func (s *CacheBackedOUStoreTestSuite) TestPassThroughMethods() {
 	s.Nil(err)
 	s.Empty(list)
 
+	s.mockStore.On("GetOrganizationUnitListCountOutsideProjects", mock.Anything,
+		(*tidcommon.FilterGroup)(nil)).Return(3, nil).Once()
+	outsideCount, err := s.cachedStore.GetOrganizationUnitListCountOutsideProjects(ctx, nil)
+	s.Nil(err)
+	s.Equal(3, outsideCount)
+
+	s.mockStore.On("GetOrganizationUnitListOutsideProjects", mock.Anything, 10, 0,
+		(*tidcommon.FilterGroup)(nil)).Return([]OrganizationUnitBasic{}, nil).Once()
+	outsideList, err := s.cachedStore.GetOrganizationUnitListOutsideProjects(ctx, 10, 0, nil)
+	s.Nil(err)
+	s.Empty(outsideList)
+
 	s.mockStore.On("GetOrganizationUnitListCountByProject", mock.Anything, "project-1",
 		(*tidcommon.FilterGroup)(nil)).Return(2, nil).Once()
 	projectCount, err := s.cachedStore.GetOrganizationUnitListCountByProject(ctx, "project-1", nil)

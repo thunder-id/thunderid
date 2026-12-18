@@ -106,6 +106,19 @@ func (c *compositeStore) CountTemplatesByOUIDs(ctx context.Context, channel Chan
 	return mergedCount(c.ouSources(ctx, channel, ouIDs))
 }
 
+// ListTemplatesOutsideProjects returns a page over the merged set of templates that belong to no project,
+// rejecting a source that exceeds the composite cap.
+func (c *compositeStore) ListTemplatesOutsideProjects(ctx context.Context, channel ChannelType,
+	limit, offset int) ([]templateDAO, error) {
+	return mergedPage(c.outsideProjectsSources(ctx, channel), limit, offset)
+}
+
+// CountTemplatesOutsideProjects returns the merged count of templates that belong to no project, rejecting a
+// source that exceeds the composite cap.
+func (c *compositeStore) CountTemplatesOutsideProjects(ctx context.Context, channel ChannelType) (int, error) {
+	return mergedCount(c.outsideProjectsSources(ctx, channel))
+}
+
 // ListTemplatesByProject returns a page over the merged set of templates in a project, rejecting a
 // source that exceeds the composite cap.
 func (c *compositeStore) ListTemplatesByProject(ctx context.Context, channel ChannelType, projectID string,
@@ -151,6 +164,20 @@ func (c *compositeStore) projectSources(ctx context.Context, channel ChannelType
 		},
 		listDB: func(count int) ([]templateDAO, error) {
 			return c.dbStore.ListTemplatesByProject(ctx, channel, projectID, count, 0)
+		},
+	}
+}
+
+// outsideProjectsSources reads the templates of a channel that belong to no project.
+func (c *compositeStore) outsideProjectsSources(ctx context.Context, channel ChannelType) templateSources {
+	return templateSources{
+		countFile: func() (int, error) { return c.fileStore.CountTemplatesOutsideProjects(ctx, channel) },
+		countDB:   func() (int, error) { return c.dbStore.CountTemplatesOutsideProjects(ctx, channel) },
+		listFile: func(count int) ([]templateDAO, error) {
+			return c.fileStore.ListTemplatesOutsideProjects(ctx, channel, count, 0)
+		},
+		listDB: func(count int) ([]templateDAO, error) {
+			return c.dbStore.ListTemplatesOutsideProjects(ctx, channel, count, 0)
 		},
 	}
 }

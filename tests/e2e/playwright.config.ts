@@ -56,7 +56,7 @@ const SERVER_STATE_SPECS = [
 ];
 
 /**
- * The accessibility audits scan the Admin Console's pages, which are the same in every browser, so
+ * The accessibility audits scan the Console's pages, which are the same in every browser, so
  * one browser's run is the whole coverage. They run on chromium only.
  */
 const ACCESSIBILITY_SPECS = ["**/accessibility/**/*.spec.ts"];

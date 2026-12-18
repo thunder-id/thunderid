@@ -21,8 +21,9 @@ import {
   validateBackchannelLogoutUri,
 } from '@thunderid/configure-applications';
 import {FlowType, useGetFlows} from '@thunderid/configure-flows';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {dropNonConformingOptionalAttributes} from '@thunderid/configure-users';
-import {useProjectScope, useRecordAccess} from '@thunderid/contexts';
+import {useRecordAccess} from '@thunderid/contexts';
 import {useResolveDisplayName} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {getErrorMessage, isEqualIgnoringEmpty} from '@thunderid/utils';
@@ -297,7 +298,8 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
     );
   }
 
-  if (error) {
+  // A failed background read, such as while a verification link is pending, keeps the agent already shown.
+  if (error && !agent) {
     return (
       <PageContent>
         <DocumentTitle title={resourceTypeTitle} />
@@ -591,6 +593,19 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
           {t('common:messages.readOnlyResource', 'This resource is read-only and cannot be modified.')}
         </Alert>
       )}
+      {/* A later read that failed, such as while a verification link is pending, keeps the agent shown. */}
+      {error && (
+        <Box sx={{mb: 2}}>
+          <QueryErrorNotice
+            variant="inline"
+            error={error}
+            t={tForErrors}
+            fallbackKey="agents:edit.page.refreshError"
+            fallbackDefaultValue="The agent could not be read again, so what is shown may be out of date."
+            onRetry={() => void refetch()}
+          />
+        </Box>
+      )}
       {typeSchemaError && (
         <Box sx={{mb: 2}}>
           <QueryErrorNotice
@@ -644,7 +659,7 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
           />
         </PageTitle.Avatar>
         <PageTitle.Header>
-          <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
             <Typography variant="h3">{agent.display ?? agent.id}</Typography>
             {agent.kind === PERSONAL_AGENT_KIND && (
               <Chip size="small" color="primary" variant="outlined" label={t('agents:kind.personal', 'Personal')} />
@@ -652,7 +667,7 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
           </Stack>
         </PageTitle.Header>
         <PageTitle.SubHeader>
-          <Stack direction="row" alignItems="flex-start" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
             {isEditingDescription ? (
               <TextField
                 fullWidth
@@ -677,7 +692,7 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
               />
             ) : (
               <>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {editedAgent.description ??
                     agent.description ??
                     t('agents:edit.page.description.empty', 'No description')}

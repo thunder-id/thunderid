@@ -15,8 +15,7 @@ import (
 const authorizationDetailTypeResourceType = "authorization_detail_type"
 
 // The authorization details type tools read the registry end to end without returning the processor
-// credential. A data plane takes a type only from an import with the management API key, so the type is
-// imported.
+// credential. The type is imported with the management API key.
 func (ts *MCPTestSuite) TestAuthorizationDetailTypeTools_MaskTheProcessorCredential() {
 	const credential = "mcp-authorization-detail-processor-token"
 	token := ts.mcpScopedAdminToken()

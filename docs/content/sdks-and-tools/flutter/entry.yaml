@@ -173,7 +173,7 @@ sections:
       kind: component
       name: UserProfile
       description: '`UserProfile` is a pre-built form widget for viewing and editing the authenticated user''s profile.
-        It loads the user''s profile from `/scim2/Me` on mount, renders editable fields, and saves changes via `updateUserProfile`.
+        It loads the user''s profile from `/users/me` on mount, renders editable fields, and saves changes via `updateUserProfile`.
         ```dart import ''package:thunderid_flutter/thunderid_flutter.dart''; UserProfile( onSaved: (updatedUser) { ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text(''Profile updated'')), ); }, onError: (error) { ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(''Failed to update: $error'')), ); }, ) ```'
@@ -225,6 +225,99 @@ sections:
             ChangeCredential(),
           ],
         )
+    - group: Components
+      kind: component
+      name: PersonalAgentList
+      description: 'The `PersonalAgentList` widget lists the personal agents the signed-in user owns, a page at a time, with each agent''s name and status. Choosing an agent calls `onSelect`, so your app decides what to open, for example `PersonalAgentDetails`. Requires a `ThunderIDProvider` ancestor. The widget strings are English only.'
+      rowsLabel: Parameters
+      rows:
+      - name: suspendable
+        type: 'bool'
+        tag: optional
+        description: 'Lets the user suspend all their personal agents at once, after confirming. Defaults to `false`.'
+      - name: limit
+        type: 'int'
+        tag: optional
+        description: 'Page size. Defaults to `20`.'
+      - name: onSelect
+        type: 'ValueChanged<Agent>?'
+        tag: optional
+        description: 'Called when an agent is chosen. Rows are selectable only when set.'
+      - name: selectedAgentId
+        type: 'String?'
+        tag: optional
+        description: 'Identifier of the agent to highlight.'
+      - name: builder
+        type: 'AdminWidgetBuilder<PersonalAgentListState>?'
+        tag: optional
+        description: 'Builds custom UI in place of the default list.'
+      example: |-
+        import 'package:flutter/material.dart';
+        import 'package:thunderid_flutter/thunderid_flutter.dart';
+
+        class MyAgents extends StatelessWidget {
+          final ValueChanged<String> onOpen;
+
+          const MyAgents({super.key, required this.onOpen});
+
+          @override
+          Widget build(BuildContext context) {
+            return PersonalAgentList(
+              onSelect: (agent) => onOpen(agent.id),
+              suspendable: true,
+            );
+          }
+        }
+    - group: Components
+      kind: component
+      name: PersonalAgentDetails
+      description: 'The `PersonalAgentDetails` widget shows one of the signed-in user''s personal agents. When the app turns them on, the user can also edit the agent, delete it, and place or lift their own suspension of it. Each action is off by default. Requires a `ThunderIDProvider` ancestor. The widget strings are English only.'
+      rowsLabel: Parameters
+      rows:
+      - name: agentId
+        type: 'String'
+        tag: required
+        description: 'Identifier of the agent to show.'
+      - name: editable
+        type: 'bool'
+        tag: optional
+        description: 'Lets the user edit the agent. Defaults to `false`.'
+      - name: deletable
+        type: 'bool'
+        tag: optional
+        description: 'Lets the user delete the agent, after confirming. Defaults to `false`.'
+      - name: suspendable
+        type: 'bool'
+        tag: optional
+        description: 'Lets the user place or lift their own suspension of the agent. Defaults to `false`.'
+      - name: onDeleted
+        type: 'VoidCallback?'
+        tag: optional
+        description: 'Called after the agent is deleted, for example to navigate away.'
+      - name: builder
+        type: 'AdminWidgetBuilder<PersonalAgentDetailsState>?'
+        tag: optional
+        description: 'Builds custom UI in place of the default view.'
+      example: |-
+        import 'package:flutter/material.dart';
+        import 'package:thunderid_flutter/thunderid_flutter.dart';
+
+        class AgentScreen extends StatelessWidget {
+          final String agentId;
+
+          const AgentScreen({super.key, required this.agentId});
+
+          @override
+          Widget build(BuildContext context) {
+            return PersonalAgentDetails(
+              agentId: agentId,
+              editable: true,
+              deletable: true,
+              suspendable: true,
+              onDeleted: () => Navigator.of(context).pop(),
+            );
+          }
+        }
     - group: Components
       kind: component
       name: FlowVariablesForm

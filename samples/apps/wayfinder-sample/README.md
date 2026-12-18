@@ -134,7 +134,9 @@ Import the bundle:
    docker compose -f oci://ghcr.io/thunder-id/thunderid-quick-start:latest cp thunderid:/opt/thunderid/config/certs/ecdsa-signing.cert .
    ```
 
-   A gateway distribution keeps the certificate at `config/certs/ecdsa-signing.cert` instead. Running the sample with `npx thunderid try wayfinder` fills the value for you.
+   A gateway distribution keeps the certificate at `config/certs/ecdsa-signing.cert` instead.
+
+   Set `SKYPASS_CREDENTIAL_ISSUER` to the server's public URL, which the signing certificate names as a URI SAN. The file ships with `https://localhost:8090`. Running the sample with `npx thunderid try wayfinder` fills both values for you. If it moved the server off a busy port, it also signs the certificate again with the same key so the certificate names the new port.
 3. On the **welcome screen** (shown on first login, or accessible from the user profile menu), choose **Open** and upload `thunderid-config/redirect/thunderid-config.yaml`. Then for environment variables, upload `thunderid-config/redirect/thunderid.env`.
 
 The import creates:
@@ -152,8 +154,9 @@ The import creates:
 | `wayfinder-recovery-flow` | Flow | Email-link password recovery flow (RECOVERY) |
 | `wayfinder-onboarding-flow` | Flow | Staff onboarding flow (USER_ONBOARDING) with Support/DestinationsAdmin role-selection branches |
 | `wayfinder-agent-auth-flow` | Flow | Authentication flow with consent screen (assigned to the AI chat agent) |
-| `wayfinder-ciba-email-flow` | Flow | CIBA authentication flow that notifies the user via email (used by the upgrade scheduler by default) |
-| `wayfinder-ciba-sms-flow` | Flow | CIBA authentication flow that notifies the user via SMS (switch to this in Console to try the SMS channel) |
+| `wayfinder-ciba-email-flow` | Flow | CIBA flow that notifies the user via email, then calls the upgrade agent's authentication flow, `wayfinder-app-auth-consent-flow`, to sign them in (the upgrade agent's CIBA flow by default) |
+| `wayfinder-ciba-sms-flow` | Flow | CIBA flow that notifies the user via SMS, then calls `wayfinder-app-auth-consent-flow` to sign them in (switch the upgrade agent's CIBA flow to this in Console to try the SMS channel) |
+| `wayfinder-app-auth-consent-flow` | Flow | The Wayfinder sign-in flow with a User Consent step before the assertion. It is the upgrade agent's authentication flow, which the CIBA flows call, so the customer is asked for consent on every upgrade approval. The CIBA flows hold no consent step of their own, so consent comes from the flow they call |
 | `Traveler` | Role | Booking permissions, assigned to `john.doe` and `jane.smith` |
 | `Support` | Role | Staff role for consumer support workflows |
 | `DestinationsAdmin` | Role | Staff role for curating featured destinations |
@@ -172,7 +175,7 @@ The agent's client secret defaults to `wayfinder-agent-secret` (set in `thunderi
 | Variable | Required | Description |
 |---|---|---|
 | `WAYFINDER_CLIENT_ID` | Yes | Client ID for the `WAYFINDER` application |
-| `AGENT_OWNER_ID` | Yes | ID of the user that owns both agents. It must exist on the server you import into and, on the quickstart pack, on the Data Plane it syncs to; otherwise the import or the sync fails with `Owner not found`. The default is the quickstart pack's Service Desk Admin (`01900000-0000-7000-8000-0000000000f3`). On a standalone Data Plane, set it to the default admin (`01900000-0000-7000-8000-000000000030`). `app-native/thunderid.env` sets the same variable. |
+| `AGENT_OWNER_ID` | Yes | ID of the user that owns both agents. It must exist on the server you import into; otherwise the import fails with `Owner not found`. The default is the default admin (`01900000-0000-7000-8000-000000000030`), which every Data Plane, the quickstart pack's included, bootstraps. `app-native/thunderid.env` sets the same variable. |
 | `AGENT_CLIENT_ID` | Yes | Client ID for the `WAYFINDER-CONCIERGE` agent |
 | `AGENT_CLIENT_SECRET` | Yes | Client secret for the Wayfinder Concierge |
 | `UPGRADE_AGENT_CLIENT_ID` | Yes | Client ID for the `WAYFINDER-UPGRADE-AGENT` |
@@ -180,7 +183,8 @@ The agent's client secret defaults to `wayfinder-agent-secret` (set in `thunderi
 | `JOHN_DOE_PASSWORD` | Yes | Password for the `john.doe` demo user |
 | `JANE_SMITH_PASSWORD` | Yes | Password for the `jane.smith` demo user |
 | `ALEX_CARTER_PASSWORD` | Yes | Password for the `alex.carter` demo user |
-| `SKYPASS_ISSUER_CERTIFICATE` | Yes | The certificate the `wayfinder-skypass` presentation definition trusts: the server's credential signing certificate (`dp/config/certs/ecdsa-signing.cert` in the release artifact), on one line with `\n` between its PEM lines. Setup generates one for each deployment, so the file ships without a value. See [Import Resources](#import-resources) for the command that prints it. |
+| `SKYPASS_CREDENTIAL_ISSUER` | Yes | The `iss` the Sky Pass carries, which is the ThunderID server URL. The Wayfinder Sky Pass Issuer credential issuer connection uses it as its credential issuer. It must equal the server's public URL, which setup puts in the signing certificate as a URI SAN. A certificate generated by an older setup lacks that SAN, so regenerate it as described in the upgrade notes. Defaults to `https://localhost:8090`. Change it when the server runs at another URL. |
+| `SKYPASS_ISSUER_CERTIFICATE` | Yes | The certificate the Wayfinder Sky Pass Issuer credential issuer connection trusts, which the `wayfinder-skypass` presentation definition uses through `trustedIssuers`: the server's credential signing certificate (`dp/config/certs/ecdsa-signing.cert` in the release artifact), on one line with `\n` between its PEM lines. Setup generates one for each deployment, so the file ships without a value. See [Import Resources](#import-resources) for the command that prints it. |
 | `CIBA_LOGIN_HINT_ATTRIBUTE` | Yes | Attribute used by the CIBA flow's `IdentifyingExecutor` to resolve the login hint to a user. Set to `email` (default) when using `login_hint`, or `userID` when using `id_token_hint`. |
 | `SMS_SENDER_ID` | **SMS only** | Notification sender ID for the CIBA SMS flow. Required only if you switch the upgrade agent to `wayfinder-ciba-sms-flow`. Obtain the sender ID after completing the [SMS setup](#sms-notifications-optional) in Manual Setup. |
 
@@ -233,11 +237,11 @@ ThunderID can deliver notifications, including CIBA upgrade approvals, via SMS i
 
    Re-import `thunderid-config/redirect/thunderid-config.yaml` so the CIBA SMS flow picks up the new sender.
 
-2. In the ThunderID Console, go to **Applications → WAYFINDER-UPGRADE-AGENT** and change the Authentication Flow to `wayfinder-ciba-sms-flow`. Save.
+2. In the ThunderID Console, go to **Agents → WAYFINDER-UPGRADE-AGENT**, open the **Flows** tab, and change the **CIBA flow** to `wayfinder-ciba-sms-flow`. Save.
 
 3. Update `john.doe`'s `mobile_number` field in the Console (E.164 format, for example `+15550101`).
 
-Notifications now arrive as SMS. If you already approved the consent during the email flow, the consent screen is skipped on future approvals.
+Notifications now arrive as SMS. The consent screen appears on every upgrade approval, including after you approved it before, because a CIBA request always asks for consent again.
 
 ## Configure the Sample
 
@@ -463,7 +467,7 @@ The Wayfinder sample includes an optional upgrade scheduler that demonstrates CI
    ./scripts/trigger-upgrade.sh
    ```
 
-4. Open `http://localhost:8788`, find the approval email, follow the link, enter `john.doe`'s password, and approve.
+4. Open `http://localhost:8788`, find the approval email, follow the link, sign in as `john.doe` on the Wayfinder sign-in page, and approve the consent screen.
 
 5. Run `trigger-upgrade.sh` once more to complete the upgrade.
 

@@ -138,7 +138,7 @@ func (s *CapabilityTestSuite) TestApplyCapabilityChange_NewAgent() {
 			jwksURI:      "https://agent.example.com/jwks",
 			actsForUsers: []actingMode{actingApproval, actingSignIn},
 			redirectURIs: []string{"https://agent.example.com/callback"},
-			authFlowID:   "ciba-flow",
+			cibaFlowID:   "ciba-flow",
 		})
 		s.Empty(problems)
 		s.Require().NotNil(cfg)
@@ -149,6 +149,15 @@ func (s *CapabilityTestSuite) TestApplyCapabilityChange_NewAgent() {
 		s.Equal(providers.TokenEndpointAuthMethodPrivateKeyJWT, cfg.TokenEndpointAuthMethod)
 		s.Equal(&providers.Certificate{Type: providers.CertificateTypeJWKSURI,
 			Value: "https://agent.example.com/jwks"}, cfg.Certificate)
+	})
+
+	s.Run("approval without a CIBA flow", func() {
+		cfg, problems := applyCapabilityChange(nil, capabilityChange{
+			credential:   credentialPtr(credentialClientSecret),
+			actsForUsers: []actingMode{actingApproval},
+		})
+		s.Nil(cfg)
+		s.Equal([]string{"approval needs cibaFlowId, a CIBA flow that can reach a user who isn't there"}, problems)
 	})
 
 	s.Run("public client that signs users in", func() {
@@ -175,7 +184,7 @@ func (s *CapabilityTestSuite) TestApplyCapabilityChange_NewAgent() {
 		joined := strings.Join(problems, "|")
 		s.Contains(joined, "need a credential")
 		s.Contains(joined, "sign_in needs redirectUris")
-		s.Contains(joined, "approval needs authFlowId")
+		s.Contains(joined, "approval needs cibaFlowId")
 		s.Contains(joined, "apply only to credential private_key_jwt")
 	})
 
@@ -212,7 +221,7 @@ func (s *CapabilityTestSuite) TestApplyCapabilityChange_ExistingAgent() {
 
 	s.Run("adding approval keeps every other setting", func() {
 		cfg, problems := applyCapabilityChange(signInAgent(), capabilityChange{
-			actsForUsers: []actingMode{actingSignIn, actingApproval}, authFlowID: "ciba-flow"})
+			actsForUsers: []actingMode{actingSignIn, actingApproval}, cibaFlowID: "ciba-flow"})
 		s.Empty(problems)
 		s.Require().NotNil(cfg)
 		s.Equal(providers.TokenEndpointAuthMethodClientSecretPost, cfg.TokenEndpointAuthMethod)

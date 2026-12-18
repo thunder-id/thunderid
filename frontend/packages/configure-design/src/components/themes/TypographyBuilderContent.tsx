@@ -201,7 +201,7 @@ export default function TypographyBuilderContent({draft, onUpdate}: TypographyBu
   };
 
   return (
-    <Stack gap={1}>
+    <Stack sx={{gap: 1}}>
       <ConfigCard title={t('themes.forms.typography_builder.font_family.title', 'Font family')}>
         <ToggleButtonGroup
           value={fontMode}
@@ -245,7 +245,7 @@ export default function TypographyBuilderContent({draft, onUpdate}: TypographyBu
             sx={{mb: 1.5}}
           />
         ) : (
-          <Stack gap={1.5} sx={{mb: 1.5}}>
+          <Stack sx={{gap: 1.5, mb: 1.5}}>
             <TextField
               labelPlacement="top"
               label={t('themes.forms.typography_builder.fields.font_import_url.label', 'Font import URL')}
@@ -296,16 +296,8 @@ export default function TypographyBuilderContent({draft, onUpdate}: TypographyBu
 
         {/* Live preview of the selected font */}
         {fontFamily && (
-          <Box
-            sx={{
-              border: '1px solid',
-              borderColor: 'divider',
-              borderRadius: 1.5,
-              p: 1.5,
-              bgcolor: 'action.hover',
-            }}
-          >
-            <Typography variant="caption" color="text.disabled" sx={{display: 'block', mb: 0.5, fontSize: '0.65rem'}}>
+          <Box sx={{border: '1px solid', borderColor: 'divider', borderRadius: 1.5, p: 1.5, bgcolor: 'action.hover'}}>
+            <Typography variant="caption" sx={{color: 'text.disabled', display: 'block', mb: 0.5, fontSize: '0.65rem'}}>
               {t('themes.forms.typography_builder.fields.preview.label', 'Preview')}
             </Typography>
             <Typography sx={{fontFamily: `${fontFamily}, ${DEFAULT_FONT_STACK}`, fontSize: '1rem', lineHeight: 1.4}}>
@@ -473,11 +465,16 @@ export default function TypographyBuilderContent({draft, onUpdate}: TypographyBu
         {TYPE_SCALE_VARIANTS.map(({key, label}) => {
           const typoRecord = typo as unknown as Record<string, {fontSize?: string} | undefined>;
           return (
-            <Stack key={key} direction="row" alignItems="center" justifyContent="space-between" sx={{py: 0.4}}>
+            <Stack key={key} direction="row" sx={{alignItems: 'center', justifyContent: 'space-between', py: 0.4}}>
               <Typography
                 variant="caption"
-                color="text.secondary"
-                sx={{fontSize: '0.75rem', fontFamily: 'monospace', minWidth: 72, flexShrink: 0}}
+                sx={{
+                  color: 'text.secondary',
+                  fontSize: '0.75rem',
+                  fontFamily: 'monospace',
+                  minWidth: 72,
+                  flexShrink: 0,
+                }}
               >
                 {label}
               </Typography>

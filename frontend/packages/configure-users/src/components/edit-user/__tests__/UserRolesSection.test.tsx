@@ -1,7 +1,8 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {CapabilitiesProvider, ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
+import {CapabilitiesProvider} from '@thunderid/contexts';
 import {render, screen, userEvent, waitFor, within} from '@thunderid/test-utils';
 import {describe, it, expect, vi, beforeEach} from 'vitest';
 import UserRolesSection from '../UserRolesSection';
@@ -89,6 +90,12 @@ describe('UserRolesSection', () => {
     return screen.findByRole('dialog', {name: 'Add roles'});
   }
 
+  async function confirmRemoval(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+    const dialog = await screen.findByRole('dialog', {name: 'Remove role'});
+    await user.click(within(dialog).getByRole('button', {name: 'Remove'}));
+    return dialog;
+  }
+
   async function pick(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, name: string): Promise<void> {
     const row = (await within(dialog).findByText(name)).closest('[role="row"]')!;
     await user.click(within(row as HTMLElement).getByRole('checkbox'));
@@ -149,6 +156,7 @@ describe('UserRolesSection', () => {
     render(<UserRolesSection userId="user-1" />);
 
     await user.click(await screen.findByRole('button', {name: 'Remove Auditor'}));
+    await confirmRemoval(user);
 
     await waitFor(() =>
       expect(writes()).toEqual([
@@ -205,11 +213,18 @@ describe('UserRolesSection', () => {
     expect(await screen.findByText('Viewer')).toBeInTheDocument();
   });
 
-  it('removes a role from the user', async () => {
+  it('removes a role from the user once the removal is confirmed', async () => {
     const user = userEvent.setup();
     render(<UserRolesSection userId="user-1" />);
 
     await user.click(await screen.findByRole('button', {name: 'Remove Auditor'}));
+
+    expect(await screen.findByRole('dialog', {name: 'Remove role'})).toHaveTextContent(
+      'Are you sure you want to remove the Auditor role from this user?',
+    );
+    expect(writes()).toHaveLength(0);
+
+    await confirmRemoval(user);
 
     await waitFor(() =>
       expect(writes()).toEqual([
@@ -220,6 +235,38 @@ describe('UserRolesSection', () => {
       ]),
     );
     await waitFor(() => expect(screen.queryByText('Auditor')).not.toBeInTheDocument());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps the role when the removal is cancelled', async () => {
+    const user = userEvent.setup();
+    render(<UserRolesSection userId="user-1" />);
+
+    await user.click(await screen.findByRole('button', {name: 'Remove Auditor'}));
+    const dialog = await screen.findByRole('dialog', {name: 'Remove role'});
+    await user.click(within(dialog).getByRole('button', {name: 'Cancel'}));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(writes()).toHaveLength(0);
+    expect(screen.getByText('Auditor')).toBeInTheDocument();
+  });
+
+  it('drops the pending removal when the page moves to another user and back', async () => {
+    const user = userEvent.setup();
+    const {rerender} = render(<UserRolesSection userId="user-1" />);
+
+    await user.click(await screen.findByRole('button', {name: 'Remove Auditor'}));
+    expect(await screen.findByRole('dialog', {name: 'Remove role'})).toBeInTheDocument();
+
+    rerender(<UserRolesSection userId="user-2" />);
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    rerender(<UserRolesSection userId="user-1" />);
+
+    await screen.findByRole('button', {name: 'Remove Auditor'});
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(writes()).toHaveLength(0);
   });
 
   it('names the roles it could not assign and keeps the dialog open', async () => {
@@ -246,14 +293,11 @@ describe('UserRolesSection', () => {
     render(<UserRolesSection userId="user-1" />);
 
     await user.click(await screen.findByRole('button', {name: 'Remove Auditor'}));
+    const dialog = await confirmRemoval(user);
 
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Failed to remove the role. Please try again.');
+    expect(await within(dialog).findByText('Failed to remove the role. Please try again.')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', {name: 'Remove role'})).toBeInTheDocument();
     expect(screen.getByText('Auditor')).toBeInTheDocument();
-
-    await user.click(within(alert).getByRole('button', {name: 'Close'}));
-
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('marks a role a share mandates read only, with nothing to remove it', async () => {

@@ -64,7 +64,7 @@ export default function AgentSignInSection({
       }
     >
       {restrictedAgentTypes.length > 0 ? (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t(
             'agents:edit.advanced.agentSignIn.restricted',
             'Only agents of these agent types can sign in now: {{types}}. Turning agent sign-in off and on again allows every agent type.',

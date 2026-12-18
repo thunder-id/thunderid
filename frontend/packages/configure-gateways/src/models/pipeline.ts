@@ -12,7 +12,7 @@ export interface PipelineStage {
   /** What the gateway is called, such as Development. */
   name: string;
   /** Where the gateway's own console is reached, to manage its users and sessions. */
-  adminConsoleUrl?: string;
+  consoleUrl?: string;
   /** The target the gateway runs on. */
   gateway: Gateway;
 }

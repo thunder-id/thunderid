@@ -64,7 +64,7 @@ function EditableTitle({value, onChange}: EditableTitleProps): JSX.Element {
   }
 
   return (
-    <Stack direction="row" alignItems="center" gap={0.25} sx={{overflow: 'hidden', minWidth: 0}}>
+    <Stack direction="row" sx={{alignItems: 'center', gap: 0.25, overflow: 'hidden', minWidth: 0}}>
       <Typography
         variant="body2"
         sx={{

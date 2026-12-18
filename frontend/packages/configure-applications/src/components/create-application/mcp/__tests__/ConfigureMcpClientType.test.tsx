@@ -248,7 +248,7 @@ describe('ConfigureMcpClientType', () => {
         />,
       );
 
-      expect(screen.getByRole('checkbox', {name: 'Confidential client'})).not.toBeChecked();
+      expect(screen.getByRole('switch', {name: 'Confidential client'})).not.toBeChecked();
       expect(
         screen.getByText(
           'Turn on for clients with a backend that can keep a secret. Required to use identity assertions (ID-JAG).',
@@ -266,7 +266,7 @@ describe('ConfigureMcpClientType', () => {
         />,
       );
 
-      expect(screen.queryByRole('checkbox', {name: 'Confidential client'})).not.toBeInTheDocument();
+      expect(screen.queryByRole('switch', {name: 'Confidential client'})).not.toBeInTheDocument();
     });
 
     it('should report the new value when the confidential client switch is toggled', async () => {
@@ -285,7 +285,7 @@ describe('ConfigureMcpClientType', () => {
         />,
       );
 
-      await user.click(screen.getByRole('checkbox', {name: 'Confidential client'}));
+      await user.click(screen.getByRole('switch', {name: 'Confidential client'}));
 
       expect(onConfidentialClientChange).toHaveBeenCalledWith(true);
       expect(onSelect).not.toHaveBeenCalled();
@@ -304,7 +304,7 @@ describe('ConfigureMcpClientType', () => {
       );
 
       const preview = screen.getByTestId('application-mcp-client-type-preview');
-      expect(screen.getByRole('checkbox', {name: 'Confidential client'})).toBeChecked();
+      expect(screen.getByRole('switch', {name: 'Confidential client'})).toBeChecked();
       expect(within(preview).getByText('Confidential client')).toBeInTheDocument();
       expect(within(preview).getByText('Client secret issued')).toBeInTheDocument();
       expect(within(preview).queryByText('Public client')).not.toBeInTheDocument();

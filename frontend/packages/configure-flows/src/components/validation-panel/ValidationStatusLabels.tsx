@@ -66,7 +66,10 @@ function ValidationStatusLabels(): ReactElement {
   }
 
   return (
-    <Box display="flex" justifyContent="center" alignItems="center" className="flow-builder-validation-status-labels">
+    <Box
+      className="flow-builder-validation-status-labels"
+      sx={{display: 'flex', justifyContent: 'center', alignItems: 'center'}}
+    >
       <Tooltip title={t('flows:core.notificationPanel.trigger.label')}>
         <IconButton onClick={handleNotificationClick}>
           <BellIcon height={20} width={20} />

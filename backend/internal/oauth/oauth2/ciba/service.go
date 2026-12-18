@@ -168,8 +168,6 @@ func (s *cibaService) InitiateBackchannelAuth(
 		bindingMessage = defaultBindingMessage(authReqID)
 	}
 
-	// The user approves on another device, so the session records this client rather than that one.
-	client := session.ClientInfoFrom(ctx)
 	runtimeData := map[string]string{
 		flowcm.RuntimeKeyAuthorizationRequestID:      authReqID,
 		flowcm.RuntimeKeyCallbackType:                string(providers.GrantTypeCIBA),
@@ -182,8 +180,6 @@ func (s *cibaService) InitiateBackchannelAuth(
 		flowcm.RuntimeKeyUserAttributesCacheTTLSeconds: cacheTTL,
 		flowcm.RuntimeKeyBindingMessage:                bindingMessage,
 		flowcm.RuntimeKeyForceConsentReprompt:          "true",
-		flowcm.RuntimeKeyInitiatorClientIP:             client.IP,
-		flowcm.RuntimeKeyInitiatorUserAgent:            client.UserAgent,
 	}
 	if request.ACRValues != "" {
 		runtimeData[flowcm.RuntimeKeyRequestedAuthClasses] = request.ACRValues
@@ -202,10 +198,11 @@ func (s *cibaService) InitiateBackchannelAuth(
 	}
 
 	flowStep, flowErr := s.flowExecService.InitiateAndExecute(ctx, &flowexec.FlowInitContext{
-		ApplicationID: oauthApp.ID,
-		FlowType:      string(providers.FlowTypeAuthentication),
-		RuntimeData:   runtimeData,
-		ExpirySeconds: expiresIn,
+		ApplicationID:     oauthApp.ID,
+		FlowType:          string(providers.FlowTypeCIBA),
+		RuntimeData:       runtimeData,
+		SharedRuntimeData: calledFlowRuntimeData(runtimeData, session.ClientInfoFrom(ctx)),
+		ExpirySeconds:     expiresIn,
 		InitialInputs: map[string]string{
 			oauth2const.RequestParamLoginHint: loginHint,
 		},

@@ -80,6 +80,16 @@ func GetSubject(ctx context.Context) string {
 	return ""
 }
 
+// GetToken returns the bearer token the caller presented, for a call this deployment makes to another on
+// the caller's behalf. It is empty for a management API key and a context without a security context.
+func GetToken(ctx context.Context) string {
+	authCtx := getSecurityContext(ctx)
+	if authCtx != nil {
+		return authCtx.token
+	}
+	return ""
+}
+
 // IsSelfIssued reports whether the caller presented a token this deployment issued. It is false for a
 // trusted-issuer token, a management API key and a context without a security context.
 func IsSelfIssued(ctx context.Context) bool {

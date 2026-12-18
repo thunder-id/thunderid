@@ -483,10 +483,9 @@ func (ts *OUAuthzTestSuite) TestSystemScopeReachesEveryOU() {
 		"the system permission must reach an OU other than the token's")
 }
 
-// TestSystemScopeCannotCreateRootOU verifies a root OU is not created through the API, even with the
-// "system" permission. A root OU reaches the data plane only through import with the management API
-// key.
-func (ts *OUAuthzTestSuite) TestSystemScopeCannotCreateRootOU() {
+// TestSystemScopeCreatesRootOU verifies a token holding the "system" permission creates a root OU
+// through the API.
+func (ts *OUAuthzTestSuite) TestSystemScopeCreatesRootOU() {
 	payload := ts.newOUPayload("authz-admin-root-ou", "Authz Admin Root OU", nil)
 	req, err := http.NewRequest(http.MethodPost, authzTestServerURL+"/organization-units",
 		bytes.NewReader(payload))
@@ -499,10 +498,16 @@ func (ts *OUAuthzTestSuite) TestSystemScopeCannotCreateRootOU() {
 
 	body, err := io.ReadAll(resp.Body)
 	ts.Require().NoError(err)
-	ts.Require().Equal(http.StatusForbidden, resp.StatusCode,
-		"the system permission must not create a root OU through the API: %s", string(body))
+	ts.Require().Equal(http.StatusCreated, resp.StatusCode,
+		"the system permission must create a root OU through the API: %s", string(body))
 
-	var errResp testutils.ErrorResponse
-	ts.Require().NoError(json.Unmarshal(body, &errResp), "error body: %s", string(body))
-	ts.Equal("SSE-4030", errResp.Code)
+	var created OrganizationUnit
+	ts.Require().NoError(json.Unmarshal(body, &created), "body: %s", string(body))
+	ts.Require().NotEmpty(created.ID)
+	defer func() {
+		if err := testutils.DeleteOrganizationUnit(created.ID); err != nil {
+			ts.T().Logf("cleanup: delete root OU: %v", err)
+		}
+	}()
+	ts.Nil(created.Parent, "the created OU must be a root OU")
 }

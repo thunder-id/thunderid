@@ -125,6 +125,43 @@ func (s *CompositeStoreTestSuite) TestByProjectOverTheLimit() {
 	s.ErrorIs(err, errResultLimitExceededInCompositeMode)
 }
 
+// The types that belong to no project are counted and paged from both stores, a type both hold once.
+func (s *CompositeStoreTestSuite) TestOutsideProjects() {
+	fileType := paymentType()
+	inProject := flightType()
+	inProject.ID, inProject.Type = "type-3", "a_first"
+	inProject.ProjectID = testProjectID
+	dbType := flightType()
+	dbStore := newTypeStoreInterfaceMock(s.T())
+	composite := newCompositeTypeStore(newTestFileStore(s.T(), fileType, inProject), dbStore)
+	dbStore.EXPECT().CountTypesOutsideProjects(mock.Anything).Return(2, nil)
+	dbStore.EXPECT().ListTypePageOutsideProjects(mock.Anything, 2, 0).
+		Return([]providers.AuthorizationDetailType{dbType, fileType}, nil)
+
+	count, err := composite.CountTypesOutsideProjects(s.ctx)
+	s.NoError(err)
+	s.Equal(2, count, "a type held by both stores is counted once")
+	page, err := composite.ListTypePageOutsideProjects(s.ctx, 1, 1)
+	s.Require().NoError(err)
+	s.Equal([]string{testPaymentType}, []string{page[0].Type})
+}
+
+func (s *CompositeStoreTestSuite) TestOutsideProjectsErrors() {
+	dbStore := newTypeStoreInterfaceMock(s.T())
+	composite := newCompositeTypeStore(newTestFileStore(s.T()), dbStore)
+	dbErr := errors.New("db down")
+
+	dbStore.EXPECT().CountTypesOutsideProjects(mock.Anything).Return(0, dbErr).Twice()
+	_, err := composite.CountTypesOutsideProjects(s.ctx)
+	s.ErrorIs(err, dbErr)
+	_, err = composite.ListTypePageOutsideProjects(s.ctx, 10, 0)
+	s.ErrorIs(err, dbErr)
+
+	dbStore.EXPECT().CountTypesOutsideProjects(mock.Anything).Return(serverconst.MaxCompositeStoreRecords+1, nil).Once()
+	_, err = composite.ListTypePageOutsideProjects(s.ctx, 10, 0)
+	s.ErrorIs(err, errResultLimitExceededInCompositeMode)
+}
+
 func (s *CompositeStoreTestSuite) TestDatabaseErrors() {
 	dbStore := newTypeStoreInterfaceMock(s.T())
 	composite := newCompositeTypeStore(newTestFileStore(s.T()), dbStore)

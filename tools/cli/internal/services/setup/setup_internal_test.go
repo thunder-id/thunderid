@@ -4,6 +4,8 @@
 package setup
 
 import (
+	"bufio"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -96,6 +98,63 @@ func TestListenerPIDs_FindsOwnListener(t *testing.T) {
 	assert.Contains(t, pids, os.Getpid())
 }
 
+// dialEnv tells a re-executed test binary to act as a client of the given address.
+const dialEnv = "SETUP_TEST_DIAL_ADDR"
+
+// TestHelperDialAndHold is not a test: TestListenerPIDs_IgnoresClients re-executes the
+// test binary into it, so a separate process holds a connection to the listener.
+func TestHelperDialAndHold(t *testing.T) {
+	addr := os.Getenv(dialEnv)
+	if addr == "" {
+		return
+	}
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		os.Exit(1)
+	}
+	defer conn.Close() //nolint:errcheck
+	_, _ = os.Stdout.WriteString("connected\n")
+	_, _ = io.Copy(io.Discard, os.Stdin) // hold the connection until the parent closes stdin
+	os.Exit(0)
+}
+
+// A process connected to the port is a client, not its owner: signaling it would stop
+// whatever happens to talk to the server, which includes the CLI's own health checks.
+func TestListenerPIDs_IgnoresClients(t *testing.T) {
+	if isWindows() {
+		t.Skip("uses lsof")
+	}
+	if _, err := exec.LookPath("lsof"); err != nil {
+		t.Skip("lsof not installed")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer ln.Close() //nolint:errcheck
+
+	client := exec.Command(os.Args[0], "-test.run=^TestHelperDialAndHold$")
+	client.Env = append(os.Environ(), dialEnv+"="+ln.Addr().String())
+	stdin, err := client.StdinPipe()
+	require.NoError(t, err)
+	stdout, err := client.StdoutPipe()
+	require.NoError(t, err)
+	require.NoError(t, client.Start())
+	defer func() {
+		_ = stdin.Close()
+		_ = client.Wait()
+	}()
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	require.NoError(t, err)
+	require.Equal(t, "connected\n", line)
+	accepted, err := ln.Accept()
+	require.NoError(t, err)
+	defer accepted.Close() //nolint:errcheck
+
+	pids, err := listenerPIDs(ln.Addr().(*net.TCPAddr).Port)
+	require.NoError(t, err)
+	assert.Equal(t, []int{os.Getpid()}, pids)
+	assert.NotContains(t, pids, client.Process.Pid)
+}
+
 func TestPortHolders_ReportsThisProcess(t *testing.T) {
 	if isWindows() {
 		t.Skip("uses lsof")
@@ -165,33 +224,21 @@ func TestListenerPIDs_NoListener(t *testing.T) {
 	assert.Empty(t, pids)
 }
 
-// The quickstart prints its accounts in a block the CLI does not parse, so the CLI settles both
-// passwords itself and hands them to setup.
-func TestQuickstartAccounts_GeneratesWhatWasNotSupplied(t *testing.T) {
-	t.Setenv("THUNDERID_SERVICE_DESK_USERNAME", "")
-	t.Setenv("THUNDERID_SERVICE_DESK_PASSWORD", "")
-
-	adminPass, env, creds := quickstartAccounts("admin", "")
+// The quickstart prints its account in a block the CLI does not parse, so the CLI settles the
+// password itself and hands it to setup.
+func TestQuickstartAccount_GeneratesWhatWasNotSupplied(t *testing.T) {
+	adminPass, creds := quickstartAccount("admin", "")
 
 	require.NotNil(t, creds)
 	assert.NotEmpty(t, adminPass)
 	assert.Equal(t, "admin", creds.Username)
 	assert.Equal(t, adminPass, creds.Password)
-	require.NotNil(t, creds.ServiceDesk)
-	assert.Equal(t, "servicedeskadmin", creds.ServiceDesk.Username)
-	assert.Contains(t, env, "SERVICE_DESK_USERNAME=servicedeskadmin")
-	assert.Contains(t, env, "SERVICE_DESK_PASSWORD="+creds.ServiceDesk.Password)
 }
 
-// Supplied passwords are already known to the operator, so they are passed on but not repeated.
-func TestQuickstartAccounts_KeepsSuppliedPasswords(t *testing.T) {
-	t.Setenv("THUNDERID_SERVICE_DESK_USERNAME", "desk")
-	t.Setenv("THUNDERID_SERVICE_DESK_PASSWORD", "desk-pass1!")
-
-	adminPass, env, creds := quickstartAccounts("admin", "admin-pass1!")
+// A supplied password is already known to the operator, so it is passed on but not repeated.
+func TestQuickstartAccount_KeepsASuppliedPassword(t *testing.T) {
+	adminPass, creds := quickstartAccount("admin", "admin-pass1!")
 
 	assert.Equal(t, "admin-pass1!", adminPass)
 	assert.Nil(t, creds)
-	assert.Contains(t, env, "SERVICE_DESK_USERNAME=desk")
-	assert.Contains(t, env, "SERVICE_DESK_PASSWORD=desk-pass1!")
 }

@@ -282,19 +282,23 @@ export default function McpAccessSection({
                 {...params}
                 placeholder={t('applications:edit.general.allowedUserTypes.placeholder')}
                 helperText={t('applications:edit.general.allowedUserTypes.hint')}
-                InputProps={{
-                  ...params.InputProps,
-                  endAdornment: (
-                    <>
-                      {loadingUserTypes ? <CircularProgress color="inherit" size={20} /> : null}
-                      {params.InputProps.endAdornment}
-                    </>
-                  ),
+                slotProps={{
+                  ...params.slotProps,
+
+                  input: {
+                    ...params.slotProps.input,
+                    endAdornment: (
+                      <>
+                        {loadingUserTypes ? <CircularProgress color="inherit" size={20} /> : null}
+                        {params.slotProps.input.endAdornment}
+                      </>
+                    ),
+                  },
                 }}
               />
             )}
-            renderTags={(value, getTagProps) =>
-              value.map((option, index) => <Chip label={getLabel(option)} {...getTagProps({index})} key={option} />)
+            renderValue={(value, getItemProps) =>
+              value.map((option, index) => <Chip label={getLabel(option)} {...getItemProps({index})} key={option} />)
             }
             freeSolo={false}
             disableClearable={false}
@@ -313,14 +317,14 @@ export default function McpAccessSection({
             }
             label={<Typography variant="subtitle2">{agentSignInLabel}</Typography>}
           />
-          <Typography variant="caption" color="text.secondary" sx={{display: 'block', ml: '52px'}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', ml: '52px'}}>
             {t(
               'applications:edit.access.agentSignIn.toggle.hint',
               'When enabled, agents of any agent type can sign in to this client using the sign-in flow.',
             )}
           </Typography>
           {restrictedAgentTypes.length > 0 && (
-            <Typography variant="caption" color="text.secondary" sx={{display: 'block', ml: 6.5}}>
+            <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', ml: 6.5}}>
               {t(
                 'applications:edit.access.agentSignIn.restricted',
                 'Only agents of these agent types can sign in now: {{types}}. Turning agent sign-in off and on again allows every agent type.',
@@ -359,7 +363,7 @@ export default function McpAccessSection({
           <FormLabel htmlFor="mcp-redirect-uris-section">
             {t('applications:edit.general.redirectUris.title', 'Authorized redirect URIs')}
           </FormLabel>
-          <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 2}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 2}}>
             {isRedirectUriRequired
               ? t(
                   'applications:onboarding.mcp.connection.redirectUris.hint',
@@ -375,7 +379,7 @@ export default function McpAccessSection({
             {displayRedirectUris.map((uri, index) => (
               // IMPORTANT: Do not remove the suppression since it affects functionality.
               // eslint-disable-next-line react/no-array-index-key
-              <Stack key={index} direction="row" spacing={1} alignItems="flex-start">
+              <Stack key={index} direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
                 <FormControl fullWidth required={isRedirectUriRequired} sx={{flex: 1}}>
                   <TextField
                     fullWidth

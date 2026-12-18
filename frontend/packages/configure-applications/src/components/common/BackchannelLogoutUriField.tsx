@@ -72,7 +72,7 @@ export default function BackchannelLogoutUriField({
       <FormLabel htmlFor="backchannel-logout-uri-input">
         {t('applications:edit.general.backchannelLogoutUri.title', 'Back-channel logout URI')}
       </FormLabel>
-      <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 2}}>
+      <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 2}}>
         {t(
           'applications:edit.general.backchannelLogoutUri.description',
           'Endpoint that receives a logout token when a session this client took part in ends. Leave empty to turn off notifications. By default the server refuses localhost and private network addresses.',

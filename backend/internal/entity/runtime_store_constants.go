@@ -536,3 +536,26 @@ var (
 			`json_extract(RUNTIME_ATTRIBUTES, '$.accessState.cascadeSuspend') IS NOT NULL AND DEPLOYMENT_ID = $3`,
 	}
 )
+
+// The step of each method's last accepted one-time code sits in its own member, lastUsedSteps.<method>, apart
+// from the access state.
+var (
+	// querySetLastUsedStep writes lastUsedSteps.<$2>, $3, only while the recorded one, zero when none, is still the
+	// step in $5, so a step read before another request recorded one never replaces it. It compares that entry
+	// alone, so other writes to the row, such as failure counts and logins, do not refuse it.
+	querySetLastUsedStep = model.DBQuery{
+		ID: "ERD-ENTITY_MGT-17",
+		PostgresQuery: `UPDATE "ENTITY_RUNTIME_DATA" SET RUNTIME_ATTRIBUTES = ` +
+			`RUNTIME_ATTRIBUTES || jsonb_build_object('lastUsedSteps', ` +
+			`COALESCE(RUNTIME_ATTRIBUTES->'lastUsedSteps', '{}'::jsonb) || ` +
+			`jsonb_build_object($2::text, $3::bigint)), ` +
+			`REVISION = REVISION + 1, UPDATED_AT = $4 ` +
+			`WHERE ENTITY_ID = $1 ` +
+			`AND COALESCE((RUNTIME_ATTRIBUTES->'lastUsedSteps'->>$2::text)::bigint, 0) = $5::bigint ` +
+			`AND DEPLOYMENT_ID = $6`,
+		SQLiteQuery: `UPDATE "ENTITY_RUNTIME_DATA" SET RUNTIME_ATTRIBUTES = json_set(RUNTIME_ATTRIBUTES, ` +
+			`'$.lastUsedSteps.' || $2, $3), REVISION = REVISION + 1, UPDATED_AT = $4 ` +
+			`WHERE ENTITY_ID = $1 AND COALESCE(json_extract(RUNTIME_ATTRIBUTES, '$.lastUsedSteps.' || $2), 0) = $5 ` +
+			`AND DEPLOYMENT_ID = $6`,
+	}
+)

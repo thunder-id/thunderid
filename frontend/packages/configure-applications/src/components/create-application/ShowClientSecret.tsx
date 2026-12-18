@@ -60,13 +60,14 @@ export default function ShowClientSecret({
   const theme = useTheme();
   const [showSecret, setShowSecret] = useState(false);
   const [showFlowSecret, setShowFlowSecret] = useState(false);
-  const {copied, copy} = useCopyToClipboard({
-    resetDelay: 2000,
-    onCopy: onCopySecret,
-  }) as {copied: boolean; copy: (text: string) => Promise<void>};
-  const {copy: copyFlowSecret} = useCopyToClipboard({
-    resetDelay: 2000,
-  }) as {copied: boolean; copy: (text: string) => Promise<void>};
+  const {copied, copy} = useCopyToClipboard({resetDelay: 2000, onCopy: onCopySecret}) as {
+    copied: boolean;
+    copy: (text: string) => Promise<void>;
+  };
+  const {copy: copyFlowSecret} = useCopyToClipboard({resetDelay: 2000}) as {
+    copied: boolean;
+    copy: (text: string) => Promise<void>;
+  };
 
   // The primary secret backs the footer copy button: prefer the client secret, fall back to the
   // Flow Secret for embedded apps that only have the latter.
@@ -153,7 +154,7 @@ export default function ShowClientSecret({
         <Typography variant="h3" component="h1">
           {saveTitle}
         </Typography>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" sx={{color: 'text.secondary'}}>
           {saveSubtitle}
         </Typography>
       </Stack>
@@ -171,10 +172,10 @@ export default function ShowClientSecret({
         <Stack direction="column" spacing={2}>
           {clientSecret && (
             <Box>
-              <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 0.5}}>
+              <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 0.5}}>
                 {t('applications:clientSecret.clientSecretLabel', 'Client secret')}
               </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 1}}>
+              <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 1}}>
                 {t(
                   'applications:clientSecret.purpose',
                   'Used to authenticate your application at the OAuth 2 token endpoint.',
@@ -185,61 +186,8 @@ export default function ShowClientSecret({
                 data-testid="application-client-secret-value"
                 type={showSecret ? 'text' : 'password'}
                 value={clientSecret}
-                InputProps={{
-                  readOnly: true,
-                  endAdornment: (
-                    <InputAdornment position="end">
-                      <IconButton
-                        aria-label={t(
-                          'applications:regenerateSecret.success.toggleVisibility',
-                          'Toggle secret visibility',
-                        )}
-                        onClick={handleToggleVisibility}
-                        edge="end"
-                        size="small"
-                      >
-                        {showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </IconButton>
-                      <IconButton
-                        aria-label={`${t('common:actions.copy', 'Copy')} ${t('applications:clientSecret.clientSecretLabel', 'Client secret')}`}
-                        onClick={() => {
-                          copy(clientSecret).catch(() => {
-                            // Error already handled in copy
-                          });
-                        }}
-                        edge="end"
-                        size="small"
-                        sx={{ml: 0.5}}
-                      >
-                        <Copy size={16} />
-                      </IconButton>
-                    </InputAdornment>
-                  ),
-                }}
-              />
-            </Box>
-          )}
-
-          {flowSecret && (
-            <>
-              {clientSecret && <Divider />}
-
-              <Box>
-                <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 0.5}}>
-                  {t('applications:flowSecret.label', 'Flow secret')}
-                </Typography>
-                <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 1}}>
-                  {t(
-                    'applications:flowSecret.purpose',
-                    'Used to authenticate your server when it starts a sign-in flow directly via the Flow Execution API.',
-                  )}
-                </Typography>
-                <TextField
-                  fullWidth
-                  data-testid="application-app-secret-value"
-                  type={showFlowSecret ? 'text' : 'password'}
-                  value={flowSecret}
-                  InputProps={{
+                slotProps={{
+                  input: {
                     readOnly: true,
                     endAdornment: (
                       <InputAdornment position="end">
@@ -248,17 +196,17 @@ export default function ShowClientSecret({
                             'applications:regenerateSecret.success.toggleVisibility',
                             'Toggle secret visibility',
                           )}
-                          onClick={handleToggleFlowSecretVisibility}
+                          onClick={handleToggleVisibility}
                           edge="end"
                           size="small"
                         >
-                          {showFlowSecret ? <EyeOff size={16} /> : <Eye size={16} />}
+                          {showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
                         </IconButton>
                         <IconButton
-                          aria-label={`${t('common:actions.copy', 'Copy')} ${t('applications:flowSecret.label', 'Flow secret')}`}
+                          aria-label={`${t('common:actions.copy', 'Copy')} ${t('applications:clientSecret.clientSecretLabel', 'Client secret')}`}
                           onClick={() => {
-                            handleFlowSecretCopy().catch(() => {
-                              // Error already handled in handleFlowSecretCopy
+                            copy(clientSecret).catch(() => {
+                              // Error already handled in copy
                             });
                           }}
                           edge="end"
@@ -269,6 +217,63 @@ export default function ShowClientSecret({
                         </IconButton>
                       </InputAdornment>
                     ),
+                  },
+                }}
+              />
+            </Box>
+          )}
+
+          {flowSecret && (
+            <>
+              {clientSecret && <Divider />}
+
+              <Box>
+                <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 0.5}}>
+                  {t('applications:flowSecret.label', 'Flow secret')}
+                </Typography>
+                <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 1}}>
+                  {t(
+                    'applications:flowSecret.purpose',
+                    'Used to authenticate your server when it starts a sign-in flow directly via the Flow Execution API.',
+                  )}
+                </Typography>
+                <TextField
+                  fullWidth
+                  data-testid="application-app-secret-value"
+                  type={showFlowSecret ? 'text' : 'password'}
+                  value={flowSecret}
+                  slotProps={{
+                    input: {
+                      readOnly: true,
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <IconButton
+                            aria-label={t(
+                              'applications:regenerateSecret.success.toggleVisibility',
+                              'Toggle secret visibility',
+                            )}
+                            onClick={handleToggleFlowSecretVisibility}
+                            edge="end"
+                            size="small"
+                          >
+                            {showFlowSecret ? <EyeOff size={16} /> : <Eye size={16} />}
+                          </IconButton>
+                          <IconButton
+                            aria-label={`${t('common:actions.copy', 'Copy')} ${t('applications:flowSecret.label', 'Flow secret')}`}
+                            onClick={() => {
+                              handleFlowSecretCopy().catch(() => {
+                                // Error already handled in handleFlowSecretCopy
+                              });
+                            }}
+                            edge="end"
+                            size="small"
+                            sx={{ml: 0.5}}
+                          >
+                            <Copy size={16} />
+                          </IconButton>
+                        </InputAdornment>
+                      ),
+                    },
                   }}
                 />
               </Box>

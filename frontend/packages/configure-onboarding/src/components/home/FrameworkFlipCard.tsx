@@ -116,7 +116,7 @@ function FlipSlot({templates, slotIndex, staggerSeconds, isDark, onSelect}: Flip
           >
             {template.icon}
           </Box>
-          <Typography variant="body1" color="text.primary" noWrap>
+          <Typography variant="body1" noWrap sx={{color: 'text.primary'}}>
             {t(template.titleKey)}
           </Typography>
         </Box>

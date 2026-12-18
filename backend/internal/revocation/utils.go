@@ -51,6 +51,11 @@ func EntityScopeSubtreeOUCriterionValue(entityID, audience, root, delimiter, ouI
 	return digest(entityID, audience, root, delimiter, ouID)
 }
 
+// audienceOUCriterionValue returns the value denying one resource server audience within one organization unit.
+func audienceOUCriterionValue(audience, ouID string) string {
+	return digest(audience, ouID)
+}
+
 // TokenOUID returns the organization unit a token was issued in: access_token_ou_id on a refresh token, ouId
 // otherwise. Empty when the token states none.
 func TokenOUID(claims map[string]interface{}) string {
@@ -141,7 +146,7 @@ func SubtreeScopeCriteria(subject string, audiences, scopes []string) []Criterio
 }
 
 // OUCriteria returns the criteria a token issued in ouID is checked against within that unit: its subject, its
-// OAuth client, and each scope it carries for its subject. A token stating no unit has none.
+// OAuth client, each of its audiences, and each scope it carries for its subject. A token stating no unit has none.
 func OUCriteria(subject, clientKey, ouID string, audiences, scopes []string) []Criterion {
 	if ouID == "" {
 		return nil
@@ -155,7 +160,25 @@ func OUCriteria(subject, clientKey, ouID string, audiences, scopes []string) []C
 		criteria = append(criteria, Criterion{
 			Type: CriterionTypeApplicationKeyOU, Value: ApplicationKeyOUCriterionValue(clientKey, ouID)})
 	}
+	criteria = append(criteria, OUAudienceCriteria(ouID, audiences)...)
 	return append(criteria, OUScopeCriteria(subject, ouID, audiences, scopes)...)
+}
+
+// OUAudienceCriteria returns the criteria revoking, within ouID, every token issued for each audience, whoever
+// holds it.
+func OUAudienceCriteria(ouID string, audiences []string) []Criterion {
+	if ouID == "" {
+		return nil
+	}
+	criteria := make([]Criterion, 0, len(audiences))
+	for _, audience := range audiences {
+		if audience == "" {
+			continue
+		}
+		criteria = append(criteria, Criterion{
+			Type: CriterionTypeAudienceOU, Value: audienceOUCriterionValue(audience, ouID)})
+	}
+	return criteria
 }
 
 // OUScopeCriteria returns the criteria revoking each scope on each audience for one principal within ouID, the

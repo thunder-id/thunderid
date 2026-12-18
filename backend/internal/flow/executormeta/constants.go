@@ -14,6 +14,7 @@ const (
 	ExecutorNameMagicLink       = "MagicLinkExecutor"
 	// nolint:gosec // G101: This is an executor name, not a credential
 	ExecutorNamePasskeyAuth                  = "PasskeyAuthExecutor"
+	ExecutorNameTOTPAuth                     = "TOTPAuthExecutor"
 	ExecutorNameOAuth                        = "OAuthExecutor"
 	ExecutorNameOIDCAuth                     = "OIDCAuthExecutor"
 	ExecutorNameGitHubAuth                   = "GithubOAuthExecutor"
@@ -65,6 +66,8 @@ const (
 	ExecutorModeIdentify   = "identify"
 	ExecutorModeResolve    = "resolve"
 	ExecutorModeCheckState = "check_state"
+	ExecutorModeChallenge  = "challenge"
+	ExecutorModeRegister   = "register"
 
 	ExecutorModeRoleAssignmentRemoval  = "role_assignment_removal"
 	ExecutorModeRoleDeletion           = "role_deletion"
@@ -86,6 +89,10 @@ const (
 	ExecutorModeEntityUnshare        = "entity_unshare"
 	ExecutorModeRoleUnshare          = "role_unshare"
 	ExecutorModeMandateRemoval       = "mandated_role_removal"
+
+	// ExecutorModeResourceServerUnshare revokes, in a unit that loses a resource server, every token issued there
+	// for it.
+	ExecutorModeResourceServerUnshare = "resource_server_unshare"
 
 	ExecutorModeUnlock    = "unlock"
 	ExecutorModeSuspend   = "suspend"

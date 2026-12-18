@@ -113,7 +113,7 @@ describe('AuthorizationDetailTypesList', () => {
     });
   });
 
-  it('shows the shared message when there are no types', () => {
+  it('shows the empty notice in place of the grid when there are no types', () => {
     mockUseGetTypes.mockReturnValue({
       data: {totalResults: 0, startIndex: 0, count: 0, types: []},
       isLoading: false,
@@ -122,7 +122,8 @@ describe('AuthorizationDetailTypesList', () => {
     });
     renderWithProviders(<AuthorizationDetailTypesList />);
 
-    expect(screen.getByText('No rows')).toBeInTheDocument();
+    expect(screen.getByRole('heading', {level: 2})).toBeInTheDocument();
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument();
   });
 
   it('opens the edit page of a type from its edit action', async () => {
@@ -165,7 +166,7 @@ describe('AuthorizationDetailTypesList', () => {
 
     const {onError} = mockDelete.mock.calls[0][1] as {onError: (err: Error) => void};
     onError(new Error('boom'));
-    expect(await screen.findByText('Failed to delete the intent. Please try again.')).toBeInTheDocument();
+    expect(await screen.findByText('Failed to delete the authorization intent. Please try again.')).toBeInTheDocument();
   });
 
   it('moves focus to the list once a deleted type is gone from it', async () => {
@@ -223,18 +224,18 @@ describe('AuthorizationDetailTypesList', () => {
     const {rerender} = renderWithProviders(<AuthorizationDetailTypesList />);
     await user.click(screen.getByRole('button', {name: /next page/i}));
     await user.click(screen.getByRole('button', {name: /next page/i}));
-    expect(mockUseGetTypes).toHaveBeenLastCalledWith({limit: 10, offset: 20});
+    expect(mockUseGetTypes).toHaveBeenLastCalledWith({limit: 10, offset: 20, includeAll: true});
 
     deleted = true;
     rerender(<AuthorizationDetailTypesList />);
 
-    await waitFor(() => expect(mockUseGetTypes).toHaveBeenLastCalledWith({limit: 10, offset: 10}));
+    await waitFor(() => expect(mockUseGetTypes).toHaveBeenLastCalledWith({limit: 10, offset: 10, includeAll: true}));
   });
 
   it('shows a load failure in place of the list', () => {
     mockUseGetTypes.mockReturnValue({data: undefined, isLoading: false, error: new Error('down'), refetch: vi.fn()});
     renderWithProviders(<AuthorizationDetailTypesList />);
 
-    expect(screen.getByText('Failed to load intents')).toBeInTheDocument();
+    expect(screen.getByText('Failed to load authorization intents')).toBeInTheDocument();
   });
 });

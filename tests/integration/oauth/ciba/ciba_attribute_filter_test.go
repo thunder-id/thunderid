@@ -20,7 +20,7 @@ const (
 	cibaAttrFilterClientSecret = "ciba_attr_filter_test_secret"
 )
 
-// createCIBAAppWithAttributes creates a CIBA-enabled application bound to the shared test auth flow,
+// createCIBAAppWithAttributes creates a CIBA-enabled application bound to the shared test auth and CIBA flows,
 // with the given token.accessToken.userConfig.attributes allow-list.
 func (ts *CIBATestSuite) createCIBAAppWithAttributes(clientID, clientSecret string, allowedAttributes []string) string {
 	app := map[string]interface{}{
@@ -29,6 +29,7 @@ func (ts *CIBATestSuite) createCIBAAppWithAttributes(clientID, clientSecret stri
 		"ouId":                      ts.ouID,
 		"type":                      "fullstack",
 		"authFlowId":                ts.flowID,
+		"cibaFlowId":                ts.cibaFlowID,
 		"isRegistrationFlowEnabled": false,
 		"allowedUserTypes":          []string{"ciba-test-person"},
 		"inboundAuthConfig": []map[string]interface{}{

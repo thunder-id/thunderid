@@ -73,7 +73,7 @@ export default function SetDefaultResourceServerDialog({
     <Dialog open={open} onClose={handleClose} maxWidth="xs" fullWidth>
       <DialogTitle>{t('resourceServers:setDefault.title', 'Set default resource server')}</DialogTitle>
       <DialogContent>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           <Trans
             i18nKey="resourceServers:setDefault.message"
             defaults="<bold>{{name}}</bold> will become the default resource server."
@@ -81,7 +81,7 @@ export default function SetDefaultResourceServerDialog({
             components={{bold: <strong />}}
           />
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{mt: 1}}>
+        <Typography variant="body2" sx={{color: 'text.secondary', mt: 1}}>
           {t(
             'resourceServers:setDefault.explanation',
             'When an application requests a token without naming a resource server, its permissions come from this one. Only one resource server can be the default at a time.',

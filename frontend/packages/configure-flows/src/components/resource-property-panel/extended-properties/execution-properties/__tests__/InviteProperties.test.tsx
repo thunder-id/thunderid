@@ -99,6 +99,22 @@ describe('InviteProperties', () => {
       resource,
     );
   });
+  it('should create the executor when the node has an action without one', async () => {
+    const user = userEvent.setup();
+    const resource = {data: {action: {}}} as unknown as Resource;
+
+    render(<InviteProperties resource={resource} onChange={mockOnChange} />);
+
+    await user.click(screen.getByRole('combobox'));
+    await user.click(screen.getByText('Generate Invite'));
+
+    expect(mockOnChange).toHaveBeenCalledWith(
+      'data',
+      expect.objectContaining({action: {executor: {mode: 'generate'}}, display: {label: 'Generate Invite'}}),
+      resource,
+    );
+  });
+
   it('should offer the expose invite link checkbox in generate mode, unchecked by default', () => {
     const resource = {data: {action: {executor: {mode: 'generate'}}}} as unknown as Resource;
 

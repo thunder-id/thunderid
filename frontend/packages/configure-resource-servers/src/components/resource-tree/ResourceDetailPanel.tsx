@@ -218,7 +218,7 @@ function DetailForm({selectedNode, resourceServer, onRefresh}: DetailFormProps):
   const formContent = (
     <>
       {!isMcpNonServer && (
-        <Typography variant="caption" color="text.secondary" sx={{textTransform: 'uppercase', letterSpacing: 0.5}}>
+        <Typography variant="caption" sx={{color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5}}>
           {resolveNodeTypeLabel()}
         </Typography>
       )}
@@ -262,7 +262,6 @@ function DetailForm({selectedNode, resourceServer, onRefresh}: DetailFormProps):
               fullWidth
               id="mcp-detail-handle"
               value={selectedNode.data.handle}
-              InputProps={{readOnly: true}}
               size="small"
               helperText={t(
                 'resourceServers:mcp.detail.handleHint',
@@ -270,6 +269,7 @@ function DetailForm({selectedNode, resourceServer, onRefresh}: DetailFormProps):
                 {kind: kindNoun},
               )}
               sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+              slotProps={{input: {readOnly: true}}}
             />
 
             <TextField
@@ -278,13 +278,13 @@ function DetailForm({selectedNode, resourceServer, onRefresh}: DetailFormProps):
               fullWidth
               id="mcp-detail-delimiter"
               value={resourceServer.delimiter}
-              InputProps={{readOnly: true}}
               size="small"
               helperText={t(
                 'resourceServers:mcp.detail.delimiterHint',
                 'Separates segments in the permission scope. Defined by the resource server.',
               )}
               sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+              slotProps={{input: {readOnly: true}}}
             />
           </>
         )}
@@ -318,36 +318,38 @@ function DetailForm({selectedNode, resourceServer, onRefresh}: DetailFormProps):
           fullWidth
           id="mcp-detail-permission"
           value={permission}
-          InputProps={{
-            readOnly: true,
-            endAdornment: (
-              <InputAdornment position="end">
-                <Tooltip title={copiedPermission ? t('common:copied', 'Copied!') : t('common:copy', 'Copy')}>
-                  <IconButton
-                    edge="end"
-                    size="small"
-                    onClick={handleCopyPermission}
-                    aria-label={t('common:copy', 'Copy')}
-                  >
-                    {copiedPermission ? <Check size={16} /> : <Copy size={16} />}
-                  </IconButton>
-                </Tooltip>
-              </InputAdornment>
-            ),
-          }}
           size="small"
           helperText={t(
             'resourceServers:mcp.detail.permissionScopeHelp',
             'Built from the resource path and the name, joined by the delimiter.',
           )}
           sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+          slotProps={{
+            input: {
+              readOnly: true,
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Tooltip title={copiedPermission ? t('common:copied', 'Copied!') : t('common:copy', 'Copy')}>
+                    <IconButton
+                      edge="end"
+                      size="small"
+                      onClick={handleCopyPermission}
+                      aria-label={t('common:copy', 'Copy')}
+                    >
+                      {copiedPermission ? <Check size={16} /> : <Copy size={16} />}
+                    </IconButton>
+                  </Tooltip>
+                </InputAdornment>
+              ),
+            },
+          }}
         />
       ) : (
         <>
           {selectedNode.type !== 'server' && (
             <>
               <Box sx={{display: 'flex', alignItems: 'center', gap: 1}}>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {t('resourceServers:detail.permission', 'Permission')}
                 </Typography>
                 <Chip
@@ -364,7 +366,7 @@ function DetailForm({selectedNode, resourceServer, onRefresh}: DetailFormProps):
               </Box>
 
               <Box>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{color: 'text.secondary'}}>
                   {t('resourceServers:detail.fields.handle', 'Handle (immutable)')}
                 </Typography>
                 <Box>
@@ -380,7 +382,7 @@ function DetailForm({selectedNode, resourceServer, onRefresh}: DetailFormProps):
 
           {selectedNode.type === 'server' && (
             <Box>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{color: 'text.secondary'}}>
                 {t('resourceServers:detail.fields.delimiter', 'Delimiter (immutable)')}
               </Typography>
               <Box>
@@ -441,9 +443,9 @@ function DetailForm({selectedNode, resourceServer, onRefresh}: DetailFormProps):
         >
           <Typography variant="h5">{name}</Typography>
           {resolveMcpKindLabel() && (
-            <Stack direction="row" alignItems="center" spacing={0.5} sx={{mt: 0.5, color: 'text.disabled'}}>
+            <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', mt: 0.5, color: 'text.disabled'}}>
               {getActionKindIcon(selectedNode.type === 'resource' ? undefined : selectedNode.data.kind, 14)}
-              <Typography variant="body2" color="inherit">
+              <Typography variant="body2" sx={{color: 'inherit'}}>
                 {resolveMcpKindLabel()}
               </Typography>
             </Stack>

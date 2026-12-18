@@ -159,8 +159,8 @@ func TestHolderLines_EmptyForNoHolders(t *testing.T) {
 	}
 }
 
-// The quickstart runs a Data Plane beside the Control Plane the session is known by, and its
-// Admin Console is where the Service Desk Admin signs in, so the status box lists it too.
+// The quickstart runs a Data Plane beside the Control Plane the session is known by, so the
+// status box lists its console too.
 func TestStatusBoxString_ListsTheQuickstartDataPlane(t *testing.T) {
 	single := StatusBoxString("https://localhost:8090", "")
 	if strings.Contains(single, "Data Plane") {

@@ -76,7 +76,7 @@ export default function ProcessorSection({form, readOnly = false}: ProcessorSect
           }
           label={t('authorizationDetailTypes:processor.enable', 'Use an external processor')}
         />
-        <Typography variant="body2" color="text.secondary" sx={{mt: 0.5}}>
+        <Typography variant="body2" sx={{color: 'text.secondary', mt: 0.5}}>
           {t(
             'authorizationDetailTypes:processor.explanation',
             '{{productName}} sends each request of this type to the external processor before the user is asked. The processor approves or refuses it, and fills in or adjusts the fields you allow it to. Without a processor, requests are checked only against the fields and their rules.',

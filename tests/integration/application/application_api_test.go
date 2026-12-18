@@ -240,6 +240,27 @@ func (ts *ApplicationAPITestSuite) TestApplicationListing() {
 	}
 }
 
+// TestApplicationListingHasNoSignOutEnabledFlag checks that listed applications carry no sign-out enable
+// flag, since sign-out has no enable toggle.
+func (ts *ApplicationAPITestSuite) TestApplicationListingHasNoSignOutEnabledFlag() {
+	req, err := http.NewRequest("GET", testServerURL+"/applications", nil)
+	ts.Require().NoError(err)
+
+	resp, err := testutils.GetHTTPClient().Do(req)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+	ts.Require().Equal(http.StatusOK, resp.StatusCode)
+
+	var appList struct {
+		Applications []map[string]interface{} `json:"applications"`
+	}
+	ts.Require().NoError(json.NewDecoder(resp.Body).Decode(&appList))
+	ts.Require().NotEmpty(appList.Applications)
+	for _, app := range appList.Applications {
+		ts.NotContains(app, "isSignOutFlowEnabled", "application %v", app["id"])
+	}
+}
+
 // Test application listing with logo_url field validation
 func (ts *ApplicationAPITestSuite) TestApplicationListingWithLogoURL() {
 	// Create two applications: one with logo_url and one without

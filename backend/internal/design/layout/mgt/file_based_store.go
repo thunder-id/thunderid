@@ -128,6 +128,17 @@ func (f *layoutFileBasedStore) GetLayoutListCountByProject(ctx context.Context, 
 	return len(layouts), nil
 }
 
+// GetLayoutListOutsideProjects implements layoutMgtStoreInterface.
+func (f *layoutFileBasedStore) GetLayoutListOutsideProjects(ctx context.Context, limit, offset int) ([]Layout,
+	error) {
+	return f.GetLayoutListByProject(ctx, "", limit, offset)
+}
+
+// GetLayoutListCountOutsideProjects implements layoutMgtStoreInterface.
+func (f *layoutFileBasedStore) GetLayoutListCountOutsideProjects(ctx context.Context) (int, error) {
+	return f.GetLayoutListCountByProject(ctx, "")
+}
+
 // layoutsByProject returns the declarative layouts of a project.
 func (f *layoutFileBasedStore) layoutsByProject(projectID string) ([]Layout, error) {
 	list, err := f.GenericFileBasedStore.List()

@@ -134,18 +134,18 @@ export default function ClientAccessTokenSection({
             <Typography variant="body2" sx={{mb: 1}}>
               {copy.attributesLabel}
             </Typography>
-            <Typography variant="body2" color="text.disabled" sx={{mb: 2}}>
+            <Typography variant="body2" sx={{color: 'text.disabled', mb: 2}}>
               {copy.attributesHint}
             </Typography>
             <Card>
               <CardContent>
                 {isLoadingAttributes && (
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{color: 'text.secondary'}}>
                     {t('common:status.loading', 'Loading…')}
                   </Typography>
                 )}
                 {!isLoadingAttributes && availableAttributes.length > 0 && (
-                  <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                  <Stack direction="row" spacing={1} useFlexGap sx={{flexWrap: 'wrap'}}>
                     {availableAttributes.map((attr) => {
                       const isActive = currentAttributes.includes(attr);
                       return (
@@ -186,8 +186,8 @@ export default function ClientAccessTokenSection({
           onChange={(e) => handleValidityChange(e.target.value)}
           error={isValidityInvalid}
           helperText={isValidityInvalid ? copy.validityError : copy.validityHint}
-          inputProps={{min: 1}}
           disabled={disabled}
+          slotProps={{htmlInput: {min: 1}}}
         />
       </SettingsCard>
     </Stack>

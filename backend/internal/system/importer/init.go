@@ -68,6 +68,7 @@ func Initialize(
 	projectService ProjectAdapter,
 	references *secretresolver.Resolver,
 	bus eventbus.EventBusInterface,
+	runtime RuntimeTarget,
 ) (ImportServiceInterface, error) {
 	if bus == nil {
 		return nil, errNilEventBus
@@ -103,6 +104,7 @@ func Initialize(
 	service.(*importService).authorizationDetailTypeService = authorizationDetailService
 	service.(*importService).httpConnectionService = httpConnectionService
 	service.(*importService).projectService = projectService
+	service.(*importService).runtime = runtime
 	service.(*importService).managed = managedresource.GetStore()
 	importHandler := newImportHandler(service)
 

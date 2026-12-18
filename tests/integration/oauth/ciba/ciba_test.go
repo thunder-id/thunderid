@@ -80,7 +80,11 @@ type CIBATestSuite struct {
 	secondAppID      string
 	noGrantAppID     string
 	idHintFlowID     string
+	cibaFlowID       string
 	idHintAppID      string
+	callInnerFlowID  string
+	callFlowID       string
+	callAppID        string
 }
 
 func TestCIBATestSuite(t *testing.T) {
@@ -152,24 +156,27 @@ func (ts *CIBATestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create CIBA test user")
 	ts.userID = userID
 
-	// CIBA authentication flow. bc-authorize runs this server-side with login_hint. The
-	// IdentifyingExecutor resolves the user (login_hint -> username), the InviteExecutor mints a
-	// link carrying executionId + auth_req_id, the SMSExecutor delivers it via the mock server, and
-	// the flow then pauses at the notification-sent prompt. The resumed flow re-enters via the
-	// invite-verify node, which skips challenge validation so it can be resumed cold using only the
-	// executionId + inviteToken recovered from the notification. An AuthorizationExecutor node
+	// The sign-in flow the CIBA flows below call: credentials, then an AuthorizationExecutor that
 	// evaluates any requested permission scopes against the user's roles before the assertion is
-	// minted; when no permission scopes are requested (the common case in this suite) it is a no-op.
+	// minted. When no permission scopes are requested (the common case in this suite) it is a no-op.
 	flowID, err := testutils.CreateFlow(testutils.Flow{
-		Name:     "CIBA Test Auth Flow",
+		Name:     "CIBA Test Sign-in Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "auth_flow_ciba_test",
-		Nodes:    cibaAuthFlowNodes("username", senderID, true),
+		Nodes:    cibaSignInFlowNodes(),
 	})
-	ts.Require().NoError(err, "Failed to create CIBA auth flow")
+	ts.Require().NoError(err, "Failed to create CIBA sign-in flow")
 	ts.flowID = flowID
 
-	ts.appID = ts.createCIBATestApplication(flowID)
+	// CIBA flow. bc-authorize runs this server-side with login_hint. The IdentifyingExecutor
+	// resolves the user (login_hint -> username), the InviteExecutor mints a link carrying
+	// executionId + auth_req_id, the SMSExecutor delivers it via the mock server, and the flow then
+	// pauses at the notification-sent prompt. The resumed flow re-enters via the invite-verify node,
+	// which skips challenge validation so it can be resumed cold using only the executionId +
+	// inviteToken recovered from the notification, and then calls the sign-in flow.
+	ts.cibaFlowID = ts.createCIBAFlow("CIBA Test Flow", "ciba_flow_test", "username", flowID)
+
+	ts.appID = ts.createCIBATestApplication(flowID, ts.cibaFlowID)
 
 	// Resource server + role used by the resource-indicator tests. The role grants only "read"; the
 	// resource server also exposes "write" so a request that asks for both can prove downscoping
@@ -203,26 +210,21 @@ func (ts *CIBATestSuite) SetupSuite() {
 	// A second CIBA-enabled application sharing the main flow, used to prove an auth_req_id is not
 	// transferable across clients.
 	ts.secondAppID = ts.createCIBAApp("CIBASecondTestApp", cibaSecondClientID, cibaSecondClientSecret,
-		[]string{cibaGrantType, "refresh_token"}, flowID)
+		[]string{cibaGrantType, "refresh_token"}, flowID, ts.cibaFlowID)
 
 	// An application without the CIBA grant type, used to prove bc-authorize is rejected up front.
 	ts.noGrantAppID = ts.createCIBAApp("CIBANoGrantTestApp", cibaNoGrantClientID, cibaNoGrantClientSecret,
-		[]string{"client_credentials"}, flowID)
+		[]string{"client_credentials"}, flowID, "")
 
-	// A dedicated flow + application for id_token_hint: the identify node resolves the login_hint
+	// A dedicated CIBA flow + application for id_token_hint: the identify node resolves the login_hint
 	// value directly against the user ID (rather than the username attribute), because the CIBA
 	// service resolves id_token_hint down to the token's raw sub claim before initiating the flow.
-	idHintFlowID, err := testutils.CreateFlow(testutils.Flow{
-		Name:     "CIBA IDToken Hint Test Flow",
-		FlowType: "AUTHENTICATION",
-		Handle:   "auth_flow_ciba_idhint_test",
-		Nodes:    cibaAuthFlowNodes("userID", senderID, false),
-	})
-	ts.Require().NoError(err, "Failed to create CIBA id_token_hint test flow")
-	ts.idHintFlowID = idHintFlowID
+	ts.idHintFlowID = ts.createCIBAFlow("CIBA IDToken Hint Test Flow", "ciba_flow_idhint_test", "userID", flowID)
 
 	ts.idHintAppID = ts.createCIBAApp("CIBAIDHintTestApp", cibaIDHintClientID, cibaIDHintClientSecret,
-		[]string{cibaGrantType, "refresh_token"}, idHintFlowID)
+		[]string{cibaGrantType, "refresh_token"}, flowID, ts.idHintFlowID)
+
+	ts.setUpCallFlowApp()
 }
 
 // SetupTest drops notifications captured by earlier tests, so that each test recovers the executionId
@@ -234,6 +236,7 @@ func (ts *CIBATestSuite) SetupTest() {
 }
 
 func (ts *CIBATestSuite) TearDownSuite() {
+	ts.tearDownCallFlowApp()
 	if ts.idHintAppID != "" {
 		_ = testutils.DeleteApplication(ts.idHintAppID)
 	}
@@ -254,6 +257,9 @@ func (ts *CIBATestSuite) TearDownSuite() {
 	}
 	if ts.appID != "" {
 		_ = testutils.DeleteApplication(ts.appID)
+	}
+	if ts.cibaFlowID != "" {
+		_ = testutils.DeleteFlow(ts.cibaFlowID)
 	}
 	if ts.flowID != "" {
 		_ = testutils.DeleteFlow(ts.flowID)
@@ -417,7 +423,7 @@ func (ts *CIBATestSuite) TestCIBACallbackIsRefusedForASuspendedApplication() {
 		clientID     = "ciba_test_client_suspended"
 		clientSecret = "ciba_test_secret_suspended"
 	)
-	appID := ts.createCIBAApp("CIBASuspendedApp", clientID, clientSecret, []string{cibaGrantType}, ts.flowID)
+	appID := ts.createCIBAApp("CIBASuspendedApp", clientID, clientSecret, []string{cibaGrantType}, ts.flowID, ts.cibaFlowID)
 	defer func() {
 		if err := testutils.DeleteApplication(appID); err != nil {
 			ts.T().Logf("failed to delete the suspended CIBA application: %v", err)
@@ -998,16 +1004,17 @@ func (ts *CIBATestSuite) fetchIssuer() (string, error) {
 }
 
 // createCIBATestApplication creates the primary OAuth application that allows the CIBA grant and is
-// bound to the given authentication flow, returning its application ID.
-func (ts *CIBATestSuite) createCIBATestApplication(authFlowID string) string {
+// bound to the given authentication and CIBA flows, returning its application ID.
+func (ts *CIBATestSuite) createCIBATestApplication(authFlowID, cibaFlowID string) string {
 	return ts.createCIBAApp("CIBATestApp", cibaClientID, cibaClientSecret,
-		[]string{cibaGrantType, "refresh_token"}, authFlowID)
+		[]string{cibaGrantType, "refresh_token"}, authFlowID, cibaFlowID)
 }
 
 // createCIBAApp creates an OAuth application with the given client credentials, grant types, and
-// bound authentication flow, returning its application ID.
+// bound authentication and CIBA flows, returning its application ID. An empty cibaFlowID leaves the slot
+// unset, which is only valid for a client without the CIBA grant.
 func (ts *CIBATestSuite) createCIBAApp(
-	name, clientID, clientSecret string, grantTypes []string, authFlowID string,
+	name, clientID, clientSecret string, grantTypes []string, authFlowID, cibaFlowID string,
 ) string {
 	app := map[string]interface{}{
 		"name":                      name,
@@ -1029,6 +1036,9 @@ func (ts *CIBATestSuite) createCIBAApp(
 				},
 			},
 		},
+	}
+	if cibaFlowID != "" {
+		app["cibaFlowId"] = cibaFlowID
 	}
 
 	jsonData, err := json.Marshal(app)
@@ -1053,65 +1063,51 @@ func (ts *CIBATestSuite) createCIBAApp(
 	return respData["id"].(string)
 }
 
-// cibaAuthFlowNodes builds the CIBA authentication flow used by this suite. loginHintAttribute
-// controls how the identify node resolves the login_hint value: "username" for ordinary login_hint
-// requests, or "userID" so an id_token_hint-derived subject (the raw user ID) resolves directly via
-// entity lookup. When withAuthzCheck is true, an AuthorizationExecutor node runs before the assertion
-// is minted, evaluating any requested permission scopes against the user's roles; it is a no-op when
-// no permission scopes are requested.
-func cibaAuthFlowNodes(loginHintAttribute, senderID string, withAuthzCheck bool) []map[string]interface{} {
-	credentialsAuthSuccess := "auth_assert"
-	if withAuthzCheck {
-		credentialsAuthSuccess = "authorization_check"
-	}
+// createCIBAFlow creates a CIBA flow that identifies the user from the login hint attribute, sends the
+// notification, and once the invite is verified calls the sign-in flow, returning its ID.
+func (ts *CIBATestSuite) createCIBAFlow(name, handle, loginHintAttribute, signInFlowID string) string {
+	flowID, err := testutils.CreateFlow(testutils.Flow{
+		Name:     name,
+		FlowType: "CIBA",
+		Handle:   handle,
+		Nodes:    cibaFlowNodes(loginHintAttribute, ts.senderID, signInFlowID),
+	})
+	ts.Require().NoError(err, "Failed to create CIBA flow %q", name)
+	return flowID
+}
 
-	nodes := []map[string]interface{}{
+// cibaFlowNodes builds the CIBA flow used by this suite. loginHintAttribute controls how the identify node
+// resolves the login_hint value: "username" for ordinary login_hint requests, or "userID" so an
+// id_token_hint-derived subject (the raw user ID) resolves directly via entity lookup. Once the invite is
+// verified the flow calls the sign-in flow, whose first screen is the credentials prompt, so the flow holds
+// no assertion step of its own.
+func cibaFlowNodes(loginHintAttribute, senderID, signInFlowID string) []map[string]interface{} {
+	return []map[string]interface{}{
+		{"id": "start", "type": "START", "onSuccess": "identify_user"},
 		{
-			"id":        "start",
-			"type":      "START",
-			"onSuccess": "identify_user",
+			"id":         "identify_user",
+			"type":       "TASK_EXECUTION",
+			"executor":   map[string]interface{}{"name": "IdentifyingExecutor", "mode": "identify"},
+			"properties": map[string]interface{}{"loginHintAttribute": loginHintAttribute},
+			"onSuccess":  "generate_invite",
 		},
 		{
-			"id":   "identify_user",
-			"type": "TASK_EXECUTION",
-			"executor": map[string]interface{}{
-				"name": "IdentifyingExecutor",
-				"mode": "identify",
-			},
-			"properties": map[string]interface{}{
-				"loginHintAttribute": loginHintAttribute,
-			},
-			"onSuccess": "generate_invite",
-		},
-		{
-			"id":   "generate_invite",
-			"type": "TASK_EXECUTION",
-			"executor": map[string]interface{}{
-				"name": "InviteExecutor",
-				"mode": "generate",
-			},
+			"id":        "generate_invite",
+			"type":      "TASK_EXECUTION",
+			"executor":  map[string]interface{}{"name": "InviteExecutor", "mode": "generate"},
 			"onSuccess": "send_ciba_notification",
 		},
 		{
-			"id":   "send_ciba_notification",
-			"type": "TASK_EXECUTION",
-			"properties": map[string]interface{}{
-				"senderId":    senderID,
-				"smsTemplate": "ciba-notification",
-			},
-			"executor": map[string]interface{}{
-				"name": "SMSExecutor",
-			},
-			"onSuccess": "notification_sent",
+			"id":         "send_ciba_notification",
+			"type":       "TASK_EXECUTION",
+			"properties": map[string]interface{}{"senderId": senderID, "smsTemplate": "ciba-notification"},
+			"executor":   map[string]interface{}{"name": "SMSExecutor"},
+			"onSuccess":  "notification_sent",
 		},
-		{
-			// The server-initiated segment pauses here after the notification is sent; the
-			// resumed flow re-enters via the invite-verify node below, which skips challenge
-			// validation so it can be resumed cold using only the executionId + inviteToken.
-			"id":   "notification_sent",
-			"type": "PROMPT",
-			"next": "verify_invite",
-		},
+		// The server-initiated segment pauses here after the notification is sent; the resumed flow
+		// re-enters via the invite-verify node below, which skips challenge validation so it can be
+		// resumed cold using only the executionId + inviteToken.
+		{"id": "notification_sent", "type": "PROMPT", "next": "verify_invite"},
 		{
 			"id":   "verify_invite",
 			"type": "TASK_EXECUTION",
@@ -1119,93 +1115,17 @@ func cibaAuthFlowNodes(loginHintAttribute, senderID string, withAuthzCheck bool)
 				"name": "InviteExecutor",
 				"mode": "verify",
 				"inputs": []map[string]interface{}{
-					{
-						"ref":        "input_invite_token",
-						"identifier": "inviteToken",
-						"type":       "HIDDEN",
-						"required":   true,
-					},
+					{"ref": "input_invite_token", "identifier": "inviteToken", "type": "HIDDEN", "required": true},
 				},
 			},
-			"onSuccess": "prompt_credentials",
+			"onSuccess": "call_sign_in",
 		},
 		{
-			"id":   "prompt_credentials",
-			"type": "PROMPT",
-			"prompts": []map[string]interface{}{
-				{
-					"inputs": []map[string]interface{}{
-						{
-							"ref":        "input_001",
-							"identifier": "username",
-							"type":       "TEXT_INPUT",
-							"required":   true,
-						},
-						{
-							"ref":        "input_002",
-							"identifier": "password",
-							"type":       "PASSWORD_INPUT",
-							"required":   true,
-						},
-					},
-					"action": map[string]interface{}{
-						"ref":      "action_001",
-						"nextNode": "credentials_auth",
-					},
-				},
-			},
+			"id": "call_sign_in", "type": "CALL", "onSuccess": "end",
+			"flow": map[string]interface{}{"ref": signInFlowID},
 		},
-		{
-			"id":   "credentials_auth",
-			"type": "TASK_EXECUTION",
-			"executor": map[string]interface{}{
-				"name": "CredentialsAuthExecutor",
-				"inputs": []map[string]interface{}{
-					{
-						"ref":        "input_001",
-						"identifier": "username",
-						"type":       "TEXT_INPUT",
-						"required":   true,
-					},
-					{
-						"ref":        "input_002",
-						"identifier": "password",
-						"type":       "PASSWORD_INPUT",
-						"required":   true,
-					},
-				},
-			},
-			"onSuccess": credentialsAuthSuccess,
-		},
+		{"id": "end", "type": "END"},
 	}
-
-	if withAuthzCheck {
-		nodes = append(nodes, map[string]interface{}{
-			"id":   "authorization_check",
-			"type": "TASK_EXECUTION",
-			"executor": map[string]interface{}{
-				"name": "AuthorizationExecutor",
-			},
-			"onSuccess": "auth_assert",
-		})
-	}
-
-	nodes = append(nodes,
-		map[string]interface{}{
-			"id":   "auth_assert",
-			"type": "TASK_EXECUTION",
-			"executor": map[string]interface{}{
-				"name": "AuthAssertExecutor",
-			},
-			"onSuccess": "end",
-		},
-		map[string]interface{}{
-			"id":   "end",
-			"type": "END",
-		},
-	)
-
-	return nodes
 }
 
 // cibaBackchannelResponse is the JSON body of a bc-authorize response, success or error.

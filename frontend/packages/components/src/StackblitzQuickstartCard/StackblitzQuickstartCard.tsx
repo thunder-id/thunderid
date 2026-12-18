@@ -84,7 +84,7 @@ export default function StackblitzQuickstartCard({
             </Typography>
           )}
         </Stack>
-        <Stack direction="row" alignItems="center" spacing={0.75} sx={{color: 'primary.main'}}>
+        <Stack direction="row" spacing={0.75} sx={{alignItems: 'center', color: 'primary.main'}}>
           <Typography sx={{fontSize: '1rem', fontWeight: 600, color: 'inherit'}}>{ctaLabel}</Typography>
           <ArrowRight size={18} />
         </Stack>

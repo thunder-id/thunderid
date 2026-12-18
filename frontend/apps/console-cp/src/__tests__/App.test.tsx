@@ -49,8 +49,8 @@ vi.mock('../pages/OrganizationExplorerPage', () => ({
   default: () => <div data-testid="gateway-explorer-page" />,
 }));
 
-vi.mock('../pages/AdministratorsListPage', () => ({
-  default: () => <div data-testid="administrators-list-page" />,
+vi.mock('@thunderid/configure-users/pages/UsersListPage', () => ({
+  default: () => <div data-testid="users-list-page" />,
 }));
 
 vi.mock('@thunderid/configure-gateways', () => ({
@@ -86,11 +86,13 @@ vi.mock('@thunderid/configure-gateways/pages/GatewayValuesPage', () => ({
 }));
 
 let mockCan: (resource: string) => boolean = () => true;
+let mockProjectsRequired = false;
 vi.mock('@thunderid/contexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/contexts')>()),
   useCapabilitiesContext: () => ({
     can: (resource: string) => mockCan(resource),
     isLoading: false,
+    projectsRequired: mockProjectsRequired,
   }),
   AdministrationProvider: ({
     administration,
@@ -330,6 +332,8 @@ vi.mock('../layouts/FullScreenLayout', async () => {
 describe('App', () => {
   afterEach(() => {
     window.history.pushState({}, '', '/');
+    mockProjectsRequired = false;
+    projectSelection.projects = [];
   });
 
   it('renders without crashing', () => {
@@ -385,7 +389,7 @@ describe('App', () => {
     });
   });
 
-  it('lands on the organization home at the root when there is no default project', async () => {
+  it('lands on the organization home at the root', async () => {
     window.history.pushState({}, '', '/');
     render(<App />);
     expect(await screen.findByTestId('organization-home-page')).toBeInTheDocument();
@@ -403,6 +407,15 @@ describe('App', () => {
     projectSelection.selectedProject = undefined;
   });
 
+  it('opens the default project at the root when projects are required', async () => {
+    mockProjectsRequired = true;
+    projectSelection.projects = [{id: 'p-1', handle: 'default', displayName: 'Default'}];
+    window.history.pushState({}, '', '/');
+    render(<App />);
+    expect(await screen.findByTestId('project-home-page')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/project/default');
+  });
+
   it("loads a project's home at /project/:projectHandle", async () => {
     window.history.pushState({}, '', '/project/shop');
     render(<App />);
@@ -415,8 +428,10 @@ describe('App', () => {
       ['/project/shop/resource-servers/rs-123', 'resource-server-edit-page'],
       ['/project/shop/resource-servers/create', 'create-resource-server-page'],
       ['/project/shop/groups/create', 'create-group-page'],
-      ['/project/shop/users', 'administrators-list-page'],
+      ['/project/shop/users', 'users-list-page'],
       ['/project/shop/deploy/gateways/gw-dev/history', 'gateway-page-history'],
+      ['/project/shop/import-export', 'import-export-page'],
+      ['/project/shop/export', 'export-page'],
     ]) {
       window.history.pushState({}, '', path);
       const {unmount} = render(<App />);
@@ -441,7 +456,7 @@ describe('App', () => {
     }
   });
 
-  it("opens each of a gateway's sections at the organization level", async () => {
+  it("opens each of a runtime's sections at the organization level", async () => {
     for (const section of ['values', 'endpoints', 'history']) {
       window.history.pushState({}, '', `/deploy/gateways/gw-dev/${section}`);
       const {unmount} = render(<App />);
@@ -453,10 +468,10 @@ describe('App', () => {
     expect(await screen.findByTestId('gateway-page-overview')).toBeInTheDocument();
   });
 
-  it('lists the administrators at /users', async () => {
+  it('lists the users at /users', async () => {
     window.history.pushState({}, '', '/users');
     render(<App />);
-    expect(await screen.findByTestId('administrators-list-page')).toBeInTheDocument();
+    expect(await screen.findByTestId('users-list-page')).toBeInTheDocument();
   });
 
   it('loads ResourceServersListPage lazily at /resource-servers', async () => {

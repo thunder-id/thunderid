@@ -605,6 +605,82 @@ func (_c *ApplicationServiceInterfaceMock_GetOAuthApplication_Call) RunAndReturn
 	return _c
 }
 
+// GetOrganizationApplicationList provides a mock function for the type ApplicationServiceInterfaceMock
+func (_mock *ApplicationServiceInterfaceMock) GetOrganizationApplicationList(ctx context.Context, filters map[string]interface{}, includeAll bool) (*model.ApplicationListResponse, *common.ServiceError) {
+	ret := _mock.Called(ctx, filters, includeAll)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetOrganizationApplicationList")
+	}
+
+	var r0 *model.ApplicationListResponse
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, map[string]interface{}, bool) (*model.ApplicationListResponse, *common.ServiceError)); ok {
+		return returnFunc(ctx, filters, includeAll)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, map[string]interface{}, bool) *model.ApplicationListResponse); ok {
+		r0 = returnFunc(ctx, filters, includeAll)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*model.ApplicationListResponse)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, map[string]interface{}, bool) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, filters, includeAll)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// ApplicationServiceInterfaceMock_GetOrganizationApplicationList_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOrganizationApplicationList'
+type ApplicationServiceInterfaceMock_GetOrganizationApplicationList_Call struct {
+	*mock.Call
+}
+
+// GetOrganizationApplicationList is a helper method to define mock.On call
+//   - ctx context.Context
+//   - filters map[string]interface{}
+//   - includeAll bool
+func (_e *ApplicationServiceInterfaceMock_Expecter) GetOrganizationApplicationList(ctx any, filters any, includeAll any) *ApplicationServiceInterfaceMock_GetOrganizationApplicationList_Call {
+	return &ApplicationServiceInterfaceMock_GetOrganizationApplicationList_Call{Call: _e.mock.On("GetOrganizationApplicationList", ctx, filters, includeAll)}
+}
+
+func (_c *ApplicationServiceInterfaceMock_GetOrganizationApplicationList_Call) Run(run func(ctx context.Context, filters map[string]interface{}, includeAll bool)) *ApplicationServiceInterfaceMock_GetOrganizationApplicationList_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 map[string]interface{}
+		if args[1] != nil {
+			arg1 = args[1].(map[string]interface{})
+		}
+		var arg2 bool
+		if args[2] != nil {
+			arg2 = args[2].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *ApplicationServiceInterfaceMock_GetOrganizationApplicationList_Call) Return(applicationListResponse *model.ApplicationListResponse, serviceError *common.ServiceError) *ApplicationServiceInterfaceMock_GetOrganizationApplicationList_Call {
+	_c.Call.Return(applicationListResponse, serviceError)
+	return _c
+}
+
+func (_c *ApplicationServiceInterfaceMock_GetOrganizationApplicationList_Call) RunAndReturn(run func(ctx context.Context, filters map[string]interface{}, includeAll bool) (*model.ApplicationListResponse, *common.ServiceError)) *ApplicationServiceInterfaceMock_GetOrganizationApplicationList_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetResourceDependencies provides a mock function for the type ApplicationServiceInterfaceMock
 func (_mock *ApplicationServiceInterfaceMock) GetResourceDependencies(ctx context.Context, resourceType string, id string) ([]resourcedependency.ResourceDependency, error) {
 	ret := _mock.Called(ctx, resourceType, id)

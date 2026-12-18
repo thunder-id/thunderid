@@ -195,9 +195,9 @@ curl -X POST https://localhost:8090/agents \
   }'
 ```
 
-Set `TOKEN` to an access token with permission to create agents. Replace the project, organization unit, and owner placeholders with existing IDs. The control plane requires `projectId`. The top-level `type` field is required and names the agent type by its handle. <ProductName /> ships one agent type, `default`, and you can add others; see [Agent Schema](../agent-schema). The default agent schema also requires a unique `attributes.name` value.
+Set `TOKEN` to an access token with permission to create agents. Replace the project, organization unit, and owner placeholders with existing IDs. When `project.required` is `true`, the control plane requires `projectId`. The top-level `type` field is required and names the agent type by its handle. <ProductName /> ships one agent type, `default`, and you can add others; see [Agent Schema](../agent-schema). The default agent schema also requires a unique `attributes.name` value.
 
-Specify an organization unit with `ouId` or `ouHandle`, unless you pass `projectId` to use the project's root organization unit. See [Scope agents to a project](#scope-agents-to-a-project). Omit `owner` to use the authenticated caller. `validUntil` is optional and sets when the agent's lifespan ends; see [Set an Agent's Lifespan](../agent-lifespan).
+Specify an organization unit with `ouId` or `ouHandle`, unless you pass `projectId` to use the project's root organization unit. See [Scope agents to a project](#scope-agents-to-a-project). Omit `owner` to use the authenticated caller. `validUntil` is optional and sets when the agent's lifespan ends; see [Set an Agent's Lifespan](../agent-lifespan). To register a personal agent for a user, also send `kind` set to `personal-assistant` and the user as `owner`; see [Register Personal Agents](../personal-agents/register#register-a-personal-agent-for-a-user).
 
 This request creates an agent record directly and bypasses the onboarding flow. To issue OAuth credentials through the API, also supply `inboundAuthConfig` with an OAuth configuration. To create an agent that acts on behalf of users, add `"delegated": true`. When the request names no grant type other than `client_credentials`, <ProductName /> adds `authorization_code` and `refresh_token` and requires PKCE. See the [Agents API Reference](../../../apis#tag/agents) for the complete request and response.
 
@@ -218,20 +218,26 @@ The Console label comes from the agent type's configured [display attribute](../
 
 Through the API, update an agent with `PUT /agents/<AGENT_ID>`. The request replaces the agent, so send `type` and every field to keep, not only the ones being changed. Leaving out the OAuth profile fields removes the agent's OAuth profile. See the [Agents API Reference](../../../apis#tag/agents) for the full request and response.
 
+:::note[Personal agents]
+A personal agent is updated the same way, but its grant types stay limited to what a personal agent may hold. See [Update a personal agent](../personal-agents/oversight#update-a-personal-agent).
+:::
+
 ### Identifiers and owner
 
-Every agent has an **Agent ID**, its identity in <ProductName />, and an **Owner**, the person accountable for it. The owner is the contact point for what the agent does. Assigning one grants that user no access to the agent.
+Every agent has an **Agent ID**, its identity in <ProductName />, and an **Owner**, the person accountable for it. The owner is the contact point for what the agent does. Assigning an internal owner lets that user view the agent through [Owner Self-Service](../personal-agents/owner-self-service) when the owner's token names the agent's organization unit. A personal agent's owner also manages it there.
 
-- **Console:** the **Overview** tab shows the Agent ID and owner under **Agent details**, and the **Advanced** tab is where the owner is changed.
+- **Console:** the **Overview** tab shows the Agent ID and owner under **Agent details**, and the **Advanced** tab is where the owner is changed. A personal agent's owner cannot be changed.
 - **API:** `GET /agents/<AGENT_ID>` returns both. Add `?include=display` to get the label resolved from the schema's display attribute. The label falls back to the agent ID if no display value is available.
 
-The owner is an object with three fields:
+The owner is an object with three fields, and reads add two read-only fields for an external owner named by an email address or mobile number:
 
 | Field | Description |
 |---|---|
 | `id` | The owner's ID, up to 256 characters. Required. |
 | `idType` | What the ID holds: `uuid` (the default), `email` (a bare email address), or `mobile` (an E.164 number such as `+94771234567`). |
 | `isLocal` | Whether the owner is an entity of this deployment. Defaults to `true`. |
+| `verified` | Read only. Whether the owner proved control of the email address or mobile number. See [Verify an external owner](#verify-an-external-owner). |
+| `verifiedAt` | Read only. When the owner did. |
 
 A local owner is a user, application, or agent of this deployment, identified by its `uuid`, and must exist when it is set. A user who owns agents cannot be deleted until those agents are deleted or given another owner.
 
@@ -246,6 +252,37 @@ An owner managed in another identity system is set with `"isLocal": false`. <Pro
 ```
 
 When no owner is given, the caller becomes the owner. The caller is a local owner when it is a user, application, or agent of this deployment, and an external owner otherwise, for example when it signed in through the [trusted issuer](../../trusted-issuer). An agent created with the management API key and no owner, such as one imported into a data plane, has no owner.
+
+#### Verify an external owner
+
+An external owner named by an email address or a mobile number can prove that the address or number is theirs, without an account in <ProductName />. The agent's `owner` then reports `verified: true` and `verifiedAt`, the time the owner confirmed. Until then it reports `verified: false`. Only a data plane reports `verified` and `verifiedAt`; a Control Plane reports neither.
+
+- **Console:** on the agent's **Advanced** tab, click **Send verification link** under **Owner**. The owner receives the link by email or text message, opens it, and selects **Confirm ownership**. The **Overview** and **Advanced** tabs then show the owner as verified. The Console starts the flow that `adminAgentOwnerVerificationFlow` names in the `flow` server configuration section, the shipped flow by default. See [Flow Defaults](../../../deployment/configuration#flow-defaults). You can send a link only when:
+
+  - You can update agents and read the server configuration.
+  - A flow is set for `adminAgentOwnerVerificationFlow`.
+  - The Console runs agent administration through flows. A Control Plane console does not, since a Control Plane runs no flows: send the link from the deployment the agent is applied to. An agent the Control Plane deployed is read only there, and its owner can still be verified.
+  - The agent belongs to your organization unit, not shared into it.
+  - The owner is saved. After you change the owner, save the agent first.
+  - The agent is not suspended and its lifespan has not ended.
+
+  Otherwise the Console shows the owner's status only, with no link to send. A suspended or expired agent and an unsaved owner show why the link is not offered. With no flow set, the Console also says which setting to set. The **Advanced** tab also says when the agent's access token does not carry `owner_verified`.
+- **API:** start the shipped `default-admin-agent-owner-verification-flow` with the agent's ID and an access token carrying the `system:agent:update` or `org:agent:update` permission, or a broader one such as `system`. If you set `server.security.system_permission_prefix`, add the prefix to the flow's `requiredScopes` too, as described in [Permissions for Administration Flows](../../users/manage-roles#permissions-for-administration-flows):
+
+  ```bash
+  curl -kL -X POST https://localhost:8090/flow/execute \
+    -H "Authorization: Bearer $ADMIN_ACCESS_TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{ "flowType": "ADMIN_INITIATED", "handle": "default-admin-agent-owner-verification-flow", "inputs": { "subject": "<agent-id>" }, "verbose": true }'
+  ```
+
+Start the flow with `"verbose": true`: the owner finishes it on the sign-in pages, which draw each step from the details a verbose flow returns, and a flow keeps the verbosity it starts with. The flow sends nothing until you select your providers on its nodes: an email provider on **Send Email** (`send_link`) and an SMS provider on **Send SMS** (`send_sms_link`), the same way as for the user verification flow. See [Build an administrator attribute verification flow](../../flows/build-a-flow#go-further). Both messages use the `agent-owner-verification` template.
+
+To let the APIs an agent calls see it, select `owner_verified` on the agent's **Tokens** tab: its own tokens then carry `owner_verified: true` or `false`, and a token it obtains for a user carries it inside the `act` claim that names the agent. See [Agent Token](../authentication/agent-own-token) and [Agent Access on Behalf of Users](../authentication/on-behalf-of-user).
+
+Changing the owner removes the verification, and an update that keeps the owner keeps it, including a redeploy from the Control Plane. `verified` and `verifiedAt` are set only by the flow: they are ignored in requests, imports and declarative files, and left out of exports. A local owner and an external owner named by a user ID cannot be verified this way, and neither can an owner that still holds a variable reference. Nor can the owner of a declarative agent, as a declarative user's email address and mobile number cannot: reads and tokens state no verification for it, and the Console offers none.
+
+New deployments ship the owner verification flow and its `agent-owner-verification` email and SMS templates. A deployment upgraded from an earlier release imports the `default-admin-agent-owner-verification-flow` flow and both templates from `bootstrap/01-default-resources.yaml` with the [import API](../../declarative-configurations/import-resources), and sets `adminAgentOwnerVerificationFlow.defaultHandle` to that flow, as described in [Flow Defaults](../../../deployment/configuration#flow-defaults). It also adds their text from that file's `en-US` translations, the `agentOwner` keys of the `verification` namespace and the `agentOwnerVerification` keys of the `notification` namespace, on the [Translations](../../i18n/manage-translations#update-translations) page: importing the translation document instead replaces every custom translation of that language.
 
 ### Attribute values
 
@@ -275,18 +312,18 @@ The credential the agent authenticates with, either a client secret or a signed 
 
 ### Flows
 
-Applies only when the agent signs users in with the authorization code or CIBA grant, or uses Device Code. An agent that holds only token exchange or JWT bearer never starts a sign-in, so these settings stay frozen. Pick the authentication and registration flows that decide how users authenticate through the agent. When Device Code is enabled, the Console selects the default Device Grant flow when available. Check that its `CALL` node calls the agent's Authentication flow, or select a Device Grant flow that does. The flows themselves are built in the flow builder, [Login and Registration Flows](../../flows/build-a-flow); this tab selects which one the agent uses. See [Agent Access on Behalf of Users](../authentication/on-behalf-of-user).
+Applies only when the agent signs users in with the authorization code or CIBA grant, or uses Device Code. An agent that holds only token exchange or JWT bearer never starts a sign-in, so these settings stay frozen. Pick the authentication and registration flows that decide how users authenticate through the agent. When Device Code is enabled, the Console selects the default Device Grant flow when available. Check that its `CALL` node calls the agent's Authentication flow, or select a Device Grant flow that does. When the agent holds the CIBA grant, select a CIBA flow that notifies the user and asks for approval before it calls the agent's Authentication flow. The agent is not saved with the CIBA grant without one. The flows themselves are built in the flow builder, [Login and Registration Flows](../../flows/build-a-flow); this tab selects which one the agent uses. See [Agent Access on Behalf of Users](../authentication/on-behalf-of-user).
 
 ### Tokens
 
-What the agent's tokens carry and how long they last, set independently for each audience: the **Agent** token it uses on its own, and the **User** token it holds when acting for a user. Without the authorization code, CIBA, or Device Code grant, the **User** token shows only the access token settings, since the other delegated grants issue no ID or refresh token. See [Agent Token](../authentication/agent-own-token) for the agent token and [Agent Access on Behalf of Users](../authentication/on-behalf-of-user) for the user token. When the agent issues identity assertions, they carry the attributes selected for the **User** ID token too, except `roles` and `groups`. See [Issue Identity Assertions (ID-JAG)](../../protocols/oauth-oidc/identity-assertion-grant/issue-identity-assertions#identity-claims).
+What the agent's tokens carry and how long they last, set independently for each audience: the **Agent** token it uses on its own, and the **User** token it holds when acting for a user. One exception: an `owner` or `owner_verified` selected for the **Agent** token also appears inside the `act` claim of the **User** token. Without the authorization code, CIBA, or Device Code grant, the **User** token shows only the access token settings, since the other delegated grants issue no ID or refresh token. See [Agent Token](../authentication/agent-own-token) for the agent token and [Agent Access on Behalf of Users](../authentication/on-behalf-of-user) for the user token. When the agent issues identity assertions, they carry the attributes selected for the **User** ID token too, except `roles` and `groups`. See [Issue Identity Assertions (ID-JAG)](../../protocols/oauth-oidc/identity-assertion-grant/issue-identity-assertions#identity-claims).
 
 ### Advanced
 
 The **Advanced** tab gathers the agent's OAuth and operational settings:
 
 - **Operating mode** has a **Delegated mode** toggle that sets whether the agent acts only on its own or is extended to also act for a signed-in user. On its own it uses its own credentials (`client_credentials`); with Delegated mode on, it can also act for a user, and turning it on adds the authorization code (`authorization_code` with PKCE) and refresh token grants by default. Turning it off removes every grant that depends on it and turns off identity assertions. See [Agent Access on Behalf of Users](../authentication/on-behalf-of-user).
-- **Owner** is changed here. Choose **Internal** to pick a user of this deployment, or **External** to enter the **ID type** (**Email**, **Mobile number**, or **User ID**) and value of someone managed in another identity system. An email address must be a bare address and a mobile number must start with `+` and the country code. See [Identifiers and owner](#identifiers-and-owner) for what it means.
+- **Owner** is changed here, except on a personal agent, which keeps the owner it was registered for. Choose **Internal** to pick a user of this deployment, or **External** to enter the **ID type** (**Email**, **Mobile number**, or **User ID**) and value of someone managed in another identity system. An email address must be a bare address and a mobile number must start with `+` and the country code. See [Identifiers and owner](#identifiers-and-owner) for what it means.
 - **Allowed user types** restricts self-service registration to the selected user types. Once the authorization code grant is on, you must select at least one user type before **Save** is enabled. Users of the selected types can register through the agent. See [Agent Access on Behalf of Users](../authentication/on-behalf-of-user).
 - **Agent sign-in** controls whether other agents can sign in to this agent. Turn it on to let agents of any agent type sign in, and leave it off to block every agent. If the agent allows only specific agent types, set through the API, the card lists them. This setting does not affect users.
 - **Grant types** are the OAuth grants the agent may use. Acting on its own (`client_credentials`) is always on. The other grants stay locked until the agent is extended to act for users: signing users in (`authorization_code`), keeping that access without a new sign-in (`refresh_token`), approving an input-limited client through a browser (Device Code), out-of-band approval (CIBA), handing a task to another agent (**Token exchange**), and redeeming an ID-JAG from an external identity provider (**JWT bearer**). See [Agent Token](../authentication/agent-own-token) and [Agent Access on Behalf of Users](../authentication/on-behalf-of-user).
@@ -306,7 +343,7 @@ Give an agent an end date, its `validUntil`, to stop it authenticating and obtai
 
 ## Suspend or unlock an agent
 
-An agent locks automatically after repeated failed sign-in attempts, but its client secret never locks. To stop an agent while you investigate, suspend it. Suspending revokes the agent's tokens, including user tokens issued through its OAuth client, and ends its sessions.
+An agent locks automatically after repeated failed sign-in attempts, but its client secret never locks. To stop an agent while you investigate, suspend it. Suspending revokes the agent's tokens, including user tokens issued through its OAuth client, and ends its own sessions. An agent that signed users in is also taken out of their sessions. They continue for the users' other applications, and a session it was the only application in ends. An owner who suspends their own agent revokes the tokens issued through its client, but its sessions continue, with the agent still in them.
 
 - **Console:** open the agent, click **Actions** in its header, and select **Suspend**, **Unsuspend**, or **Unlock**. The menu offers only the operations that apply to the agent's **Status**.
 - **API:** `GET /agents/<AGENT_ID>` returns the agent's `status`. Suspend, unsuspend, and unlock run as administration flows; there is no direct endpoint.
@@ -326,13 +363,14 @@ Deletion is permanent. It revokes the agent's credentials and ends its sessions.
 
 ## Scope agents to a project
 
-Every project on the control plane includes the system organization unit, and an agent in a project is placed there or in one of the project's own organization units. When you manage agents through the REST API on the control plane, pass a project ID to work within a project. To learn what a project is, see [Projects](../../key-concepts/projects.mdx).
+Every project on the control plane includes the system organization unit, and an agent in a project is placed there unless it names another organization unit, which can be any organization unit, including one of another project. When you manage agents through the REST API on the control plane, pass a project ID to work within a project. To learn what a project is, see [Projects](../../key-concepts/projects.mdx).
 
-- **List**: `GET /agents?projectId=<project-id>` returns the project's agents. To narrow the list to one organization unit, add `filter=ouId eq "<ou-id>"`. That is the only filter accepted with `projectId`; any other filter fails with `AGT-1020`. A project that does not exist, or an organization unit outside the project, returns an empty list.
-- **Create**: set `projectId` in the request body of `POST /agents`. The control plane requires it, so a request without `projectId` fails with `AGT-1050`, even when it names an organization unit. Without `ouId` or `ouHandle`, the agent is placed in the system organization unit. With either one, it must be the system organization unit or an organization unit of the project.
+- **Create through the onboarding flow**: the Console starts the flow with `projectId` set to the project you are working in, so the new agent belongs to it. A call to `POST /flow/execute` can set `projectId` in the same way, on the request that starts the flow only. Any other request that carries it, or a `projectId` longer than 36 characters, fails with `FES-1034`.
+- **List**: `GET /agents?projectId=<project-id>` returns the project's agents. To narrow the list to one organization unit, add `filter=ouId eq "<ou-id>"`. That is the only filter accepted with `projectId`; any other filter fails with `AGT-1020`. A project that does not exist, or an organization unit that holds none of the project's agents, returns an empty list. When projects are optional, `GET /agents` without `projectId` leaves out the agents of projects. Add `includeAll=true` to list every agent. When `project.required` is `true`, it lists every agent. A `filter=ouId eq "<ou-id>"` still lists every agent that organization unit holds, including the ones in projects, and a caller limited to some organization units sees every agent those units hold in the same way. A filter on `kind` or `owner` also matches the agents of projects.
+- **Create**: set `projectId` in the request body of `POST /agents`. When `project.required` is `true`, the control plane requires it, so a request without `projectId` fails with `AGT-1050`, even when it names an organization unit. Otherwise, an agent created without `projectId` stays at the organization level. Without `ouId` or `ouHandle`, the agent is placed in the system organization unit. With `projectId` and either one, it can be any organization unit: the system organization unit, one of the project's, one at the organization level, or one of another project.
 - **Update**: set `projectId` in the request body of `PUT /agents/<AGENT_ID>` to check that the agent stays in the project. The request still replaces the whole agent, as described in [Manage an agent](#manage-an-agent). The organization unit checked is the one the request names with `ouId` or `ouHandle`, or the agent's current one when the request names none. A project ID never moves the agent on its own.
 
-A project that does not exist fails a create or update with `AGT-1047`, and any other organization unit fails it with `AGT-1048`. On create, that includes an `ouId` that does not exist. An `ouHandle` that does not exist, or an update that names an organization unit that does not exist, fails with `AGT-1005`. A create request without `projectId` fails with `AGT-1050` before any organization unit is checked.
+A project that does not exist fails a create or update with `AGT-1047`, and an `ouId` that does not exist fails a create with `AGT-1048`. An `ouHandle` that does not exist, or an update that names an organization unit that does not exist, fails with `AGT-1005`. When `project.required` is `true`, a create request without `projectId` fails with `AGT-1050` before any organization unit is checked.
 
 A data plane has no projects. It keeps a `projectId` it receives without checking it, so configuration imported from a control plane keeps its project, and `GET /agents?projectId=<project-id>` returns the agents that carry that project ID.
 

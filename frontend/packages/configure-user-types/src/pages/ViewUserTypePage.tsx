@@ -454,7 +454,7 @@ export default function ViewUserTypePage(): JSX.Element {
           {t('userTypes:edit.back', 'Back to user types')}
         </PageTitle.BackButton>
         <PageTitle.Header>
-          <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
             {isEditingName ? (
               <TextField
                 value={tempName}
@@ -473,7 +473,7 @@ export default function ViewUserTypePage(): JSX.Element {
                   }
                 }}
                 size="small"
-                inputProps={{'aria-label': t('userTypes:edit.nameInputAriaLabel', 'User type name')}}
+                slotProps={{htmlInput: {'aria-label': t('userTypes:edit.nameInputAriaLabel', 'User type name')}}}
               />
             ) : (
               <>

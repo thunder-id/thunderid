@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {DocumentTitle, PageLoader, ResourceAvatar} from '@thunderid/components';
-import {useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {useLogger} from '@thunderid/logger/react';
 import {
   Box,
@@ -208,7 +208,7 @@ export default function ApplicationTemplateSelectPage({
         }}
       />
 
-      <Stack direction="row" spacing={1} mb={2} flexWrap="wrap" useFlexGap>
+      <Stack direction="row" spacing={1} useFlexGap sx={{mb: 2, flexWrap: 'wrap'}}>
         {CATEGORIES.map((cat) => {
           const isActive: boolean = selectedCategory === cat.value;
           return (
@@ -224,7 +224,7 @@ export default function ApplicationTemplateSelectPage({
         })}
       </Stack>
 
-      <Typography variant="body2" color="text.secondary" mb={2}>
+      <Typography variant="body2" sx={{color: 'text.secondary', mb: 2}}>
         {t('applications:onboarding.templateSelect.count', 'Showing {{count}} types', {
           count: filteredTemplates.length,
         })}
@@ -299,18 +299,17 @@ export default function ApplicationTemplateSelectPage({
                     <Typography variant="subtitle1" sx={{fontWeight: 600, lineHeight: 1.3}}>
                       {t(option.titleKey)}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{lineHeight: 1.5}}>
+                    <Typography variant="body2" sx={{color: 'text.secondary', lineHeight: 1.5}}>
                       {t(option.descriptionKey)}
                     </Typography>
                   </Stack>
 
-                  <Stack direction="row" spacing={0.75} flexWrap="wrap">
+                  <Stack direction="row" spacing={0.75} sx={{flexWrap: 'wrap'}}>
                     {option.categories.map((cat) => (
                       <Typography
                         key={cat}
                         variant="caption"
-                        color="text.disabled"
-                        sx={{fontWeight: 500, letterSpacing: 0.2}}
+                        sx={{color: 'text.disabled', fontWeight: 500, letterSpacing: 0.2}}
                       >
                         #{t(CATEGORY_I18N_KEY[cat]).toLocaleLowerCase()}
                       </Typography>

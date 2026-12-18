@@ -1,7 +1,8 @@
 // Copyright 2025 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {useConfig, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useConfig} from '@thunderid/contexts';
 import {waitFor, renderHook} from '@thunderid/test-utils';
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
 import ApplicationQueryKeys from '../../constants/application-query-keys';
@@ -21,9 +22,13 @@ vi.mock('@thunderid/contexts', async (importOriginal) => {
   return {
     ...actual,
     useConfig: vi.fn(),
-    useProjectScope: vi.fn(() => ({})),
   };
 });
+
+vi.mock('@thunderid/configure-projects', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/configure-projects')>()),
+  useProjectScope: vi.fn(() => ({})),
+}));
 
 describe('useGetApplications', () => {
   let mockGetServerUrl: ReturnType<typeof vi.fn>;
@@ -248,6 +253,51 @@ describe('useGetApplications', () => {
     const callArgs = mockHttpRequest.mock.calls[0][0];
     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
     expect(callArgs.url).not.toContain('projectId');
+  });
+
+  it('should ask for the applications of a project as well with includeAll', async () => {
+    mockHttpRequest.mockResolvedValueOnce({
+      data: mockApplicationListResponse,
+    });
+
+    renderHook(() => useGetApplications({includeAll: true}));
+
+    await waitFor(() => {
+      expect(mockHttpRequest).toHaveBeenCalledTimes(1);
+    });
+
+    expect((mockHttpRequest.mock.calls[0][0] as {url: string}).url).toContain('includeAll=true');
+  });
+
+  it('should list every application with includeAll, even in a selected project', async () => {
+    vi.mocked(useProjectScope).mockReturnValue({projectId: 'project-1'});
+    mockHttpRequest.mockResolvedValueOnce({
+      data: mockApplicationListResponse,
+    });
+
+    renderHook(() => useGetApplications({includeAll: true}));
+
+    await waitFor(() => {
+      expect(mockHttpRequest).toHaveBeenCalledTimes(1);
+    });
+
+    const {url} = mockHttpRequest.mock.calls[0][0] as {url: string};
+    expect(url).toContain('includeAll=true');
+    expect(url).not.toContain('projectId');
+  });
+
+  it('should not send includeAll by default', async () => {
+    mockHttpRequest.mockResolvedValueOnce({
+      data: mockApplicationListResponse,
+    });
+
+    renderHook(() => useGetApplications());
+
+    await waitFor(() => {
+      expect(mockHttpRequest).toHaveBeenCalledTimes(1);
+    });
+
+    expect((mockHttpRequest.mock.calls[0][0] as {url: string}).url).not.toContain('includeAll');
   });
 
   it('should use correct query key with pagination params', async () => {

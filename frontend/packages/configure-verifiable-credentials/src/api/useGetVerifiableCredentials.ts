@@ -12,16 +12,29 @@ import type {VCListResponse} from '../models/vc';
  * given.
  *
  * @param projectId - List only the credential configurations of this project
+ * @param includeAll - Without a project, also list the credential configurations of every project
  */
-export default function useGetVerifiableCredentials(projectId?: string): UseQueryResult<VCListResponse> {
+export default function useGetVerifiableCredentials(
+  projectId?: string,
+  includeAll?: boolean,
+): UseQueryResult<VCListResponse> {
   const {http} = useThunderID();
   const {getServerUrl} = useConfig();
 
   return useQuery<VCListResponse>({
-    queryKey: [VerifiableCredentialQueryKeys.VCS, ...(projectId ? [{projectId}] : [])],
+    queryKey: [
+      VerifiableCredentialQueryKeys.VCS,
+      ...(projectId ? [{projectId}] : []),
+      ...(includeAll ? [{includeAll}] : []),
+    ],
     queryFn: async (): Promise<VCListResponse> => {
       const serverUrl: string = getServerUrl();
-      const query: string = projectId ? `?${new URLSearchParams({projectId}).toString()}` : '';
+      const params = new URLSearchParams({
+        ...(projectId ? {projectId} : {}),
+        ...(includeAll ? {includeAll: 'true'} : {}),
+      });
+      const search: string = params.toString();
+      const query: string = search ? `?${search}` : '';
       const response: {data: VCListResponse} = await http.request({
         url: `${serverUrl}/openid4vci/credential-configurations${query}`,
         method: 'GET',

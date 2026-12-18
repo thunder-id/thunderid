@@ -9,7 +9,8 @@ import {
 } from '@thunderid/components';
 import {useEmailProviders, useIdentityProviders, useSMSProviders} from '@thunderid/configure-connections';
 import {useOrganizationAccess} from '@thunderid/configure-resource-sharing';
-import {isRecordLocked, useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {isRecordLocked, useCapabilitiesContext} from '@thunderid/contexts';
 import {getErrorMessage} from '@thunderid/utils';
 import {Alert, Box, Snackbar, Stack} from '@wso2/oxygen-ui';
 import type {Edge, Node, NodeChange} from '@xyflow/react';
@@ -909,7 +910,7 @@ function FlowBuilder() {
       />
       <Snackbar open={sso.placement.active} anchorOrigin={{vertical: 'top', horizontal: 'center'}}>
         <Alert severity="info" sx={{width: '100%', alignItems: 'center'}}>
-          <Stack direction="row" spacing={2} alignItems="center">
+          <Stack direction="row" spacing={2} sx={{alignItems: 'center'}}>
             <span>
               {t(
                 'flows:sso.placementHint',
@@ -948,15 +949,8 @@ function FlowBuilder() {
         onClose={handleCloseInfoSnackbar}
         anchorOrigin={{vertical: 'top', horizontal: 'center'}}
       >
-        <Alert
-          onClose={handleCloseInfoSnackbar}
-          severity="info"
-          sx={{
-            width: '100%',
-            alignItems: 'center',
-          }}
-        >
-          <Stack direction="row" spacing={2} alignItems="center">
+        <Alert onClose={handleCloseInfoSnackbar} severity="info" sx={{width: '100%', alignItems: 'center'}}>
+          <Stack direction="row" spacing={2} sx={{alignItems: 'center'}}>
             <span>{infoSnackbar.message}</span>
             <GradientBorderButton size="small" onClick={handleAutoLayoutClick}>
               {t('flows:core.canvas.buttons.autoLayout')}
