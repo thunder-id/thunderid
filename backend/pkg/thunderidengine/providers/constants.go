@@ -24,6 +24,12 @@ const (
 	// IDPTypeVCIssuer represents a verifiable credential issuer, trusted to issue credentials that wallets
 	// present for sign-in.
 	IDPTypeVCIssuer IDPType = "VC_ISSUER"
+	// IDPTypeExtensionAuthentication represents an authentication endpoint connection, where an organization's
+	// own service authenticates the user.
+	IDPTypeExtensionAuthentication IDPType = "EXTENSION_AUTHENTICATION"
+	// IDPTypeExtensionFederation represents an Identity Provider (Custom) connection, where an organization's
+	// own service signs the user in on its own page and confirms the result.
+	IDPTypeExtensionFederation IDPType = "EXTENSION_FEDERATION"
 )
 
 // SupportedIDPTypes lists all the supported identity provider types.
@@ -33,6 +39,8 @@ var SupportedIDPTypes = []IDPType{
 	IDPTypeGoogle,
 	IDPTypeGitHub,
 	IDPTypeVCIssuer,
+	IDPTypeExtensionAuthentication,
+	IDPTypeExtensionFederation,
 }
 
 // FlowType defines the type of flow execution.

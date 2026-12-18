@@ -5,6 +5,7 @@ package connection
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 
@@ -420,6 +421,13 @@ func (s *service) update(ctx context.Context, idpType providers.IDPType, id stri
 	if svcErr := s.refuseManaged(ctx, id); svcErr != nil {
 		return nil, svcErr
 	}
+	if idpType == providers.IDPTypeExtensionAuthentication || idpType == providers.IDPTypeExtensionFederation {
+		if dto.Properties, svcErr = keepStoredExtensionAuthentication(dto.Properties,
+			existing.Properties); svcErr != nil {
+			return nil, svcErr
+		}
+	}
+	// The retention above covers the authentication secrets; this carries over any other omitted secret.
 	dto.Properties = mergeStoredSecrets(dto.Properties, existing.Properties)
 	updated, svcErr := s.idpService.UpdateIdentityProvider(ctx, id, dto)
 	if svcErr == nil {
@@ -837,7 +845,7 @@ func keepStoredHTTPSecrets(update, existing httpconnection.HTTPConnection) ([]cm
 	}
 	previousTarget := []string{existing.URL}
 	nextTarget := []string{update.URL}
-	if httpconnection.SameOrigin(update.URL, existing.URL) {
+	if httpauth.SameOrigin(update.URL, existing.URL) {
 		nextTarget = previousTarget
 	}
 	properties, err := outboundauth.UpdateProperties(
@@ -848,6 +856,45 @@ func keepStoredHTTPSecrets(update, existing httpconnection.HTTPConnection) ([]cm
 		return nil, &httpconnection.ErrorInvalidAuthentication
 	}
 	return properties, nil
+}
+
+// keepStoredExtensionAuthentication returns the properties of an update to an authentication endpoint or
+// Identity Provider (Custom) connection with its authentication resolved against the stored one, under the
+// shared retention rule. The credential target is the origin of each of the connection's URLs, so pointing any
+// of them at another server needs each secret again. A URL the connection does not have is empty on both sides.
+func keepStoredExtensionAuthentication(update, existing []cmodels.Property) ([]cmodels.Property,
+	*tidcommon.ServiceError) {
+	request, err := outboundauth.FromProperties(update)
+	if err != nil {
+		return nil, &tidcommon.InternalServerError
+	}
+	var previousTarget, nextTarget []string
+	for _, name := range []string{idp.PropEndpointURL, idp.PropInitiateURL} {
+		previous := idp.GetPropertyValue(existing, name)
+		next := idp.GetPropertyValue(update, name)
+		if httpauth.SameOrigin(next, previous) {
+			next = previous
+		}
+		previousTarget = append(previousTarget, previous)
+		nextTarget = append(nextTarget, next)
+	}
+	authProps, err := outboundauth.UpdateProperties(
+		&outboundauth.Authentication{Type: string(request.Type), Properties: request.Properties},
+		existing, previousTarget, nextTarget, idp.ExtensionAuthenticationTypes(),
+		httpauth.CanonicalizeForUpdate, httpauth.Canonicalize)
+	if errors.Is(err, outboundauth.ErrAuthenticationRequiredForTargetChange) {
+		return nil, idp.InvalidExtensionPropertyError(idp.ErrExtensionCredentialTargetChanged)
+	}
+	if err != nil {
+		return nil, &idp.ErrorInvalidIDPProperty
+	}
+	properties := make([]cmodels.Property, 0, len(update)+len(authProps))
+	for _, property := range update {
+		if !outboundauth.OwnsPropertyKey(property.GetName()) {
+			properties = append(properties, property)
+		}
+	}
+	return append(properties, authProps...), nil
 }
 
 // deleteHTTP deletes an HTTP connection by ID.

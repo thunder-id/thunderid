@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"golang.org/x/net/http/httpguts"
@@ -93,38 +92,17 @@ func (s *httpConnectionService) GetResolvedConnection(ctx context.Context, id st
 	if svcErr != nil {
 		return nil, svcErr
 	}
-	endpoint, err := url.Parse(connection.URL)
-	if err != nil {
-		s.logger.Error(ctx, "Failed to parse HTTP connection URL", log.Error(err), log.String("connectionID", id))
-		return nil, &tidcommon.InternalServerError
-	}
-	authConfig, err := outboundauth.FromProperties(connection.AuthProperties)
-	if err != nil {
-		s.logger.Error(ctx, "Failed to read HTTP connection authentication",
-			log.Error(err), log.String("connectionID", id))
-		return nil, &tidcommon.InternalServerError
-	}
-	authenticator, err := httpauth.New(authConfig)
-	if err != nil {
-		s.logger.Error(ctx, "HTTP connection authentication cannot be presented",
-			log.Error(err), log.String("connectionID", id))
-		return nil, &tidcommon.InternalServerError
-	}
-
 	headers := make(http.Header, len(connection.Headers)+1)
 	for _, header := range connection.Headers {
 		headers.Set(header.Name, header.Value)
 	}
-	if err := authenticator.Authenticate(ctx, &http.Request{URL: endpoint, Header: headers}); err != nil {
-		s.logger.Error(ctx, "Failed to apply HTTP connection authentication",
+	resolved, err := ResolveEndpoint(ctx, connection.URL, connection.TimeoutMS, connection.AuthProperties, headers)
+	if err != nil {
+		s.logger.Error(ctx, "Failed to prepare the HTTP connection for a call",
 			log.Error(err), log.String("connectionID", id))
 		return nil, &tidcommon.InternalServerError
 	}
-	return &ResolvedHTTPConnection{
-		URL:     connection.URL,
-		Timeout: time.Duration(connection.TimeoutMS) * time.Millisecond,
-		Headers: headers,
-	}, nil
+	return resolved, nil
 }
 
 // CreateHTTPConnection validates and stores a connection.
@@ -425,7 +403,7 @@ func (s *httpConnectionService) validate(ctx context.Context, connection *HTTPCo
 	if !ok {
 		return &ErrorInvalidURL
 	}
-	connection.URL = canonicalURL(endpoint)
+	connection.URL = httpauth.CanonicalURL(endpoint)
 	if connection.TimeoutMS == 0 {
 		connection.TimeoutMS = defaultTimeoutMS
 	}
@@ -467,19 +445,12 @@ func (s *httpConnectionService) validateAuthentication(ctx context.Context, conn
 	}
 	// The HTTP binding validates the method's fields and API-key headers, and refuses the mask, which
 	// by now has either been resolved to a stored secret or has nothing to resolve to.
-	canonical, err := httpauth.Canonicalize(authConfig)
-	if err != nil {
-		return &ErrorInvalidAuthentication
-	}
-	// HTTP Basic joins user-id and password with a colon (RFC 7617), so a colon in the user-id would
-	// shift part of it into the password on the receiving side.
-	if authConfig.Type == outboundauth.TypeBasic &&
-		strings.Contains(authConfig.Properties[outboundauth.FieldBasicUsername], ":") {
-		return &ErrorInvalidAuthentication
-	}
-	// A stored credential must never cross the network in clear.
-	if authConfig.Enabled() && endpoint.Scheme != urlSchemeHTTPS {
+	canonical, err := httpauth.CheckEndpointAuthentication(authConfig, endpoint)
+	switch {
+	case errors.Is(err, httpauth.ErrCredentialInClear):
 		return &ErrorInvalidURL
+	case err != nil:
+		return &ErrorInvalidAuthentication
 	}
 	if canonical.Type == outboundauth.TypeAPIKey {
 		for _, header := range connection.Headers {

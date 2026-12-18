@@ -55,6 +55,8 @@ const (
 	ExecutorNameExtension                    = "ExtensionExecutor"
 	ExecutorNameAuthorizationDetail          = "AuthorizationDetailExecutor"
 	ExecutorNameSharing                      = "SharingExecutor"
+	ExecutorNameExtensionAuthentication      = "ExtensionAuthenticationExecutor"
+	ExecutorNameExtensionFederation          = "ExtensionFederationExecutor"
 	ExecutorNameDeviceCode                   = "DeviceCodeExecutor"
 )
 

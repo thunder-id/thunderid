@@ -48,7 +48,7 @@ func createConnection[Req any, Resp any](h *handler, w http.ResponseWriter, r *h
 	}
 	dto, err := toDTO(*req)
 	if err != nil {
-		writeServiceError(ctx, w, &tidcommon.InternalServerError)
+		writeServiceError(ctx, w, mappingServiceError(err))
 		return
 	}
 	created, svcErr := h.svc.create(ctx, dto)
@@ -105,7 +105,7 @@ func updateConnection[Req any, Resp any](h *handler, w http.ResponseWriter, r *h
 	}
 	dto, err := toDTO(*req)
 	if err != nil {
-		writeServiceError(ctx, w, &tidcommon.InternalServerError)
+		writeServiceError(ctx, w, mappingServiceError(err))
 		return
 	}
 	updated, svcErr := h.svc.update(ctx, idpType, id, dto)

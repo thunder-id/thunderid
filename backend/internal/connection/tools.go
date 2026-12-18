@@ -246,7 +246,7 @@ func httpMCPInputToDTO(input httpConnectionMCPInput,
 
 	dto, err := mapRequest(req)
 	if err != nil {
-		return nil, senderMappingServiceError(err)
+		return nil, mappingServiceError(err)
 	}
 	return dto, nil
 }

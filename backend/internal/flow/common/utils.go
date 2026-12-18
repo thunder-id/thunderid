@@ -19,3 +19,8 @@ func LookupRuntimeDataOrShared(runtimeData, sharedRuntimeData map[string]string,
 	value, ok := sharedRuntimeData[key]
 	return value, ok
 }
+
+// ExtensionNamespace returns the prefix of the runtime-data keys the extension step nodeID stores.
+func ExtensionNamespace(nodeID string) string {
+	return ExtensionDataKeyPrefix + nodeID + "."
+}

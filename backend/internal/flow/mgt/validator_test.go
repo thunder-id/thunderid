@@ -1347,6 +1347,112 @@ func (s *ValidatorTestSuite) TestValidateFlowDefinition_ExtensionConnectionLooku
 	s.Equal(tidcommon.InternalServerError.Code, err.Code)
 }
 
+// connectionStepFlow returns a minimal flow whose task runs the named executor with the given properties.
+func connectionStepFlow(executorName string, properties map[string]interface{}) *FlowDefinition {
+	fd := minimalValidFlow()
+	fd.Nodes[1].Executor = &providers.ExecutorDefinition{Name: executorName}
+	fd.Nodes[1].Properties = properties
+	return fd
+}
+
+// expectCatalogMeta registers the executor with its catalog metadata.
+func (s *ValidatorTestSuite) expectCatalogMeta(executorName string) {
+	meta, ok := executormeta.MetaFor(executorName)
+	s.Require().True(ok)
+	s.mockExecutorRegistry.EXPECT().IsRegistered(executorName).Return(true)
+	s.mockExecutorRegistry.EXPECT().GetExecutorMeta(executorName).Return(&meta, nil)
+}
+
+func (s *ValidatorTestSuite) TestValidateFlowDefinition_ConnectionStepsNeedAConnectionOfTheirOwnKind() {
+	cases := []struct {
+		name         string
+		executor     string
+		connection   *providers.IDPDTO
+		lookupErr    *tidcommon.ServiceError
+		wantErrCode  string
+		wantNotFound string
+	}{
+		{"federation step with a federation connection", executormeta.ExecutorNameExtensionFederation,
+			&providers.IDPDTO{ID: "conn-1", Type: providers.IDPTypeExtensionFederation}, nil, "", ""},
+		{"federation step with an authentication endpoint", executormeta.ExecutorNameExtensionFederation,
+			&providers.IDPDTO{ID: "conn-1", Type: providers.IDPTypeExtensionAuthentication}, nil,
+			ErrorInvalidExecutorConfig.Code, "Identity Provider (Custom) connection"},
+		{"federation step with another provider", executormeta.ExecutorNameExtensionFederation,
+			&providers.IDPDTO{ID: "conn-1", Type: providers.IDPTypeGoogle}, nil,
+			ErrorInvalidExecutorConfig.Code, "Identity Provider (Custom) connection"},
+		{"federation step with a missing connection", executormeta.ExecutorNameExtensionFederation, nil,
+			&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "IDP-1003"},
+			ErrorInvalidExecutorConfig.Code, "Identity Provider (Custom) connection"},
+		{"federation step when the lookup fails", executormeta.ExecutorNameExtensionFederation, nil,
+			&tidcommon.ServiceError{Type: tidcommon.ServerErrorType, Code: "IDP-5000"},
+			tidcommon.InternalServerError.Code, ""},
+		{"authentication step with an authentication endpoint", executormeta.ExecutorNameExtensionAuthentication,
+			&providers.IDPDTO{ID: "conn-1", Type: providers.IDPTypeExtensionAuthentication}, nil, "", ""},
+		{"authentication step with a federation connection", executormeta.ExecutorNameExtensionAuthentication,
+			&providers.IDPDTO{ID: "conn-1", Type: providers.IDPTypeExtensionFederation}, nil,
+			ErrorInvalidExecutorConfig.Code, "authentication endpoint connection"},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			idps := newIdpProviderMock(s.T())
+			s.v.idpProvider = idps
+			s.expectCatalogMeta(tc.executor)
+			idps.EXPECT().GetIdentityProvider(mock.Anything, "conn-1").Return(tc.connection, tc.lookupErr)
+			if tc.wantErrCode == "" {
+				s.mockGraphBuilder.EXPECT().ValidateGraph(mock.Anything, mock.Anything).Return(nil)
+			}
+
+			err := s.v.ValidateFlowDefinition(context.Background(), connectionStepFlow(tc.executor,
+				map[string]interface{}{
+					common.NodePropertyConnectionID:                        " conn-1 ",
+					common.NodePropertyAllowAuthenticationWithoutLocalUser: true,
+				}))
+
+			if tc.wantErrCode == "" {
+				s.Nil(err)
+				return
+			}
+			s.Require().NotNil(err)
+			s.Equal(tc.wantErrCode, err.Code)
+			if tc.wantNotFound != "" {
+				s.Contains(err.ErrorDescription.DefaultValue, tc.wantNotFound)
+				s.Equal(map[string]string{
+					"nodeID":       "task",
+					"connectionID": "conn-1",
+					"propertyKey":  common.NodePropertyConnectionID,
+				}, err.ErrorDescription.Params)
+			}
+		})
+	}
+}
+
+func (s *ValidatorTestSuite) TestValidateFlowDefinition_FederationStepWithoutAConnectionIDIsRefused() {
+	s.expectCatalogMeta(executormeta.ExecutorNameExtensionFederation)
+
+	err := s.v.ValidateFlowDefinition(context.Background(),
+		connectionStepFlow(executormeta.ExecutorNameExtensionFederation, map[string]interface{}{
+			common.NodePropertyConnectionID: "  "}))
+
+	s.Require().NotNil(err)
+	s.Equal(ErrorInvalidExecutorConfig.Code, err.Code)
+}
+
+func (s *ValidatorTestSuite) TestValidateFlowDefinition_AuthenticationStepWithRuntimeDataKeysIsRefused() {
+	idps := newIdpProviderMock(s.T())
+	s.v.idpProvider = idps
+	s.expectCatalogMeta(executormeta.ExecutorNameExtensionAuthentication)
+	err := s.v.ValidateFlowDefinition(context.Background(),
+		connectionStepFlow(executormeta.ExecutorNameExtensionAuthentication, map[string]interface{}{
+			common.NodePropertyConnectionID:    "conn-1",
+			common.NodePropertyRuntimeDataKeys: []interface{}{"userID"},
+		}))
+
+	s.Require().NotNil(err)
+	s.Equal(ErrorInvalidExecutorConfig.Code, err.Code)
+	s.Equal(common.NodePropertyRuntimeDataKeys, err.ErrorDescription.Params["propertyKey"])
+}
+
 func (s *ValidatorTestSuite) TestValidateFlowDefinition_ExtensionStepWithAnUnusablePropertyIsRefused() {
 	cases := []struct {
 		name     string
@@ -1386,6 +1492,30 @@ func (s *ValidatorTestSuite) TestValidateFlowDefinition_ExtensionStepWithAnUnusa
 			s.Equal(ErrorInvalidExecutorConfig.Code, err.Code)
 			s.Equal(tc.property, err.ErrorDescription.Params["propertyKey"])
 			s.mockConnections.AssertNotCalled(s.T(), "GetHTTPConnection", mock.Anything, mock.Anything)
+		})
+	}
+}
+
+func (s *ValidatorTestSuite) TestValidateFlowDefinition_CredentialsStepAskingForAnInternalCredentialIsRefused() {
+	for _, identifier := range []string{"extensionVerifiedEntityID", "provisionedEntityID", "clientSecret"} {
+		s.Run(identifier, func() {
+			s.SetupTest()
+			s.mockExecutorRegistry.EXPECT().IsRegistered(mock.Anything).Return(true)
+			s.mockExecutorRegistry.EXPECT().GetExecutorMeta(mock.Anything).Return(nil, nil)
+			fd := minimalValidFlow()
+			fd.Nodes[1].Executor = &providers.ExecutorDefinition{
+				Name: executormeta.ExecutorNameCredentialsAuth,
+				Inputs: []providers.InputDefinition{
+					{Identifier: "username", Type: providers.InputTypeText, Required: true},
+					{Identifier: identifier, Type: providers.InputTypePassword, Required: true},
+				},
+			}
+
+			err := s.v.ValidateFlowDefinition(context.Background(), fd)
+
+			s.Require().NotNil(err)
+			s.Equal(ErrorInvalidExecutorConfig.Code, err.Code)
+			s.Equal(identifier, err.ErrorDescription.Params["inputIdentifier"])
 		})
 	}
 }

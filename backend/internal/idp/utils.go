@@ -19,6 +19,9 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/cmodels"
 	sysconfig "github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/outboundauth"
+	"github.com/thunder-id/thunderid/internal/system/outboundauth/httpauth"
+	"github.com/thunder-id/thunderid/internal/system/outboundauth/smtpauth"
 	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
 	"github.com/thunder-id/thunderid/internal/system/valuecompare"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -703,6 +706,28 @@ func resolveEndpointDefaults(defaults map[string]string, base string) map[string
 	return resolved
 }
 
+// ExtensionAuthenticationTypes returns the outbound authentication methods an authentication endpoint or Identity
+// Provider (Custom) connection supports. The list is shared with SMTP by product decision so methods are managed
+// centrally: a method added for SMTP appears for these connections too, once HTTP can present it. The credential
+// travels over HTTP, so a method only SMTP implements is left out rather than accepted and failing at call time.
+func ExtensionAuthenticationTypes() []outboundauth.Type {
+	httpTypes := httpauth.SupportedTypes()
+	return slices.DeleteFunc(smtpauth.SupportedTypes(), func(authType outboundauth.Type) bool {
+		return !slices.Contains(httpTypes, authType)
+	})
+}
+
+// isAllowedIDPProperty reports whether a property may be set on an identity provider of the given type. An
+// authentication endpoint or Identity Provider (Custom) connection also carries the properties of its outbound
+// authentication.
+func isAllowedIDPProperty(idpType providers.IDPType, allowedProps []string, name string) bool {
+	if slices.Contains(allowedProps, name) {
+		return true
+	}
+	return (idpType == providers.IDPTypeExtensionAuthentication || idpType == providers.IDPTypeExtensionFederation) &&
+		outboundauth.OwnsPropertyKey(name)
+}
+
 // validateIDPProperties validates the properties of the identity provider based on its type.
 func validateIDPProperties(ctx context.Context, idpType providers.IDPType, properties []cmodels.Property,
 	logger *log.Logger) ([]cmodels.Property, *tidcommon.ServiceError) {
@@ -728,7 +753,7 @@ func validateIDPProperties(ctx context.Context, idpType providers.IDPType, prope
 				DefaultValue: "property names cannot be empty",
 			})
 		}
-		if !slices.Contains(allowedProps, propName) {
+		if !isAllowedIDPProperty(idpType, allowedProps, propName) {
 			return nil, tidcommon.CustomServiceError(ErrorUnsupportedIDPProperty, tidcommon.I18nMessage{
 				Key:          "error.idpservice.property_not_supported_for_type_description",
 				DefaultValue: "property '{{param(property)}}' is not supported for IDP type '{{param(idpType)}}'",
@@ -791,6 +816,10 @@ func validateIDPProperties(ctx context.Context, idpType providers.IDPType, prope
 				Params: map[string]string{"property": requiredProp, "idpType": string(idpType)},
 			})
 		}
+	}
+
+	if svcErr := validateExtensionProperties(idpType, filteredPropsMap); svcErr != nil {
+		return nil, svcErr
 	}
 
 	// Apply default properties
@@ -959,4 +988,79 @@ func propertyMapToSlice(propertyMap map[string]cmodels.Property) []cmodels.Prope
 		properties = append(properties, prop)
 	}
 	return properties
+}
+
+// InvalidExtensionPropertyError returns the error for a property of an authentication endpoint or Identity
+// Provider (Custom) connection that is refused, described by the reason.
+func InvalidExtensionPropertyError(reason tidcommon.I18nMessage) *tidcommon.ServiceError {
+	return tidcommon.CustomServiceError(ErrorInvalidIDPProperty, reason)
+}
+
+// validateExtensionProperties checks the properties of an authentication endpoint or Identity Provider (Custom)
+// connection, and nothing for any other type.
+func validateExtensionProperties(idpType providers.IDPType, props map[string]cmodels.Property) *tidcommon.ServiceError {
+	switch idpType {
+	case providers.IDPTypeExtensionAuthentication:
+		return validateExtensionAuthenticationProperties(props,
+			extensionURL{PropEndpointURL, errExtensionEndpointURLInvalid})
+	case providers.IDPTypeExtensionFederation:
+		return validateExtensionAuthenticationProperties(props,
+			extensionURL{PropInitiateURL, errExtensionInitiateURLInvalid},
+			extensionURL{PropEndpointURL, errExtensionAuthenticateURLInvalid})
+	}
+	return nil
+}
+
+// validateExtensionAuthenticationProperties checks an authentication endpoint or Identity Provider (Custom)
+// connection: each of its URL properties is an http or https URL without embedded credentials, all of them share
+// the origin of the first so one credential covers them, the timeout is bounded, and the outbound authentication
+// is one the HTTP binding can present, which may only be configured on an https endpoint.
+func validateExtensionAuthenticationProperties(props map[string]cmodels.Property,
+	urls ...extensionURL) *tidcommon.ServiceError {
+	invalid := InvalidExtensionPropertyError
+	value := func(name string) string {
+		prop, ok := props[name]
+		if !ok {
+			return ""
+		}
+		v, _ := prop.GetValue()
+		return v
+	}
+
+	var first *url.URL
+	for i, endpoint := range urls {
+		parsed, ok := httpauth.ParseEndpointURL(value(endpoint.property))
+		if !ok {
+			return invalid(endpoint.invalid)
+		}
+		if i == 0 {
+			first = parsed
+		} else if !httpauth.SameOrigin(parsed.String(), first.String()) {
+			return invalid(errExtensionURLOtherOrigin)
+		}
+	}
+	authConfig, err := outboundauth.FromProperties(propertyMapToSlice(props))
+	if err != nil {
+		return invalid(errExtensionAuthenticationUnreadable)
+	}
+	if !slices.Contains(ExtensionAuthenticationTypes(), authConfig.Type) {
+		return invalid(errExtensionAuthenticationUnsupported)
+	}
+	if _, err = httpauth.CheckEndpointAuthentication(authConfig, first); err != nil {
+		switch {
+		case errors.Is(err, httpauth.ErrBasicUsernameColon):
+			return invalid(errExtensionBasicUsernameColon)
+		case errors.Is(err, httpauth.ErrCredentialInClear):
+			return invalid(errExtensionCredentialInClear)
+		}
+		return invalid(errExtensionAuthenticationInvalid)
+	}
+	if timeout, ok := props[PropTimeoutMS]; ok {
+		raw, _ := timeout.GetValue()
+		ms, convErr := strconv.Atoi(raw)
+		if convErr != nil || ms < 1 || ms > maxExtensionAuthenticationTimeoutMS {
+			return invalid(errExtensionTimeoutInvalid)
+		}
+	}
+	return nil
 }

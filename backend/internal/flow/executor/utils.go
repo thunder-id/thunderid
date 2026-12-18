@@ -330,6 +330,25 @@ func setFederatedEntityState(ctx context.Context, execResp *providers.ExecutorRe
 	}
 }
 
+// setFederatedSignInState records the entity state of a federated sign-in and, as the flow type and its
+// node properties allow, marks the user eligible for provisioning or the registration as allowed to
+// continue with an existing user.
+func setFederatedSignInState(ctx *providers.NodeContext, execResp *providers.ExecutorResponse,
+	authnProvider providers.AuthnProviderManager) {
+	setFederatedEntityState(ctx.Context, execResp, authnProvider)
+
+	switch ctx.FlowType {
+	case providers.FlowTypeAuthentication:
+		if isAuthenticationWithoutLocalUserAllowed(ctx) {
+			execResp.RuntimeData[common.RuntimeKeyUserEligibleForProvisioning] = dataValueTrue
+		}
+	case providers.FlowTypeRegistration:
+		if isRegistrationWithExistingUserAllowed(ctx) {
+			execResp.RuntimeData[common.RuntimeKeyAllowRegistrationWithExistingUser] = dataValueTrue
+		}
+	}
+}
+
 // authenticateEntityByID signs in an entity whose ID the flow already trusts, such as one it just
 // provisioned or the account holding the federated link that the user picked, onto base. The
 // authentication provider runs any deferred sync of a federated sign-in to the entity when it holds the
@@ -802,6 +821,18 @@ func orderByDisplayOrder(inputs []providers.Input, attrs []entitytype.AttributeI
 			return 0
 		}
 	})
+}
+
+// extensionAttemptCountKey scopes common.RuntimeKeyExtensionAttemptCount to an extension step's node ID,
+// so two extension steps in one flow count separately.
+func extensionAttemptCountKey(nodeID string) string {
+	return common.RuntimeKeyExtensionAttemptCount + ":" + nodeID
+}
+
+// extensionRedirectPendingKey scopes common.RuntimeKeyExtensionRedirectPending to an extension step's
+// node ID.
+func extensionRedirectPendingKey(nodeID string) string {
+	return common.RuntimeKeyExtensionRedirectPending + ":" + nodeID
 }
 
 // isEmptyAttribute reports whether a profile attribute holds no value, so the collector treats it as missing.
