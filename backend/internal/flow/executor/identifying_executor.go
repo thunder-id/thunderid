@@ -331,7 +331,7 @@ func (i *identifyingExecutor) executeIdentify(ctx *providers.NodeContext,
 		}
 	}
 
-	execResp.RuntimeData[userAttributeUserID] = *userID
+	setIdentifiedUser(execResp, *userID)
 	execResp.Status = providers.ExecComplete
 
 	logger.Debug(ctx.Context, "Identifying executor completed successfully",
@@ -386,7 +386,7 @@ func (i *identifyingExecutor) executeResolve(ctx *providers.NodeContext,
 		execResp.Error = errForEntityCategory(ErrEntityNotFound, categoryUnscoped)
 		return execResp, nil
 	case 1:
-		execResp.RuntimeData[userAttributeUserID] = candidates[0].ID
+		setIdentifiedUser(execResp, candidates[0].ID)
 		execResp.Status = providers.ExecComplete
 		logger.Debug(ctx.Context, "User resolved successfully",
 			log.MaskedString("userID", candidates[0].ID))
@@ -491,7 +491,7 @@ func (i *identifyingExecutor) bindLinkHolder(ctx *providers.NodeContext, execRes
 		return execResp, nil
 	}
 
-	execResp.RuntimeData[userAttributeUserID] = entityID
+	setIdentifiedUser(execResp, entityID)
 	execResp.RuntimeData[common.RuntimeKeyEntityState] = entityStateExists
 	execResp.Status = providers.ExecComplete
 	logger.Debug(ctx.Context, "Link holder resolved", log.MaskedString(log.LoggerKeyUserID, entityID))
@@ -572,7 +572,7 @@ func (i *identifyingExecutor) executeIdentifyFederated(ctx *providers.NodeContex
 		execResp.Status = providers.ExecFailure
 		execResp.Error = errForEntityCategory(ErrEntityNotFound, categoryUnscoped)
 	case 1:
-		execResp.RuntimeData[userAttributeUserID] = holders[0].ID
+		setIdentifiedUser(execResp, holders[0].ID)
 		execResp.Status = providers.ExecComplete
 	default:
 		execResp.Status = providers.ExecFailure

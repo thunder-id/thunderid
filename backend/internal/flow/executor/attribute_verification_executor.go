@@ -150,7 +150,7 @@ func (e *attributeVerificationExecutor) prepare(ctx *providers.NodeContext) (*pr
 	resp.SharedRuntimeData = shared
 	resp.SharedRuntimeData[common.RuntimeKeyDeliveredRecipients] = ""
 	if pin.Subject != "" {
-		resp.RuntimeData[userAttributeUserID] = pin.Subject
+		setIdentifiedUser(resp, pin.Subject)
 	}
 
 	resp.RuntimeData[common.RuntimeKeyRecipientType] = entitytypemodel.ContactTypeForChannel(pin.Channel)

@@ -205,7 +205,7 @@ func (m *magicLinkExecutor) InitiateMagicLink(ctx *providers.NodeContext,
 			return execResp, nil
 		}
 
-		execResp.RuntimeData[userAttributeUserID] = userID
+		setIdentifiedUser(execResp, userID)
 		subject = userID
 	}
 

@@ -179,7 +179,7 @@ func (e *identityGovernanceExecutor) complete(ctx *providers.NodeContext, logger
 	}
 
 	// Published for later nodes, since this executor consumed the input naming the subject.
-	execResp.RuntimeData[userAttributeUserID] = subject
+	setIdentifiedUser(execResp, subject)
 
 	logger.Debug(ctx.Context, "Identity governance operation applied",
 		log.String("mode", mode), log.MaskedString(log.LoggerKeyEntityID, subject))

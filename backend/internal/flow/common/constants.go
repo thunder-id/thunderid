@@ -319,6 +319,9 @@ const (
 	RuntimeKeyOTPAttemptCount = "attemptCount"
 	// RuntimeKeyOTPFailedVerifyCount holds the number of wrong codes entered for the current OTP.
 	RuntimeKeyOTPFailedVerifyCount = "otpFailedVerifyCount"
+	// RuntimeKeyOTPIdentifiedUserID holds the user OTPExecutor identified from its own inputs, so a later generate
+	// identifies the user again from the inputs it gets instead of reusing that match.
+	RuntimeKeyOTPIdentifiedUserID = "otpIdentifiedUserID"
 	// RuntimeKeyTOTPEnrollmentSession holds the session key of a pending authenticator app enrollment. The secret
 	// itself never enters runtime data.
 	RuntimeKeyTOTPEnrollmentSession = "totpEnrollmentSession"

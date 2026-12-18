@@ -1162,6 +1162,84 @@ func (suite *OTPExecutorTestSuite) TestExecuteGenerate_UserIDAlreadyInRuntimeDat
 	assert.Equal(suite.T(), "session-cached", resp.RuntimeData[common.RuntimeKeyOTPSessionToken])
 }
 
+func (suite *OTPExecutorTestSuite) newSelfIdentifiedGenerateContext(
+	userInputs map[string]string) *providers.NodeContext {
+	return &providers.NodeContext{
+		ExecutionID:  "exec-self-identified",
+		FlowType:     providers.FlowTypeAuthentication,
+		ExecutorMode: ExecutorModeGenerate,
+		NodeInputs: []providers.Input{
+			{Ref: "mobile_input", Identifier: common.AttributeMobileNumber,
+				Type: providers.InputTypePhone, Required: true},
+		},
+		UserInputs: userInputs,
+		RuntimeData: map[string]string{
+			userAttributeUserID:                  testOTPUserID,
+			common.RuntimeKeyOTPIdentifiedUserID: testOTPUserID,
+			common.RuntimeKeyOTPSessionToken:     "session-first-user",
+		},
+	}
+}
+
+func (suite *OTPExecutorTestSuite) TestExecuteGenerate_SelfIdentifiedUser_NewInputIdentifiesAgain() {
+	otherUserID := "other-user-id"
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{common.AttributeMobileNumber: "+15550000002"}).Return(&otherUserID, nil)
+	suite.mockOTPService.On("GenerateOTP",
+		mock.Anything, otherUserID, authnprovidercm.UserAttributeUserID, mock.Anything).
+		Return("session-other", "334455", int64(300), (*tidcommon.ServiceError)(nil))
+
+	resp, err := suite.executor.Execute(suite.newSelfIdentifiedGenerateContext(
+		map[string]string{common.AttributeMobileNumber: "+15550000002"}))
+
+	suite.NoError(err)
+	suite.Equal(providers.ExecComplete, resp.Status)
+	suite.Equal(otherUserID, resp.RuntimeData[userAttributeUserID])
+	suite.Equal(otherUserID, resp.RuntimeData[common.RuntimeKeyOTPIdentifiedUserID])
+}
+
+func (suite *OTPExecutorTestSuite) TestExecuteGenerate_SelfIdentifiedUser_NewInputNotFound_ClearsUser() {
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).
+		Return((*string)(nil), &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeEntityNotFound})
+
+	resp, err := suite.executor.Execute(suite.newSelfIdentifiedGenerateContext(
+		map[string]string{common.AttributeMobileNumber: "+15550000002"}))
+
+	suite.NoError(err)
+	suite.Equal(providers.ExecFailure, resp.Status)
+	suite.Equal(ErrEntityNotFound.Code, resp.Error.Code)
+	suite.Empty(resp.RuntimeData[userAttributeUserID])
+	suite.Empty(resp.RuntimeData[common.RuntimeKeyOTPIdentifiedUserID])
+	suite.Empty(resp.RuntimeData[common.RuntimeKeyOTPSessionToken])
+}
+
+func (suite *OTPExecutorTestSuite) TestExecuteGenerate_SelfIdentifiedUser_NoInput_ReusesUser() {
+	suite.mockOTPService.On("GenerateOTP",
+		mock.Anything, testOTPUserID, authnprovidercm.UserAttributeUserID, mock.Anything).
+		Return("session-resend", "556677", int64(300), (*tidcommon.ServiceError)(nil))
+
+	resp, err := suite.executor.Execute(suite.newSelfIdentifiedGenerateContext(map[string]string{}))
+
+	suite.NoError(err)
+	suite.Equal(providers.ExecComplete, resp.Status)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything, mock.Anything)
+}
+
+func (suite *OTPExecutorTestSuite) TestExecuteGenerate_UserIDFromEarlierStep_IgnoresInput() {
+	suite.mockOTPService.On("GenerateOTP",
+		mock.Anything, testOTPUserID, authnprovidercm.UserAttributeUserID, mock.Anything).
+		Return("session-earlier", "778899", int64(300), (*tidcommon.ServiceError)(nil))
+
+	ctx := suite.newSelfIdentifiedGenerateContext(map[string]string{common.AttributeMobileNumber: "+15550000002"})
+	delete(ctx.RuntimeData, common.RuntimeKeyOTPIdentifiedUserID)
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.NoError(err)
+	suite.Equal(providers.ExecComplete, resp.Status)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything, mock.Anything)
+}
+
 // resolveUserID: non-EntityNotFound provider error propagates up
 
 func (suite *OTPExecutorTestSuite) TestExecuteGenerate_IdentifyEntitySystemError_ReturnsError() {

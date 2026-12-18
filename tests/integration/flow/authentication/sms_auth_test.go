@@ -6,6 +6,7 @@ package authentication
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -722,6 +723,80 @@ func (ts *SMSAuthFlowTestSuite) TestSMSAuthFlowSendFailure() {
 			ts.Empty(finalStep.Assertion, "No assertion should be issued")
 		})
 	}
+}
+
+// After a failed send returns the flow to the mobile prompt, as the SMS OTP Sign-in template does, a
+// retry with a different number sends the code to that number, not to the user found from the first.
+func (ts *SMSAuthFlowTestSuite) TestSMSAuthFlowRetryWithAnotherNumberAfterSendFailure() {
+	const secondNumber = "+1234567899"
+	secondUser := testutils.User{
+		Type: smsAuthEntityType.Handle,
+		OUID: smsAuthTestOU.ID,
+		Attributes: json.RawMessage(`{
+			"username": "smsuser-second",
+			"password": "testpassword",
+			"email": "smsuser-second@example.com",
+			"mobile_number": "` + secondNumber + `"
+		}`),
+	}
+	secondUserID, err := testutils.CreateUser(secondUser)
+	ts.Require().NoError(err, "Failed to create the second user")
+	ts.T().Cleanup(func() {
+		if err := testutils.DeleteUser(secondUserID); err != nil {
+			ts.T().Errorf("Failed to delete the second user: %v", err)
+		}
+	})
+
+	flow := buildOTPPropertiesFlow("SMS Retry Number", "auth_flow_sms_retry_number_test", map[string]interface{}{})
+	for _, node := range flow.Nodes.([]map[string]interface{}) {
+		if node["id"] == "sms_send" {
+			node["onFailure"] = "prompt_mobile"
+		}
+	}
+	ts.useFlow(flow)
+
+	userAttrs, err := testutils.GetUserAttributes(testUserWithMobile)
+	ts.Require().NoError(err, "Failed to get user attributes")
+	firstNumber := userAttrs["mobile_number"].(string)
+
+	flowStep, err := common.InitiateAuthenticationFlow(smsAuthTestAppID, false, nil, "")
+	ts.Require().NoError(err, "Failed to initiate authentication flow")
+
+	ts.mockServer.SetResponseStatus(http.StatusInternalServerError)
+	failedStep, err := common.CompleteFlow(flowStep.ExecutionID,
+		map[string]string{"mobile_number": firstNumber}, "action_001", flowStep.ChallengeToken)
+	ts.mockServer.SetResponseStatus(0)
+	ts.Require().NoError(err, "A failed SMS send must not fail the request")
+	ts.Require().Equal("INCOMPLETE", failedStep.FlowStatus, "A failed send should return to the mobile prompt")
+	ts.Require().NotNil(failedStep.Error, "The failed send should be reported")
+	ts.Require().True(common.HasInput(failedStep.Data.Inputs, "mobile_number"),
+		"The flow should ask for the mobile number again")
+
+	ts.mockServer.ClearMessages()
+	otpStep, err := common.CompleteFlow(failedStep.ExecutionID,
+		map[string]string{"mobile_number": secondNumber}, "action_001", failedStep.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit the second number")
+	ts.Require().Equal("INCOMPLETE", otpStep.FlowStatus, "The flow should ask for the code")
+	ts.Require().Nil(otpStep.Error, "The send to the second number should succeed")
+
+	var message *testutils.SMSMessage
+	for i := 0; i < 20 && message == nil; i++ {
+		message = ts.mockServer.GetLastMessage()
+		if message == nil {
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	ts.Require().NotNil(message, "An SMS should have been sent")
+	ts.True(strings.Contains(message.Message, secondNumber), "The code should go to the second number: %s",
+		message.Message)
+	ts.False(strings.Contains(message.Message, firstNumber), "The code must not go to the first number: %s",
+		message.Message)
+
+	completeStep, err := common.CompleteFlow(otpStep.ExecutionID, map[string]string{"otp": message.OTP},
+		"action_002", otpStep.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit the code")
+	ts.Equal("COMPLETE", completeStep.FlowStatus, "The second number's code should sign the user in")
+	ts.NotEmpty(completeStep.Assertion, "An assertion should be issued")
 }
 
 func (ts *SMSAuthFlowTestSuite) TestSMSAuthFlowInvalidOTP() {
