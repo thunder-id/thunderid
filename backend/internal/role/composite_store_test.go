@@ -432,6 +432,19 @@ func (suite *CompositeRoleStoreTestSuite) TestIsResourceServerUsedInOU() {
 	})
 }
 
+// Declared roles keep their permissions, so only stored roles lose them.
+func (suite *CompositeRoleStoreTestSuite) TestDeleteResourceServerPermissionsInOU_DBStoreOnly() {
+	suite.mockDBStore.On("DeleteResourceServerPermissionsInOU", mock.Anything, "rs1", "ou1").
+		Return(int64(2), nil).Once()
+
+	removed, err := suite.store.DeleteResourceServerPermissionsInOU(context.Background(), "rs1", "ou1")
+
+	suite.NoError(err)
+	suite.Equal(int64(2), removed)
+	suite.mockFileStore.AssertNotCalled(suite.T(), "DeleteResourceServerPermissionsInOU",
+		mock.Anything, mock.Anything, mock.Anything)
+}
+
 func (suite *CompositeRoleStoreTestSuite) TestGetRolesByPermission_MergesBothStores() {
 	suite.mockDBStore.On("GetRolesByPermission", mock.Anything, "rs1", "orders:read").
 		Return([]Role{{ID: "db-role", Name: "DB"}}, nil).Once()

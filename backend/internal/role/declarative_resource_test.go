@@ -556,7 +556,7 @@ func (suite *RoleExporterTestSuite) TestValidateRoleWrapper_MissingResourceServe
 	assert.Contains(suite.T(), err.Error(), "resource server ID is required")
 }
 
-// A declared role may hold permissions only of resource servers its organization unit owns or is shared.
+// A declared role holding permissions of a resource server its organization unit cannot use loads with a warning.
 func (suite *RoleExporterTestSuite) TestValidateRoleWrapper_ResourceServerAvailability() {
 	role := func() *RoleWithPermissionsAndAssignments {
 		return &RoleWithPermissionsAndAssignments{
@@ -574,11 +574,9 @@ func (suite *RoleExporterTestSuite) TestValidateRoleWrapper_ResourceServerAvaila
 	suite.Run("a resource server the unit may use", func() {
 		suite.NoError(validateRoleWrapper(role(), nil, nil, nil, answers(nil)))
 	})
-	suite.Run("a resource server the unit may not use fails the file", func() {
-		err := validateRoleWrapper(role(), nil, nil, nil, answers(&resourcepkg.ErrorResourceServerNotSharedToOU))
-
-		suite.ErrorContains(err, "role 'Admin' holds permissions of resource server 'rs-parent', which "+
-			"organization unit 'ou-child' neither owns nor has shared with it")
+	suite.Run("a resource server the unit may not use still loads the file", func() {
+		suite.NoError(validateRoleWrapper(role(), nil, nil, nil,
+			answers(&resourcepkg.ErrorResourceServerNotSharedToOU)))
 	})
 	suite.Run("a failed check fails the file", func() {
 		err := validateRoleWrapper(role(), nil, nil, nil, answers(&tidcommon.InternalServerError))

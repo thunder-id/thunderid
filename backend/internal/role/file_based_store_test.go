@@ -639,6 +639,22 @@ func (suite *RoleFileBasedStoreTestSuite) TestGetRolesByPermission() {
 		"a declared role is read-only")
 }
 
+// A declared role is immutable, so it keeps the permissions.
+func (suite *RoleFileBasedStoreTestSuite) TestDeleteResourceServerPermissionsInOU_KeepsDeclaredRoles() {
+	suite.seedRole(RoleWithPermissionsAndAssignments{
+		ID: "role1", Name: "Order Viewer", OUID: "ou1",
+		Permissions: []ResourcePermissions{{ResourceServerID: "rs1", Permissions: []string{"orders:read"}}},
+	})
+
+	removed, err := suite.store.DeleteResourceServerPermissionsInOU(context.Background(), "rs1", "ou1")
+
+	suite.NoError(err)
+	suite.Zero(removed)
+	used, err := suite.store.IsResourceServerUsedInOU(context.Background(), "rs1", "ou1")
+	suite.NoError(err)
+	suite.True(used)
+}
+
 func (suite *RoleFileBasedStoreTestSuite) TestIsResourceServerUsedInOU() {
 	suite.seedRole(RoleWithPermissionsAndAssignments{
 		ID: "role1", Name: "Order Viewer", OUID: "ou1",

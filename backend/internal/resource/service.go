@@ -2771,21 +2771,15 @@ func (rs *resourceService) refuseMoveWithDependencies(ctx context.Context, resou
 	return nil
 }
 
-// requireResourceServerUnusedInOU refuses taking the resource server from an organization unit whose roles still
-// hold its permissions. A resource server being deleted is let through: its delete removes those permissions too.
-func (rs *resourceService) requireResourceServerUnusedInOU(ctx context.Context, resourceServerID, ouID string) error {
-	if _, err := rs.resourceStore.GetResourceServer(ctx, resourceServerID); err != nil {
-		if errors.Is(err, errResourceServerNotFound) {
-			return nil
-		}
-		return fmt.Errorf("failed to read resource server %s: %w", resourceServerID, err)
+// releaseInOU removes what resources the organization unit owns hold of the resource server, such as its permissions
+// in the unit's roles.
+func (rs *resourceService) releaseInOU(ctx context.Context, resourceServerID, ouID string) error {
+	if rs.dependencyRegistry == nil {
+		return nil
 	}
-	used, err := rs.isUsedInOU(ctx, resourceServerID, ouID)
-	if err != nil {
-		return err
-	}
-	if used {
-		return sharing.NewResourceTypeError(&errorResourceServerUsedInOU)
+	if _, err := rs.dependencyRegistry.ReleaseDependenciesInOU(ctx, resourcedependency.ResourceTypeResourceServer,
+		resourceServerID, ouID); err != nil {
+		return fmt.Errorf("failed to release resource server %s in %s: %w", resourceServerID, ouID, err)
 	}
 	return nil
 }

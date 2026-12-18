@@ -188,6 +188,14 @@ type OUDependencyReporter interface {
 	HasDependenciesInOU(ctx context.Context, resourceType, id, ouID string) (bool, error)
 }
 
+// OUDependencyReleaser is an optional interface a Provider may implement to release what resources an organization
+// unit owns hold of a target resource the unit can no longer use, such as the permissions of a resource server the
+// unit's roles hold once the server is unshared from it. Implementations must be idempotent and return the number of
+// references removed.
+type OUDependencyReleaser interface {
+	ReleaseDependenciesInOU(ctx context.Context, resourceType, id, ouID string) (int, error)
+}
+
 // Registry fans out dependency lookups to all registered providers.
 type Registry interface {
 	RegisterProvider(p Provider)
@@ -196,6 +204,7 @@ type Registry interface {
 	SuspensionDependents(ctx context.Context, resourceType, id string) ([]string, error)
 	ValidateReferenceUpdate(ctx context.Context, resourceType, id string) *tidcommon.ServiceError
 	HasDependenciesInOU(ctx context.Context, resourceType, id, ouID string) (bool, error)
+	ReleaseDependenciesInOU(ctx context.Context, resourceType, id, ouID string) (int, error)
 }
 
 // registry is the default implementation of Registry.
@@ -347,4 +356,26 @@ func (r *registry) HasDependenciesInOU(ctx context.Context, resourceType, id, ou
 		}
 	}
 	return false, nil
+}
+
+// ReleaseDependenciesInOU asks every provider that implements OUDependencyReleaser to release what resources ouID owns
+// hold of (resourceType, id), returning the total number of references removed. It stops and returns the error on the
+// first provider failure, so the caller can abort the change.
+func (r *registry) ReleaseDependenciesInOU(ctx context.Context, resourceType, id, ouID string) (int, error) {
+	total := 0
+	for _, p := range r.providers {
+		releaser, ok := p.(OUDependencyReleaser)
+		if !ok {
+			continue
+		}
+		released, err := releaser.ReleaseDependenciesInOU(ctx, resourceType, id, ouID)
+		if err != nil {
+			r.logger.Error(ctx, "Failed to release the dependencies of a resource in an organization unit",
+				log.String("resourceType", resourceType), log.String("id", id), log.String("ouID", ouID),
+				log.Error(err))
+			return total, err
+		}
+		total += released
+	}
+	return total, nil
 }

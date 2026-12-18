@@ -515,7 +515,7 @@ func validateRoleWrapper(
 		if resourcePerms.ResourceServerID == "" {
 			return fmt.Errorf("resource server ID is required")
 		}
-		if err := requireResourceServerAvailable(resourceService, role, resourcePerms); err != nil {
+		if err := checkResourceServerAvailable(resourceService, role, resourcePerms); err != nil {
 			return err
 		}
 	}
@@ -540,9 +540,10 @@ func validateRoleWrapper(
 	return nil
 }
 
-// requireResourceServerAvailable refuses a declared role holding permissions of a resource server its organization
-// unit neither owns nor has shared with it. Resource servers and their declared sharing load before roles.
-func requireResourceServerAvailable(resourceService resourcepkg.ResourceServiceInterface,
+// checkResourceServerAvailable warns about a declared role holding permissions of a resource server its organization
+// unit neither owns nor has shared with it. The role still loads, since an unshare does not refuse it and cannot
+// change it, and those permissions confer nothing. Resource servers and their declared sharing load before roles.
+func checkResourceServerAvailable(resourceService resourcepkg.ResourceServiceInterface,
 	role *RoleWithPermissionsAndAssignments, resourcePerms ResourcePermissions) error {
 	if resourceService == nil || len(resourcePerms.Permissions) == 0 {
 		return nil
@@ -553,8 +554,11 @@ func requireResourceServerAvailable(resourceService resourcepkg.ResourceServiceI
 		return nil
 	}
 	if svcErr.Code == resourcepkg.ErrorResourceServerNotSharedToOU.Code {
-		return fmt.Errorf("role '%s' holds permissions of resource server '%s', which organization unit '%s' "+
-			"neither owns nor has shared with it", role.Name, resourcePerms.ResourceServerID, role.OUID)
+		log.GetLogger().Warn(context.Background(), "Declared role holds permissions of a resource server its "+
+			"organization unit cannot use, so they confer nothing",
+			log.String("roleID", role.ID), log.String("resourceServerID", resourcePerms.ResourceServerID),
+			log.String("ouID", role.OUID))
+		return nil
 	}
 	return fmt.Errorf("failed to check the resource server '%s' of role '%s': %s",
 		resourcePerms.ResourceServerID, role.Name, svcErr.Error.DefaultValue)

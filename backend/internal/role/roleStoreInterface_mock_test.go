@@ -674,6 +674,78 @@ func (_c *roleStoreInterfaceMock_DeleteMandatedAssignments_Call) RunAndReturn(ru
 	return _c
 }
 
+// DeleteResourceServerPermissionsInOU provides a mock function for the type roleStoreInterfaceMock
+func (_mock *roleStoreInterfaceMock) DeleteResourceServerPermissionsInOU(ctx context.Context, resourceServerID string, ouID string) (int64, error) {
+	ret := _mock.Called(ctx, resourceServerID, ouID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteResourceServerPermissionsInOU")
+	}
+
+	var r0 int64
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (int64, error)); ok {
+		return returnFunc(ctx, resourceServerID, ouID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) int64); ok {
+		r0 = returnFunc(ctx, resourceServerID, ouID)
+	} else {
+		r0 = ret.Get(0).(int64)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, resourceServerID, ouID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// roleStoreInterfaceMock_DeleteResourceServerPermissionsInOU_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteResourceServerPermissionsInOU'
+type roleStoreInterfaceMock_DeleteResourceServerPermissionsInOU_Call struct {
+	*mock.Call
+}
+
+// DeleteResourceServerPermissionsInOU is a helper method to define mock.On call
+//   - ctx context.Context
+//   - resourceServerID string
+//   - ouID string
+func (_e *roleStoreInterfaceMock_Expecter) DeleteResourceServerPermissionsInOU(ctx any, resourceServerID any, ouID any) *roleStoreInterfaceMock_DeleteResourceServerPermissionsInOU_Call {
+	return &roleStoreInterfaceMock_DeleteResourceServerPermissionsInOU_Call{Call: _e.mock.On("DeleteResourceServerPermissionsInOU", ctx, resourceServerID, ouID)}
+}
+
+func (_c *roleStoreInterfaceMock_DeleteResourceServerPermissionsInOU_Call) Run(run func(ctx context.Context, resourceServerID string, ouID string)) *roleStoreInterfaceMock_DeleteResourceServerPermissionsInOU_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *roleStoreInterfaceMock_DeleteResourceServerPermissionsInOU_Call) Return(n int64, err error) *roleStoreInterfaceMock_DeleteResourceServerPermissionsInOU_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *roleStoreInterfaceMock_DeleteResourceServerPermissionsInOU_Call) RunAndReturn(run func(ctx context.Context, resourceServerID string, ouID string) (int64, error)) *roleStoreInterfaceMock_DeleteResourceServerPermissionsInOU_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // DeleteRole provides a mock function for the type roleStoreInterfaceMock
 func (_mock *roleStoreInterfaceMock) DeleteRole(ctx context.Context, id string) error {
 	ret := _mock.Called(ctx, id)

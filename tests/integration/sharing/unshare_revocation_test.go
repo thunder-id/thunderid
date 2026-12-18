@@ -274,26 +274,21 @@ func (ts *UnshareRevocationTestSuite) TestUnsharingAResourceServerFromAnotherTre
 	ts.False(ts.active(token), "the holder's token for the resource server still works")
 }
 
-// Taking a resource server from a unit whose own role holds its permission is refused, and revokes nothing.
-func (ts *UnshareRevocationTestSuite) TestARefusedResourceServerUnshareRevokesNothing() {
-	const identifier, permission = "https://unshare-refused-server.test", "unshare-refused-server-permit"
-	const username = "unshare.revocation.rs.refused"
-	rsID := ts.createResourceServer("Unshare Revocation Refused API", identifier, permission, ts.parentOUID)
+// Taking a resource server from a unit whose own role holds its permission is not refused: the role loses the
+// permission, and the tokens issued there for the resource server are revoked.
+func (ts *UnshareRevocationTestSuite) TestUnsharingAResourceServerAUnitsOwnRoleUsesRevokesItsTokens() {
+	const identifier, permission = "https://unshare-used-server.test", "unshare-used-server-permit"
+	const username = "unshare.revocation.rs.used"
+	rsID := ts.createResourceServer("Unshare Revocation Used API", identifier, permission, ts.parentOUID)
 	rsPolicyID := ts.share("/resource-servers/"+rsID, ts.childAOUID)
 	roleID := ts.createRole("Unshare Revocation Unit Role", ts.childAOUID, rsID, permission)
 	userID := ts.createUserIn(unshareUserType, ts.childAOUID, username)
 	ts.assign(roleID, ts.childAOUID, "user", userID)
 	token := ts.permissionSignIn(ts.childAOUID, username, permission, identifier)
 
-	raw := ts.send(http.MethodDelete, "/resource-servers/"+rsID+"/sharing-policies/"+rsPolicyID,
-		http.StatusBadRequest, nil)
-	var refusal struct {
-		Code string `json:"code"`
-	}
-	ts.Require().NoError(json.Unmarshal(raw, &refusal), string(raw))
-	ts.Equal("RES-1039", refusal.Code, "the unit's own role keeps the resource server there")
+	ts.deletePolicy("/resource-servers/"+rsID, rsPolicyID)
 
-	ts.True(ts.active(token), "a refused unshare revoked the token")
+	ts.False(ts.active(token), "the token of the unit's own role holder still works")
 }
 
 func (ts *UnshareRevocationTestSuite) TestDroppingAMandatedRoleRevokesItsScopesInThatUnit() {
