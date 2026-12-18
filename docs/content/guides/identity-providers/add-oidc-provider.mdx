@@ -75,34 +75,15 @@ Under **Federation**, turn on **Enable token exchange** to accept subject tokens
 
 ## Attribute Configuration
 
-External providers emit attributes under their own names, which may differ from the attribute names <ProductName /> uses locally (for example, a provider may emit `given_name` where your user type defines `firstName`). Open the connection and go to the **Attribute configuration** tab to map external attributes to local user attributes.
+Open the connection's **Attribute configuration** tab. See [Attribute Configuration](../../key-concepts/authentication/attribute-configuration.mdx) for user type resolution, attribute mappings, and account linking.
 
 ### User Type Resolution
 
-By default, every federated identity resolves to the connection's **Default user type**. To derive the user type from an incoming claim instead, turn on **Resolve user type from an attribute** and set the attribute whose value decides the user type (for example, `user_type`; supports dot notation for nested claims, for example `profile.role`).
-
-Under **Value mapping**, map each external attribute value to a local user type (for example, `staff` to `Employee`, `partner` to `Contractor`) using **Add value**. The **Default user type** remains the fallback used when the claim is missing or its value has no mapping.
-
-The resolved user type selects which mapping set applies under **Attribute mappings**.
-
-The connection refers to user types by their handle (for example, `person`).
+To derive the user type from a claim, turn on **Resolve user type from an attribute** and enter its name in **External attribute**. To map claim values to different user-type handles, turn on **Value mapping** and select **Add value**.
 
 ### Attribute Mappings
 
-Click **Add user type** to add a mapping set for a user type, then click **Add mapping** to add attribute mappings within that set. Each mapping has:
-
-| Field | Description |
-|-------|-------------|
-| **External attribute** | The external attribute name (for example, `given_name`). |
-| **Local attribute** | The target local attribute (for example, `firstName`). Must be an attribute defined in that user type's schema. |
-
-Behavior:
-
-- The external attribute supports complex forms. Use **dot notation** to read a value nested inside another attribute. For example, `email.work` reads the `work` field from an `email` object.
-- The local attribute must be defined in the user type's schema; this is validated when you save the connection.
-- Mappings copy rather than rename: the mapped value is published under the local attribute, and the original attribute is kept under its own name. Attributes without a mapping pass through unchanged.
-
-The mapping applies both when a user signs in through this connection in an authentication flow and when a token from this provider is exchanged (see [Trusted Issuer](../../trusted-issuer)). The resulting local attributes flow into the issued access and ID tokens, subject to the application's `userAttributes` configuration.
+Select **Add user type** and choose the local user type. Select **Add mapping**, enter the **External attribute**, and choose its **Local attribute**.
 
 ### Authorization Mapping
 
@@ -132,29 +113,7 @@ Behavior:
 
 ### Account Linking
 
-To find an existing local user for an incoming federated identity that has no recorded link to one, add attributes under **Account linking**. Click **Add attribute** to add an external attribute (for example, `email`) that is matched to find candidate local users. To set up linking end to end, including the flow, see [Link Federated Accounts](../link-accounts).
-
-Behavior:
-
-- Resolution tries the recorded link for this connection and subject first. A subject is unique only within the connection that issued it, so both parts are required and a subject on its own never resolves a user.
-- One identity can be linked to several local users, for example a person with an account in each of two organization units. When more than one user holds the link:
-  - In a sign-in flow with a **Resolve User** node, such as one built with the **Account Linking with Verification and Account Selection** widget, the person picks which account to continue with. Without that node, the sign-in fails.
-  - In a registration or onboarding flow, Provisioning counts only the linked users in the organization unit it registers into when cross-OU provisioning is allowed. If none is there, a new user is created with the link. If one is there, the flow completes as that user when registration with an existing user is allowed. Otherwise it fails with "User already exists".
-  - The direct federated authentication API cannot prompt, so it fails.
-
-  See the **Resolve User** executor in [Executor Reference](../../flows/advanced-configurations#executor-reference).
-- Otherwise, every configured attribute that has a value must match. Each local user that matches becomes a candidate. A match does not sign the user in: the flow's Account Linking node has the user verify one of the candidates before linking it. The direct authentication API cannot prompt, so it signs in recorded links only.
-- Each attribute is an external claim name. It matches on every local attribute it's mapped to under **Attribute mappings**, and on the local attribute of the same name, because mappings copy the value there too. For example, with `email` mapped to `username`, linking on `email` finds a user whose `username` or whose `email` holds the incoming address.
-- Each local attribute is matched on the value it would be provisioned with. An attribute with no mapping of its own therefore also works as a local attribute name: linking on `costCenter` with `cost_centre` mapped to `costCenter` matches on the incoming `cost_centre` value.
-- The same-named local attribute is skipped when its name has characters other than letters, digits, and underscores, which includes dot notation. Such an attribute matches only through its mappings, so it must be mapped for every user type, and saving rejects it otherwise. For example, linking on `address.email` requires a mapping such as `address.email` to `email` in each user type.
-- For a mapped attribute, the same-named local attribute is also skipped when another attribute is mapped onto that name, since that attribute's value is what is stored there. For example, with `email` mapped to `contactEmail` and `mail` mapped to `email`, linking on `email` matches on `contactEmail` only.
-- If a configured attribute has a value but nothing to match on, the connection matches no one. This can still happen at sign-in when the identity resolves to a user type that has no attribute mappings and the attribute's name has characters other than letters, digits, and underscores.
-- `userID`, `federatedIdpId`, `credentialUpdatedAt`, and `linkedIds` are reserved and never matched on. Saving rejects a linking attribute that is, or is mapped to, one of them.
-- If the configured attributes match more than one user, including when two of an attribute's local attributes name different users, every matching user is a candidate. The user verifies whichever account is theirs, and that account is the one linked.
-- Each attribute's local attributes are combined with every other's, and each combination is one lookup. For example, two attributes that each match on three local attributes need nine lookups. Saving rejects a configuration that needs more than 10 lookups for any user type.
-- If more than 10 users match, the sign-in fails. An attribute that matches that many users does not identify a person, so treat it as a configuration error.
-- If nothing resolves a user, the user is treated as new (subject to the flow's provisioning configuration).
-- Once a flow resolves or provisions the user, it records the link. Later sign-ins through this connection resolve on that link and never consult the attributes again.
+Select **Add attribute** and enter the external claim to match, such as `email`. See [Link Federated Accounts](../link-accounts) for the flow setup.
 
 ### Sync
 
