@@ -900,8 +900,22 @@ func initializeVCServices(
 	exporters []declarativeresource.ResourceExporter,
 ) (openid4vp.OpenID4VPServiceInterface, presentation.PresentationDefinitionServiceInterface,
 	credential.CredentialConfigurationServiceInterface, []declarativeresource.ResourceExporter) {
+<<<<<<< HEAD
 	openid4vpDefSvc, vpDefExp, err := presentation.Initialize(
 		mux, ouService, authzService, idpService, sharingService, nil, false)
+=======
+	runtime := config.GetServerRuntime()
+	trustStore, err := truststore.Initialize(runtime.Config.OpenID4VP.TrustedAnchors, runtime.ServerHome)
+	fatalOnError(ctx, logger, err, "Failed to initialize trust anchor store")
+	verifierRegistry := verifier.Initialize(trustStore, verifier.Config{
+		Leeway:           time.Duration(runtime.Config.OpenID4VP.LeewaySeconds) * time.Second,
+		KeyBindingMaxAge: time.Duration(runtime.Config.OpenID4VP.KeyBindingMaxAgeSeconds) * time.Second,
+		RequireExpClaim:  runtime.Config.OpenID4VP.RequireExpClaimEnabled(),
+	})
+
+	openid4vpDefSvc, verifierConfigProvider, vpDefExp, err := presentation.Initialize(mux, ouService, trustStore,
+		runtime.ServerHome, runtime.Config.OpenID4VP)
+>>>>>>> f58ac5ccc (Bug fixes and integration tests added)
 	fatalOnError(ctx, logger, err, "Failed to initialize presentation definition service")
 	if vpDefExp != nil {
 		exporters = append(exporters, vpDefExp)

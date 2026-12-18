@@ -2733,7 +2733,11 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
 
 2. On **subsequent executions** (state present in runtime data): polls the request state. Returns `INCOMPLETE` again (re-emitting the QR data) if the wallet has not yet responded; completes the flow if the credential is verified; fails the flow if verification fails or the request expires.
 
+<<<<<<< HEAD
 3. On **completion**: resolves the holder through the link recorded for the credential issuer connection that verified the credential and the value of its subject claim, the same way a federated sign-in resolves a user through its connection. If a local user holds that link, `AuthenticatedUser.UserID` is populated. A disclosed attribute never signs a holder in directly. To match a holder without a link to an existing user, follow this node with an [Account Linking](#identity-and-user-resolution) node, which matches the connection's account linking attributes and has the user verify the account before linking it. The selectively disclosed credential claims are available to the rest of the flow. When `allowAuthenticationWithoutLocalUser` is `true`, the `userEligibleForProvisioning` runtime flag is set so a downstream **Provisioning** executor can create the account and record the link.
+=======
+3. On **completion**: sets `AuthenticatedUser` with the verified holder's `subject` and all selectively disclosed credential claims. In an authentication flow, the executor then looks up the local account that matches the disclosed attributes and populates `AuthenticatedUser.UserID`. If no single local account matches, the flow fails with the **User not found** error. When `allowAuthenticationWithoutLocalUser` is `true`, the lookup is skipped and the `userEligibleForProvisioning` runtime flag is set instead, so a downstream **Provisioning** executor can create the account.
+>>>>>>> f58ac5ccc (Bug fixes and integration tests added)
 
 **Example:**
 
@@ -2753,6 +2757,21 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
 }
 ```
 
+<<<<<<< HEAD
+=======
+**User code confirmation:**
+
+Set `require_user_code_confirmation` to `true` to stop a presentation made on one device from completing a sign-in started on another device without the user's knowledge. With this property set, a verified presentation waits for one of two confirmations before the flow continues:
+
+1. After verifying the presentation, <ProductName /> returns a `redirect_uri` to the wallet. It is the configured `result_redirect_uri` with the `state` query parameter and a one-time `response_code` in the URL fragment, for example `https://app.example.com/openid4vp/result?state=a1b2c3#response_code=XyZ...`. The wallet opens this URL in the browser of the device it runs on.
+2. The page at `result_redirect_uri` reads `state` from the query and `response_code` from the fragment, and posts them, with the `openid4vpBinding` value if this browser has it, to `POST /openid4vp/response-code` (see [Response Code Exchange](../../protocols/openid4vc/openid4vp#response-code-exchange)). The `response_code` is valid for `response_code_ttl_seconds` and can be exchanged once.
+3. **Same device:** the binding matches, the endpoint returns `"completed": true`, and the next poll of the flow completes it.
+4. **Other device:** the binding is missing or does not match, so the endpoint returns a `user_code` for the page to show on the wallet device. The next poll of the flow returns `openid4vpUserCodeRequired`, `openid4vpUserCodeExpiresAt` (the time the user code expires, as an RFC 3339 UTC timestamp, for example to show a countdown), `openid4vpUserCodeAttemptsRemaining` (how many more codes the user can submit before the request fails), and a polling interval of `0`. The user enters the code in the browser that started the flow, and the View submits it as the `user_code` input. After a wrong code, the flow asks for the code again and returns `openid4vpUserCodeAttemptsRemaining` reduced by one.
+5. A wrong code returns the **Invalid user code** error and requests the input again. The flow fails when the code is older than `user_code_ttl_seconds` or after `user_code_max_attempts` wrong codes, and the user must start again.
+
+The user code never outlives the request: it expires at `user_code_ttl_seconds` or at the request expiry, whichever comes first.
+
+>>>>>>> f58ac5ccc (Bug fixes and integration tests added)
 **Failure conditions:**
 - OpenID4VP service not configured in the server
 - Presentation definition ID not registered
@@ -2764,7 +2783,9 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
 - Wallet presented an untrusted credential (issuer not in the trust store)
 - Credential signature or key binding verification failed
 - Mandatory claim missing from the presentation
+- A claim holds a value that is not one of the allowed values set for it in the presentation definition
 - Wallet disclosed a claim that was not in the requested claims list
+- In an authentication flow, no single local account matches the verified holder and `allowAuthenticationWithoutLocalUser` is not `true`
 
 </details>
 

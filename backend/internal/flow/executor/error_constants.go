@@ -1993,6 +1993,21 @@ var (
 			DefaultValue: "An authenticator app cannot be set up for this account. Contact your administrator",
 		},
 	}
+
+	// ErrOpenID4VPUserResolutionFailed is returned when the local user for a verified OpenID4VP holder
+	// cannot be resolved because of a server error. The request is consumed, so the user must start again.
+	ErrOpenID4VPUserResolutionFailed = tidcommon.ServiceError{
+		Type: tidcommon.ServerErrorType,
+		Code: "FET-1123",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_user_resolution_failed",
+			DefaultValue: "Sign-in could not be completed",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_user_resolution_failed_desc",
+			DefaultValue: "Something went wrong while signing you in. Start again and scan a new QR code",
+		},
+	}
 )
 
 // errForEntityCategory returns a copy of err whose messages name the entity category they are

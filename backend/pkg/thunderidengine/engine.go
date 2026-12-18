@@ -372,6 +372,54 @@ func (e *engineContext) applyCustomExecutors() error {
 	return nil
 }
 
+<<<<<<< HEAD
+=======
+// initOpenID4VP initializes the trust anchor store, the VC verifier registry and the OpenID4VP
+// verifier service. OpenID4VP is optional: without a verifier client config provider it is not set up.
+func (e *engineContext) initOpenID4VP(mux *http.ServeMux) error {
+	if e.verifierClientConfigProvider == nil {
+		return nil
+	}
+	trustStore, err := truststore.Initialize(e.openid4vpConfig.TrustedAnchors, e.serverHome)
+	if err != nil {
+		return fmt.Errorf("failed to initialize trust anchor store: %w", err)
+	}
+	e.verifierRegistry = verifier.Initialize(trustStore, verifier.Config{
+		Leeway:           time.Duration(e.openid4vpConfig.LeewaySeconds) * time.Second,
+		KeyBindingMaxAge: time.Duration(e.openid4vpConfig.KeyBindingMaxAgeSeconds) * time.Second,
+		RequireExpClaim:  e.openid4vpConfig.RequireExpClaimEnabled(),
+	})
+	if err := e.registerVCVerifiers(); err != nil {
+		return fmt.Errorf("failed to register VC verifiers: %w", err)
+	}
+	e.openid4vpService, err = openid4vp.Initialize(mux, config.GetServerURL(&e.serverConfig), e.serverHome,
+		e.runtimeCryptoSvc, e.jwtService, e.openid4vpConfig, e.verifierClientConfigProvider,
+		e.runtimeStoreProvider, e.verifierRegistry, e.i18nProvider)
+	if err != nil {
+		return fmt.Errorf("failed to initialize OpenID4VP verifier service: %w", err)
+	}
+	return nil
+}
+
+// registerVCVerifiers registers the VC verifiers with the verifier registry. A provided verifier
+// replaces the built-in verifier for its format.
+func (e *engineContext) registerVCVerifiers() error {
+	if len(e.vcVerifiers) == 0 {
+		return nil
+	}
+	if e.verifierRegistry == nil {
+		return errors.New("thunderidengine: verifier registry is nil")
+	}
+	for name, verifier := range e.vcVerifiers {
+		err := e.verifierRegistry.Register(name, verifier)
+		if err != nil {
+			return fmt.Errorf("failed to register VC verifier '%s': %w", name, err)
+		}
+	}
+	return nil
+}
+
+>>>>>>> f58ac5ccc (Bug fixes and integration tests added)
 // buildOriginReader validates cfg and, if it carries any allowed origins, returns a
 // cors.ServerConfigReader that serves them as a static read-only layer with no writable layer.
 // An empty cfg returns a nil reader and no error: the caller then leaves the CORS dynamic matcher

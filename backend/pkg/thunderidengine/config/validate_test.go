@@ -659,3 +659,9 @@ func (suite *ValidateTestSuite) TestAuthorizationDetailsConfig_IsTypeMetadataEna
 	assert.False(suite.T(), AuthorizationDetailsConfig{TypeMetadataEnabled: &disabled}.IsTypeMetadataEnabled())
 	assert.True(suite.T(), AuthorizationDetailsConfig{}.IsTypeMetadataEnabled(), "the endpoint is served by default")
 }
+
+func (suite *ValidateTestSuite) TestOpenID4VPRequireExpClaimEnabled() {
+	suite.True(OpenID4VPConfig{}.RequireExpClaimEnabled())
+	suite.False(OpenID4VPConfig{RequireExpClaim: boolPtr(false)}.RequireExpClaimEnabled())
+	suite.True(OpenID4VPConfig{RequireExpClaim: boolPtr(true)}.RequireExpClaimEnabled())
+}

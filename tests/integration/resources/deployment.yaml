@@ -75,11 +75,17 @@ session:
 server_config:
   store: composite
 
+<<<<<<< HEAD
 authzen_pdp:
   store: composite
 
 http_connection:
   store: composite
+=======
+openid4vp:
+  # The response_code for user code confirmation reaches the wallet only in the result redirect.
+  result_redirect_uri: "https://localhost:3000/openid4vp/callback"
+>>>>>>> f58ac5ccc (Bug fixes and integration tests added)
 
 passkey:
   allowed_origins:

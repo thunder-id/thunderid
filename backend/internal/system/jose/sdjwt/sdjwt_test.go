@@ -367,7 +367,8 @@ func TestVerifyExpiredCredentialFailsAtCredential(t *testing.T) {
 }
 
 // An exp the issuer made selectively disclosable must not bypass the expiry
-// check, whether the holder withholds or discloses it (RFC 9901 Section 9.7).
+// check: a disclosed expired exp fails, and a withheld exp fails when
+// RequireExpClaim is set (RFC 9901 Section 9.7).
 func TestVerifySelectivelyDisclosedExpFailsAtCredential(t *testing.T) {
 	b := newBuilder(t)
 	expRaw, expDigest := b.disclosure("exp", time.Now().Add(-time.Hour).Unix())
@@ -387,10 +388,34 @@ func TestVerifySelectivelyDisclosedExpFailsAtCredential(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p, err := Parse(presented)
 			require.NoError(t, err)
-			_, err = Verify(p, defaultOpts(b))
+			opts := defaultOpts(b)
+			opts.RequireExpClaim = true
+			_, err = Verify(p, opts)
 			assert.ErrorIs(t, err, errCredentialValidity)
 		})
 	}
+}
+
+// A withheld exp is treated as absent, so without RequireExpClaim the credential
+// passes the validity check (RFC 9901 Section 7.1).
+func TestVerifyWithheldExpPassesValidityWhenNotRequired(t *testing.T) {
+	b := newBuilder(t)
+	_, expDigest := b.disclosure("exp", time.Now().Add(-time.Hour).Unix())
+	gnRaw, gnDigest := b.disclosure("given_name", "Erika")
+	issuerJWT := b.sign(
+		map[string]interface{}{"alg": "ES256", "typ": "dc+sd-jwt"},
+		map[string]interface{}{
+			"iss": testIssuerURL, "vct": testVCT, "_sd_alg": "sha-256",
+			"_sd": []interface{}{expDigest, gnDigest},
+		}, b.issuerKey,
+	)
+
+	p, err := Parse(issuerJWT + "~" + gnRaw + "~")
+	require.NoError(t, err)
+	opts := defaultOpts(b)
+	opts.RequireKeyBinding = false
+	_, err = Verify(p, opts)
+	assert.NoError(t, err)
 }
 
 func TestVerifyCredentialWithinValidityPasses(t *testing.T) {
@@ -421,13 +446,19 @@ func TestVerifyValidity(t *testing.T) {
 	}
 
 	tests := []struct {
-		name    string
-		claims  map[string]interface{}
-		leeway  time.Duration
-		wantErr bool
+		name       string
+		claims     map[string]interface{}
+		leeway     time.Duration
+		requireExp bool
+		wantErr    bool
 	}{
-		{name: "missing exp", claims: map[string]interface{}{}, wantErr: true},
+		{name: "missing exp", claims: map[string]interface{}{}},
+		{name: "missing exp when required", claims: map[string]interface{}{}, requireExp: true, wantErr: true},
+		{name: "missing exp with nbf and iat", claims: map[string]interface{}{
+			"iat": at(-time.Hour), "nbf": at(-time.Hour),
+		}},
 		{name: "exp only", claims: unexpired(nil)},
+		{name: "exp only when required", claims: unexpired(nil), requireExp: true},
 		{name: "within window", claims: unexpired(map[string]interface{}{
 			"iat": at(-time.Hour), "nbf": at(-time.Hour),
 		})},
@@ -438,13 +469,16 @@ func TestVerifyValidity(t *testing.T) {
 		{name: "iat in future", claims: unexpired(map[string]interface{}{"iat": at(time.Hour)}), wantErr: true},
 		{name: "iat within leeway", claims: unexpired(map[string]interface{}{"iat": at(30 * time.Second)}),
 			leeway: time.Minute},
+		{name: "not yet valid within leeway", claims: unexpired(map[string]interface{}{"nbf": at(30 * time.Second)}),
+			leeway: time.Minute},
 		{name: "exp not a number", claims: map[string]interface{}{"exp": "2099-01-01"}, wantErr: true},
+		{name: "nbf not a number", claims: unexpired(map[string]interface{}{"nbf": "now"}), wantErr: true},
 		{name: "iat not a number", claims: unexpired(map[string]interface{}{"iat": "now"}), wantErr: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			err := VerifyValidity(&VerifiedCredential{Claims: tc.claims},
-				VerifyOptions{Now: now, Leeway: tc.leeway})
+				VerifyOptions{Now: now, Leeway: tc.leeway, RequireExpClaim: tc.requireExp})
 			if tc.wantErr {
 				assert.ErrorIs(t, err, errCredentialValidity)
 				return
