@@ -11,6 +11,11 @@ export {
   type NotificationTemplatePreviewProps,
   type NotificationChannel,
 } from './NotificationTemplatePreview/NotificationTemplatePreview';
+export {getTemplateWarningMessage, type TemplateWarning} from './NotificationTemplatePreview/templateTokens';
+export {
+  default as useTemplateWarnings,
+  type UseTemplateWarningsOptions,
+} from './NotificationTemplatePreview/useTemplateWarnings';
 
 // Components
 export {default as LayoutPresetThumbnail, type LayoutPresetVariant} from './components/layouts/LayoutPresetThumbnail';
