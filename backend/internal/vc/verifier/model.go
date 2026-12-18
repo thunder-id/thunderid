@@ -11,4 +11,6 @@ type Config struct {
 	Leeway time.Duration
 	// KeyBindingMaxAge rejects key binding proofs older than this; 0 disables the check.
 	KeyBindingMaxAge time.Duration
+	// RequireExpClaim fails verification when the credential has no exp claim.
+	RequireExpClaim bool
 }

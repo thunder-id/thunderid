@@ -10,8 +10,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -53,8 +55,9 @@ func (v *sdjwtVCVerifier) VPFormatParams() map[string]interface{} {
 // signature, the issuer identifier (iss bound to the issuer certificate, or inferred from it when
 // iss is absent), disclosures, that no claim that must not be selectively disclosed was disclosed,
 // the credential validity period, key binding against params.Nonce, that the credential has a vct
-// and it is one of the credential query's vct_values when set, and that every disclosure was
-// requested by the query.
+// and it is one of the credential query's vct_values when set, that every disclosure was
+// requested by the query, and that every present claim the query constrains with values holds one
+// of them.
 func (v *sdjwtVCVerifier) Verify(
 	_ context.Context, presentation json.RawMessage, params providers.VCVerifierParams,
 ) (providers.VerifiedCredential, error) {
@@ -103,10 +106,14 @@ func (v *sdjwtVCVerifier) Verify(
 	if err := verifyNonDisclosableClaims(cred.DisclosedPaths); err != nil {
 		return providers.VerifiedCredential{}, err
 	}
-	if err := sdjwt.VerifyValidity(cred, sdjwt.VerifyOptions{Leeway: v.cfg.Leeway}); err != nil {
+	if err := sdjwt.VerifyValidity(cred, sdjwt.VerifyOptions{Leeway: v.cfg.Leeway,
+		RequireExpClaim: v.cfg.RequireExpClaim}); err != nil {
 		return providers.VerifiedCredential{}, fmt.Errorf("%w: %w", ErrInvalidCredential, err)
 	}
 	if err := verifyDisclosures(cred.DisclosedPaths, params.CredentialQuery); err != nil {
+		return providers.VerifiedCredential{}, err
+	}
+	if err := verifyClaimValues(cred.Claims, params.CredentialQuery); err != nil {
 		return providers.VerifiedCredential{}, err
 	}
 
@@ -210,6 +217,127 @@ func verifyDisclosures(disclosed []string, credentialQuery providers.DCQLCredent
 		}
 	}
 	return nil
+}
+
+// verifyClaimValues rejects a credential holding a claim, constrained by the credential query to a
+// set of values, whose value matches none of them. An absent claim is left to the check of the query's
+// mandatory claims.
+func verifyClaimValues(claims map[string]interface{}, credentialQuery providers.DCQLCredentialQuery) error {
+	for _, claim := range credentialQuery.Claims {
+		if len(claim.Values) == 0 {
+			continue
+		}
+		value, ok := lookupClaimValue(claims, claim.Path)
+		if !ok {
+			continue
+		}
+		if !slices.ContainsFunc(claim.Values, func(allowed interface{}) bool {
+			return claimValueEqual(value, allowed)
+		}) {
+			return fmt.Errorf("%w: %s", ErrUnexpectedClaimValue, requestedPath(claim.Path))
+		}
+	}
+	return nil
+}
+
+// lookupClaimValue resolves a DCQL claim path against the nested claims the same way the check of
+// the query's mandatory claims does: string segments select object members and integer segments
+// select array elements.
+func lookupClaimValue(claims map[string]interface{}, path []interface{}) (interface{}, bool) {
+	if len(path) == 0 {
+		return nil, false
+	}
+	var current interface{} = claims
+	for _, seg := range path {
+		switch s := seg.(type) {
+		case string:
+			obj, ok := current.(map[string]interface{})
+			if !ok {
+				return nil, false
+			}
+			if current, ok = obj[s]; !ok {
+				return nil, false
+			}
+		default:
+			idx, ok := claimPathIndex(s)
+			if !ok {
+				return nil, false
+			}
+			arr, ok := current.([]interface{})
+			if !ok || idx < 0 || idx >= len(arr) {
+				return nil, false
+			}
+			current = arr[idx]
+		}
+	}
+	return current, true
+}
+
+// claimPathIndex converts a DCQL array index segment to an int. A query decoded from JSON carries
+// its indices as float64 or json.Number, so whole-number values of those types are accepted too.
+func claimPathIndex(seg interface{}) (int, bool) {
+	switch s := seg.(type) {
+	case int:
+		return s, true
+	case float64:
+		if s != math.Trunc(s) {
+			return 0, false
+		}
+		return int(s), true
+	case json.Number:
+		i, err := s.Int64()
+		if err != nil {
+			return 0, false
+		}
+		return int(i), true
+	default:
+		return 0, false
+	}
+}
+
+// claimValueEqual reports whether a claim value equals an allowed DCQL value, which is a string,
+// number or boolean. Presentation definitions can only hold allowed values as strings, so an allowed
+// string also matches a boolean or number claim by its string form. Otherwise the type must match.
+func claimValueEqual(value, allowed interface{}) bool {
+	switch a := allowed.(type) {
+	case string:
+		switch v := value.(type) {
+		case string:
+			return v == a
+		case bool:
+			return strconv.FormatBool(v) == a
+		case float64:
+			return strconv.FormatFloat(v, 'f', -1, 64) == a
+		default:
+			return false
+		}
+	case bool:
+		v, ok := value.(bool)
+		return ok && v == a
+	}
+	a, ok := claimValueNumber(allowed)
+	if !ok {
+		return false
+	}
+	v, ok := claimValueNumber(value)
+	return ok && v == a
+}
+
+// claimValueNumber returns n as a float64 when it is a number, as decoded from JSON or set in Go.
+func claimValueNumber(n interface{}) (float64, bool) {
+	switch v := n.(type) {
+	case float64:
+		return v, true
+	case int:
+		return float64(v), true
+	case int64:
+		return float64(v), true
+	case json.Number:
+		f, err := v.Float64()
+		return f, err == nil
+	default:
+		return 0, false
+	}
 }
 
 // pruneEnclosingDisclosures removes unrequested members from each disclosed object that was accepted

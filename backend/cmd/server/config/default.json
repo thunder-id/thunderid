@@ -357,7 +357,8 @@
       "active_interval_seconds": 2
     },
     "enforce_key_binding": true,
-    "trusted_anchors": []
+    "trusted_anchors": [],
+    "require_exp_claim": true
   },
   "openid4vci": {
     "signing_key_id": "ecdsa-key",

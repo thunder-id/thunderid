@@ -404,6 +404,9 @@ type OpenID4VPConfig struct {
 	// /openid4vp/request ("get" or "post"). Both methods are supported by the endpoint,
 	// and the configured value is advertised as request_uri_method in the wallet deep link.
 	RequestURIMethod string `yaml:"request_uri_method" json:"request_uri_method"`
+	// RequireExpClaim uses a pointer so an explicit false overrides the default of true; a nil
+	// pointer means "not set" and keeps the default.
+	RequireExpClaim *bool `yaml:"require_exp_claim" json:"require_exp_claim"`
 }
 
 // OpenID4VPPollingConfig holds the intervals clients are told to use while waiting on a request.
@@ -427,6 +430,12 @@ type TrustedAnchorEntry struct {
 // when unset.
 func (c OpenID4VPConfig) EnforceKeyBindingEnabled() bool {
 	return c.EnforceKeyBinding == nil || *c.EnforceKeyBinding
+}
+
+// RequireExpClaimEnabled reports whether a presented SD-JWT VC must carry an exp claim,
+// defaulting to true when unset.
+func (c OpenID4VPConfig) RequireExpClaimEnabled() bool {
+	return c.RequireExpClaim == nil || *c.RequireExpClaim
 }
 
 // RequiredClaim defines a claim name and expected value that must be present in the token.

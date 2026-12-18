@@ -35,7 +35,8 @@ type OpenID4VPServiceInterface interface {
 	GetResult(ctx context.Context, state string) (*RequestState, *tidcommon.ServiceError)
 	// ConfirmUserCode checks the user code entered in the browser that started the request. On a
 	// match the request completes and its state is returned and removed from the store. A wrong code
-	// returns ErrorInvalidUserCode until the attempts run out, then ErrorUserCodeRejected.
+	// returns the updated state with ErrorInvalidUserCode until the attempts run out, then
+	// ErrorUserCodeRejected.
 	ConfirmUserCode(ctx context.Context, state, userCode string) (*RequestState, *tidcommon.ServiceError)
 	// Authenticate converts an OpenID4VP credential into an authentication result.
 	Authenticate(ctx context.Context, cred *authncommon.OpenID4VPCredential) (
@@ -291,8 +292,8 @@ func (s *openid4vpService) ConfirmUserCode(
 		} else if secretMatches(rs.UserCodeHash, userCode) {
 			rs.Status = StatusCompleted
 		} else {
-			rs.UserCodeAttempts++
-			if rs.UserCodeAttempts >= s.cfg.UserCodeMaxAttempts {
+			rs.UserCodeAttemptsRemaining--
+			if rs.UserCodeAttemptsRemaining <= 0 {
 				rs.Status = StatusFailed
 				rs.FailureReason = "user code attempts exhausted"
 			}
@@ -324,7 +325,7 @@ func (s *openid4vpService) ConfirmUserCode(
 			_ = s.store.DeleteRequestState(ctx, state)
 			return nil, &ErrorUserCodeRejected
 		default:
-			return nil, &ErrorInvalidUserCode
+			return rs, &ErrorInvalidUserCode
 		}
 	}
 

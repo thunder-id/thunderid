@@ -101,6 +101,12 @@ const (
 	// DataOpenID4VPRequestStatus is the status of the OpenID4VP request,
 	// so the UI can show appropriate messaging.
 	DataOpenID4VPRequestStatus = "openid4vpRequestStatus"
+	// DataOpenID4VPUserCodeExpiresAt is the expiry timestamp of the user code,
+	// so the UI can show a countdown.
+	DataOpenID4VPUserCodeExpiresAt = "openid4vpUserCodeExpiresAt"
+	// DataOpenID4VPUserCodeAttemptsRemaining is the number of user code submissions left before the
+	// request fails, so the UI can warn the user.
+	DataOpenID4VPUserCodeAttemptsRemaining = "openid4vpUserCodeAttemptsRemaining"
 	// DataOTPLength is the character length of the OTP minted by the OTP executor in generate mode,
 	// surfaced so the client renders the matching number of input boxes.
 	DataOTPLength = "otpLength"

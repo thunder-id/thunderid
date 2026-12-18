@@ -383,3 +383,9 @@ func (suite *ValidateTestSuite) TestOpenID4VPEnforceKeyBindingEnabled() {
 	suite.False(OpenID4VPConfig{EnforceKeyBinding: boolPtr(false)}.EnforceKeyBindingEnabled())
 	suite.True(OpenID4VPConfig{EnforceKeyBinding: boolPtr(true)}.EnforceKeyBindingEnabled())
 }
+
+func (suite *ValidateTestSuite) TestOpenID4VPRequireExpClaimEnabled() {
+	suite.True(OpenID4VPConfig{}.RequireExpClaimEnabled())
+	suite.False(OpenID4VPConfig{RequireExpClaim: boolPtr(false)}.RequireExpClaimEnabled())
+	suite.True(OpenID4VPConfig{RequireExpClaim: boolPtr(true)}.RequireExpClaimEnabled())
+}

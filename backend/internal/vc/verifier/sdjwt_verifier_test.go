@@ -151,11 +151,13 @@ func (b *credentialBuilder) defaultHeader() map[string]interface{} {
 }
 
 // issuePayload signs payload as an issuer JWT under the default header, without disclosures or a
-// key binding JWT. An exp an hour ahead is added when payload has none.
+// key binding JWT. An exp an hour ahead is added when payload has none; an exp set to nil is removed.
 func (b *credentialBuilder) issuePayload(payload map[string]any) string {
 	b.t.Helper()
-	if _, ok := payload["exp"]; !ok {
+	if exp, ok := payload["exp"]; !ok {
 		payload["exp"] = time.Now().Add(time.Hour).Unix()
+	} else if exp == nil {
+		delete(payload, "exp")
 	}
 	headerJSON, err := json.Marshal(b.defaultHeader())
 	require.NoError(b.t, err)
@@ -330,6 +332,119 @@ func (suite *SDJWTVerifierTestSuite) TestVerifyDisclosures() {
 		})
 	}
 	suite.NoError(verifyDisclosures([]string{"email"}, providers.DCQLCredentialQuery{}))
+}
+
+func (suite *SDJWTVerifierTestSuite) TestVerifyRejectsDisallowedClaimValue() {
+	b := newCredentialBuilder(suite.T())
+	v := newSDJWTVCVerifier(b.trustStore(), Config{})
+
+	params := defaultParams()
+	params.CredentialQuery.Claims = []providers.DCQLClaimsQuery{
+		{Path: []interface{}{"given_name"}, Values: []interface{}{"Max"}},
+		{Path: []interface{}{"family_name"}},
+	}
+	_, err := v.Verify(context.Background(), jsonString(b.build()), params)
+	suite.ErrorIs(err, ErrUnexpectedClaimValue)
+	suite.ErrorContains(err, "given_name")
+
+	params.CredentialQuery.Claims[0].Values = []interface{}{"Max", "Erika"}
+	cred, err := v.Verify(context.Background(), jsonString(b.build()), params)
+	suite.Require().NoError(err)
+	suite.Equal("Erika", cred.Claims["given_name"])
+}
+
+func (suite *SDJWTVerifierTestSuite) TestVerifyClaimValues() {
+	claims := map[string]interface{}{
+		"given_name":    "Erika",
+		"over_18":       true,
+		"age":           float64(42),
+		"salary":        float64(1234567),
+		"address":       map[string]interface{}{"country": "DE"},
+		"nationalities": []interface{}{"DE", "FR"},
+	}
+	for _, tc := range []struct {
+		name  string
+		claim providers.DCQLClaimsQuery
+		ok    bool
+	}{
+		{"no values", providers.DCQLClaimsQuery{Path: []interface{}{"given_name"}}, true},
+		{"matching string", providers.DCQLClaimsQuery{
+			Path: []interface{}{"given_name"}, Values: []interface{}{"Max", "Erika"}}, true},
+		{"non-matching string", providers.DCQLClaimsQuery{
+			Path: []interface{}{"given_name"}, Values: []interface{}{"Max"}}, false},
+		{"string differing only in case", providers.DCQLClaimsQuery{
+			Path: []interface{}{"given_name"}, Values: []interface{}{"erika"}}, false},
+		{"matching boolean", providers.DCQLClaimsQuery{
+			Path: []interface{}{"over_18"}, Values: []interface{}{true}}, true},
+		{"non-matching boolean", providers.DCQLClaimsQuery{
+			Path: []interface{}{"over_18"}, Values: []interface{}{false}}, false},
+		{"boolean against its string form", providers.DCQLClaimsQuery{
+			Path: []interface{}{"over_18"}, Values: []interface{}{"true"}}, true},
+		{"boolean against another string", providers.DCQLClaimsQuery{
+			Path: []interface{}{"over_18"}, Values: []interface{}{"false"}}, false},
+		{"matching int", providers.DCQLClaimsQuery{
+			Path: []interface{}{"age"}, Values: []interface{}{42}}, true},
+		{"matching int64", providers.DCQLClaimsQuery{
+			Path: []interface{}{"age"}, Values: []interface{}{int64(42)}}, true},
+		{"matching json.Number", providers.DCQLClaimsQuery{
+			Path: []interface{}{"age"}, Values: []interface{}{json.Number("42")}}, true},
+		{"non-matching number", providers.DCQLClaimsQuery{
+			Path: []interface{}{"age"}, Values: []interface{}{float64(41)}}, false},
+		{"number against its string form", providers.DCQLClaimsQuery{
+			Path: []interface{}{"age"}, Values: []interface{}{"42"}}, true},
+		{"number against another string", providers.DCQLClaimsQuery{
+			Path: []interface{}{"age"}, Values: []interface{}{"41"}}, false},
+		{"large number against its string form", providers.DCQLClaimsQuery{
+			Path: []interface{}{"salary"}, Values: []interface{}{"1234567"}}, true},
+		{"string against a boolean", providers.DCQLClaimsQuery{
+			Path: []interface{}{"given_name"}, Values: []interface{}{true}}, false},
+		{"unsupported value type", providers.DCQLClaimsQuery{
+			Path: []interface{}{"age"}, Values: []interface{}{[]interface{}{42}}}, false},
+		{"malformed json.Number", providers.DCQLClaimsQuery{
+			Path: []interface{}{"age"}, Values: []interface{}{json.Number("x")}}, false},
+		{"matching nested claim", providers.DCQLClaimsQuery{
+			Path: []interface{}{"address", "country"}, Values: []interface{}{"DE"}}, true},
+		{"non-matching nested claim", providers.DCQLClaimsQuery{
+			Path: []interface{}{"address", "country"}, Values: []interface{}{"FR"}}, false},
+		{"object claim", providers.DCQLClaimsQuery{
+			Path: []interface{}{"address"}, Values: []interface{}{"DE"}}, false},
+		{"matching array index", providers.DCQLClaimsQuery{
+			Path: []interface{}{"nationalities", 1}, Values: []interface{}{"FR"}}, true},
+		{"matching float array index", providers.DCQLClaimsQuery{
+			Path: []interface{}{"nationalities", float64(0)}, Values: []interface{}{"DE"}}, true},
+		{"non-matching array index", providers.DCQLClaimsQuery{
+			Path: []interface{}{"nationalities", 0}, Values: []interface{}{"FR"}}, false},
+		{"absent claim", providers.DCQLClaimsQuery{
+			Path: []interface{}{"email"}, Values: []interface{}{"erika@example.com"}}, true},
+		{"array index out of range", providers.DCQLClaimsQuery{
+			Path: []interface{}{"nationalities", 5}, Values: []interface{}{"DE"}}, true},
+		{"negative array index", providers.DCQLClaimsQuery{
+			Path: []interface{}{"nationalities", -1}, Values: []interface{}{"DE"}}, true},
+		{"fractional array index", providers.DCQLClaimsQuery{
+			Path: []interface{}{"nationalities", 0.5}, Values: []interface{}{"DE"}}, true},
+		{"wildcard array segment", providers.DCQLClaimsQuery{
+			Path: []interface{}{"nationalities", nil}, Values: []interface{}{"US"}}, true},
+		{"array index on an object", providers.DCQLClaimsQuery{
+			Path: []interface{}{"address", 0}, Values: []interface{}{"DE"}}, true},
+		{"matching json.Number array index", providers.DCQLClaimsQuery{
+			Path: []interface{}{"nationalities", json.Number("1")}, Values: []interface{}{"FR"}}, true},
+		{"malformed json.Number array index", providers.DCQLClaimsQuery{
+			Path: []interface{}{"nationalities", json.Number("x")}, Values: []interface{}{"US"}}, true},
+		{"string segment on an array", providers.DCQLClaimsQuery{
+			Path: []interface{}{"nationalities", "first"}, Values: []interface{}{"US"}}, true},
+		{"empty path", providers.DCQLClaimsQuery{Path: []interface{}{}, Values: []interface{}{"DE"}}, true},
+	} {
+		suite.Run(tc.name, func() {
+			err := verifyClaimValues(claims, providers.DCQLCredentialQuery{
+				Claims: []providers.DCQLClaimsQuery{tc.claim},
+			})
+			if tc.ok {
+				suite.NoError(err)
+				return
+			}
+			suite.ErrorIs(err, ErrUnexpectedClaimValue)
+		})
+	}
 }
 
 // A disclosed object accepted only because it encloses a requested claim keeps just the requested
@@ -688,6 +803,48 @@ func (suite *SDJWTVerifierTestSuite) TestVerifyMissingVCT() {
 			params.CredentialQuery.Meta = nil
 			_, err := v.Verify(context.Background(), jsonString(b.issuePayload(tc.payload)), params)
 			suite.ErrorIs(err, ErrInvalidCredential)
+		})
+	}
+}
+
+func (suite *SDJWTVerifierTestSuite) TestVerifyValidityPeriod() {
+	b := newCredentialBuilder(suite.T())
+	now := time.Now()
+	const outsideValidity = "credential is outside its validity period"
+
+	for _, tc := range []struct {
+		name       string
+		claims     map[string]interface{}
+		requireExp bool
+		wantErr    string
+	}{
+		{"no exp", map[string]interface{}{"exp": nil}, false, ""},
+		{"no exp when required", map[string]interface{}{"exp": nil}, true, outsideValidity},
+		{"exp ahead", map[string]interface{}{"exp": now.Add(time.Hour).Unix()}, false, ""},
+		{"exp ahead when required", map[string]interface{}{"exp": now.Add(time.Hour).Unix()}, true, ""},
+		{"exp passed within leeway", map[string]interface{}{"exp": now.Add(-30 * time.Second).Unix()}, false, ""},
+		{"exp passed", map[string]interface{}{"exp": now.Add(-time.Hour).Unix()}, false, outsideValidity},
+		{"exp not a number", map[string]interface{}{"exp": "tomorrow"}, false, outsideValidity},
+		{"nbf passed", map[string]interface{}{"nbf": now.Add(-time.Hour).Unix()}, false, ""},
+		{"nbf ahead within leeway", map[string]interface{}{"nbf": now.Add(30 * time.Second).Unix()}, false, ""},
+		{"nbf ahead", map[string]interface{}{"nbf": now.Add(time.Hour).Unix()}, false, outsideValidity},
+		{"nbf not a number", map[string]interface{}{"nbf": true}, false, outsideValidity},
+	} {
+		suite.Run(tc.name, func() {
+			v := newSDJWTVCVerifier(b.trustStore(), Config{Leeway: time.Minute, RequireExpClaim: tc.requireExp})
+			payload := map[string]interface{}{"iss": testIssuer, "sub": "sub-42", "vct": testVCT}
+			for k, val := range tc.claims {
+				payload[k] = val
+			}
+			params := defaultParams()
+			params.EnforceKeyBinding = false
+			_, err := v.Verify(context.Background(), jsonString(b.issuePayload(payload)), params)
+			if tc.wantErr == "" {
+				suite.NoError(err)
+				return
+			}
+			suite.ErrorIs(err, ErrInvalidCredential)
+			suite.ErrorContains(err, tc.wantErr)
 		})
 	}
 }

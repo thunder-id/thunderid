@@ -16,6 +16,8 @@ var (
 	ErrUnexpectedCredentialType = errors.New("vc verifier: unexpected credential type")
 	// ErrUnrequestedClaim is returned when a credential discloses a claim the credential query did not request.
 	ErrUnrequestedClaim = errors.New("vc verifier: disclosed claim was not requested")
+	// ErrUnexpectedClaimValue is returned when a claim's value is not one of the values the credential query allows.
+	ErrUnexpectedClaimValue = errors.New("vc verifier: claim value not allowed")
 	// ErrMissingSubjectClaim is returned when the credential lacks the configured subject claim.
 	ErrMissingSubjectClaim = errors.New("vc verifier: credential missing subject claim")
 )

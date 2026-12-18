@@ -1260,6 +1260,8 @@ var defaultMessages = map[string]string{
 	"flows.executor.errors.openid4vp_invalid_user_code_desc": "The code does not match the code shown on your wallet device",
 	"flows.executor.errors.openid4vp_user_code_rejected": "User code confirmation failed",
 	"flows.executor.errors.openid4vp_user_code_rejected_desc": "The user code expired or too many wrong codes were entered. Start again",
+	"flows.executor.errors.openid4vp_user_resolution_failed": "Sign-in could not be completed",
+	"flows.executor.errors.openid4vp_user_resolution_failed_desc": "Something went wrong while signing you in. Start again and scan a new QR code",
 	"flows.executor.errors.openid4vp_verification_failed": "OpenID4VP presentation verification failed",
 	"flows.executor.errors.openid4vp_verification_failed_desc": "The OpenID4VP presentation verification failed",
 	"flows.executor.errors.ou_creation_failed": "Organization unit creation failed",
