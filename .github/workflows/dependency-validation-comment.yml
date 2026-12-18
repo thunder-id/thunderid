@@ -1,0 +1,141 @@
+name: Dependency Validation Comment
+
+# Posts the Dependency Validation result as a PR comment. It runs after the read-only
+# "Dependency Validation" workflow via workflow_run, so it has the write token that a fork
+# pull_request run cannot get. It only reads the result artifact that workflow uploaded; it
+# never checks out or runs the pull request's code, and the artifact fields are escaped before
+# they are shown. The artifact's PR number is checked against the head repository and branch
+# GitHub recorded for the run, so a crafted PR cannot redirect the comment to another PR.
+#
+# workflow_run always runs this file from the default branch, so this copy only takes
+# effect if it is on main; it is kept here so the branches do not drift.
+on:
+  workflow_run:
+    workflows: ["Dependency Validation"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  comment:
+    name: Comment validation results
+    runs-on: ubuntu-latest
+    # Only for pull_request runs that uploaded a result (the validation workflow skips the
+    # upload when no go.mod changed, so the download simply finds nothing and we stop).
+    if: github.event.workflow_run.event == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
+    steps:
+      - name: Download validation result
+        id: download
+        uses: actions/download-artifact@v4
+        with:
+          name: dependency-validation-result
+          path: result
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+        continue-on-error: true
+
+      - name: Post the result as a PR comment
+        if: steps.download.outcome == 'success'
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const fs = require('fs');
+
+            // The artifact comes from a run of the PR's own copy of the validation workflow,
+            // which a fork can edit, so its PR number is only a hint. Comment only if that PR
+            // is open and its head repository and branch are the ones GitHub recorded for the
+            // run. Its head commit may have moved on since; that is still the same PR.
+            const run = context.payload.workflow_run;
+            let hinted = NaN;
+            try { hinted = parseInt(fs.readFileSync('result/pr-number.txt', 'utf8').trim(), 10); } catch (e) {}
+            if (!Number.isInteger(hinted) || hinted <= 0) {
+              core.setFailed('The validation result carries no PR number.');
+              return;
+            }
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner, repo: context.repo.repo, pull_number: hinted,
+            });
+            if (pr.state !== 'open'
+                || pr.head.repo?.full_name !== run.head_repository?.full_name
+                || pr.head.ref !== run.head_branch) {
+              core.warning(`PR #${hinted} is not an open PR from ${run.head_repository?.full_name}:${run.head_branch}; not commenting.`);
+              return;
+            }
+            const prNumber = pr.number;
+
+            const outcome = fs.existsSync('result/outcome.txt')
+              ? fs.readFileSync('result/outcome.txt', 'utf8').trim()
+              : '';
+
+            // Every field comes from the PR's run, so each is shown as inline code: a code span
+            // can't hold links, mentions or formatting, which backslash escaping misses for bare
+            // URLs and domains.
+            const code = (value) => '`' + String(value ?? '').replace(/[`\r\n]/g, '') + '`';
+
+            let comment = '## Dependency Validation Results\n\n';
+            let hasUnapproved = false;
+
+            if (fs.existsSync('result/all_deps_status.txt')) {
+              const allDepsStatus = fs.readFileSync('result/all_deps_status.txt', 'utf8').trim();
+              if (allDepsStatus) {
+                for (const line of allDepsStatus.split('\n')) {
+                  if (!line.trim()) continue;
+                  const parts = line.split('|');
+                  const status = parts[0];
+                  const module = parts[1];
+                  const version = parts[2];
+                  const reason = parts.slice(3).join('|');
+
+                  if (status === 'UNAPPROVED') {
+                    hasUnapproved = true;
+                    comment += `**Dependency name:** ${code(module)}\n`;
+                    comment += `**Version:** ${code(version)}\n`;
+                    comment += `**Approved:** ❌ No - ${code(reason)}\n\n`;
+                  } else if (status === 'APPROVED') {
+                    let allowedRange = '';
+                    if (reason && reason.includes('constraint:')) {
+                      const match = reason.match(/constraint:\s*([^\)]+)/);
+                      if (match) {
+                        allowedRange = match[1].trim();
+                      }
+                    }
+                    comment += `**Dependency name:** ${code(module)}\n`;
+                    comment += `**Version:** ${code(version)}\n`;
+                    if (allowedRange) {
+                      comment += `**Allowed range:** ${code(allowedRange)}\n`;
+                    }
+                    comment += `**Approved:** ✅ Yes\n\n`;
+                  }
+                }
+              }
+            }
+
+            if (hasUnapproved) {
+              comment += '---\n\n';
+              comment += '### Next Steps\n\n';
+              comment += '1. **Review** the validation failures listed above\n';
+              comment += '2. **Check** if dependencies are in the [approved dependency list](https://github.com/wso2/engineering-governance/blob/main/dependency-registry/go.yaml)\n';
+              comment += '3. **Options to resolve:**\n';
+              comment += '   - Remove the unapproved dependencies from this PR\n';
+              comment += '   - OR submit a PR to add these dependencies to the approved list in engineering-governance\n';
+              comment += '4. Once resolved, push changes to re-run validation\n\n';
+              comment += '> **This PR is blocked until all dependencies are approved.**\n\n';
+              comment += '⚠️ Please verify the scope of the dependencies usage is necessary\n';
+            } else if (outcome === 'failure') {
+              // The validation job failed without listing unapproved dependencies, for example a
+              // missing commit or a go mod error. The PR check is already red; say so here too.
+              comment += '❌ Dependency validation failed. See the workflow run logs for details.\n';
+            } else {
+              comment += '⚠️ Please verify the scope of the dependencies usage is necessary\n';
+            }
+
+            await github.rest.issues.createComment({
+              issue_number: prNumber,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment,
+            });
