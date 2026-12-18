@@ -109,6 +109,33 @@ func (suite *InitTestSuite) TestInitialize_ReadsTheOAuthConfig() {
 	suite.Equal(30*time.Second, svc.validationLeeway)
 }
 
+func (suite *InitTestSuite) TestInitialize_RejectsAReuseGracePeriodOutOfRange() {
+	cfg := revocationConfig(0)
+	for _, period := range []int64{-1, maxRefreshReuseGracePeriod + 1} {
+		cfg.OAuth.RefreshToken.ReuseGracePeriod = period
+
+		enforcementService, revocationService, err := Initialize(cfg, suite.mockJWTService, nil)
+
+		assert.ErrorContains(suite.T(), err, "oauth.refresh_token.reuse_grace_period")
+		assert.Nil(suite.T(), enforcementService)
+		assert.Nil(suite.T(), revocationService)
+	}
+}
+
+func (suite *InitTestSuite) TestInitialize_PassesTheReuseGracePeriodToTheStore() {
+	cfg := revocationConfig(0)
+	cfg.OAuth.RefreshToken.ReuseGracePeriod = 10
+
+	_, writeService, err := Initialize(cfg, suite.mockJWTService, nil)
+
+	suite.Require().NoError(err)
+	svc, ok := writeService.(*revocationService)
+	suite.Require().True(ok)
+	store, ok := svc.store.(*revocationStore)
+	suite.Require().True(ok)
+	suite.Equal(10*time.Second, store.refreshReuseGracePeriod)
+}
+
 func (suite *InitTestSuite) TestInitialize_ZeroMaxEntriesPerChangeIsKept() {
 	_, writeService, err := Initialize(revocationConfig(0), suite.mockJWTService, nil)
 
