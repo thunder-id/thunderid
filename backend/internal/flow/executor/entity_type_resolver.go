@@ -10,13 +10,11 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/entitytype"
 	"github.com/thunder-id/thunderid/internal/flow/common"
+	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
-
-// entityTypeCandidateLimit bounds the candidate list a resolver considers.
-const entityTypeCandidateLimit = 100
 
 // entityTypeResolution resolves the entity type to provision as, for any category. The
 // per-category resolvers embed it, pick the flow handler for the flow type, and pass their category.
@@ -137,23 +135,39 @@ func (r *entityTypeResolution) candidates(ctx *providers.NodeContext,
 	logger *log.Logger,
 ) ([]entitytype.EntityTypeListItem, bool, error) {
 	// Reading the types grants nothing; the entity provisioned as one is authorized as the caller.
-	list, svcErr := r.entityTypeService.GetEntityTypeList(
-		security.WithRuntimeContext(ctx.Context), category, entityTypeCandidateLimit, 0, false)
-	if svcErr != nil {
-		logger.Debug(ctx.Context, "Failed to list entity types",
-			log.String("error", svcErr.Error.DefaultValue))
-		execResp.Status = providers.ExecFailure
-		execResp.Error = errForEntityCategory(ErrUserTypeRetrievalFailed, category)
-		return nil, false, nil
+	runtimeCtx := security.WithRuntimeContext(ctx.Context)
+	var types []entitytype.EntityTypeListItem
+	seenHandles := make(map[string]struct{})
+	for offset := 0; ; offset += serverconst.MaxPageSize {
+		list, svcErr := r.entityTypeService.GetEntityTypeList(
+			runtimeCtx, category, serverconst.MaxPageSize, offset, false)
+		if svcErr != nil {
+			logger.Debug(ctx.Context, "Failed to list entity types",
+				log.String("error", svcErr.Error.DefaultValue))
+			execResp.Status = providers.ExecFailure
+			execResp.Error = errForEntityCategory(ErrUserTypeRetrievalFailed, category)
+			return nil, false, nil
+		}
+		// A catalog edit can move a type into a later page while the lookup is in progress.
+		for _, item := range list.Types {
+			if _, seen := seenHandles[item.Handle]; seen {
+				continue
+			}
+			seenHandles[item.Handle] = struct{}{}
+			types = append(types, item)
+		}
+		if list.TotalResults-offset <= serverconst.MaxPageSize {
+			break
+		}
 	}
-	if len(list.Types) == 0 {
+	if len(types) == 0 {
 		logger.Debug(ctx.Context, "No entity types available")
 		execResp.Status = providers.ExecFailure
 		execResp.Error = errForEntityCategory(ErrNoUserTypesAvailable, category)
 		return nil, false, nil
 	}
 
-	candidates := filterTypesByAllowed(list.Types, allowedTypes)
+	candidates := filterTypesByAllowed(types, allowedTypes)
 
 	if selectedOUID, exists := ctx.RuntimeData[ouIDKey]; exists && selectedOUID != "" {
 		var err error
