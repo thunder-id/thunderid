@@ -100,7 +100,7 @@ Changing a part of a resource updates that resource. For example, `system:role:u
 The following exceptions apply:
 
 - Reading translations is public. `system:i18n:update` sets translation overrides and `system:i18n:delete` clears them.
-- Choosing the trusted issuers of a presentation definition in the Console lists credential issuer connections, which takes `system:connection:view` as well as the `vc` permission. The API accepts any credential issuer connection the definition's organization unit can use, without a `connection` permission.
+- Choosing the trusted issuers of a verification profile in the Console lists credential issuer connections, which takes `system:connection:view` as well as the `vc` permission. The API accepts any credential issuer connection the profile's organization unit can use, without a `connection` permission.
 - The variables and secrets of a gateway require the root `system` permission, as the server's own variable store does.
 - The variable store, import, and export require the root `system` permission.
 

@@ -22,7 +22,7 @@ Skip the bundle import and follow [Configure It Yourself](../configure-it-yourse
 
 Download and extract the <ProductName /> distribution. Follow [Get <ProductName />](../../../../getting-started/get-thunderid) for the steps.
 
-Don't start the server yet: you need to point it at your public URL first.
+Do not run setup or start the server yet: you need to point it at your public URL first. The steps below use the quickstart pack's layout, where the Data Plane's files are under `dp/`.
 
 ### Get a public HTTPS URL for <ProductName />
 
@@ -46,7 +46,7 @@ Either way, note your base URL as **`<PUBLIC_URL>`** and the hostname without `h
 
 ### Point <ProductName /> at the public URL
 
-In the distribution's `deployment.yaml`, set:
+In `dp/deployment.yaml`, set:
 
 ```yaml
 server:
@@ -59,21 +59,13 @@ gate_client:
   path: "/gate"
 ```
 
-Then update the Gate and Console frontend config files so the browser-side apps call the public URL instead of `localhost`. In `apps/gate/config.js` and `apps/console/config.js`, set:
-
-```js
-server: {
-  hostname: '<PUBLIC_HOST>',
-  port: 443,
-  http_only: false,
-},
-```
+The Gate and the Console call the origin they are served from, so opened at `<PUBLIC_URL>` they call the public URL without further changes.
 
 See [Configuration](../../../../deployment/configuration) for a full reference.
 
 ### Configure the Server
 
-Add the Wayfinder origin to the server-config `cors` section so the browser app can call <ProductName />. Create or update `config/resources/server_configs/cors.yaml`:
+Add the Wayfinder origin to the server-config `cors` section so the browser app can call <ProductName />. Create or update `dp/config/resources/server_configs/cors.yaml`:
 
 ```yaml
 name: cors
@@ -83,15 +75,16 @@ value:
     - "http://localhost:5173"
 ```
 
-### Start <ProductName />
+### Set Up and Start <ProductName />
 
-`--bootstrap-and-serve` requires an admin password. Provide one with the
-`--admin-password` flag (or the `ADMIN_PASSWORD` environment variable), or startup
-fails. The `--admin-username` flag is optional and defaults to `admin`.
+Run setup once, then start the server, from the extracted <ProductName /> directory:
 
 ```bash
-./start.sh --bootstrap-and-serve --admin-password <your-admin-password>
+./setup.sh
+./start.sh
 ```
+
+On Windows, run `.\setup.ps1` and then `.\start.ps1`.
 
 Setup gives the credential signing certificate a URI SAN for the public URL, and the lounge accepts a Sky Pass only when that certificate names it. If setup ran before you set `public_url`, or the public URL has changed since (a quick tunnel gets a new one on every run), delete `ecdsa-signing.cert` and `ecdsa-signing.key` from `dp/config/certs` and run setup again. See [Add a Credential Issuer](../../../../guides/identity-providers/add-credential-issuer#how-a-credential-is-checked).
 
@@ -105,7 +98,7 @@ Download the latest Wayfinder sample distribution.
 
 ### Import the Sample Bundle
 
-1. Set `SKYPASS_ISSUER_CERTIFICATE` in `thunderid-config/redirect/thunderid.env`. The lounge's presentation definition accepts only a Sky Pass that the Sky Pass credential issuer connection verifies, and that connection trusts only the certificate you set here, and setup generates a signing certificate for each <ProductName /> deployment, so the file ships without a value. Paste the certificate after `SKYPASS_ISSUER_CERTIFICATE=` on one line, with `\n` between its lines. To print it that way, run this from the extracted <ProductName /> directory on Linux or macOS:
+1. Set `SKYPASS_ISSUER_CERTIFICATE` in `thunderid-config/redirect/thunderid.env`. The lounge's verification profile accepts only a Sky Pass that the Sky Pass credential issuer connection verifies. That connection trusts only the certificate you set here. Setup generates a signing certificate for each <ProductName /> deployment, so the file ships without a value. Paste the certificate after `SKYPASS_ISSUER_CERTIFICATE=` on one line, with `\n` between its lines. To print it that way, run this from the extracted <ProductName /> directory on Linux or macOS:
 
    ```bash
    awk '{printf "%s\\n", $0}' dp/config/certs/ecdsa-signing.cert

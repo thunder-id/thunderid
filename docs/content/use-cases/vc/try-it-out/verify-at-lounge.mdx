@@ -26,19 +26,19 @@ The [Decentralized Identity overview](../../overview) covers the issuer-holder-v
 
 **What happened**
 
-- The lounge called <ProductName />'s `/openid4vp/initiate` with the `wayfinder-skypass` presentation definition and rendered the returned wallet URL as a QR. No OAuth client registration was needed: <ProductName /> signs the request object with its verifier key (`x509_san_dns`), which the wallet trusts.
-- The wallet presented the pass with **selective disclosure**: the credential carries six claims, but the definition asks only for `tier` (mandatory) and `full_name` (optional), so that is all the lounge receives.
+- The lounge called <ProductName />'s `/openid4vp/initiate` with the `wayfinder-skypass` verification profile and rendered the returned wallet URL as a QR. No OAuth client registration was needed: <ProductName /> signs the request object with its verifier key (`x509_san_dns`), which the wallet trusts.
+- The wallet presented the pass with **selective disclosure**: the credential carries six claims, but the verification profile asks only for `tier` (mandatory) and `full_name` (optional), so that is all the lounge receives.
 - <ProductName /> checked the issuer signature, the holder key binding, and the nonce, then returned the verified claims. The lounge made the **access decision itself**, comparing the verified `tier` against its allowed list, proving the verifier trusts the proof, not a live call back to the issuer.
 
 ## Try a Variant
 
 - Set `ALLOWED_TIERS=Platinum` in `lounge/.env` and restart the lounge, then re-verify John's `Gold` pass: access is now denied, decided entirely on the verified claim.
-- Edit the `wayfinder-skypass` presentation definition to also request `member_id`, and watch the wallet's disclosure prompt change to include it.
+- In the Console, open the **Skyline Lounge Access** verification profile (**Verifiable credentials** → **Verification**), add `member_id` on its **Claims** tab, and watch the wallet's disclosure prompt change to include it.
 - Skip the Skyline Lounge kiosk entirely: in the Console go to **Verifiable credentials** → **Verification**, click **Verify** next to the Skyline Lounge Access verification profile, and scan the QR that appears. The Console polls live and shows the verified claims, including the `tier` and `full_name` John disclosed, as soon as the wallet responds.
 - The verification profile accepts only a pass that one of its trusted issuers verifies, here the **Wayfinder Sky Pass Issuer** connection, which trusts the <ProductName /> signing certificate you set during setup. To accept passes from another issuer too, create a credential issuer connection for that issuer, then open the **Skyline Lounge Access** verification profile in the Console (**Verifiable credentials** → **Verification**), add the connection on the **Issuer trust** tab, and save.
 
 ## Going Deeper
 
 - The [Decentralized Identity overview](../../overview) explains why offline, cryptographic verification removes the central intermediary that traditional federation requires.
-- Prefer to define the lounge's request manually? See [Set Up the Lounge Presentation](../configure-it-yourself#set-up-the-lounge-presentation) in Configure It Yourself.
+- Prefer to define the lounge's request manually? See [Set Up the Lounge Verification Profile](../configure-it-yourself#set-up-the-lounge-verification-profile) in Configure It Yourself.
 - Want the full protocol detail? The [OpenID for Verifiable Presentations](../../../../guides/protocols/openid4vc/openid4vp) guide covers the presentation request, response token, and SD-JWT VC verification.

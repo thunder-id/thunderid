@@ -42,7 +42,7 @@ The **Organization unit** card on the same tab shows the **Handle** and **ID** o
 
 The owning organization unit is not editable, because a connection cannot move to another organization unit.
 
-Only custom OIDC and OAuth 2.0 connections have an editable **Connection name**. Google, GitHub, and other branded connections keep the vendor's name.
+Custom connections, such as OIDC, OAuth 2.0, SMS gateway, SMTP, service endpoint, PDP, and credential issuer connections, have an editable **Connection name**. Google, GitHub, Twilio, Vonage, and other branded connections keep the vendor's name.
 
 Settings not shown during creation are also configured here: **Scopes** for all connection types, and for OIDC connections the **UserInfo endpoint**, **JWKS endpoint**, **Issuer**, and **Enable token exchange** with its **Trusted token audience** field.
 
@@ -67,9 +67,9 @@ Identity providers created through declarative configuration are read-only. Dele
 
 ## Organization Unit Ownership
 
-Every connection belongs to exactly one organization unit (OU). This applies to every kind of connection behind the `/connections` API: identity providers, including trusted issuers, SMS and email providers, AuthZEN PDP connections, and HTTP endpoint connections.
+Every connection belongs to exactly one organization unit (OU). This applies to every kind of connection behind the `/connections` API: identity providers, including trusted issuers, credential issuers, SMS and email providers, AuthZEN PDP connections, and HTTP endpoint connections.
 
-- **Required on create.** There is no default, so the request has to name the organization unit. The Console creates every connection in your own organization unit, which it takes from your sign-in token.
+- **Required on create.** There is no default, so the request has to name the organization unit. When more than one organization unit exists, the Console asks which one owns the new connection. With a single organization unit, it uses that one.
 - **Cannot change.** To keep the owner on update, leave `ouId` out or send the current one. The Console never sends it on update.
 - **Blocks deleting the organization unit.** An organization unit that still owns a connection cannot be deleted. Delete the connection first. See [Delete an Organization Unit](../../organization-units/manage-organization-units#delete-an-organization-unit).
 

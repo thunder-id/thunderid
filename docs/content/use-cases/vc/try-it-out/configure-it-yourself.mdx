@@ -17,8 +17,10 @@ The first section is the shared foundation, required regardless of which walkthr
 
 - [Set Up the Foundation](#set-up-the-foundation), create the `Customer` user type and John Doe's account.
 - [Set Up the Sky Pass Credential](#set-up-the-sky-pass-credential), needed for [Issue Credential](../issue-credential).
-- [Set Up the Lounge Presentation](#set-up-the-lounge-presentation), needed for [Verify Credential](../verify-at-lounge).
+- [Set Up the Lounge Verification Profile](#set-up-the-lounge-verification-profile), needed for [Verify Credential](../verify-at-lounge).
 - [Register the Wallet Clients](#register-the-wallet-clients), needed for both walkthroughs.
+
+These steps do not create the Wayfinder application that the bundle registers, with its sign-in flows. Without it, start [Issue Credential](../issue-credential) from the Console instead of the Wayfinder app: go to **Verifiable credentials** → **Issuance** and click **Generate offer** next to the Wayfinder Sky Pass.
 
 ## Set Up the Foundation
 
@@ -62,21 +64,21 @@ The issuance profile (a credential configuration in OpenID4VCI terms) defines wh
 
 - **Name:** Wayfinder Sky Pass
 - **Handle (identifier / scope):** `wayfinder-skypass`, the create wizard auto-derives the handle from the name (as `wayfinder-sky-pass`); change it to `wayfinder-skypass` so it matches the sample's frontend and kiosk.
-- **Type (`vct`):** `urn:wayfinder:skypass:1`
+- **Credential type (VCT):** `urn:wayfinder:skypass:1`
 - **Claims:** `full_name`, `given_name`, `family_name`, `email`, `member_id`, `tier`, each sourced from the subject's profile and individually disclosable (SD-JWT).
 
 The credential configuration's identifier doubles as the OAuth scope the wallet requests, so no extra scope registration is needed.
 
-## Set Up the Lounge Presentation
+## Set Up the Lounge Verification Profile
 
 The verification profile (a presentation definition in the management API) is what the Skyline Lounge asks the wallet to disclose. In the Console, navigate to **Verifiable credentials** → **Verification** and create a new verification profile:
 
 - **Name:** Skyline Lounge Access
-- **Handle (identifier):** `wayfinder-skypass`, as with the credential, override the auto-derived handle so it stays `wayfinder-skypass` (the kiosk requests this definition by that id).
-- **Type (`vct`):** `urn:wayfinder:skypass:1`
+- **Handle (identifier):** `wayfinder-skypass`, as with the credential, replace the auto-derived handle with `wayfinder-skypass` (the kiosk requests this verification profile by that handle).
+- **Credential type (VCT):** `urn:wayfinder:skypass:1`
 - **Mandatory claims:** `tier`
 - **Optional claims:** `full_name`
-- **Trusted issuers:** select the **Wayfinder Sky Pass Issuer** credential issuer connection. Create that connection first, under **Connections**, as described in [Add a Credential Issuer](../../../../guides/identity-providers/add-credential-issuer). Its trusted certificate is the <ProductName /> signing certificate, named `wayfinder-sky-pass-issuer`: `dp/config/certs/ecdsa-signing.cert` in the extracted release artifact, or `config/certs/ecdsa-signing.cert` in a gateway distribution. Docker Compose keeps it in a volume, so copy it out first with `docker compose -f oci://ghcr.io/thunder-id/thunderid-quick-start:latest cp thunderid:/opt/thunderid/config/certs/ecdsa-signing.cert .`. Set **Credential issuer** to the `iss` of the Sky Pass, which is the <ProductName /> server URL, and set the **Subject claim** to `member_id`. The definition accepts only a pass that this connection verifies.
+- **Trusted issuers:** select the **Wayfinder Sky Pass Issuer** credential issuer connection. Create that connection first, under **Connections**, as described in [Add a Credential Issuer](../../../../guides/identity-providers/add-credential-issuer). Its trusted certificate is the <ProductName /> signing certificate, named `wayfinder-sky-pass-issuer`: `dp/config/certs/ecdsa-signing.cert` in the extracted release artifact, or `config/certs/ecdsa-signing.cert` in a gateway distribution. Docker Compose keeps it in a volume, so copy it out first with `docker compose -f oci://ghcr.io/thunder-id/thunderid-quick-start:latest cp thunderid:/opt/thunderid/config/certs/ecdsa-signing.cert .`. Set **Credential issuer** to the `iss` of the Sky Pass, which is the <ProductName /> server URL, and set the **Subject claim** to `member_id`. The verification profile accepts only a pass that this connection verifies. Select the connection on the profile's **Issuer trust** tab.
 
 Because only `tier` and `full_name` are requested, the wallet discloses just those two of the pass's six claims. The rest stay hidden.
 
@@ -86,6 +88,6 @@ Each wallet vendor uses a fixed OAuth `client_id` and redirect URI for the OpenI
 
 **Using the Console (recommended)**
 
-In the Console, go to **Applications** → **Add application** and select **Digital wallet** as the application type. On the **Connect Your Wallet** step, pick **Heidi** from the wallet dropdown: the Console pre-fills the client ID (`c3ce7a6c-2bbb-4abe-909c-41bc9463d3c5`) and redirect URI (`ch.ubique.funke://issuance`) automatically. Set **Allowed user types** to `Customer` and finish the wizard. Repeat for **Lissi** (pre-fills `9c481dc3-2ad0-4fe0-881d-c32ad02fe0fc` / `https://oob.lissi.io/vci-cb`).
+In the Console, go to **Applications** → **Add application** and select **Digital wallet** as the application type. On the **Details** step, select the **Heidi** card under **Wallet**: the Console pre-fills the client ID (`c3ce7a6c-2bbb-4abe-909c-41bc9463d3c5`) and redirect URI (`ch.ubique.funke://issuance`) automatically. Set **Allowed user types** to `Customer` and finish the wizard. Repeat for **Lissi** (pre-fills `9c481dc3-2ad0-4fe0-881d-c32ad02fe0fc` / `https://oob.lissi.io/vci-cb`).
 
 With the foundation, credential, presentation, and wallet clients in place, continue to [Issue Credential](../issue-credential).
