@@ -320,7 +320,7 @@ describe('withConfig (console)', () => {
       expect(capturedProviderProps.signInOptions).toBeUndefined();
     });
 
-    it('does not pass preferences when the trusted issuer is a same instance', () => {
+    it('disables the flow metadata bootstrap call when the trusted issuer is a same instance', () => {
       mockConfig.trusted_issuer = {hostname: 'localhost', port: 8090, http_only: true, type: 'thunderid'};
       mockIsTrustedIssuerGenericOidc.mockReturnValue(false);
       mockGetServerUrl.mockReturnValue('http://localhost:9443');
@@ -329,7 +329,18 @@ describe('withConfig (console)', () => {
       mockGetClientUrl.mockReturnValue('http://localhost:9443/console');
 
       render(<WithConfigComponent />);
-      expect(capturedProviderProps.preferences).toBeUndefined();
+      expect(capturedProviderProps.preferences).toEqual({
+        resolveFromMeta: false,
+      });
+    });
+
+    it('disables the flow metadata bootstrap call without a trusted issuer', () => {
+      mockGetClientUrl.mockReturnValue('https://client.example.com');
+
+      render(<WithConfigComponent />);
+      expect(capturedProviderProps.preferences).toEqual({
+        resolveFromMeta: false,
+      });
     });
 
     it('disables ThunderID vendor-specific bootstrap calls for generic OIDC trusted issuers', () => {
