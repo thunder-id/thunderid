@@ -17,6 +17,7 @@ import (
 type DefaultResourceServerAPITestSuite struct {
 	suite.Suite
 	adminClient *http.Client
+	ouID        string
 }
 
 func TestDefaultResourceServerAPITestSuite(t *testing.T) {
@@ -25,10 +26,24 @@ func TestDefaultResourceServerAPITestSuite(t *testing.T) {
 
 func (suite *DefaultResourceServerAPITestSuite) SetupSuite() {
 	suite.adminClient = testutils.GetHTTPClient()
+
+	ouID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
+		Handle:      "default-rs-delete-ou",
+		Name:        "Default Resource Server Delete OU",
+		Description: "Organization unit for the default resource server deletion tests",
+	})
+	suite.Require().NoError(err)
+	suite.ouID = ouID
 }
 
-func (suite *DefaultResourceServerAPITestSuite) SetupTest()     { suite.clear() }
-func (suite *DefaultResourceServerAPITestSuite) TearDownSuite() { suite.clear() }
+func (suite *DefaultResourceServerAPITestSuite) SetupTest() { suite.clear() }
+
+func (suite *DefaultResourceServerAPITestSuite) TearDownSuite() {
+	suite.clear()
+	if suite.ouID != "" {
+		suite.NoError(testutils.DeleteOrganizationUnit(suite.ouID))
+	}
+}
 
 func (suite *DefaultResourceServerAPITestSuite) TestListIncludesSection() {
 	status, body := suite.get(serverConfigURL)
@@ -62,6 +77,41 @@ func (suite *DefaultResourceServerAPITestSuite) TestClearIsAccepted() {
 	status, _ := suite.put(`{"resourceServerId":""}`)
 	suite.Require().Equal(http.StatusOK, status)
 	suite.Empty(suite.getLayers().Writable.ResourceServerID)
+}
+
+func (suite *DefaultResourceServerAPITestSuite) TestDeletingTheDefaultResourceServerClearsTheDefault() {
+	rsID := suite.createResourceServer("default-rs-delete-default")
+	suite.Require().Equal(http.StatusOK, suite.mustPut(`{"resourceServerId":"`+rsID+`"}`))
+	suite.Require().Equal(rsID, suite.getLayers().Merged.ResourceServerID)
+
+	suite.Require().NoError(testutils.DeleteResourceServer(rsID))
+
+	layers := suite.getLayers()
+	suite.Empty(layers.Writable.ResourceServerID)
+	suite.Empty(layers.Merged.ResourceServerID)
+
+	// The setting takes a default again.
+	suite.Equal(http.StatusOK, suite.mustPut(`{"resourceServerId":"`+systemResourceServerID+`"}`))
+}
+
+func (suite *DefaultResourceServerAPITestSuite) TestDeletingAnotherResourceServerKeepsTheDefault() {
+	suite.Require().Equal(http.StatusOK, suite.mustPut(`{"resourceServerId":"`+systemResourceServerID+`"}`))
+	rsID := suite.createResourceServer("default-rs-delete-other")
+
+	suite.Require().NoError(testutils.DeleteResourceServer(rsID))
+
+	suite.Equal(systemResourceServerID, suite.getLayers().Writable.ResourceServerID)
+}
+
+func (suite *DefaultResourceServerAPITestSuite) createResourceServer(name string) string {
+	rsID, err := testutils.CreateResourceServerWithActions(testutils.ResourceServer{
+		Name:       name,
+		Identifier: "https://" + name + ".example.com",
+		OUID:       suite.ouID,
+	}, nil)
+	suite.Require().NoError(err)
+	suite.T().Cleanup(func() { _ = testutils.DeleteResourceServer(rsID) })
+	return rsID
 }
 
 func (suite *DefaultResourceServerAPITestSuite) clear() {
