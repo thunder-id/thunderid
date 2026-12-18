@@ -1,11 +1,14 @@
 // Copyright 2025 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {render, screen, fireEvent} from '@testing-library/react';
+import {render as rtlRender, screen, fireEvent, type RenderResult} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {ReactFlowProvider, type Edge, type Node} from '@xyflow/react';
+import type {ReactElement} from 'react';
 import {describe, it, expect, vi, beforeEach} from 'vitest';
 import {ElementTypes} from '../../../../models/elements';
 import type {Resource} from '../../../../models/resources';
+import {ExecutionTypes} from '../../../../models/steps';
 import FieldExtendedProperties from '../FieldExtendedProperties';
 
 // Mock dependencies
@@ -22,11 +25,42 @@ interface MockAttribute {
   userTypes: string[];
 }
 
-const mockUseGetUserTypeAttributes = vi.fn<() => {attributes: MockAttribute[]; isLoading: boolean}>();
+interface MockAttributeHookResult {
+  attributes: MockAttribute[];
+  isLoading: boolean;
+  error: Error | null;
+  refetch: () => void;
+}
+
+const mockUseGetUserTypeAttributes = vi.fn<(options?: {enabled?: boolean}) => MockAttributeHookResult>();
+const mockUseGetAgentTypeAttributes = vi.fn<(options?: {enabled?: boolean}) => MockAttributeHookResult>();
 
 vi.mock('@thunderid/configure-user-types', () => ({
-  useGetUserTypeAttributes: (): {attributes: MockAttribute[]; isLoading: boolean} => mockUseGetUserTypeAttributes(),
+  useGetUserTypeAttributes: (options?: {enabled?: boolean}): MockAttributeHookResult =>
+    mockUseGetUserTypeAttributes(options),
 }));
+
+vi.mock('@thunderid/configure-agent-types', () => ({
+  useGetAgentTypeAttributes: (options?: {enabled?: boolean}): MockAttributeHookResult =>
+    mockUseGetAgentTypeAttributes(options),
+}));
+
+const render = (ui: ReactElement, nodes: Node[] = [], edges: Edge[] = []): RenderResult => {
+  const result = rtlRender(
+    <ReactFlowProvider initialNodes={nodes} initialEdges={edges}>
+      {ui}
+    </ReactFlowProvider>,
+  );
+  return {
+    ...result,
+    rerender: (nextUi: ReactElement) =>
+      result.rerender(
+        <ReactFlowProvider initialNodes={nodes} initialEdges={edges}>
+          {nextUi}
+        </ReactFlowProvider>,
+      ),
+  };
+};
 
 const mockHasResourceFieldNotification = vi.fn().mockReturnValue(false);
 const mockGetResourceFieldNotification = vi.fn().mockReturnValue('');
@@ -64,6 +98,18 @@ describe('FieldExtendedProperties', () => {
         {attribute: 'username', credential: false, userTypes: ['Person']},
       ],
       isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    mockUseGetAgentTypeAttributes.mockReturnValue({
+      attributes: [
+        {attribute: 'display', credential: false, userTypes: ['Assistant']},
+        {attribute: 'modelProvider', credential: false, userTypes: ['Assistant', 'Worker']},
+        {attribute: 'apiSecret', credential: true, userTypes: ['Assistant']},
+      ],
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
     });
   });
 
@@ -259,6 +305,75 @@ describe('FieldExtendedProperties', () => {
       render(<FieldExtendedProperties resource={resource} onChange={mockOnChange} />);
 
       expect(screen.getByText('This field is required')).toBeInTheDocument();
+    });
+  });
+
+  describe('Agent Onboarding Flow Attribute Suggestions', () => {
+    const agentOnboardingNodes: Node[] = [
+      {
+        id: 'agent_type_resolution',
+        type: 'TASK_EXECUTION',
+        position: {x: 0, y: 0},
+        data: {action: {executor: {name: ExecutionTypes.AgentTypeResolver}}},
+      },
+      {
+        id: 'prompt_agent_details',
+        type: 'VIEW',
+        position: {x: 400, y: 0},
+        data: {components: [{id: 'field-1', type: ElementTypes.TextInput}]},
+      },
+    ];
+
+    it('should suggest agent type attributes instead of user type attributes in an agent onboarding flow', async () => {
+      const user = userEvent.setup();
+      const resource = createMockResource(ElementTypes.TextInput);
+
+      render(<FieldExtendedProperties resource={resource} onChange={mockOnChange} />, agentOnboardingNodes);
+
+      expect(mockUseGetUserTypeAttributes).toHaveBeenCalledWith({enabled: false});
+      expect(mockUseGetAgentTypeAttributes).toHaveBeenCalledWith({enabled: true});
+
+      await user.click(screen.getByRole('combobox'));
+
+      expect(await screen.findByRole('option', {name: /modelProvider/})).toHaveTextContent('Assistant, Worker');
+      expect(screen.getByRole('option', {name: /display/})).toBeInTheDocument();
+      expect(screen.queryByRole('option', {name: /email/})).not.toBeInTheDocument();
+      expect(screen.queryByRole('option', {name: /apiSecret/})).not.toBeInTheDocument();
+    });
+
+    it('should list only credential agent type attributes for PasswordInput in an agent onboarding flow', async () => {
+      const user = userEvent.setup();
+      const resource = createMockResource(ElementTypes.PasswordInput);
+
+      render(<FieldExtendedProperties resource={resource} onChange={mockOnChange} />, agentOnboardingNodes);
+
+      await user.click(screen.getByRole('combobox'));
+
+      expect(await screen.findByRole('option', {name: /apiSecret/})).toBeInTheDocument();
+      expect(screen.queryByRole('option', {name: /modelProvider/})).not.toBeInTheDocument();
+    });
+
+    it('should show an inline QueryErrorNotice with retry and keep custom input usable when attribute loading fails', async () => {
+      const user = userEvent.setup();
+      const mockRefetch = vi.fn();
+      mockUseGetAgentTypeAttributes.mockReturnValue({
+        attributes: [],
+        isLoading: false,
+        error: new Error('network down'),
+        refetch: mockRefetch,
+      });
+
+      const resource = createMockResource(ElementTypes.TextInput);
+      render(<FieldExtendedProperties resource={resource} onChange={mockOnChange} />, agentOnboardingNodes);
+
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      expect(screen.queryByText('network down')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', {name: 'common:actions.refresh'}));
+      expect(mockRefetch).toHaveBeenCalledTimes(1);
+
+      fireEvent.change(screen.getByRole('combobox'), {target: {value: 'customAgentAttr'}});
+      expect(mockOnChange).toHaveBeenCalledWith('ref', 'customAgentAttr', resource, true);
     });
   });
 });
