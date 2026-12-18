@@ -436,6 +436,12 @@ type DPoPConfig struct {
 	Leeway       int      `yaml:"leeway"         json:"leeway"`
 	AllowedAlgs  []string `yaml:"allowed_algs"   json:"allowed_algs"`
 	MaxJTILength int      `yaml:"max_jti_length" json:"max_jti_length"`
+	// NonceRequired makes the endpoints that can answer a nonce challenge (token, pushed authorization
+	// request, OpenID4VCI credential) require a server-provided nonce in the DPoP proof (RFC 9449 section 8
+	// and 9), which bounds how long a proof a client or an attacker prepared in advance stays usable.
+	NonceRequired bool `yaml:"nonce_required" json:"nonce_required"`
+	// NonceTTL is how long, in seconds, a DPoP nonce is accepted after the server issued it.
+	NonceTTL int `yaml:"nonce_ttl"     json:"nonce_ttl"`
 }
 
 // CIBAConfig holds the CIBA configuration.
@@ -449,6 +455,19 @@ type ClientAssertionConfig struct {
 	MaxLifetime int64 `yaml:"max_lifetime" json:"max_lifetime"`
 	// MaxIatAge caps how far (seconds) 'iat' may be in the past, when present.
 	MaxIatAge int64 `yaml:"max_iat_age" json:"max_iat_age"`
+	// Attestation configures attestation-based client authentication (attest_jwt_client_auth).
+	Attestation ClientAttestationConfig `yaml:"attestation" json:"attestation"`
+}
+
+// ClientAttestationConfig configures OAuth 2.0 Attestation-Based Client Authentication, with which EUDI
+// wallet instances authenticate (HAIP 1.0 section 4.3).
+type ClientAttestationConfig struct {
+	// TrustedCertificates are the wallet provider certificates (PEM, or base64 DER) a client attestation
+	// carrying x5c must chain to. A client attestation without x5c is verified with the key its client
+	// registration lists, by kid.
+	TrustedCertificates []string `yaml:"trusted_certificates" json:"trusted_certificates"`
+	// MaxPoPAge caps how far (seconds) the proof of possession's 'iat' may be in the past. Default 300.
+	MaxPoPAge int64 `yaml:"max_pop_age" json:"max_pop_age"`
 }
 
 // DeviceGrantConfig holds the lifetime and polling interval for device authorization requests.

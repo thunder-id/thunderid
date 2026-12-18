@@ -27,4 +27,5 @@ const (
 	TypeServerConfig            = "server_config"
 	TypeGateway                 = "gateway"
 	TypeNotificationTemplate    = "notification_template"
+	TypeOpenID4VCSettings       = "openid4vc_settings"
 )

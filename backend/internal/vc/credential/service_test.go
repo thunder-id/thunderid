@@ -7,9 +7,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/thunder-id/thunderid/internal/ou"
@@ -206,10 +208,19 @@ func (s *ConfigurationServiceTestSuite) TestCreateRejectsMissingFields() {
 func (s *ConfigurationServiceTestSuite) TestCreateRejectsUnsupportedFormat() {
 	svc := s.newService()
 	dto := s.validDTO()
-	dto.Format = "mso_mdoc"
+	dto.Format = "ldp_vc"
 	_, err := svc.CreateCredentialConfiguration(context.Background(), dto)
 	s.NotNil(err)
 	s.Equal(ErrorConfigurationUnsupportedFormat.Code, err.Code)
+}
+
+func (s *ConfigurationServiceTestSuite) TestCreateAcceptsMdoc() {
+	svc := s.newService()
+	dto := s.validDTO()
+	dto.Format = "mso_mdoc"
+	dto.VCT = "eu.europa.ec.eudi.pid.1"
+	_, err := svc.CreateCredentialConfiguration(context.Background(), dto)
+	s.Nil(err)
 }
 
 func (s *ConfigurationServiceTestSuite) TestCreateRejectsDuplicateHandle() {
@@ -707,6 +718,97 @@ func (s *ConfigurationServiceTestSuite) TestCreateRejectsEmptyClaimName() {
 	s.Equal(ErrorConfigurationEmptyClaimName.Code, err.Code)
 }
 
+func (s *ConfigurationServiceTestSuite) TestCreateRejectsInvalidLocalizedDisplay() {
+	cases := map[string]*CredentialDisplay{
+		"localization without locale": {Locale: "en-US",
+			Localizations: []LocalizedDisplay{{Locale: " ", Name: "Identité"}}},
+		"localization without name": {Locale: "en-US",
+			Localizations: []LocalizedDisplay{{Locale: "fr-FR", Name: " "}}},
+		"localization repeating the default locale": {Locale: "en-US",
+			Localizations: []LocalizedDisplay{{Locale: "EN-us", Name: "Identity"}}},
+		"duplicate localization": {Locale: "en-US", Localizations: []LocalizedDisplay{
+			{Locale: "fr-FR", Name: "Identité"}, {Locale: "fr-fr", Name: "Identité bis"}}},
+		"malformed default locale":      {Locale: "not a locale"},
+		"malformed localization locale": {Localizations: []LocalizedDisplay{{Locale: "fr_FR!", Name: "x"}}},
+		"http logo":                     {LogoURI: "http://issuer.example/logo.png"},
+		"javascript logo":               {LogoURI: "javascript:alert(1)"},
+		"relative background image":     {BackgroundImageURI: "/card.png"},
+		"logo with credentials":         {LogoURI: "https://user:pass@issuer.example/logo.png"},
+		"too long logo URI":             {LogoURI: "https://issuer.example/" + strings.Repeat("a", 2048)},
+		"named color":                   {BackgroundColor: "red"},
+		"css expression color":          {TextColor: "#fff;background:url(x)"},
+		"too long alt text":             {LogoAltText: strings.Repeat("a", 257)},
+		"too many localizations":        {Localizations: tooManyLocalizations()},
+		"too long localized name": {Localizations: []LocalizedDisplay{
+			{Locale: "fr-FR", Name: strings.Repeat("é", 257)}}},
+	}
+	for name, display := range cases {
+		svc := s.newService()
+		dto := s.validDTO()
+		dto.Display = display
+
+		_, err := svc.CreateCredentialConfiguration(context.Background(), dto)
+		s.Require().NotNil(err, name)
+		s.Equal(ErrorConfigurationInvalidDisplay.Code, err.Code, name)
+	}
+}
+
+func (s *ConfigurationServiceTestSuite) TestCreateRejectsInvalidClaimLocalization() {
+	cases := map[string]map[string]string{
+		"empty locale":            {"": "Prénom"},
+		"empty name":              {"fr-FR": " "},
+		"default locale repeated": {"en-us": "Given name"},
+		"malformed locale":        {"français": "Prénom"},
+		"too long name":           {"fr-FR": strings.Repeat("a", 257)},
+	}
+	for name, localized := range cases {
+		svc := s.newService()
+		dto := s.validDTO()
+		dto.Display = &CredentialDisplay{Locale: "en-US"}
+		dto.Claims = []ClaimMapping{{Name: "given_name", DisplayName: "Given name", LocalizedDisplayNames: localized}}
+
+		_, err := svc.CreateCredentialConfiguration(context.Background(), dto)
+		s.Require().NotNil(err, name)
+		s.Equal(ErrorConfigurationInvalidDisplay.Code, err.Code, name)
+	}
+}
+
+func (s *ConfigurationServiceTestSuite) TestCreateRejectsTooLongName() {
+	svc := s.newService()
+	dto := s.validDTO()
+	dto.Name = strings.Repeat("a", 257)
+
+	_, err := svc.CreateCredentialConfiguration(context.Background(), dto)
+	s.Require().NotNil(err)
+	s.Equal(ErrorConfigurationInvalidDisplay.Code, err.Code)
+	s.Equal("name", err.ErrorDescription.Params["field"])
+}
+
+func tooManyLocalizations() []LocalizedDisplay {
+	out := make([]LocalizedDisplay, 0, maxDisplayLocalizations+1)
+	for i := range maxDisplayLocalizations + 1 {
+		out = append(out, LocalizedDisplay{Locale: fmt.Sprintf("en-%03d", i), Name: "x"})
+	}
+	return out
+}
+
+func (s *ConfigurationServiceTestSuite) TestValidateConfigurationAcceptsLocalizedDisplay() {
+	dto := s.validDTO()
+	dto.Display = &CredentialDisplay{
+		Locale: "en-US", BackgroundColor: "#12107c", TextColor: "#FFF", LogoURI: "https://issuer.example/logo.png",
+		BackgroundImageURI: "https://issuer.example/card.png", LogoAltText: "Crest",
+		Localizations: []LocalizedDisplay{{Locale: "fr-FR", Name: "Identité"}, {Locale: "de-DE", Name: "Identität"}},
+	}
+	dto.Claims = []ClaimMapping{{Name: "given_name", DisplayName: "Given name",
+		LocalizedDisplayNames: map[string]string{"fr-FR": "Prénom", "de-DE": "Vorname", "zh-Hant-TW": "名字",
+			"ar": "الاسم", "sr-Latn": "Ime"}}}
+	s.Nil(validateConfiguration(dto))
+
+	// Without a default locale every localization is accepted as long as it names a locale.
+	dto.Display.Locale = ""
+	s.Nil(validateConfiguration(dto))
+}
+
 func (s *ConfigurationServiceTestSuite) TestCreateAcceptsDistinctClaimNames() {
 	svc := s.newService()
 	dto := s.validDTO()
@@ -1107,4 +1209,28 @@ func (s *ConfigurationServiceTestSuite) TestListByProject() {
 	_, err = limitSvc.ListCredentialConfigurationSummariesByProject(context.Background(), testProjectID)
 	s.Require().NotNil(err)
 	s.Equal(ErrorConfigurationResultLimitExceeded.Code, err.Code)
+}
+
+func TestValidateConfigurationConformanceProfile(t *testing.T) {
+	for in, want := range map[string]string{"": "", "openid": "openid", "HAIP": "haip", "Eudi": "eudi"} {
+		dto := &CredentialConfigurationDTO{Handle: "h", VCT: "v", ConformanceProfile: in}
+		require.Nil(t, validateConfiguration(dto), in)
+		require.Equal(t, want, dto.ConformanceProfile, "the profile is stored normalized")
+	}
+	svcErr := validateConfiguration(&CredentialConfigurationDTO{Handle: "h", VCT: "v", ConformanceProfile: "fapi"})
+	require.NotNil(t, svcErr)
+	require.Equal(t, ErrorConfigurationInvalidRequest.Code, svcErr.Code)
+}
+
+func TestValidateConfigurationTxCodeSettings(t *testing.T) {
+	for _, ok := range [][2]string{{"", ""}, {"required", "response"}, {"none", "sms"}, {"", "email"}} {
+		dto := &CredentialConfigurationDTO{Handle: "h", VCT: "v", TxCode: ok[0], TxCodeChannel: ok[1]}
+		require.Nil(t, validateConfiguration(dto), ok)
+	}
+	for _, bad := range [][2]string{{"maybe", ""}, {"", "pigeon"}} {
+		dto := &CredentialConfigurationDTO{Handle: "h", VCT: "v", TxCode: bad[0], TxCodeChannel: bad[1]}
+		svcErr := validateConfiguration(dto)
+		require.NotNil(t, svcErr, bad)
+		require.Equal(t, ErrorConfigurationInvalidRequest.Code, svcErr.Code)
+	}
 }

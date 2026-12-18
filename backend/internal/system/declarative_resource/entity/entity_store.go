@@ -46,6 +46,7 @@ const (
 	KeyTypeGateway                 KeyType = "gateway"
 	KeyTypeNotificationTemplate    KeyType = "notification-template"
 	KeyTypeAuthorizationDetailType KeyType = "authorization-detail-type"
+	KeyTypeOpenID4VCSettings       KeyType = "openid4vc-settings"
 )
 
 // String returns the string representation of KeyType
@@ -62,7 +63,7 @@ func (kt KeyType) IsValid() bool {
 		KeyTypeResourceServer, KeyTypeResource, KeyTypeAction, KeyTypeRole, KeyTypeUser, KeyTypeTemplate,
 		KeyTypeInboundAuth, KeyTypeGroup, KeyTypePresentationDefinition, KeyTypeCredentialConfiguration,
 		KeyTypeServerConfig, KeyTypeGateway, KeyTypeNotificationTemplate, KeyTypeAuthorizationDetailType,
-		KeyTypeEntity:
+		KeyTypeEntity, KeyTypeOpenID4VCSettings:
 		return true
 	default:
 		return false

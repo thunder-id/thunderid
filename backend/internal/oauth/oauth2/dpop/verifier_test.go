@@ -607,7 +607,7 @@ func (suite *DpopTestSuite) TestVerify_FailureModes() {
 }
 
 func (suite *DpopTestSuite) TestVerify_NewVerifierConstruction() {
-	v := newVerifier(suite.jtiStore, []string{"ES256", "EdDSA"}, 60, 5, 256, newTestCryptoProvider(suite.T()))
+	v := newVerifier(suite.jtiStore, []string{"ES256", "EdDSA"}, 60, 5, 256, newTestCryptoProvider(suite.T()), nil)
 	require.NotNil(suite.T(), v)
 	impl, ok := v.(*verifier)
 	require.True(suite.T(), ok)

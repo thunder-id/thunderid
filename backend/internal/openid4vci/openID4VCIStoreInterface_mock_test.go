@@ -46,63 +46,6 @@ func (_m *openID4VCIStoreInterfaceMock) EXPECT() *openID4VCIStoreInterfaceMock_E
 	return &openID4VCIStoreInterfaceMock_Expecter{mock: &_m.Mock}
 }
 
-// DeleteNonce provides a mock function for the type openID4VCIStoreInterfaceMock
-func (_mock *openID4VCIStoreInterfaceMock) DeleteNonce(ctx context.Context, nonce string) error {
-	ret := _mock.Called(ctx, nonce)
-
-	if len(ret) == 0 {
-		panic("no return value specified for DeleteNonce")
-	}
-
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) error); ok {
-		r0 = returnFunc(ctx, nonce)
-	} else {
-		r0 = ret.Error(0)
-	}
-	return r0
-}
-
-// openID4VCIStoreInterfaceMock_DeleteNonce_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteNonce'
-type openID4VCIStoreInterfaceMock_DeleteNonce_Call struct {
-	*mock.Call
-}
-
-// DeleteNonce is a helper method to define mock.On call
-//   - ctx context.Context
-//   - nonce string
-func (_e *openID4VCIStoreInterfaceMock_Expecter) DeleteNonce(ctx any, nonce any) *openID4VCIStoreInterfaceMock_DeleteNonce_Call {
-	return &openID4VCIStoreInterfaceMock_DeleteNonce_Call{Call: _e.mock.On("DeleteNonce", ctx, nonce)}
-}
-
-func (_c *openID4VCIStoreInterfaceMock_DeleteNonce_Call) Run(run func(ctx context.Context, nonce string)) *openID4VCIStoreInterfaceMock_DeleteNonce_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 string
-		if args[1] != nil {
-			arg1 = args[1].(string)
-		}
-		run(
-			arg0,
-			arg1,
-		)
-	})
-	return _c
-}
-
-func (_c *openID4VCIStoreInterfaceMock_DeleteNonce_Call) Return(err error) *openID4VCIStoreInterfaceMock_DeleteNonce_Call {
-	_c.Call.Return(err)
-	return _c
-}
-
-func (_c *openID4VCIStoreInterfaceMock_DeleteNonce_Call) RunAndReturn(run func(ctx context.Context, nonce string) error) *openID4VCIStoreInterfaceMock_DeleteNonce_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // GetNonce provides a mock function for the type openID4VCIStoreInterfaceMock
 func (_mock *openID4VCIStoreInterfaceMock) GetNonce(ctx context.Context, nonce string) (*nonceRecord, bool) {
 	ret := _mock.Called(ctx, nonce)
@@ -361,6 +304,80 @@ func (_c *openID4VCIStoreInterfaceMock_SaveOffer_Call) Return(err error) *openID
 }
 
 func (_c *openID4VCIStoreInterfaceMock_SaveOffer_Call) RunAndReturn(run func(ctx context.Context, id string, rec *offerRecord) error) *openID4VCIStoreInterfaceMock_SaveOffer_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// TakeNonce provides a mock function for the type openID4VCIStoreInterfaceMock
+func (_mock *openID4VCIStoreInterfaceMock) TakeNonce(ctx context.Context, nonce string) (*nonceRecord, bool, error) {
+	ret := _mock.Called(ctx, nonce)
+
+	if len(ret) == 0 {
+		panic("no return value specified for TakeNonce")
+	}
+
+	var r0 *nonceRecord
+	var r1 bool
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (*nonceRecord, bool, error)); ok {
+		return returnFunc(ctx, nonce)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *nonceRecord); ok {
+		r0 = returnFunc(ctx, nonce)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*nonceRecord)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) bool); ok {
+		r1 = returnFunc(ctx, nonce)
+	} else {
+		r1 = ret.Get(1).(bool)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string) error); ok {
+		r2 = returnFunc(ctx, nonce)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// openID4VCIStoreInterfaceMock_TakeNonce_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TakeNonce'
+type openID4VCIStoreInterfaceMock_TakeNonce_Call struct {
+	*mock.Call
+}
+
+// TakeNonce is a helper method to define mock.On call
+//   - ctx context.Context
+//   - nonce string
+func (_e *openID4VCIStoreInterfaceMock_Expecter) TakeNonce(ctx any, nonce any) *openID4VCIStoreInterfaceMock_TakeNonce_Call {
+	return &openID4VCIStoreInterfaceMock_TakeNonce_Call{Call: _e.mock.On("TakeNonce", ctx, nonce)}
+}
+
+func (_c *openID4VCIStoreInterfaceMock_TakeNonce_Call) Run(run func(ctx context.Context, nonce string)) *openID4VCIStoreInterfaceMock_TakeNonce_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *openID4VCIStoreInterfaceMock_TakeNonce_Call) Return(nonceRecordMoqParam *nonceRecord, b bool, err error) *openID4VCIStoreInterfaceMock_TakeNonce_Call {
+	_c.Call.Return(nonceRecordMoqParam, b, err)
+	return _c
+}
+
+func (_c *openID4VCIStoreInterfaceMock_TakeNonce_Call) RunAndReturn(run func(ctx context.Context, nonce string) (*nonceRecord, bool, error)) *openID4VCIStoreInterfaceMock_TakeNonce_Call {
 	_c.Call.Return(run)
 	return _c
 }

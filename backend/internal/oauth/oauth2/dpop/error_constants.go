@@ -15,3 +15,7 @@ var ErrReplayedProof = errors.New("DPoP proof replayed")
 
 // ErrJktMismatch indicates the proof's computed jkt does not match the expected jkt.
 var ErrJktMismatch = errors.New("DPoP proof jkt does not match expected jkt")
+
+// ErrUseNonce indicates the proof carries no valid server-provided nonce, so the client has to
+// retry with a fresh one (RFC 9449 section 8). The nonce to use comes from IssueNonce.
+var ErrUseNonce = errors.New("DPoP proof requires a server-provided nonce")

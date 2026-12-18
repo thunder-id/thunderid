@@ -1,0 +1,223 @@
+// Copyright 2026 The ThunderID Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package granthandlers
+
+import (
+	"context"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/suite"
+
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/model"
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/preauthcode"
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/tokenservice"
+	"github.com/thunder-id/thunderid/internal/runtimestore/inmemory"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
+	"github.com/thunder-id/thunderid/tests/mocks/oauth/oauth2/tokenservicemock"
+)
+
+type PreAuthorizedCodeGrantTestSuite struct {
+	suite.Suite
+	store   preauthcode.StoreInterface
+	builder *tokenservicemock.TokenBuilderInterfaceMock
+	handler GrantHandlerInterface
+	app     *providers.OAuthClient
+}
+
+func TestPreAuthorizedCodeGrantTestSuite(t *testing.T) {
+	suite.Run(t, new(PreAuthorizedCodeGrantTestSuite))
+}
+
+func (s *PreAuthorizedCodeGrantTestSuite) SetupTest() {
+	s.store = preauthcode.Initialize(inmemory.Initialize("test"))
+	s.builder = tokenservicemock.NewTokenBuilderInterfaceMock(s.T())
+	s.handler = newPreAuthorizedCodeGrantHandler(s.store, s.builder, 0)
+	s.app = &providers.OAuthClient{ClientID: "wallet"}
+}
+
+func (s *PreAuthorizedCodeGrantTestSuite) save(txCode, clientID string) {
+	rec := &preauthcode.Record{UserID: testGrantSubject, CredentialConfigurationIDs: []string{"pid"},
+		ClientID: clientID, ExpiresAt: time.Now().Add(time.Minute)}
+	if txCode != "" {
+		rec.TxCodeHash = preauthcode.Digest(txCode)
+	}
+	s.Require().NoError(s.store.Save(context.Background(), "code", rec))
+}
+
+func (s *PreAuthorizedCodeGrantTestSuite) request(code, txCode string) *model.TokenRequest {
+	return &model.TokenRequest{GrantType: string(providers.GrantTypePreAuthorizedCode), ClientID: "wallet",
+		PreAuthorizedCode: code, TxCode: txCode}
+}
+
+func (s *PreAuthorizedCodeGrantTestSuite) expectToken() {
+	matches := func(c *tokenservice.AccessTokenBuildContext) bool {
+		return c.Subject == testGrantSubject && c.ClientID == "wallet" && len(c.Scopes) == 1 && c.Scopes[0] == "pid" &&
+			c.GrantType == string(providers.GrantTypePreAuthorizedCode) && c.TokenFamilyID != ""
+	}
+	s.builder.EXPECT().BuildAccessToken(mock.Anything, mock.MatchedBy(matches)).
+		Return(&model.TokenDTO{Token: "at", Scopes: []string{"pid"}}, nil).Once()
+}
+
+func (s *PreAuthorizedCodeGrantTestSuite) TestValidateGrant() {
+	ctx := context.Background()
+	s.Nil(s.handler.ValidateGrant(ctx, s.request("c", ""), s.app))
+
+	err := s.handler.ValidateGrant(ctx, s.request("", ""), s.app)
+	s.Require().NotNil(err)
+	s.Equal(constants.ErrorInvalidRequest, err.Error)
+
+	wrong := s.request("c", "")
+	wrong.GrantType = string(providers.GrantTypeAuthorizationCode)
+	err = s.handler.ValidateGrant(ctx, wrong, s.app)
+	s.Require().NotNil(err)
+	s.Equal(constants.ErrorUnsupportedGrantType, err.Error)
+}
+
+func (s *PreAuthorizedCodeGrantTestSuite) TestRedeemsOnce() {
+	ctx := context.Background()
+	s.save("", "")
+	s.expectToken()
+
+	resp, errResp := s.handler.HandleGrant(ctx, s.request("code", ""), s.app)
+	s.Require().Nil(errResp)
+	s.Equal("at", resp.AccessToken.Token)
+
+	_, errResp = s.handler.HandleGrant(ctx, s.request("code", ""), s.app)
+	s.Require().NotNil(errResp)
+	s.Equal(constants.ErrorInvalidGrant, errResp.Error)
+}
+
+func (s *PreAuthorizedCodeGrantTestSuite) TestUnknownCode() {
+	_, errResp := s.handler.HandleGrant(context.Background(), s.request("nope", ""), s.app)
+	s.Require().NotNil(errResp)
+	s.Equal(constants.ErrorInvalidGrant, errResp.Error)
+}
+
+func (s *PreAuthorizedCodeGrantTestSuite) TestBoundToAnotherClient() {
+	s.save("", "other-wallet")
+	_, errResp := s.handler.HandleGrant(context.Background(), s.request("code", ""), s.app)
+	s.Require().NotNil(errResp)
+	s.Equal(constants.ErrorInvalidGrant, errResp.Error)
+}
+
+func (s *PreAuthorizedCodeGrantTestSuite) TestTxCodeRequiredAndChecked() {
+	ctx := context.Background()
+	s.save("4935", "")
+
+	_, errResp := s.handler.HandleGrant(ctx, s.request("code", ""), s.app)
+	s.Require().NotNil(errResp)
+	s.Equal("Invalid tx_code", errResp.ErrorDescription)
+
+	s.expectToken()
+	resp, errResp := s.handler.HandleGrant(ctx, s.request("code", "4935"), s.app)
+	s.Require().Nil(errResp)
+	s.Equal("at", resp.AccessToken.Token)
+}
+
+// TestOfferOutlivesAWrongTxCodeOnly checks that the offer carrying the code stays readable after a wrong
+// transaction code, so the user can scan it again, and is removed once the code is redeemed or withdrawn.
+func (s *PreAuthorizedCodeGrantTestSuite) TestOfferOutlivesAWrongTxCodeOnly() {
+	ctx := context.Background()
+	runtime := inmemory.Initialize("test")
+	s.store = preauthcode.Initialize(runtime)
+	s.handler = newPreAuthorizedCodeGrantHandler(s.store, s.builder, 0)
+	offerExists := func(id string) bool {
+		data, err := runtime.Get(ctx, providers.NamespaceVCIOffer, id)
+		s.Require().NoError(err)
+		return data != nil
+	}
+	saveWithOffer := func(code, offerID string) {
+		s.Require().NoError(runtime.Put(ctx, providers.NamespaceVCIOffer, offerID, []byte(`{}`), 60))
+		s.Require().NoError(s.store.Save(ctx, code, &preauthcode.Record{UserID: testGrantSubject,
+			CredentialConfigurationIDs: []string{"pid"}, TxCodeHash: preauthcode.Digest("4935"),
+			OfferID: offerID, ExpiresAt: time.Now().Add(time.Minute)}))
+	}
+
+	saveWithOffer("code", "offer-1")
+	_, errResp := s.handler.HandleGrant(ctx, s.request("code", "0000"), s.app)
+	s.Require().NotNil(errResp)
+	s.True(offerExists("offer-1"), "a wrong transaction code keeps the offer")
+	s.expectToken()
+	_, errResp = s.handler.HandleGrant(ctx, s.request("code", "4935"), s.app)
+	s.Require().Nil(errResp)
+	s.False(offerExists("offer-1"), "redeeming the code removes the offer")
+
+	saveWithOffer("code-2", "offer-2")
+	for i := 0; i < defaultTxCodeMaxAttempts; i++ {
+		_, errResp = s.handler.HandleGrant(ctx, s.request("code-2", "0000"), s.app)
+		s.Require().NotNil(errResp)
+	}
+	s.False(offerExists("offer-2"), "withdrawing the code removes the offer")
+}
+
+func (s *PreAuthorizedCodeGrantTestSuite) TestCodeWithdrawnAfterMaxWrongTxCodes() {
+	ctx := context.Background()
+	s.save("4935", "")
+	for i := 0; i < defaultTxCodeMaxAttempts; i++ {
+		_, errResp := s.handler.HandleGrant(ctx, s.request("code", "0000"), s.app)
+		s.Require().NotNil(errResp)
+	}
+	// Even the right code no longer works.
+	_, errResp := s.handler.HandleGrant(ctx, s.request("code", "4935"), s.app)
+	s.Require().NotNil(errResp)
+	s.Equal("Invalid or expired pre-authorized_code", errResp.ErrorDescription)
+}
+
+func (s *PreAuthorizedCodeGrantTestSuite) TestParallelWrongTxCodesAreAllCounted() {
+	ctx := context.Background()
+	s.save("4935", "")
+
+	// Wrong codes sent at once cannot compare more transaction codes than the attempts allow: a request
+	// compares its code only while it holds the record, and one that finds it taken is refused unchecked.
+	var wg sync.WaitGroup
+	var compared atomic.Int32
+	for range 20 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errResp := s.handler.HandleGrant(ctx, s.request("code", "0000"), s.app)
+			if errResp != nil && errResp.ErrorDescription == "Invalid tx_code" {
+				compared.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	s.Require().LessOrEqual(compared.Load(), int32(defaultTxCodeMaxAttempts))
+
+	// The code survives only while fewer wrong codes than allowed were compared.
+	if compared.Load() < int32(defaultTxCodeMaxAttempts) {
+		s.expectToken()
+		_, errResp := s.handler.HandleGrant(ctx, s.request("code", "4935"), s.app)
+		s.Nil(errResp)
+		return
+	}
+	_, errResp := s.handler.HandleGrant(ctx, s.request("code", "4935"), s.app)
+	s.Require().NotNil(errResp)
+	s.Equal("Invalid or expired pre-authorized_code", errResp.ErrorDescription)
+}
+
+func (s *PreAuthorizedCodeGrantTestSuite) TestCodeWithdrawnWhenPresentedByAnotherClient() {
+	ctx := context.Background()
+	s.save("", "other-wallet")
+	_, errResp := s.handler.HandleGrant(ctx, s.request("code", ""), s.app)
+	s.Require().NotNil(errResp)
+
+	// The bound client can no longer redeem the leaked code either.
+	_, errResp = s.handler.HandleGrant(ctx, s.request("code", ""),
+		&providers.OAuthClient{ClientID: "other-wallet"})
+	s.Require().NotNil(errResp)
+	s.Equal("Invalid or expired pre-authorized_code", errResp.ErrorDescription)
+}
+
+func (s *PreAuthorizedCodeGrantTestSuite) TestUnrequestedTxCodeIsIgnored() {
+	s.save("", "")
+	s.expectToken()
+	_, errResp := s.handler.HandleGrant(context.Background(), s.request("code", "1234"), s.app)
+	s.Nil(errResp)
+}

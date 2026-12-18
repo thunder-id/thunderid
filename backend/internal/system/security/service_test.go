@@ -805,3 +805,12 @@ func TestOUScopedPublicPathsArePinned(t *testing.T) {
 	assert.False(t, matches("/ou/customer-a/applications"),
 		"and an organization unit prefix does not make a management path public")
 }
+
+// Verifiers fetch status lists without credentials; the issued credentials API stays protected.
+func (suite *SecurityServiceTestSuite) TestStatusListIsPublic() {
+	service, err := newSecurityService(nil, suite.mockRevocation, publicPaths, apiPermissionEntries)
+	suite.Require().NoError(err)
+	suite.True(service.isPublicPath(context.Background(), "/openid4vci/status-lists/1"))
+	suite.False(service.isPublicPath(context.Background(), "/openid4vci/status-lists/1/x"))
+	suite.False(service.isPublicPath(context.Background(), "/openid4vci/issued-credentials"))
+}

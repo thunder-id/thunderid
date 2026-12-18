@@ -354,6 +354,18 @@ describe('applyTokenEndpointAuthMethodChange', () => {
     expect(updates.certificate).toBeNull();
   });
 
+  it('keeps the certificate when switching from private_key_jwt to wallet attestation', () => {
+    const updates = applyTokenEndpointAuthMethodChange(
+      baseConfig({
+        tokenEndpointAuthMethod: TokenEndpointAuthMethods.PRIVATE_KEY_JWT,
+        certificate: {type: 'JWKS', value: '{"keys":[]}'},
+      }),
+      TokenEndpointAuthMethods.ATTEST_JWT_CLIENT_AUTH,
+    );
+    expect(updates.certificate).toBeUndefined();
+    expect(updates.publicClient).toBeUndefined();
+  });
+
   it('does not clear certificate when staying on private_key_jwt', () => {
     const updates = applyTokenEndpointAuthMethodChange(
       baseConfig({

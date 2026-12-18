@@ -62,6 +62,11 @@ var (
 		"Invalid client assertion",
 		http.StatusUnauthorized,
 	)
+	errInvalidClientAttestation = newAuthError(
+		constants.ErrorInvalidClient,
+		"Invalid client attestation",
+		http.StatusUnauthorized,
+	)
 	errClientAuthRequired = newAuthError(
 		constants.ErrorInvalidClient,
 		"Client authentication is required",

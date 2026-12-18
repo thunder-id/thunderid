@@ -97,6 +97,7 @@ const (
 	ResourceTypeRole                 = "role"
 	ResourceTypeVCIConfiguration     = "credentialConfiguration"
 	ResourceTypeVPDefinition         = "presentationDefinition"
+	ResourceTypeOpenID4VCSettings    = "openID4VCSettings"
 )
 
 // SummarizeBlockingUsages renders a deterministic, human-readable summary of blocking dependencies

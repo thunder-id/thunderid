@@ -129,11 +129,16 @@ func requestToDTO(req *credentialConfigurationRequest) *CredentialConfigurationD
 		Claims:          sanitizeClaims(req.Claims),
 		Display:         sanitizeDisplay(req.Display),
 		ValiditySeconds: req.ValiditySeconds,
+		// Parsed by the service, which refuses an unknown one.
+		ConformanceProfile: sysutils.SanitizeString(req.ConformanceProfile),
+		TxCode:             sysutils.SanitizeString(req.TxCode),
+		TxCodeChannel:      sysutils.SanitizeString(req.TxCodeChannel),
 	}
 }
 
-// sanitizeClaims trims claim names and display names. Entries left without a name are kept so
-// that validation rejects them, rather than silently dropping part of the submitted configuration.
+// sanitizeClaims trims claim names and display names, translations included. Entries left without a
+// name are kept so that validation rejects them, rather than silently dropping part of the submitted
+// configuration.
 func sanitizeClaims(in []ClaimMapping) []ClaimMapping {
 	if len(in) == 0 {
 		return nil
@@ -141,23 +146,49 @@ func sanitizeClaims(in []ClaimMapping) []ClaimMapping {
 	out := make([]ClaimMapping, 0, len(in))
 	for _, c := range in {
 		out = append(out, ClaimMapping{
-			Name:        sysutils.SanitizeString(c.Name),
-			DisplayName: sysutils.SanitizeString(c.DisplayName),
+			Name:                  sysutils.SanitizeString(c.Name),
+			DisplayName:           sysutils.SanitizeString(c.DisplayName),
+			LocalizedDisplayNames: sanitizeLocalizedNames(c.LocalizedDisplayNames),
 		})
 	}
 	return out
 }
 
-// sanitizeDisplay trims the display fields, returning nil when all are empty.
+// sanitizeLocalizedNames trims each locale and name, returning nil when there are none. Empty entries
+// are kept so that validation rejects them.
+func sanitizeLocalizedNames(in map[string]string) map[string]string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(in))
+	for locale, name := range in {
+		out[sysutils.SanitizeString(locale)] = sysutils.SanitizeString(name)
+	}
+	return out
+}
+
+// sanitizeDisplay trims the display fields, translations included, returning nil when all are empty.
 func sanitizeDisplay(in *CredentialDisplay) *CredentialDisplay {
 	if in == nil {
 		return nil
 	}
 	d := CredentialDisplay{
-		Locale:  sysutils.SanitizeString(in.Locale),
-		LogoURI: sysutils.SanitizeString(in.LogoURI),
+		Locale:             sysutils.SanitizeString(in.Locale),
+		LogoURI:            sysutils.SanitizeString(in.LogoURI),
+		LogoAltText:        sysutils.SanitizeString(in.LogoAltText),
+		BackgroundColor:    sysutils.SanitizeString(in.BackgroundColor),
+		BackgroundImageURI: sysutils.SanitizeString(in.BackgroundImageURI),
+		TextColor:          sysutils.SanitizeString(in.TextColor),
 	}
-	if d.Locale == "" && d.LogoURI == "" {
+	for _, loc := range in.Localizations {
+		d.Localizations = append(d.Localizations, LocalizedDisplay{
+			Locale:      sysutils.SanitizeString(loc.Locale),
+			Name:        sysutils.SanitizeString(loc.Name),
+			Description: sysutils.SanitizeString(loc.Description),
+		})
+	}
+	if d.Locale == "" && d.LogoURI == "" && d.LogoAltText == "" && d.BackgroundColor == "" &&
+		d.BackgroundImageURI == "" && d.TextColor == "" && len(d.Localizations) == 0 {
 		return nil
 	}
 	return &d

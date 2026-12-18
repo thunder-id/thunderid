@@ -2,7 +2,9 @@ openapi: 3.0.3
 info:
   title: OpenID4VCI Credential Configuration Management API
   version: "1.0"
-  description: Manage credential configurations used by the OpenID4VCI issuer.
+  description: >-
+    Manage the credential configurations of the OpenID4VCI issuer, create pre-authorized credential offers
+    and manage the status of issued credentials.
   license:
     name: Apache 2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -16,7 +18,209 @@ security:
 tags:
   - name: Credential Configurations
     description: Create and manage OpenID4VCI credential configurations.
+  - name: Pre-Authorized Offers
+    description: Create credential offers with a Pre-Authorized Code grant for users an issuer backend has identified.
+  - name: Credential Status
+    description: >-
+      Token Status Lists (IETF Token Status List) through which the issuer revokes and suspends the credentials
+      it issued. Served while openid4vci.status_list.enabled is true.
 paths:
+  /openid4vci/pre-authorized-offers:
+    post:
+      tags: [Pre-Authorized Offers]
+      summary: Create a pre-authorized credential offer
+      description: >-
+        Creates a credential offer with a Pre-Authorized Code grant (OpenID4VCI 1.0 section 4.1.1) for a user the
+        caller has already identified. The wallet redeems the code at the token endpoint without a login. Served
+        on the Data Plane while the issuer is configured and the
+        urn:ietf:params:oauth:grant-type:pre-authorized_code grant type is allowed. The caller needs the
+        org:vc:issue permission (or org) for the organization unit of the user. A user who does not exist and a
+        user the caller may not issue credentials to return the same error. The offered credential
+        configurations must belong to one project, whose VC settings govern the offer, and the project must be one
+        the user's organization unit is in (the system organization unit is in every project); a configuration of
+        another project is refused as an unknown one. The pre-authorized code
+        and the transaction code are single use and expire with the offer; only their digests are stored. Every
+        offer has a transaction code when the VC settings require one. The code is returned to the caller, or
+        sent by the server by SMS or email to the address in the user's profile (VC setting
+        preAuthorizedCode.txCodeDelivery, or tx_code.delivery); a code the server sends is never returned. When
+        it cannot be sent, no offer is created.
+      operationId: createPreAuthorizedOffer
+      security:
+        - OAuth2: ["org:vc:issue"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VCIPreAuthorizedOfferRequest'}
+            example:
+              credential_configuration_ids: [example-pid]
+              user_id: 01900000-0000-7000-8000-0000000000aa
+              tx_code: {length: 6, input_mode: numeric, delivery: sms}
+      responses:
+        "201":
+          description: Offer created. The response carries secrets and is sent with Cache-Control no-store.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VCIPreAuthorizedOfferResponse'}
+        "400":
+          description: >-
+            invalid_request when the request is incomplete, the user does not exist or may not be issued
+            credentials by the caller, the credential configurations belong to different projects, the client_id
+            is not a wallet application, the tx_code is out of bounds, or the code cannot be sent as asked
+            (channel not configured, response asked while the server sends codes, user without a valid or
+            verified recipient); invalid_credential_request when the body is not valid JSON;
+            unsupported_credential_type when a credential configuration does not exist.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VCIProtocolError'}
+        "401": {description: Authentication is required.}
+        "403": {description: "The caller lacks the org:vc:issue permission."}
+        "500":
+          description: server_error when the offer could not be created or its transaction code could not be sent.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VCIProtocolError'}
+  /openid4vci/status-lists/{listId}:
+    get:
+      tags: [Credential Status]
+      summary: Get a status list token
+      description: >-
+        Returns the signed Status List Token (IETF Token Status List) that the status claim of issued
+        credentials references: a JWT of typ statuslist+jwt, signed with the issuer key and its x5c chain, whose
+        sub is this URL and whose status_list claim carries two bits per credential (0 valid, 1 invalid,
+        2 suspended), ZLIB compressed. Public, so verifiers fetch it without credentials; the issuer does not
+        learn which credential a verifier checks. Cacheable for the ttl the token states. The path is not served
+        while status lists are disabled.
+      operationId: getStatusList
+      security: []
+      parameters:
+        - name: listId
+          in: path
+          required: true
+          description: Status list number, from 1 to 64.
+          schema: {type: string, pattern: '^[1-9][0-9]*$'}
+      responses:
+        "200":
+          description: The status list token.
+          headers:
+            Cache-Control: {schema: {type: string}, description: "public, with max-age set to the token's ttl."}
+          content:
+            application/statuslist+jwt:
+              schema: {type: string}
+        "404":
+          description: not_found when the list does not exist.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VCIProtocolError'}
+        "500":
+          description: server_error when the token could not be built.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VCIProtocolError'}
+  /openid4vci/issued-credentials:
+    get:
+      tags: [Credential Status]
+      summary: List a user's issued credentials
+      description: >-
+        Lists the unexpired credentials issued to a user that carry a status, newest first, at most 500. The caller
+        needs the org:vc:issue permission (or org) for the organization unit of the user; a user who does not
+        exist and a user outside the caller's reach both return 404. The list position of a credential is not
+        returned. The path is not served while status lists are disabled.
+      operationId: listIssuedCredentials
+      security:
+        - OAuth2: ["org:vc:issue"]
+      parameters:
+        - name: user_id
+          in: query
+          required: true
+          description: ID of the user the credentials were issued to.
+          schema: {type: string}
+      responses:
+        "200":
+          description: The user's issued credentials, sent with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [credentials]
+                properties:
+                  credentials:
+                    type: array
+                    items: {$ref: '#/components/schemas/VCIIssuedCredential'}
+        "400":
+          description: invalid_request when user_id is missing.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VCIProtocolError'}
+        "401": {description: Authentication is required.}
+        "403": {description: "The caller lacks the org:vc:issue permission."}
+        "404":
+          description: not_found when the user is unknown or out of the caller's reach.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VCIProtocolError'}
+        "500":
+          description: server_error when the credentials could not be read.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VCIProtocolError'}
+  /openid4vci/issued-credentials/{id}:
+    patch:
+      tags: [Credential Status]
+      summary: Revoke, suspend or reinstate an issued credential
+      description: >-
+        Sets the status of an issued credential: invalid revokes it for good, suspended suspends it, valid
+        reinstates a suspended credential. The change is published in its status list at once. Revoking twice
+        succeeds; reinstating a revoked credential is refused. The caller needs the org:vc:issue permission (or
+        org) for the organization unit of the credential's user. Recorded as the audit event
+        issued_credential.status.update. The path is not served while status lists are disabled.
+      operationId: setIssuedCredentialStatus
+      security:
+        - OAuth2: ["org:vc:issue"]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID of the issued credential, as the list returns it.
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {type: string, enum: [valid, invalid, suspended]}
+            example: {status: invalid}
+      responses:
+        "200":
+          description: The updated credential, sent with Cache-Control no-store.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VCIIssuedCredential'}
+        "400":
+          description: invalid_request when the body is malformed or the status is not valid, invalid or suspended.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VCIProtocolError'}
+        "401": {description: Authentication is required.}
+        "403": {description: "The caller lacks the org:vc:issue permission."}
+        "404":
+          description: not_found when the credential is unknown or out of the caller's reach.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VCIProtocolError'}
+        "409":
+          description: invalid_request when the credential is revoked and cannot be reinstated.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VCIProtocolError'}
+        "500":
+          description: server_error when the status could not be changed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VCIProtocolError'}
   /openid4vci/credential-configurations:
     get:
       tags: [Credential Configurations]
@@ -87,7 +291,9 @@ paths:
     put:
       tags: [Credential Configurations]
       summary: Update credential configuration
-      description: Replaces a credential configuration by ID.
+      description: >-
+        Replaces a credential configuration by ID, its whole display included: colors, logo, background image
+        and localizations are stored as sent, and a display left out is removed.
       operationId: updateCredentialConfiguration
       requestBody:
         required: true
@@ -128,10 +334,12 @@ components:
           tokenUrl: https://localhost:8090/oauth2/token
           scopes:
             system: Access to system management APIs
+            "org:vc:issue": Issue verifiable credentials to users of the organization unit the token names
         clientCredentials:
           tokenUrl: https://localhost:8090/oauth2/token
           scopes:
             system: Access to system management APIs
+            "org:vc:issue": Issue verifiable credentials to users of the organization unit the token names
   parameters:
     VCIConfigurationID:
       name: id
@@ -169,7 +377,7 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/VCIError'}
     VCIInvalidRequest:
-      description: The request is malformed, omits a required field, uses an unsupported format, references an invalid organization unit, contains invalid claims, names no project, a project that does not exist or does not manage verifiable credentials, or an organization unit outside its project, or carries an includeAll value that is not a boolean.
+      description: The request is malformed, omits a required field, uses an unsupported format, references an invalid organization unit, contains invalid claims or an invalid display, names no project, a project that does not exist or does not manage verifiable credentials, or an organization unit outside its project, or carries an includeAll value that is not a boolean.
       content:
         application/json:
           schema: {$ref: '#/components/schemas/VCIError'}
@@ -210,6 +418,12 @@ components:
                 code: VCI-2017
                 message: {key: error.vci.invalid_include_all_parameter, defaultValue: Invalid includeAll parameter}
                 description: {key: error.vci.invalid_include_all_parameter_description, defaultValue: The includeAll parameter must be true or false}
+            invalidDisplay:
+              summary: Malformed or oversized display value
+              value:
+                code: VCI-2018
+                message: {key: error.vci.configuration_invalid_display, defaultValue: Invalid credential display}
+                description: {key: error.vci.configuration_invalid_display_description, defaultValue: "The value of 'display.backgroundColor' is malformed or too long. Locales must be distinct BCP 47 language tags, images https URIs and colors CSS hexadecimal colors"}
     VCINotFound:
       description: No credential configuration exists for the supplied ID.
       content:
@@ -247,15 +461,40 @@ components:
         handle: {type: string, description: Unique credential configuration handle.}
         ouId: {type: string, description: ID of the organization unit that owns this configuration. Required unless projectId is given; a configuration in a project is in the system organization unit when it is left out, and otherwise can be in any organization unit.}
         projectId: {type: string, description: "ID of the project this configuration belongs to. Required on a Control Plane where project.required is set, where a request without it fails with VCI-2015. A project that does not exist fails with VCI-2013. On update, leaving it out keeps the configuration's project. On a Control Plane, the project must manage verifiable credentials (PRJ-1017)."}
-        name: {type: string}
-        description: {type: string}
-        format: {type: string, enum: [dc+sd-jwt], default: dc+sd-jwt, description: Credential format.}
-        vct: {type: string, description: Verifiable credential type URI.}
+        name: {type: string, maxLength: 256, description: Display name in the default locale (display.locale).}
+        description: {type: string, maxLength: 1024, description: Display description in the default locale.}
+        format: {type: string, enum: [dc+sd-jwt, mso_mdoc], default: dc+sd-jwt, description: "Credential format: SD-JWT VC, or an ISO/IEC 18013-5 mdoc whose vct field holds the doctype."}
+        vct: {type: string, description: "Credential type: the vct URI of an SD-JWT VC, or the doctype of an mdoc, such as eu.europa.ec.eudi.pid.1, whose namespace holds every claim."}
         claims:
           type: array
           items: {$ref: '#/components/schemas/VCIClaimMapping'}
         display: {$ref: '#/components/schemas/VCICredentialDisplay'}
         validitySeconds: {type: integer, minimum: 1}
+        conformanceProfile:
+          type: string
+          enum: ['', openid, haip, eudi]
+          description: >-
+            The norm the credential's issuance follows, replacing the deployment default for this
+            configuration. openid follows OpenID4VCI without the HAIP restrictions; haip follows HAIP 1.0
+            (a DPoP-bound access token, and a wallet registered as HAIP asks, unless the token comes from a
+            pre-authorized offer); eudi adds to HAIP a key attestation on every request and a status list
+            entry on every credential, whatever its validity, and is refused while status lists are off.
+            Empty follows the default profile of the verifiable credential settings, then the deployment's
+            openid4vci.haip_strict.
+        txCode:
+          type: string
+          enum: ['', required, none]
+          description: >-
+            Whether a pre-authorized offer of this credential asks for a transaction code (PIN). required asks
+            for one; none lets the offer go without, unless another credential of the offer requires one. Empty
+            follows the verifiable credential settings.
+        txCodeChannel:
+          type: string
+          enum: ['', response, sms, email]
+          description: >-
+            How the transaction code reaches the user: response shows it on screen (kiosk mode), sms and email
+            send it. An offer request that names a delivery keeps it. Empty follows the verifiable credential
+            settings. Credentials of one offer that name different channels leave the offer to name one.
     VCICredentialConfiguration:
       allOf:
         - $ref: '#/components/schemas/VCICredentialConfigurationRequest'
@@ -283,12 +522,137 @@ components:
       required: [name]
       properties:
         name: {type: string}
-        displayName: {type: string}
+        displayName:
+          type: string
+          maxLength: 256
+          description: Display name in the credential's default locale (display.locale).
+        localizedDisplayNames:
+          type: object
+          maxProperties: 64
+          description: >-
+            Display name in further languages, keyed by BCP 47 language tag. A key must differ from the
+            default locale; a name must not be empty. A malformed entry fails with VCI-2018.
+          additionalProperties: {type: string, maxLength: 256}
+          example: {fr-FR: Prénom}
     VCICredentialDisplay:
       type: object
+      description: >-
+        Wallet-facing display, published in the issuer metadata under credential_metadata.display
+        (OpenID4VCI 1.0). The configuration's name and description are the display in the default locale;
+        localizations add further languages and share the logo, colors and background image. A malformed or
+        oversized value fails with VCI-2018.
       properties:
-        locale: {type: string}
-        logoUri: {type: string}
+        locale:
+          type: string
+          description: BCP 47 language tag of the configuration's name, description and claim display names.
+        logoUri: {type: string, format: uri, maxLength: 2048, description: Absolute https URI of the logo.}
+        logoAltText: {type: string, maxLength: 256}
+        backgroundColor:
+          type: string
+          pattern: '^#([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$'
+          description: CSS hexadecimal color of the credential card background.
+        backgroundImageUri: {type: string, format: uri, maxLength: 2048, description: Absolute https URI of the background image.}
+        textColor:
+          type: string
+          pattern: '^#([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$'
+          description: CSS hexadecimal color of text on the credential card.
+        localizations:
+          type: array
+          maxItems: 64
+          items: {$ref: '#/components/schemas/VCILocalizedDisplay'}
+    VCILocalizedDisplay:
+      type: object
+      required: [locale, name]
+      properties:
+        locale:
+          type: string
+          description: BCP 47 language tag, distinct from the default locale and the other localizations.
+        name: {type: string, minLength: 1, maxLength: 256}
+        description: {type: string, maxLength: 1024}
+    VCIPreAuthorizedOfferRequest:
+      type: object
+      required: [credential_configuration_ids, user_id]
+      properties:
+        credential_configuration_ids:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items: {type: string}
+          description: Handles of the credential configurations to offer.
+        user_id:
+          type: string
+          description: The user the credentials describe.
+        client_id:
+          type: string
+          description: Binds the code to this wallet application. A code presented by another client is withdrawn.
+        tx_code: {$ref: '#/components/schemas/VCITxCodeRequest'}
+    VCITxCodeRequest:
+      type: object
+      description: Requests a transaction code the user types in the wallet (OpenID4VCI 1.0 section 4.1.1).
+      properties:
+        length:
+          type: integer
+          minimum: 4
+          maximum: 12
+          description: Number of characters. Absent or 0 uses the VC setting preAuthorizedCode.txCodeLength, else 6.
+        input_mode: {type: string, enum: [numeric, text], default: numeric}
+        description:
+          type: string
+          maxLength: 300
+          description: >-
+            Where the user finds the code; the wallet shows it. When the server sends the code and this is empty, it
+            says where the code was sent, such as "Enter the code sent by SMS to +47••••••12".
+        delivery:
+          type: string
+          enum: [response, sms, email]
+          description: >-
+            How the user receives the code. response returns it to the caller; sms and email have the server send it
+            to the user's profile. Empty uses the VC setting preAuthorizedCode.txCodeDelivery.channel. response is
+            refused when that setting is sms or email.
+    VCIPreAuthorizedOfferResponse:
+      type: object
+      required: [credential_offer, credential_offer_uri, expires_in]
+      properties:
+        credential_offer:
+          type: object
+          additionalProperties: true
+          description: The credential offer object (OpenID4VCI 1.0 section 4.1.1).
+        credential_offer_uri:
+          type: string
+          description: An openid-credential-offer deep link that passes the offer by reference, for a QR code or a link.
+        tx_code:
+          type: string
+          description: >-
+            The transaction code to hand to the user, through another channel than the offer. Returned once, never
+            stored; absent when the server sent the code itself.
+        tx_code_delivery:
+          type: object
+          description: Present when the server sent the transaction code.
+          required: [channel, destination]
+          properties:
+            channel: {type: string, enum: [sms, email]}
+            destination: {type: string, description: 'The recipient, mostly masked, such as +47••••••12.'}
+        expires_in:
+          type: integer
+          description: Seconds until the code and the offer expire.
+    VCIProtocolError:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+        error_description: {type: string}
+    VCIIssuedCredential:
+      type: object
+      required: [id, listId, userId, credentialConfigurationId, status, issuedAt, updatedAt, expiresAt]
+      properties:
+        id: {type: string, description: ID of the credential's status record.}
+        listId: {type: string, description: The status list the credential is in.}
+        userId: {type: string}
+        credentialConfigurationId: {type: string}
+        status: {type: string, enum: [valid, invalid, suspended]}
+        issuedAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
     VCIError:
       type: object
       required: [code, message, description]

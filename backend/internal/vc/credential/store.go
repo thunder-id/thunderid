@@ -59,7 +59,8 @@ func (s *credentialStore) CreateCredentialConfiguration(ctx context.Context, dto
 	}
 	_, err = dbClient.ExecuteContext(ctx, queryCreateConfiguration,
 		dto.ID, dto.Handle, dto.OUID, dto.Name, dto.Description, dto.Format, dto.VCT, claimsJSON, displayJSON,
-		nullableInt(dto.ValiditySeconds), nullableString(dto.ProjectID), s.scope(ctx))
+		nullableInt(dto.ValiditySeconds), nullableString(dto.ProjectID), dto.ConformanceProfile, dto.TxCode,
+		dto.TxCodeChannel, s.scope(ctx))
 	if err != nil {
 		return fmt.Errorf("failed to create credential configuration: %w", err)
 	}
@@ -188,7 +189,8 @@ func (s *credentialStore) UpdateCredentialConfiguration(ctx context.Context, dto
 	}
 	_, err = dbClient.ExecuteContext(ctx, queryUpdateConfiguration,
 		dto.ID, dto.Handle, dto.OUID, dto.Name, dto.Description, dto.Format, dto.VCT, claimsJSON, displayJSON,
-		nullableInt(dto.ValiditySeconds), nullableString(dto.ProjectID), s.scope(ctx))
+		nullableInt(dto.ValiditySeconds), nullableString(dto.ProjectID), dto.ConformanceProfile, dto.TxCode,
+		dto.TxCodeChannel, s.scope(ctx))
 	if err != nil {
 		return fmt.Errorf("failed to update credential configuration: %w", err)
 	}
@@ -286,6 +288,10 @@ func buildConfigurationDTOFromRow(row map[string]interface{}) (*CredentialConfig
 		Description: columnString(row["description"]),
 		Format:      columnString(row["format"]),
 		VCT:         columnString(row["vct"]),
+
+		ConformanceProfile: columnString(row["conformance_profile"]),
+		TxCode:             columnString(row["tx_code"]),
+		TxCodeChannel:      columnString(row["tx_code_channel"]),
 	}
 	if claimsBytes := columnBytes(row["claims"]); len(claimsBytes) > 0 {
 		if err := json.Unmarshal(claimsBytes, &dto.Claims); err != nil {

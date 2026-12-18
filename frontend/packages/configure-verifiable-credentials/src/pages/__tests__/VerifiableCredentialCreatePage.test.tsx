@@ -75,7 +75,10 @@ vi.mock('../../components/create-verifiable-credential/ConfigureName', () => ({
 
 vi.mock('../../components/CredentialClaimsEditor', () => ({
   default: ({onChange}: {onChange: (rows: unknown[]) => void}) => (
-    <button type="button" onClick={() => onChange([{id: 'claim-1', name: 'given_name', displayName: ''}])}>
+    <button
+      type="button"
+      onClick={() => onChange([{id: 'claim-1', name: 'given_name', displayName: '', translations: []}])}
+    >
       fill claims
     </button>
   ),
@@ -171,6 +174,22 @@ describe('VerifiableCredentialCreatePage', () => {
     const request = createFromNameStep();
     expect(request).toMatchObject({handle: 'pid', projectId: 'project-1'});
     expect(request).not.toHaveProperty('ouId');
+  });
+
+  it('creates the configuration with the conformance profile picked on the Type step', () => {
+    mockUseHasMultipleOUs.mockReturnValue({hasMultipleOUs: false, isLoading: false, ouList: []});
+    renderInProject();
+
+    fireEvent.click(screen.getByRole('button', {name: 'fill name'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Continue'}));
+    fireEvent.change(document.getElementById('vc-vct')!, {target: {value: 'urn:eudi:pid:de:1'}});
+    fireEvent.mouseDown(screen.getByRole('combobox', {name: 'Conformance profile'}));
+    fireEvent.click(screen.getByRole('option', {name: 'HAIP'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Continue'}));
+    fireEvent.click(screen.getByRole('button', {name: 'fill claims'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Create'}));
+
+    expect(mockMutate.mock.calls[0][0]).toMatchObject({conformanceProfile: 'haip'});
   });
 
   it('asks for an organization unit when there is more than one', () => {

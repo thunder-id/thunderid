@@ -24,6 +24,9 @@ import (
 // VerifierInterface verifies DPoP proofs.
 type VerifierInterface interface {
 	Verify(ctx context.Context, params VerifyParams) (*ProofResult, error)
+	// IssueNonce returns the server-provided nonce a client should put in its next DPoP proof (RFC 9449
+	// section 8), or an empty string when the deployment does not use DPoP nonces.
+	IssueNonce(ctx context.Context) (string, error)
 }
 
 // verifier is the default VerifierInterface implementation.
@@ -35,6 +38,8 @@ type verifier struct {
 	maxJTILength          int
 	now                   func() time.Time
 	runtimeCryptoProvider providers.RuntimeCryptoProvider
+	// nonces is nil while oauth.dpop.nonce_required is off.
+	nonces *nonceIssuer
 }
 
 // newVerifier constructs a DPoP proof verifier with the given replay store and policy settings.
@@ -44,6 +49,7 @@ func newVerifier(
 	iatWindow, leeway int,
 	maxJTILength int,
 	runtimeCryptoProvider providers.RuntimeCryptoProvider,
+	nonces *nonceIssuer,
 ) VerifierInterface {
 	algSet := make(map[string]struct{}, len(allowedAlgs))
 	for _, a := range allowedAlgs {
@@ -57,6 +63,7 @@ func newVerifier(
 		maxJTILength:          maxJTILength,
 		now:                   time.Now,
 		runtimeCryptoProvider: runtimeCryptoProvider,
+		nonces:                nonces,
 	}
 }
 
@@ -88,6 +95,19 @@ func (v *verifier) Verify(ctx context.Context, params VerifyParams) (*ProofResul
 
 	if err := validateATH(payload, params.AccessToken); err != nil {
 		return nil, err
+	}
+
+	// Checked before the proof is recorded, so a client that retries with a fresh nonce is not
+	// mistaken for a replay.
+	if params.RequireNonce && v.nonces != nil {
+		nonce, _ := payload["nonce"].(string)
+		ok, err := v.nonces.valid(ctx, nonce)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, ErrUseNonce
+		}
 	}
 
 	jkt, err := jws.ComputeJKT(jwk)
@@ -239,4 +259,12 @@ func validateATH(payload map[string]any, accessToken string) error {
 		return fmt.Errorf("%w: ath mismatch", ErrInvalidProof)
 	}
 	return nil
+}
+
+// IssueNonce returns the current server-provided DPoP nonce, or an empty string when nonces are off.
+func (v *verifier) IssueNonce(ctx context.Context) (string, error) {
+	if v.nonces == nil {
+		return "", nil
+	}
+	return v.nonces.issue(ctx)
 }

@@ -2,18 +2,21 @@
 title: OpenID for Verifiable Credential Issuance (OpenID4VCI)
 docType: reference
 sidebar_position: 1
-description: OpenID4VCI in {{ProductName}}, issue SD-JWT VCs to digital wallets via the authorization code grant and generate credential offers for wallet onboarding.
+description: OpenID4VCI in {{ProductName}}, issue SD-JWT VCs and ISO/IEC 18013-5 mdocs to digital wallets via the authorization code or pre-authorized code grant, with localized wallet display and revocation.
 ---
 
 # OpenID for Verifiable Credential Issuance (OpenID4VCI)
 
-**OpenID for Verifiable Credential Issuance** ([OpenID4VCI](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html)) is the protocol wallets use to request a credential from an issuer. <ProductName /> acts as the **credential issuer**: it authenticates the user through the OAuth 2.1 authorization code flow and issues a signed **SD-JWT VC** bound to the wallet's key. The credential can later be presented at relying parties without disclosing unnecessary attributes.
+**OpenID for Verifiable Credential Issuance** ([OpenID4VCI](https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html)) is the protocol wallets use to request a credential from an issuer. <ProductName /> acts as the **credential issuer**: it authenticates the user through the OAuth 2.1 authorization code flow and issues a signed **SD-JWT VC** or **mdoc** (ISO/IEC 18013-5) bound to the wallet's key. The credential can later be presented at relying parties without disclosing unnecessary attributes.
 
 Credential configurations are managed resources you create through the <ProductName /> Console. The issuer engine reflects them immediately in the public metadata document.
 
 ## How It Works
 
-<ProductName /> uses the authorization code grant as the issuance flow. The wallet acts as an OAuth client; the user signs in through the normal <ProductName /> login pages.
+<ProductName /> supports two issuance flows:
+
+- **Authorization code**: the wallet acts as an OAuth client and the user signs in through the normal <ProductName /> login pages. The steps below describe this flow.
+- **Pre-authorized code**: an issuer backend that has already identified the user creates an offer for them, and the wallet redeems it without a login. See [Pre-Authorized Code Offers](#pre-authorized-code-offers).
 
 1. An operator creates a **credential configuration** in the <ProductName /> Console, specifying the credential type (`vct`) and which user profile claims to include as selectively disclosable attributes.
 2. <ProductName /> advertises the credential configuration in its issuer metadata at `GET /.well-known/openid-credential-issuer`.
@@ -29,15 +32,16 @@ Credential configurations are managed resources you create through the <ProductN
 
 | Aspect | Behavior |
 |---|---|
-| **Credential format** | `dc+sd-jwt`. Every configured claim is individually selectively disclosable. |
-| **Holder binding** | The wallet's public key is embedded in the SD-JWT VC `cnf` claim as a JWK. One credential is issued per holder proof JWT. |
+| **Credential format** | `dc+sd-jwt` (SD-JWT VC) or `mso_mdoc` (ISO/IEC 18013-5 mdoc). Every configured claim is individually selectively disclosable. An mdoc's type is its doctype, every claim is an element of the namespace named after the doctype, as the EU PID and proof of age rulebooks define, and the MSO is signed with COSE ES256 and the issuer's `x5chain`. A string holding a date such as `1984-01-26` becomes a CBOR full-date. An mdoc carries no subject identifier. To issue the EU PID in both formats, create one configuration per format, such as `vct` `urn:eudi:pid:1` and doctype `eu.europa.ec.eudi.pid.1`. |
+| **Holder binding** | The wallet's public key is embedded in the SD-JWT VC `cnf` claim as a JWK, or in an mdoc's MSO as its device key, which must be a P-256 key. One credential is issued per holder proof JWT. |
 | **Issuer-initiated offer** | `GET /openid4vci/offer?credential_configuration_id=<handle>` returns the JSON offer and an `openid-credential-offer://` deep link. The stored offer resolves at `GET /openid4vci/credential-offer/{id}` and expires after 5 minutes. |
 | **Proof type** | Holder proofs must use `proof_type: "jwt"` with `typ: openid4vci-proof+jwt`. The `aud` must equal the credential issuer URL; the `nonce` must match a valid, unexpired `c_nonce`. |
-| **Batch issuance** | Multiple proofs may be submitted via `proofs.jwt`. One SD-JWT VC is issued per proof, up to the configured `batch_size`. When `batch_size > 1`, `batch_credential_issuance` is advertised in the metadata. |
+| **Batch issuance** | Multiple proofs may be submitted via `proofs.jwt`. One credential is issued per proof, up to the configured `batch_size`. When `batch_size > 1`, `batch_credential_issuance` is advertised in the metadata. |
 | **DPoP** | When the access token carries `cnf.jkt`, the credential request must include a matching DPoP proof header (RFC 9449). |
-| **Claim sourcing** | Claims are resolved from the user's profile attributes. Missing attributes are silently omitted from the issued credential. Every configured claim is advertised in the metadata `claims` array, each with its own `path`; a claim carries a `display` entry only when it has a `displayName`. |
-| **Signing** | Signed with the key set as `signing_key_id`. The certificate chain is included in the SD-JWT VC `x5c` header. Omitting `signing_key_id` disables the issuer engine at startup. |
-| **Scope enforcement** | When `enforce_scope` is enabled, the access token must carry a scope matching the `credential_configuration_id`. |
+| **Claim sourcing** | Claims are resolved from the user's profile attributes. Missing attributes are silently omitted from the issued credential. Every configured claim is advertised in the `credential_metadata.claims` array, each with its own `path`; a claim carries `display` entries only when it has a display name. |
+| **Wallet display** | The credential and claim display entries are advertised under `credential_metadata` (OpenID4VCI 1.0 section 12.2.4), one entry per locale. Wallets pick the entry that matches the user's language. |
+| **Signing** | Signed with the key set as `signing_key_id`. The certificate chain is included in the SD-JWT VC `x5c` header, or the mdoc's `x5chain`. For an mdoc, the signing certificate should follow the ISO/IEC 18013-5 document signer profile: wallets such as Paradym refuse one whose subject has no country (`C`). The server logs a warning at start when the signing certificate has none. Omitting `signing_key_id` disables the issuer engine at startup. |
+| **Scope enforcement** | When `enforce_scope` is enabled, the access token must carry a scope matching the `credential_configuration_id`. A token from a pre-authorized code always must: it is limited to the credential configurations of its offer. |
 
 </details>
 
@@ -50,10 +54,59 @@ Manage configurations in **Verifiable credentials → Issuance** in the <Product
 | Field | Description |
 |---|---|
 | **Handle** | Unique identifier for this credential type. Becomes the OAuth scope and `credential_configuration_id` in issuer metadata. Required. |
-| **Credential type (VCT)** | The `vct` URI that identifies this credential type to wallets and verifiers. Required. |
-| **Claims** | Each entry maps a user profile attribute name to an optional wallet display name. The attribute value is sourced from the user's profile at issuance. Every entry is advertised in the metadata `claims` array, and one with a display name also carries a `display` entry. |
-| **Display** | Wallet presentation display settings: locale (BCP 47 tag, e.g. `en-US`) and `logoUri` (a hosted image URL shown as the credential logo in the wallet). |
+| **Credential type (VCT)** | The `vct` URI that identifies this credential type to wallets and verifiers, or, for an mdoc, its doctype. Required. |
+| **Claims** | Each entry maps a user profile attribute name to an optional wallet display name, and optionally translations of that name per locale (`localizedDisplayNames`). The attribute value is sourced from the user's profile at issuance. |
+| **Display** | How wallets show the credential. See [Wallet Display and Languages](#wallet-display-and-languages). |
 | **Validity** | Lifetime of issued credentials in seconds. Overrides the server-level `credential_validity_seconds` when set. |
+| **Conformance profile** | The norm this credential's issuance follows. See [Conformance Profiles](#conformance-profiles). Optional. |
+| **PIN and PIN delivery** | Whether pre-authorized offers of this credential ask for a PIN (`txCode`: `required` or `none`), and how it reaches the user (`txCodeChannel`: `response` shows it on screen, in kiosk mode, `sms` or `email`). Left empty, the verifiable credential settings decide. An offer with several credentials asks for a PIN as soon as one of them requires it, and goes without only when all of them say `none`; credentials that name different channels leave the offer to name one. Optional. |
+
+An update through the API stores the display it receives in full: colors, logo, background image and localizations included. Send the whole display with each update, since an update without `display` clears it.
+
+### Conformance Profiles
+
+A credential configuration can follow its own norm, whatever the deployment default (`openid4vci.haip_strict`) is. Set the `conformanceProfile` field, or **Conformance profile** under **Settings** of the configuration in the Console. The profiles build on each other:
+
+| Profile | What it asks of the issuance |
+|---|---|
+| empty | Follows the default profile of the Verifiable Credential Settings (**Default conformance profile**) when one is set, and otherwise the deployment: HAIP applies when `openid4vci.haip_strict` is on. |
+| `openid` | OpenID4VCI as specified, without the HAIP restrictions, even on a deployment with `haip_strict` on. |
+| `haip` | OpenID4VC HAIP 1.0: the access token must be DPoP-bound (`invalid_dpop_proof` otherwise), and, unless it comes from a pre-authorized offer, the wallet must be registered as HAIP asks (wallet attestation authentication, pushed authorization requests, DPoP-bound tokens). |
+| `eudi` | `haip`, plus a key attestation on every credential request, and a status list entry on every credential whatever its validity. Issuance is refused while status lists are off, as such a credential could not be revoked. |
+
+The profile can also be picked when the configuration is created, on the **Type** step of the wizard. The profile applies when the wallet asks for the credential. What belongs to the whole server stays deployment-wide: the signing certificate chain checks, the encryption of credential requests and responses (`credential_encryption`) and the offer link scheme. The `eudi` requirements here are those this server can enforce on its own; they are not a certification against any national or European scheme.
+
+### Wallet Display and Languages
+
+The name and description of a configuration are shown in the wallet in the display locale. Translations add the same texts in further languages; the logo and colors are shared by every language.
+
+| Field | Description |
+|---|---|
+| `display.locale` | BCP 47 language tag of the name, description and default claim display names, for example `en-US`. |
+| `display.logoUri`, `display.logoAltText` | An `https` image shown as the credential logo, and its alternative text. |
+| `display.backgroundColor`, `display.textColor` | Card colors in CSS hexadecimal notation (`#RGB`, `#RGBA`, `#RRGGBB` or `#RRGGBBAA`). |
+| `display.backgroundImageUri` | An `https` image shown behind the card. |
+| `display.localizations` | Up to 64 translations, each with a `locale`, a `name` and an optional `description`. Locales must be distinct and differ from `display.locale`. |
+| `claims[].localizedDisplayNames` | The claim display name per locale, for example `{"fr-FR": "Prénom"}`. |
+
+Any BCP 47 tag is accepted, including scripts and regions such as `zh-Hant-TW` or `sr-Latn`. Locales are compared case-insensitively. A configuration that breaks these rules is rejected with `VCI-2018`.
+
+```yaml
+display:
+  locale: en-US
+  logoUri: https://issuer.example.com/pid.png
+  logoAltText: Digital identity logo
+  backgroundColor: "#12107c"
+  textColor: "#FFFFFF"
+  localizations:
+    - locale: fr-FR
+      name: Identité numérique
+claims:
+  - attribute: given_name
+    displayName: First name
+    localizedDisplayNames:
+      fr-FR: Prénom
+```
 
 ### Credential Configurations in Projects
 
@@ -73,15 +126,39 @@ Configure the issuer engine under the `openid4vci:` key in `deployment.yaml`. Al
 
 | Key | Default | Description |
 |---|---|---|
-| `signing_key_id` | `ecdsa-key` | Key used to sign issued SD-JWT VCs. Must be certificate-backed (`x5c` required). Omitting this key disables the issuer engine entirely. |
+| `signing_key_id` | `ecdsa-key` | Key used to sign issued credentials. Must be certificate-backed (`x5c` required). Omitting this key disables the issuer engine entirely. |
 | `credential_issuer` | server URL | The `credential_issuer` identifier in the metadata document. |
 | `base_url` | server URL | Base URL for endpoint URLs advertised in metadata. |
 | `authorization_servers` | `[server URL]` | Authorization server list advertised in metadata. |
 | `nonce_ttl_seconds` | `300` | How long a `c_nonce` is valid (seconds). |
 | `proof_max_age_seconds` | `300` | Maximum age of the holder proof JWT `iat` claim. |
-| `credential_validity_seconds` | `2592000` | Lifetime of issued SD-JWT VCs (seconds; default is 30 days). |
+| `credential_validity_seconds` | `2592000` | Lifetime of issued credentials (seconds; default is 30 days). |
 | `batch_size` | `5` | Maximum number of proofs per credential request. Values above `1` enable batch issuance. |
-| `enforce_scope` | `false` | When `true`, the access token must carry a scope matching the `credential_configuration_id`. |
+| `enforce_scope` | `false` | When `true`, the access token must carry a scope matching the `credential_configuration_id`. Always applied to tokens from a pre-authorized code. |
+| `haip_strict` | `false` | When `true`, the issuer enforces the High Assurance Interoperability Profile 1.0 for the wallets it serves. The credential endpoint accepts only DPoP-bound access tokens (a pre-authorized token included). A token from the authorization code flow is accepted only when its wallet application authenticates with a wallet attestation (`attest_jwt_client_auth`), requires pushed authorization requests and gets DPoP-bound access tokens; otherwise the request fails with `invalid_token`. Pre-authorized offers stay served, although HAIP does not define them. The server also holds its signing certificate to the [x5c rules](#signing-certificate-chain): it refuses to start when the certificate is self-signed or does not name the credential issuer, and leaves the trust anchor out of the chain. |
+| `credential_encryption` | `disabled` | Whether the credential endpoint takes encrypted requests and returns encrypted responses, as [Credential Encryption](#credential-encryption) describes: `disabled`, `supported` (a wallet may ask for it) or `required`. HAIP 1.0 does not require it, but other profiles may. |
+| `encryption_key_id` | empty | Id of the P-256 key in `crypto.keys` that wallets encrypt credential requests to. Required unless `credential_encryption` is `disabled`, and it must not be the signing key. |
+| `offer_uri_scheme` | `openid-credential-offer` | URI scheme of the credential offer links: `openid-credential-offer`, or `haip-vci`, the scheme HAIP 1.0 names (section 4.2). A wallet opens the link only if it registered the scheme, and HAIP leaves that to the wallet (MAY), so the default stays the standard one. |
+| `oauth.dpop.nonce_required` | `false` | OAuth setting, not under `openid4vci`. When `true`, the token, pushed authorization request and credential endpoints require a server-provided nonce in the DPoP proof (RFC 9449 sections 8 and 9). A proof without a valid nonce is refused with `use_dpop_nonce` (HTTP 400 at the token and PAR endpoints, 401 with `WWW-Authenticate: DPoP error="use_dpop_nonce"` at the credential endpoint) and a `DPoP-Nonce` header holding the nonce to retry with. The userinfo endpoint does not ask for a nonce. HAIP 1.0 has wallets handle this challenge, so turn it on with `haip_strict`. |
+| `oauth.dpop.nonce_ttl` | `300` | How long, in seconds, an issued DPoP nonce is accepted. One nonce is handed out for half of this time, then replaced. |
+| `pre_authorized_code.code_ttl_seconds` | `300` | Lifetime of a pre-authorized code and of its credential offer (seconds). |
+| `pre_authorized_code.anonymous_client_id` | `""` | Client ID of the wallet application that redeems pre-authorized codes sent without a `client_id` (OpenID4VCI 1.0 section 6.1). Empty requires a `client_id`. When set, the authorization server metadata advertises `pre-authorized_grant_anonymous_access_supported`. |
+| `pre_authorized_code.tx_code_max_attempts` | `3` | Wrong transaction codes after which a pre-authorized code is withdrawn. |
+| `pre_authorized_code.tx_code_required` | `true` | Give every pre-authorized offer a transaction code (PIN), even when the issuer backend asks none. Set it to `false` only when the offer link reaches nobody but the user. |
+| `pre_authorized_code.tx_code_length` | `6` | Length of the transaction code the server generates when the backend sets no length (4 to 12). |
+| `pre_authorized_code.tx_code_delivery.channel` | `response` | How the user receives the transaction code: `response` (returned to the backend), `sms` or `email` (sent by the server). See [Send the PIN by SMS or email](#send-the-pin-by-sms-or-email). |
+| `pre_authorized_code.tx_code_delivery.sms` | | `sender_id` (an SMS provider connection), `user_attribute` (default `mobile_number`), `template_handle` (default `wallet-tx-code`; empty sends a built-in English text). |
+| `pre_authorized_code.tx_code_delivery.email` | | `sender_id` (an email provider connection), `user_attribute` (default `email`), `template_handle` (default `wallet-tx-code`; empty sends a built-in English text). |
+| `pre_authorized_code.tx_code_delivery.require_verified_recipient` | `false` | Send the code only to a phone number or email address the user verified. |
+| `key_attestation.trusted_certificates` | `[]` | Wallet provider certificates (PEM, or base64 DER) key attestations must chain to. Empty uses `oauth.client_assertion.attestation.trusted_certificates`. While no wallet provider is trusted, key attestations are refused. |
+| `key_attestation.required_for` | `[]` | Credential configuration handles whose issuance requires a key attestation; `"*"` requires one for every configuration. |
+| `key_attestation.key_storage` | `[]` | When set, the key attestation must claim one of these `key_storage` levels, such as `iso_18045_high`. |
+| `key_attestation.user_authentication` | `[]` | When set, the key attestation must claim one of these `user_authentication` levels. |
+| `key_attestation.max_age_seconds` | `0` | When set, the maximum age of a key attestation's `iat`. |
+| `status_list.enabled` | `false` | Issue credentials with a [status](#credential-status) (IETF Token Status List) and publish their status lists. Needs the `ISSUED_CREDENTIAL` table of the runtime persistent database. |
+| `status_list.list_size` | `131072` | Positions per status list, from 1024 to 16777216. A larger list hides a credential among more others. |
+| `status_list.ttl_seconds` | `300` | How long verifiers may cache a status list, and how long the issuer reuses its signed list. |
+| `status_list.min_validity_seconds` | `86400` | Credentials valid for less carry no status: they expire before revocation matters, as the ARF (EUDI Wallet Architecture and Reference Framework) allows for attestations valid 24 hours or less. |
 
 ## Issuer Metadata
 
@@ -103,15 +180,49 @@ Configure the issuer engine under the `openid4vci:` key in `deployment.yaml`. Al
       "proof_types_supported": {
         "jwt": { "proof_signing_alg_values_supported": ["ES256"] }
       },
-      "display": [{ "name": "Example PID" }],
-      "claims": [
-        { "path": ["given_name"], "display": [{ "name": "First Name" }] },
-        { "path": ["birthdate"] }
-      ]
+      "credential_metadata": {
+        "display": [
+          { "name": "Example PID", "locale": "en-US", "background_color": "#12107c", "text_color": "#FFFFFF" },
+          { "name": "PID exemple", "locale": "fr-FR", "background_color": "#12107c", "text_color": "#FFFFFF" }
+        ],
+        "claims": [
+          {
+            "path": ["given_name"],
+            "display": [
+              { "name": "First Name", "locale": "en-US" },
+              { "name": "Prénom", "locale": "fr-FR" }
+            ]
+          },
+          { "path": ["birthdate"] }
+        ]
+      }
     }
   }
 }
 ```
+
+### Issuer Registration Certificate
+
+An attestation or PID provider publishes its registration certificate, which lists the attestation types it is registered to issue, in its issuer metadata. Set it as `registrationCertificates.issuerCertificate` in the VC settings, or as `openid4vci.registration_certificate` in `deployment.yaml`, which the VC settings start from: the metadata then carries it by value as `registration_certificate` (the parameter name awaits ETSI TS 119 472-3). Saving a certificate that fails a check (signature, validity, `sub` against the `organizationIdentifier` of the issuer's signing certificate, or an entitlement other than `PID_Provider`, `QEAA_Provider`, `Non_Q_EAA_Provider` or `PUB_EAA_Provider`) is refused. A credential configuration the certificate does not list in `provides_attestations` is logged as a warning; issuance goes on. The server holds no registrar trust anchors, so the certificate's chain and status are left for the wallet to check. The metadata is the deployment's, so only the deployment's `issuerCertificate` is published, not one a project sets.
+
+### Signed Metadata
+
+A wallet that sends `Accept: application/jwt` gets the same metadata as a JWT with the `application/jwt` content type (OpenID4VCI 1.0 section 12.2.3). Every metadata parameter is a top-level claim, beside `sub` (the credential issuer identifier), `iat` and `exp` (one hour). The header has `typ: openid4vci-issuer-metadata+jwt`, the signing algorithm and the signing certificate chain in `x5c`, so a wallet that trusts the issuer's certificate can verify the metadata. A request without that `Accept` header gets JSON as before.
+
+### Credential Encryption
+
+With `credential_encryption` set to `supported` or `required`, the credential endpoint takes encrypted requests and returns encrypted responses on top of TLS (OpenID4VCI 1.0 sections 8.2 and 10). The metadata then publishes `credential_request_encryption`, with the public key wallets encrypt to (`kid`, `alg` `ECDH-ES`, `use` `enc`) and the supported `enc` values, and `credential_response_encryption`, with the supported `alg` and `enc` values. Both carry `encryption_required`, true in `required` mode. The `enc` values are `A128GCM` and `A256GCM`, the `alg` is `ECDH-ES` on P-256, and compression is not offered.
+
+A wallet encrypts the credential request as a compact JWE with media type `application/jwt`, addressed to the published key. To get an encrypted response it adds `credential_response_encryption` to the request, with a P-256 public `jwk` (its `alg` must be present and `ECDH-ES`) and an `enc`. The response is then a JWE with media type `application/jwt`, encrypted to that key, with the `kid` of the `jwk` in its header. Errors are never encrypted.
+
+| Request | `supported` | `required` |
+| --- | --- | --- |
+| Not encrypted, no response encryption asked | Served as JSON. | Refused with `invalid_encryption_parameters`. |
+| Encrypted, no response encryption asked | Served as JSON. | Refused with `invalid_encryption_parameters`. |
+| Encrypted, response encryption asked | Response encrypted. | Response encrypted. |
+| Not encrypted, response encryption asked | Refused with `invalid_encryption_parameters`: the request must be encrypted so that the key cannot be substituted. | Refused. |
+
+The same refusal covers a request encrypted to another key or with an unsupported `alg` or `enc`, a response `jwk` that is private, not on P-256 or without `alg`, and a `zip`.
 
 ## Try It in <ProductName />
 
@@ -170,9 +281,212 @@ Response:
 
 For batch issuance, pass multiple proof JWTs in `proofs.jwt`: one SD-JWT VC is returned per proof.
 
+### Age Claims
+
+A credential configuration may list an age claim the user has no attribute for: `age_over_NN` (two digits, such as `age_over_18`), `age_in_years` or `age_birth_year`. The issuer derives it from the user's birth date, the `birth_date` attribute or else `birthdate` (`YYYY-MM-DD`), on the day of issuance. A user without a birth date gets no age claim.
+
+This issues the proof of age of the EU age verification profile without any personal data: an `mso_mdoc` configuration with the doctype `eu.europa.ec.av.1` and the single claim `age_over_18`, offered by authorization code or pre-authorized code. Keep its validity short (the profile suggests about 90 days), since a claim of `false` stays `false` until the credential is reissued. An age verification app that registers the `av://` scheme takes the offer's `credential_offer_uri` value with that scheme in place of `openid-credential-offer://`.
+
+## Pre-Authorized Code Offers
+
+With the pre-authorized code grant (OpenID4VCI 1.0 section 4.1.1), an issuer backend that has already identified the user, for example at a counter or in its own portal, creates an offer for that user. The wallet redeems the offer at the token endpoint without a login, optionally after the user types a transaction code sent through another channel.
+
+Offers are served while `urn:ietf:params:oauth:grant-type:pre-authorized_code` is in the allowed OAuth grant types.
+
+### Permission
+
+The caller needs the **Issue** action on the **Verifiable Credentials** resource (`org:vc:issue`, granted by `org`), and its token must name the user's organization unit in `ouId`. A user who does not exist and a user outside the caller's organization units return the same error, so the endpoint does not reveal users of other units.
+
+### Create an Offer
+
+```http
+POST /openid4vci/pre-authorized-offers
+Authorization: Bearer <access-token>
+Content-Type: application/json
+
+{
+  "credential_configuration_ids": ["example-pid"],
+  "user_id": "<user-id>",
+  "tx_code": { "length": 6, "input_mode": "numeric", "description": "Code sent by SMS" }
+}
+```
+
+| Field | Description |
+|---|---|
+| `credential_configuration_ids` | One to 16 credential configuration handles. Required. |
+| `user_id` | The user the credentials describe. Required. |
+| `client_id` | Optional. Binds the code to this wallet application. |
+| `tx_code` | Optional. Requests a transaction code: `length` 4 to 12 (default 6), `input_mode` `numeric` (default) or `text`, `description` up to 300 characters, `delivery` `response`, `sms` or `email` (default: the server setting). A `length` of 0 or none takes the VC setting `txCodeLength`. |
+
+Response (`201 Created`, `Cache-Control: no-store`):
+
+```json
+{
+  "credential_offer": {
+    "credential_issuer": "https://auth.example.com",
+    "credential_configuration_ids": ["example-pid"],
+    "grants": {
+      "urn:ietf:params:oauth:grant-type:pre-authorized_code": {
+        "pre-authorized_code": "<code>",
+        "tx_code": { "input_mode": "numeric", "length": 6, "description": "Code sent by SMS" }
+      }
+    }
+  },
+  "credential_offer_uri": "openid-credential-offer://?credential_offer_uri=https%3A%2F%2Fauth.example.com%2Fopenid4vci%2Fcredential-offer%2Fabc123",
+  "tx_code": "482915",
+  "expires_in": 300
+}
+```
+
+Show `credential_offer_uri` to the user as a QR code or link, and send `tx_code` through another channel. The transaction code is returned once and not stored, only its digest is. The credential configurations of one offer must belong to the same project, whose VC settings apply to the offer.
+
+### Send the PIN by SMS or Email
+
+OpenID4VCI recommends sending the transaction code through another channel than the offer: someone who sees or intercepts the QR code then cannot redeem it. The server can send the code itself, by SMS or email, to the address in the user's profile:
+
+1. Add an SMS or email provider under **Connections**.
+2. In **Verifiable Credential Settings → Pre-authorized offers and PIN** (project page of the control plane), choose it as the sender of the channel and, to send every PIN that way, choose the channel under **How the user receives the PIN**.
+
+A code the server sends is never returned to the backend: the response carries `tx_code_delivery` instead of `tx_code`, and the offer's `tx_code.description` tells the user where to look, unless the backend gave one.
+
+```json
+{
+  "credential_offer_uri": "openid-credential-offer://?credential_offer_uri=...",
+  "tx_code_delivery": { "channel": "sms", "destination": "+47••••••12" },
+  "expires_in": 300
+}
+```
+
+- **Always require a PIN** on: every offer has a code. Off: each offer decides with `tx_code`.
+- With the channel set to `sms` or `email`, an offer may ask for the other configured channel with `tx_code.delivery`, never for `response`. With `response`, an offer may still ask for `sms` or `email`.
+- The recipient is read from the user attribute of the channel (`mobile_number`, `email` by default), never from the request. A user without one is refused: there is no fallback to the response. **Send only to a verified phone number or email address** also refuses an unverified one.
+- The code is sent before the offer is stored: when sending fails, no offer is created.
+- A notification template of the channel gives the message text. It receives `{{ctx(code)}}`, `{{ctx(expiresInMinutes)}}` and `{{ctx(credentialIssuer)}}`. The default resources provide the SMS and email templates **Wallet Credential Offer Code** (handle `wallet-tx-code`), the default of both channels: change their text under **Notification templates**, or translate their `walletTxCode.*` keys. With no template, or when the default one is removed, the server sends a short English text.
+
+### Security
+
+- The code is 256 random bits, single use, and expires after `code_ttl_seconds`. The code store keeps only its SHA-256 digest. The offer served by reference at `credential_offer_uri` carries the code, so it is removed when the code is redeemed at the token endpoint, withdrawn (too many wrong transaction codes, or presented by another client), or expires. After a wrong transaction code the user can read the offer again.
+- Redeeming a code withdraws it at once, so two parallel requests cannot both obtain a token. A wrong transaction code puts it back until `tx_code_max_attempts` wrong codes have been tried.
+- A code bound to a `client_id` and presented by another client is withdrawn.
+- Anyone who holds the offer link can redeem an offer without a transaction code, so request a `tx_code` unless the link reaches only the user, for example on a screen in front of them.
+- Every attempt to create an offer writes a `credential_offer.create` audit event with the caller, the outcome and, when the offer is created, the user and the credential configurations. It never records the code, the transaction code or the offer id. Redeeming the code writes the usual `token.issue` event.
+
+## Wallet and Key Attestation
+
+EUDI wallets prove two things with attestations their wallet provider signs, as the ARF and the OpenID4VC High Assurance Interoperability Profile (HAIP) 1.0 require:
+
+- **Wallet attestation**, at the authorization server (OAuth 2.0 Attestation-Based Client Authentication): the wallet instance authenticates as its client with an `OAuth-Client-Attestation` header, a JWT naming the client and carrying the instance key, and an `OAuth-Client-Attestation-PoP` header signed with that key for this server. Register the wallet's client with the `attest_jwt_client_auth` token endpoint authentication method, and list the wallet provider certificates under `oauth.client_assertion.attestation.trusted_certificates`. A client attestation without `x5c` is verified with the key of the same `kid` in the client's JWKS. Each proof of possession is used once and may be at most `oauth.client_assertion.attestation.max_pop_age` seconds old (default 300). A client registered with `none` keeps working when its wallet sends an attestation anyway.
+- **Key attestation**, at the issuer (OpenID4VCI 1.0 Appendix D): the wallet shows that the holder keys sit in certified secure hardware, either in the `key_attestation` header of a `jwt` proof, signed with one of the attested keys, or as an `attestation` proof carrying the `c_nonce`. One key attestation covers every key it lists, so the issuer issues one credential per attested key, within `batch_size`.
+
+```yaml
+oauth:
+  client_assertion:
+    attestation:
+      trusted_certificates:
+        - |
+          -----BEGIN CERTIFICATE-----
+          ...wallet provider CA...
+          -----END CERTIFICATE-----
+openid4vci:
+  key_attestation:
+    required_for: ["eudi-pid", "eudi-pid-mdoc"]
+    key_storage: ["iso_18045_high"]
+```
+
+The issuer metadata advertises the `attestation` proof type while a wallet provider is trusted, and `key_attestations_required` for the configurations that require one. The authorization server metadata lists `attest_jwt_client_auth` and the attestation signing algorithms (`ES256`).
+
+To trust a national wallet, obtain its wallet provider's root certificate from the wallet provider or the member state's trusted list.
+
+## Credential Status
+
+While `openid4vci.status_list.enabled` is on, every credential valid for at least `min_validity_seconds` references a position in a [Token Status List](https://datatracker.ietf.org/doc/draft-ietf-oauth-status-list/), drawn at random so positions do not reveal issuance order. An SD-JWT VC carries it in its `status` claim, and an mdoc in the `status` entry of its MSO:
+
+```json
+"status": {"status_list": {"idx": 65334, "uri": "https://issuer.example/openid4vci/status-lists/1"}}
+```
+
+The list is served publicly at `GET /openid4vci/status-lists/{id}` as an `application/statuslist+jwt` token, signed with the issuer key and its `x5c` chain, or as an `application/statuslist+cwt` token (a COSE_Sign1 with the `x5chain` and the `x5t` thumbprint of the signing certificate) when the verifier asks for it with `Accept`. ISO/IEC 18013-5 requires the CWT form for the status of an mdoc, and a wallet such as Paradym refuses an mdoc whose status list is served only as a JWT. The list holds two bits per credential: `0` valid, `1` revoked, `2` suspended. Verifiers download the whole list, so the issuer does not learn which credential is checked.
+
+An issuer backend with the `org:vc:issue` permission in the user's organization unit manages the statuses. While status lists are off, these endpoints return `404`:
+
+```bash
+curl -X GET "https://localhost:8090/openid4vci/issued-credentials?user_id=<user-id>" \
+  -H "Authorization: Bearer <token>"
+
+curl -X PATCH https://localhost:8090/openid4vci/issued-credentials/<id> \
+  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"status": "invalid"}'
+```
+
+`invalid` revokes a credential for good; `suspended` suspends it until it is set back to `valid`. The change is published at once, and verifiers see it when their cached copy expires, within `ttl_seconds`. Each change is recorded as the audit event `issued_credential.status.update`.
+
+## VC Settings
+
+The wallet providers, key attestation, transaction code and status list settings above can also change without a restart, through the server configuration section `openid4vc` (`GET /server-config/openid4vc`) and the control plane console page **Verifiable Credentials → Verifiable Credential Settings** of a project. Each block set there (`walletProviders`, `keyAttestation`, `preAuthorizedCode`, `statusList`, `registrationCertificates`, `conformance`) replaces the matching deployment block whole; a block left out keeps `deployment.yaml`. A control plane deploys only the blocks set on it, so each data plane keeps its own `deployment.yaml` for the others; the control plane's console starts from the control plane's `deployment.yaml`, so give it the same defaults as its data planes. On a data plane the section is read-only through the API: no token writes it, whatever its permissions, and it comes from the control plane deployment, an import with the management API key, or a declarative resource:
+
+```yaml
+resource_type: server_config
+name: openid4vc
+value:
+  preAuthorizedCode:
+    codeTtlSeconds: 300
+    txCodeRequired: true
+    txCodeLength: 6
+    txCodeMaxAttempts: 3
+    txCodeDelivery:
+      channel: sms
+      sms: {senderId: <SMS provider connection id>, userAttribute: mobile_number, templateHandle: wallet-tx-code}
+      email: {senderId: "", userAttribute: email, templateHandle: wallet-tx-code}
+      requireVerifiedRecipient: false
+```
+
+The `registrationCertificates` block holds the `issuerCertificate`, the issuer's own registration certificate (see [Issuer Registration Certificate](#issuer-registration-certificate)).
+
+Status lists are turned on in `deployment.yaml` only (`status_list.enabled`); the section may tune their cache lifetimes. When they are on, the same page lists a user's issued credentials and revokes, suspends or reinstates them.
+
+### VC Settings per Project
+
+A project can lay its own VC settings over the deployment's with an `openid4vc_settings` resource (`/openid4vc-settings` API). A project has at most one settings record. The rule is the same as for the server configuration section, one level up:
+
+- a block the settings record sets (`walletProviders`, `keyAttestation`, `preAuthorizedCode`, `registrationCertificates`, `conformance`) replaces the deployment's block whole for that project. A field the block leaves out takes its default, not the deployment's value: a `preAuthorizedCode` block with only `codeTtlSeconds` no longer requires a transaction code, so set every field you rely on;
+- a block the settings record leaves out follows the deployment, including later changes to it;
+- `statusList` is deployment-wide and cannot be set in a settings record;
+- a project's wallet providers are trusted only for that project's credentials and wallet clients. Another project, and anything in no project, keeps the deployment's list.
+
+A request takes the settings of the project its credential configuration or wallet client belongs to. Settings are validated as the `openid4vc` section is, and unknown fields are refused. A data plane takes settings records from its control plane deploy, from an import, or from a declarative resource file (directory `openid4vc_settings`):
+
+```yaml
+resource_type: openid4vc_settings
+id: 0198c3f0-5b7e-7c4a-9a6e-1f2d3c4b5a69
+projectId: <project id>
+settings:
+  walletProviders:
+    trustedCertificates:
+      - MIIB...   # PEM or base64 DER of the wallet provider's certificate
+  preAuthorizedCode:
+    codeTtlSeconds: 300
+    txCodeRequired: true
+    txCodeLength: 6
+```
+
+Creating, changing and deleting a settings record is recorded as the audit events `openid4vc_settings.create`, `openid4vc_settings.update` and `openid4vc_settings.delete`. A project with a settings record cannot be deleted until the record is.
+
+## Signing certificate chain
+
+Credentials, status list tokens and the issuer's other signed objects carry the signing certificate chain in `x5c` (SD-JWT VC) or `x5chain` (mdoc): the signing certificate first, then its intermediates. HAIP 1.0 leaves the trust anchor out of the chain.
+
+A wallet that validates an SD-JWT VC signed with an `x5c` header also expects the signing certificate to name the credential issuer, through a `dNSName` subject alternative name covering the host of the issuer identifier or a `uniformResourceIdentifier` equal to it. Paradym enforces it and refuses the credential otherwise.
+
+| Check | Lenient (default) | With `haip_strict` |
+| --- | --- | --- |
+| Chain ends with its trust anchor | Published as it is, a warning is logged at start. | The trust anchor is left out. |
+| Signing certificate is self-signed | A warning is logged at start. | The server refuses to start. |
+| Signing certificate does not name the credential issuer | A warning is logged at start. | The server refuses to start. |
+| mdoc signing certificate has no country (`C`) in its subject | A warning is logged at start. | A warning is logged at start. |
+
 ## Related Guides
 
-- [OpenID for Verifiable Presentations](../openid4vp), verify a previously issued SD-JWT VC at a relying party
+- [OpenID for Verifiable Presentations](../openid4vp), verify a previously issued credential at a relying party
 - [DPoP](../../oauth-oidc/dpop), bind access tokens to a wallet key to prevent token theft
 - [Authorization Code](../../oauth-oidc/authorization-code), the underlying grant used in the issuance flow
 - [JWKS](../../oauth-oidc/jwks), public keys used by wallets to verify the issued credential signature

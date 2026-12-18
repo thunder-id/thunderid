@@ -222,6 +222,10 @@ func (s *importService) deleterFor(resourceType string) deleteFunc {
 		if s.notifTemplateService != nil {
 			return s.deleteNotificationTemplate
 		}
+	case resourceTypeOpenID4VCSettings:
+		if s.openID4VCSettingsService != nil {
+			return s.openID4VCSettingsService.DeleteSettings
+		}
 	}
 	return nil
 }

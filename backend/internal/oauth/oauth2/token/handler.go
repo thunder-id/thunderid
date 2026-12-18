@@ -109,6 +109,8 @@ func (th *tokenHandler) HandleTokenRequest(w http.ResponseWriter, r *http.Reques
 		Audiences:            r.Form[constants.RequestParamAudience],
 		AuthReqID:            r.FormValue(constants.RequestParamAuthReqID),
 		DeviceCode:           r.FormValue(constants.RequestParamDeviceCode),
+		PreAuthorizedCode:    r.FormValue(constants.RequestParamPreAuthorizedCode),
+		TxCode:               r.FormValue(constants.RequestParamTxCode),
 		Assertion:            r.FormValue(constants.RequestParamAssertion),
 		AuthorizationDetails: r.FormValue(constants.RequestParamAuthorizationDetails),
 	}
@@ -143,7 +145,11 @@ func (th *tokenHandler) HandleTokenRequest(w http.ResponseWriter, r *http.Reques
 				logger.Debug(ctx, "DPoP proof rejected", log.String("error", description))
 				description = "Invalid DPoP proof"
 			}
-			utils.WriteJSONError(r.Context(), w, tokenError.Error, description, statusCode, nil)
+			var respHeaders []map[string]string
+			if tokenError.DPoPNonce != "" {
+				respHeaders = []map[string]string{{constants.HeaderDPoPNonce: tokenError.DPoPNonce}}
+			}
+			utils.WriteJSONError(r.Context(), w, tokenError.Error, description, statusCode, respHeaders)
 		} else {
 			utils.WriteJSONError(r.Context(), w, constants.ErrorServerError, "Something went wrong",
 				http.StatusInternalServerError, nil)

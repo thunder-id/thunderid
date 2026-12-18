@@ -168,7 +168,23 @@ func (s *DataPlanePermissionsTestSuite) TestCatalogIsTheOrgTree() {
 		"org:agenttype", "org:agenttype:view", "org:agenttype:create", "org:agenttype:update",
 		"org:agenttype:delete",
 		"org:session", "org:session:view", "org:session:delete",
+		"org:vc", "org:vc:issue",
 	}, p.Catalog)
+}
+
+// Only the Data Plane issues credentials. Creating a pre-authorized offer takes the issue permission under org,
+// which the org root permission covers, so an issuer backend can hold it alone.
+func (s *DataPlanePermissionsTestSuite) TestCredentialIssuePermissionIsUnderOrg() {
+	s.Equal("org:vc:issue", GetSystemPermissions().VCIssue)
+	s.Equal("org:vc:issue", ResolveActionPermission(ActionIssueVC))
+	s.True(HasSufficientSystemPermission([]string{"org"}, "org:vc:issue"))
+
+	svc, err := newSecurityService(nil, nil, []string{}, apiPermissionEntries)
+	s.Require().NoError(err)
+	s.Equal("org:vc:issue", svc.getRequiredPermissionForAPI(http.MethodPost, "/openid4vci/pre-authorized-offers"))
+	s.Equal("org", svc.getRequiredPermissionForAPI(http.MethodPost, "/openid4vci/credential-configurations"))
+	s.Equal("org:vc:issue", svc.getRequiredPermissionForAPI(http.MethodGet, "/openid4vci/issued-credentials"))
+	s.Equal("org:vc:issue", svc.getRequiredPermissionForAPI(http.MethodPatch, "/openid4vci/issued-credentials/abc"))
 }
 
 func (s *DataPlanePermissionsTestSuite) TestRouteTable() {

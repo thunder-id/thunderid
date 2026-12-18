@@ -47,6 +47,66 @@ func (_m *VerifierInterfaceMock) EXPECT() *VerifierInterfaceMock_Expecter {
 	return &VerifierInterfaceMock_Expecter{mock: &_m.Mock}
 }
 
+// IssueNonce provides a mock function for the type VerifierInterfaceMock
+func (_mock *VerifierInterfaceMock) IssueNonce(ctx context.Context) (string, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for IssueNonce")
+	}
+
+	var r0 string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (string, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) string); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// VerifierInterfaceMock_IssueNonce_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'IssueNonce'
+type VerifierInterfaceMock_IssueNonce_Call struct {
+	*mock.Call
+}
+
+// IssueNonce is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *VerifierInterfaceMock_Expecter) IssueNonce(ctx any) *VerifierInterfaceMock_IssueNonce_Call {
+	return &VerifierInterfaceMock_IssueNonce_Call{Call: _e.mock.On("IssueNonce", ctx)}
+}
+
+func (_c *VerifierInterfaceMock_IssueNonce_Call) Run(run func(ctx context.Context)) *VerifierInterfaceMock_IssueNonce_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *VerifierInterfaceMock_IssueNonce_Call) Return(s string, err error) *VerifierInterfaceMock_IssueNonce_Call {
+	_c.Call.Return(s, err)
+	return _c
+}
+
+func (_c *VerifierInterfaceMock_IssueNonce_Call) RunAndReturn(run func(ctx context.Context) (string, error)) *VerifierInterfaceMock_IssueNonce_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Verify provides a mock function for the type VerifierInterfaceMock
 func (_mock *VerifierInterfaceMock) Verify(ctx context.Context, params dpop.VerifyParams) (*dpop.ProofResult, error) {
 	ret := _mock.Called(ctx, params)

@@ -1493,6 +1493,7 @@ func UsesClientSecret(c *providers.OAuthConfigWithSecret) bool {
 func AuthMethodUsesClientSecret(publicClient bool, method providers.TokenEndpointAuthMethod) bool {
 	return !publicClient &&
 		method != providers.TokenEndpointAuthMethodPrivateKeyJWT &&
+		method != providers.TokenEndpointAuthMethodAttestJWTClientAuth &&
 		method != providers.TokenEndpointAuthMethodNone
 }
 
@@ -1511,6 +1512,12 @@ func validateTokenEndpointAuthMethod(p *providers.OAuthProfile, hasClientSecret 
 		}
 		if hasClientSecret {
 			return ErrOAuthPrivateKeyJWTCannotHaveClientSecret
+		}
+	case providers.TokenEndpointAuthMethodAttestJWTClientAuth:
+		// The wallet provider vouches for the client; a certificate, when set, lists the wallet provider's
+		// keys for attestations without x5c.
+		if hasClientSecret || p.PublicClient {
+			return ErrOAuthAttestationCannotHaveClientSecret
 		}
 	case providers.TokenEndpointAuthMethodClientSecretBasic, providers.TokenEndpointAuthMethodClientSecretPost:
 		// A certificate is allowed: it carries the client's public key for token encryption

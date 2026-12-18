@@ -6,6 +6,7 @@ package openid4vci
 
 import (
 	"context"
+	"time"
 
 	mock "github.com/stretchr/testify/mock"
 )
@@ -44,6 +45,74 @@ type OpenID4VCIServiceInterfaceMock_Expecter struct {
 
 func (_m *OpenID4VCIServiceInterfaceMock) EXPECT() *OpenID4VCIServiceInterfaceMock_Expecter {
 	return &OpenID4VCIServiceInterfaceMock_Expecter{mock: &_m.Mock}
+}
+
+// CreatePreAuthorizedOffer provides a mock function for the type OpenID4VCIServiceInterfaceMock
+func (_mock *OpenID4VCIServiceInterfaceMock) CreatePreAuthorizedOffer(ctx context.Context, req PreAuthorizedOfferRequest) (*PreAuthorizedOfferResponse, error) {
+	ret := _mock.Called(ctx, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreatePreAuthorizedOffer")
+	}
+
+	var r0 *PreAuthorizedOfferResponse
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, PreAuthorizedOfferRequest) (*PreAuthorizedOfferResponse, error)); ok {
+		return returnFunc(ctx, req)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, PreAuthorizedOfferRequest) *PreAuthorizedOfferResponse); ok {
+		r0 = returnFunc(ctx, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*PreAuthorizedOfferResponse)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, PreAuthorizedOfferRequest) error); ok {
+		r1 = returnFunc(ctx, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreatePreAuthorizedOffer'
+type OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call struct {
+	*mock.Call
+}
+
+// CreatePreAuthorizedOffer is a helper method to define mock.On call
+//   - ctx context.Context
+//   - req PreAuthorizedOfferRequest
+func (_e *OpenID4VCIServiceInterfaceMock_Expecter) CreatePreAuthorizedOffer(ctx any, req any) *OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call {
+	return &OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call{Call: _e.mock.On("CreatePreAuthorizedOffer", ctx, req)}
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call) Run(run func(ctx context.Context, req PreAuthorizedOfferRequest)) *OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 PreAuthorizedOfferRequest
+		if args[1] != nil {
+			arg1 = args[1].(PreAuthorizedOfferRequest)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call) Return(preAuthorizedOfferResponse *PreAuthorizedOfferResponse, err error) *OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call {
+	_c.Call.Return(preAuthorizedOfferResponse, err)
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call) RunAndReturn(run func(ctx context.Context, req PreAuthorizedOfferRequest) (*PreAuthorizedOfferResponse, error)) *OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call {
+	_c.Call.Return(run)
+	return _c
 }
 
 // GenerateCredentialOffer provides a mock function for the type OpenID4VCIServiceInterfaceMock
@@ -371,6 +440,508 @@ func (_c *OpenID4VCIServiceInterfaceMock_IssueCredential_Call) Return(credential
 }
 
 func (_c *OpenID4VCIServiceInterfaceMock_IssueCredential_Call) RunAndReturn(run func(ctx context.Context, accessToken string, body []byte) (*CredentialResponse, error)) *OpenID4VCIServiceInterfaceMock_IssueCredential_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListIssuedCredentials provides a mock function for the type OpenID4VCIServiceInterfaceMock
+func (_mock *OpenID4VCIServiceInterfaceMock) ListIssuedCredentials(ctx context.Context, userID string) ([]IssuedCredentialStatus, error) {
+	ret := _mock.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListIssuedCredentials")
+	}
+
+	var r0 []IssuedCredentialStatus
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]IssuedCredentialStatus, error)); ok {
+		return returnFunc(ctx, userID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []IssuedCredentialStatus); ok {
+		r0 = returnFunc(ctx, userID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]IssuedCredentialStatus)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// OpenID4VCIServiceInterfaceMock_ListIssuedCredentials_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListIssuedCredentials'
+type OpenID4VCIServiceInterfaceMock_ListIssuedCredentials_Call struct {
+	*mock.Call
+}
+
+// ListIssuedCredentials is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+func (_e *OpenID4VCIServiceInterfaceMock_Expecter) ListIssuedCredentials(ctx any, userID any) *OpenID4VCIServiceInterfaceMock_ListIssuedCredentials_Call {
+	return &OpenID4VCIServiceInterfaceMock_ListIssuedCredentials_Call{Call: _e.mock.On("ListIssuedCredentials", ctx, userID)}
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_ListIssuedCredentials_Call) Run(run func(ctx context.Context, userID string)) *OpenID4VCIServiceInterfaceMock_ListIssuedCredentials_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_ListIssuedCredentials_Call) Return(issuedCredentialStatuss []IssuedCredentialStatus, err error) *OpenID4VCIServiceInterfaceMock_ListIssuedCredentials_Call {
+	_c.Call.Return(issuedCredentialStatuss, err)
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_ListIssuedCredentials_Call) RunAndReturn(run func(ctx context.Context, userID string) ([]IssuedCredentialStatus, error)) *OpenID4VCIServiceInterfaceMock_ListIssuedCredentials_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// OpenCredentialRequest provides a mock function for the type OpenID4VCIServiceInterfaceMock
+func (_mock *OpenID4VCIServiceInterfaceMock) OpenCredentialRequest(ctx context.Context, body []byte, contentType string) ([]byte, *ResponseEncryption, error) {
+	ret := _mock.Called(ctx, body, contentType)
+
+	if len(ret) == 0 {
+		panic("no return value specified for OpenCredentialRequest")
+	}
+
+	var r0 []byte
+	var r1 *ResponseEncryption
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []byte, string) ([]byte, *ResponseEncryption, error)); ok {
+		return returnFunc(ctx, body, contentType)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []byte, string) []byte); ok {
+		r0 = returnFunc(ctx, body, contentType)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]byte)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []byte, string) *ResponseEncryption); ok {
+		r1 = returnFunc(ctx, body, contentType)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*ResponseEncryption)
+		}
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, []byte, string) error); ok {
+		r2 = returnFunc(ctx, body, contentType)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// OpenID4VCIServiceInterfaceMock_OpenCredentialRequest_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'OpenCredentialRequest'
+type OpenID4VCIServiceInterfaceMock_OpenCredentialRequest_Call struct {
+	*mock.Call
+}
+
+// OpenCredentialRequest is a helper method to define mock.On call
+//   - ctx context.Context
+//   - body []byte
+//   - contentType string
+func (_e *OpenID4VCIServiceInterfaceMock_Expecter) OpenCredentialRequest(ctx any, body any, contentType any) *OpenID4VCIServiceInterfaceMock_OpenCredentialRequest_Call {
+	return &OpenID4VCIServiceInterfaceMock_OpenCredentialRequest_Call{Call: _e.mock.On("OpenCredentialRequest", ctx, body, contentType)}
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_OpenCredentialRequest_Call) Run(run func(ctx context.Context, body []byte, contentType string)) *OpenID4VCIServiceInterfaceMock_OpenCredentialRequest_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []byte
+		if args[1] != nil {
+			arg1 = args[1].([]byte)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_OpenCredentialRequest_Call) Return(bytes []byte, responseEncryption *ResponseEncryption, err error) *OpenID4VCIServiceInterfaceMock_OpenCredentialRequest_Call {
+	_c.Call.Return(bytes, responseEncryption, err)
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_OpenCredentialRequest_Call) RunAndReturn(run func(ctx context.Context, body []byte, contentType string) ([]byte, *ResponseEncryption, error)) *OpenID4VCIServiceInterfaceMock_OpenCredentialRequest_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SealCredentialResponse provides a mock function for the type OpenID4VCIServiceInterfaceMock
+func (_mock *OpenID4VCIServiceInterfaceMock) SealCredentialResponse(ctx context.Context, response *CredentialResponse, to *ResponseEncryption) (string, error) {
+	ret := _mock.Called(ctx, response, to)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SealCredentialResponse")
+	}
+
+	var r0 string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *CredentialResponse, *ResponseEncryption) (string, error)); ok {
+		return returnFunc(ctx, response, to)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *CredentialResponse, *ResponseEncryption) string); ok {
+		r0 = returnFunc(ctx, response, to)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *CredentialResponse, *ResponseEncryption) error); ok {
+		r1 = returnFunc(ctx, response, to)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// OpenID4VCIServiceInterfaceMock_SealCredentialResponse_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SealCredentialResponse'
+type OpenID4VCIServiceInterfaceMock_SealCredentialResponse_Call struct {
+	*mock.Call
+}
+
+// SealCredentialResponse is a helper method to define mock.On call
+//   - ctx context.Context
+//   - response *CredentialResponse
+//   - to *ResponseEncryption
+func (_e *OpenID4VCIServiceInterfaceMock_Expecter) SealCredentialResponse(ctx any, response any, to any) *OpenID4VCIServiceInterfaceMock_SealCredentialResponse_Call {
+	return &OpenID4VCIServiceInterfaceMock_SealCredentialResponse_Call{Call: _e.mock.On("SealCredentialResponse", ctx, response, to)}
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_SealCredentialResponse_Call) Run(run func(ctx context.Context, response *CredentialResponse, to *ResponseEncryption)) *OpenID4VCIServiceInterfaceMock_SealCredentialResponse_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *CredentialResponse
+		if args[1] != nil {
+			arg1 = args[1].(*CredentialResponse)
+		}
+		var arg2 *ResponseEncryption
+		if args[2] != nil {
+			arg2 = args[2].(*ResponseEncryption)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_SealCredentialResponse_Call) Return(s string, err error) *OpenID4VCIServiceInterfaceMock_SealCredentialResponse_Call {
+	_c.Call.Return(s, err)
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_SealCredentialResponse_Call) RunAndReturn(run func(ctx context.Context, response *CredentialResponse, to *ResponseEncryption) (string, error)) *OpenID4VCIServiceInterfaceMock_SealCredentialResponse_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SetCredentialStatus provides a mock function for the type OpenID4VCIServiceInterfaceMock
+func (_mock *OpenID4VCIServiceInterfaceMock) SetCredentialStatus(ctx context.Context, id string, status string) (*IssuedCredentialStatus, error) {
+	ret := _mock.Called(ctx, id, status)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetCredentialStatus")
+	}
+
+	var r0 *IssuedCredentialStatus
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (*IssuedCredentialStatus, error)); ok {
+		return returnFunc(ctx, id, status)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *IssuedCredentialStatus); ok {
+		r0 = returnFunc(ctx, id, status)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*IssuedCredentialStatus)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, id, status)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// OpenID4VCIServiceInterfaceMock_SetCredentialStatus_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetCredentialStatus'
+type OpenID4VCIServiceInterfaceMock_SetCredentialStatus_Call struct {
+	*mock.Call
+}
+
+// SetCredentialStatus is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id string
+//   - status string
+func (_e *OpenID4VCIServiceInterfaceMock_Expecter) SetCredentialStatus(ctx any, id any, status any) *OpenID4VCIServiceInterfaceMock_SetCredentialStatus_Call {
+	return &OpenID4VCIServiceInterfaceMock_SetCredentialStatus_Call{Call: _e.mock.On("SetCredentialStatus", ctx, id, status)}
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_SetCredentialStatus_Call) Run(run func(ctx context.Context, id string, status string)) *OpenID4VCIServiceInterfaceMock_SetCredentialStatus_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_SetCredentialStatus_Call) Return(issuedCredentialStatus *IssuedCredentialStatus, err error) *OpenID4VCIServiceInterfaceMock_SetCredentialStatus_Call {
+	_c.Call.Return(issuedCredentialStatus, err)
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_SetCredentialStatus_Call) RunAndReturn(run func(ctx context.Context, id string, status string) (*IssuedCredentialStatus, error)) *OpenID4VCIServiceInterfaceMock_SetCredentialStatus_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SignedMetadata provides a mock function for the type OpenID4VCIServiceInterfaceMock
+func (_mock *OpenID4VCIServiceInterfaceMock) SignedMetadata(ctx context.Context) (string, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SignedMetadata")
+	}
+
+	var r0 string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (string, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) string); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// OpenID4VCIServiceInterfaceMock_SignedMetadata_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SignedMetadata'
+type OpenID4VCIServiceInterfaceMock_SignedMetadata_Call struct {
+	*mock.Call
+}
+
+// SignedMetadata is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *OpenID4VCIServiceInterfaceMock_Expecter) SignedMetadata(ctx any) *OpenID4VCIServiceInterfaceMock_SignedMetadata_Call {
+	return &OpenID4VCIServiceInterfaceMock_SignedMetadata_Call{Call: _e.mock.On("SignedMetadata", ctx)}
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_SignedMetadata_Call) Run(run func(ctx context.Context)) *OpenID4VCIServiceInterfaceMock_SignedMetadata_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_SignedMetadata_Call) Return(s string, err error) *OpenID4VCIServiceInterfaceMock_SignedMetadata_Call {
+	_c.Call.Return(s, err)
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_SignedMetadata_Call) RunAndReturn(run func(ctx context.Context) (string, error)) *OpenID4VCIServiceInterfaceMock_SignedMetadata_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// StatusListToken provides a mock function for the type OpenID4VCIServiceInterfaceMock
+func (_mock *OpenID4VCIServiceInterfaceMock) StatusListToken(ctx context.Context, listID string) (string, time.Duration, error) {
+	ret := _mock.Called(ctx, listID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for StatusListToken")
+	}
+
+	var r0 string
+	var r1 time.Duration
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (string, time.Duration, error)); ok {
+		return returnFunc(ctx, listID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) string); ok {
+		r0 = returnFunc(ctx, listID)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) time.Duration); ok {
+		r1 = returnFunc(ctx, listID)
+	} else {
+		r1 = ret.Get(1).(time.Duration)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string) error); ok {
+		r2 = returnFunc(ctx, listID)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// OpenID4VCIServiceInterfaceMock_StatusListToken_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'StatusListToken'
+type OpenID4VCIServiceInterfaceMock_StatusListToken_Call struct {
+	*mock.Call
+}
+
+// StatusListToken is a helper method to define mock.On call
+//   - ctx context.Context
+//   - listID string
+func (_e *OpenID4VCIServiceInterfaceMock_Expecter) StatusListToken(ctx any, listID any) *OpenID4VCIServiceInterfaceMock_StatusListToken_Call {
+	return &OpenID4VCIServiceInterfaceMock_StatusListToken_Call{Call: _e.mock.On("StatusListToken", ctx, listID)}
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_StatusListToken_Call) Run(run func(ctx context.Context, listID string)) *OpenID4VCIServiceInterfaceMock_StatusListToken_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_StatusListToken_Call) Return(s string, duration time.Duration, err error) *OpenID4VCIServiceInterfaceMock_StatusListToken_Call {
+	_c.Call.Return(s, duration, err)
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_StatusListToken_Call) RunAndReturn(run func(ctx context.Context, listID string) (string, time.Duration, error)) *OpenID4VCIServiceInterfaceMock_StatusListToken_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// StatusListTokenCWT provides a mock function for the type OpenID4VCIServiceInterfaceMock
+func (_mock *OpenID4VCIServiceInterfaceMock) StatusListTokenCWT(ctx context.Context, listID string) ([]byte, time.Duration, error) {
+	ret := _mock.Called(ctx, listID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for StatusListTokenCWT")
+	}
+
+	var r0 []byte
+	var r1 time.Duration
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]byte, time.Duration, error)); ok {
+		return returnFunc(ctx, listID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []byte); ok {
+		r0 = returnFunc(ctx, listID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]byte)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) time.Duration); ok {
+		r1 = returnFunc(ctx, listID)
+	} else {
+		r1 = ret.Get(1).(time.Duration)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string) error); ok {
+		r2 = returnFunc(ctx, listID)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// OpenID4VCIServiceInterfaceMock_StatusListTokenCWT_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'StatusListTokenCWT'
+type OpenID4VCIServiceInterfaceMock_StatusListTokenCWT_Call struct {
+	*mock.Call
+}
+
+// StatusListTokenCWT is a helper method to define mock.On call
+//   - ctx context.Context
+//   - listID string
+func (_e *OpenID4VCIServiceInterfaceMock_Expecter) StatusListTokenCWT(ctx any, listID any) *OpenID4VCIServiceInterfaceMock_StatusListTokenCWT_Call {
+	return &OpenID4VCIServiceInterfaceMock_StatusListTokenCWT_Call{Call: _e.mock.On("StatusListTokenCWT", ctx, listID)}
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_StatusListTokenCWT_Call) Run(run func(ctx context.Context, listID string)) *OpenID4VCIServiceInterfaceMock_StatusListTokenCWT_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_StatusListTokenCWT_Call) Return(bytes []byte, duration time.Duration, err error) *OpenID4VCIServiceInterfaceMock_StatusListTokenCWT_Call {
+	_c.Call.Return(bytes, duration, err)
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_StatusListTokenCWT_Call) RunAndReturn(run func(ctx context.Context, listID string) ([]byte, time.Duration, error)) *OpenID4VCIServiceInterfaceMock_StatusListTokenCWT_Call {
 	_c.Call.Return(run)
 	return _c
 }

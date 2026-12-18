@@ -36,6 +36,7 @@ const (
 	resourceTypeServerConfig            = managedresource.TypeServerConfig
 	resourceTypeGateway                 = managedresource.TypeGateway
 	resourceTypeNotificationTemplate    = managedresource.TypeNotificationTemplate
+	resourceTypeOpenID4VCSettings       = managedresource.TypeOpenID4VCSettings
 	resourceTypeUnknown                 = "unknown"
 )
 
@@ -125,6 +126,7 @@ func isKnownResourceType(resourceType string) bool {
 		resourceTypeServerConfig:            {},
 		resourceTypeGateway:                 {},
 		resourceTypeNotificationTemplate:    {},
+		resourceTypeOpenID4VCSettings:       {},
 	}
 
 	_, exists := knownTypes[resourceType]

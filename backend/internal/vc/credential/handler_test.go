@@ -318,6 +318,41 @@ func (s *ConfigurationHandlerTestSuite) TestSanitizeDisplayAllEmpty() {
 	s.Nil(sanitizeDisplay(&CredentialDisplay{Locale: " ", LogoURI: " "}))
 }
 
+func (s *ConfigurationHandlerTestSuite) TestSanitizeDisplayKeepsColorsAndTranslations() {
+	out := sanitizeDisplay(&CredentialDisplay{
+		Locale:             " en-US ",
+		LogoAltText:        " Crest ",
+		BackgroundColor:    " #0b2a4a ",
+		BackgroundImageURI: " https://example.com/bg.png ",
+		TextColor:          " #FFFFFF ",
+		Localizations:      []LocalizedDisplay{{Locale: " fr-FR ", Name: " Identité ", Description: " PID "}},
+	})
+	s.Require().NotNil(out)
+	s.Equal(CredentialDisplay{
+		Locale:             "en-US",
+		LogoAltText:        "Crest",
+		BackgroundColor:    "#0b2a4a",
+		BackgroundImageURI: "https://example.com/bg.png",
+		TextColor:          "#FFFFFF",
+		Localizations:      []LocalizedDisplay{{Locale: "fr-FR", Name: "Identité", Description: "PID"}},
+	}, *out)
+}
+
+func (s *ConfigurationHandlerTestSuite) TestSanitizeDisplayOnlyTranslations() {
+	out := sanitizeDisplay(&CredentialDisplay{Localizations: []LocalizedDisplay{{Locale: "fr-FR", Name: "Identité"}}})
+	s.Require().NotNil(out)
+	s.Len(out.Localizations, 1)
+}
+
+func (s *ConfigurationHandlerTestSuite) TestSanitizeClaimsKeepsTranslations() {
+	out := sanitizeClaims([]ClaimMapping{
+		{Name: "given_name", LocalizedDisplayNames: map[string]string{" fr-FR ": " Prénom "}},
+	})
+	s.Require().Len(out, 1)
+	s.Equal(map[string]string{"fr-FR": "Prénom"}, out[0].LocalizedDisplayNames)
+	s.Nil(sanitizeLocalizedNames(nil))
+}
+
 func (s *ConfigurationHandlerTestSuite) TestWriteConfigurationErrorServerError() {
 	rec := httptest.NewRecorder()
 	writeConfigurationError(context.Background(), rec, &tidcommon.InternalServerError)

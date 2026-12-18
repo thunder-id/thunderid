@@ -32,6 +32,7 @@ var fileStoreDirectoryByResourceType = map[string]string{
 	resourceTypeLayout:                  "layouts",
 	resourceTypeUser:                    "users",
 	resourceTypeTranslation:             "translations",
+	resourceTypeOpenID4VCSettings:       "openid4vc_settings",
 }
 
 func deleteFileBackedResource(ctx context.Context, resourceType, resourceKey string) (string, *tidcommon.ServiceError) {
@@ -106,6 +107,8 @@ func extractDocumentIdentity(doc parsedDocument) (string, string) {
 			resourceName = getStringField(doc.Node, "displayName")
 		case resourceTypeTranslation:
 			resourceName = getStringField(doc.Node, "language")
+		case resourceTypeOpenID4VCSettings:
+			resourceName = getStringField(doc.Node, "projectId")
 		}
 	}
 

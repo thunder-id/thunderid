@@ -55,16 +55,17 @@ func rowFromConfig(t *testing.T, dto CredentialConfigurationDTO) map[string]inte
 	claims, display, err := marshalConfiguration(dto)
 	require.NoError(t, err)
 	row := map[string]interface{}{
-		"id":               dto.ID,
-		"handle":           dto.Handle,
-		"ou_id":            dto.OUID,
-		"name":             dto.Name,
-		"description":      dto.Description,
-		"format":           dto.Format,
-		"vct":              dto.VCT,
-		"claims":           claims,
-		"display":          display,
-		"validity_seconds": nil,
+		"id":                  dto.ID,
+		"handle":              dto.Handle,
+		"ou_id":               dto.OUID,
+		"name":                dto.Name,
+		"description":         dto.Description,
+		"format":              dto.Format,
+		"vct":                 dto.VCT,
+		"claims":              claims,
+		"display":             display,
+		"validity_seconds":    nil,
+		"conformance_profile": dto.ConformanceProfile,
 	}
 	if dto.ValiditySeconds != nil {
 		row["validity_seconds"] = int64(*dto.ValiditySeconds)
@@ -100,6 +101,14 @@ func (suite *CredentialStoreTestSuite) TestRoundTripClaimsAndDisplay() {
 	suite.Equal(logoURI, got.Display.LogoURI)
 	suite.Require().NotNil(got.ValiditySeconds)
 	suite.Equal(validity, *got.ValiditySeconds)
+}
+
+func (suite *CredentialStoreTestSuite) TestRoundTripConformanceProfile() {
+	got, err := buildConfigurationDTOFromRow(rowFromConfig(suite.T(), CredentialConfigurationDTO{
+		ID: "cfg-3", Handle: "h", VCT: "v", Format: DefaultCredentialFormat, ConformanceProfile: "haip",
+	}))
+	suite.Require().NoError(err)
+	suite.Equal("haip", got.ConformanceProfile)
 }
 
 func (suite *CredentialStoreTestSuite) TestRoundTripNullFields() {
@@ -195,7 +204,7 @@ func (suite *CredentialStoreTestSuite) TestCreate() {
 				suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
 				suite.mockDBClient.On("ExecuteContext", mock.Anything, queryCreateConfiguration,
 					"cfg-1", "eudi-pid", "ou-1", "", "", DefaultCredentialFormat, "urn:eudi:pid:de:1",
-					mock.Anything, nil, nil, nil, testDeploymentID,
+					mock.Anything, nil, nil, nil, "", "", "", testDeploymentID,
 				).Return(int64(1), nil)
 			},
 		},
@@ -207,6 +216,7 @@ func (suite *CredentialStoreTestSuite) TestCreate() {
 				suite.mockDBClient.On("ExecuteContext", mock.Anything, queryCreateConfiguration,
 					mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
 					mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+					mock.Anything, mock.Anything, mock.Anything,
 				).Return(int64(0), errors.New("insert failed"))
 			},
 			shouldErr: true,
@@ -530,7 +540,7 @@ func (suite *CredentialStoreTestSuite) TestUpdate() {
 				suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
 				suite.mockDBClient.On("ExecuteContext", mock.Anything, queryUpdateConfiguration,
 					"cfg-1", "new-handle", "ou-1", "", "", DefaultCredentialFormat, "urn:eudi:pid:de:1",
-					nil, nil, nil, nil, testDeploymentID,
+					nil, nil, nil, nil, "", "", "", testDeploymentID,
 				).Return(int64(1), nil)
 			},
 		},
@@ -542,6 +552,7 @@ func (suite *CredentialStoreTestSuite) TestUpdate() {
 				suite.mockDBClient.On("ExecuteContext", mock.Anything, queryUpdateConfiguration,
 					mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
 					mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+					mock.Anything, mock.Anything, mock.Anything,
 				).Return(int64(0), errors.New("update failed"))
 			},
 			shouldErr: true,

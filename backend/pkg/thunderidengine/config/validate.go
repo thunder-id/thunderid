@@ -212,7 +212,7 @@ func (c *BackchannelLogoutConfig) Validate() error {
 // skip validation: this matches the convention used by TrustedIssuerConfig and keeps
 // config-loading tests that omit the dpop section working without surprise failures.
 func (c *DPoPConfig) IsConfigured() bool {
-	return c.Required || c.IatWindow != 0 || c.Leeway != 0 ||
+	return c.Required || c.NonceRequired || c.IatWindow != 0 || c.Leeway != 0 ||
 		c.MaxJTILength != 0 || len(c.AllowedAlgs) > 0
 }
 
@@ -233,6 +233,9 @@ func (c *DPoPConfig) Validate() error {
 	}
 	if len(c.AllowedAlgs) == 0 {
 		return fmt.Errorf("oauth.dpop.allowed_algs must contain at least one algorithm")
+	}
+	if c.NonceRequired && c.NonceTTL <= 0 {
+		return fmt.Errorf("oauth.dpop.nonce_ttl must be greater than 0 when oauth.dpop.nonce_required is set")
 	}
 	supported := map[string]struct{}{
 		"ES256": {}, "ES384": {}, "ES512": {},

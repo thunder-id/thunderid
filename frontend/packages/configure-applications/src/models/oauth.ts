@@ -109,6 +109,7 @@ export type TokenEndpointAuthMethod =
   | 'client_secret_post'
   | 'client_secret_jwt'
   | 'private_key_jwt'
+  | 'attest_jwt_client_auth'
   | 'none';
 
 /**
@@ -127,6 +128,8 @@ export const TokenEndpointAuthMethods = {
   PRIVATE_KEY_JWT: 'private_key_jwt',
   /** No authentication (public clients) */
   NONE: 'none',
+  /** Wallet attestation and proof of possession (OAuth 2.0 Attestation-Based Client Authentication) */
+  ATTEST_JWT_CLIENT_AUTH: 'attest_jwt_client_auth',
 } as const;
 
 /**

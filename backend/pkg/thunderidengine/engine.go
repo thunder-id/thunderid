@@ -260,7 +260,7 @@ func New(mux *http.ServeMux, opts ...Option) *Engine {
 	}
 
 	engineCtx.dpopVerifier = dpop.Initialize(oauthConfig, jti.Initialize(engineCtx.runtimeStoreProvider),
-		engineCtx.runtimeCryptoSvc)
+		engineCtx.runtimeCryptoSvc, engineCtx.runtimeStoreProvider)
 	revocationEnforcer, revocationService, err := revocation.Initialize(oauthConfig, engineCtx.jwtService,
 		engineCtx.observabilitySvc)
 	if err != nil {

@@ -83,6 +83,8 @@ import (
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/logout/backchannel"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/revocation"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/tokenservice"
+	"github.com/thunder-id/thunderid/internal/openid4vc"
+	"github.com/thunder-id/thunderid/internal/openid4vc/projectsettings"
 	"github.com/thunder-id/thunderid/internal/openid4vci"
 	"github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/resource"
@@ -278,6 +280,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 
 	// Initialize server-wide configuration after its handler dependencies and before the services that
 	// read it.
+	openid4vcBase := openid4vc.BaseFrom(&runtime.Config)
 	serverConfigHandlers := map[serverconfig.ConfigName]serverconfig.ServerConfigHandlerInterface{
 		serverconfig.ConfigNameCORS:                  cors.OriginHandler{},
 		serverconfig.ConfigNameDefaultResourceServer: resource.NewDefaultResourceServerConfigHandler(resourceService),
@@ -286,6 +289,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		serverconfig.ConfigNameCSP:                   csp.PolicyHandler{},
 		serverconfig.ConfigNameAccountAccess:         identitygovernance.NewAccountAccessHandler(governanceCfg),
 		serverconfig.ConfigNameNotification:          notificationConfigHandler,
+		serverconfig.ConfigNameOpenID4VC:             openid4vc.NewHandler(openid4vcBase),
 	}
 	serverConfigService, serverConfigExporter, err := serverconfig.Initialize(mux, cacheManager, serverConfigHandlers,
 		observabilitySvc, auditBus, ouAuthzService)
@@ -294,6 +298,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 
 	// CORS origins come from the server-config cors section.
 	cors.InitializeDynamicMatcher(serverConfigService)
+	// VC settings come from the server-config openid4vc section over deployment.yaml.
+	openid4vc.Initialize(serverConfigService, openid4vcBase)
 
 	// Decorate the resource provider so an empty identifier resolves the configured default resource
 	// server. Keeps the default-resource-server policy server-side: OAuth, CIBA, PAR, grant handlers,
@@ -426,7 +432,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 
 	// Shared DPoP verifier (and its JTI replay cache) so OAuth and OpenID4VCI
 	// share JTI replay protection.
-	dpopVerifier := dpop.Initialize(oauthCfg, jti.Initialize(runtimeStoreProvider), runtimeCryptoSvc)
+	dpopVerifier := dpop.Initialize(oauthCfg, jti.Initialize(runtimeStoreProvider), runtimeCryptoSvc,
+		runtimeStoreProvider)
 	artifactLifetime := func(client *providers.OAuthClient) time.Duration {
 		return tokenservice.ArtifactLifetime(oauthCfg, client)
 	}
@@ -548,6 +555,16 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	layoutMgtService, layoutExporter, err := layoutmgt.Initialize(mux, auditBus, nil, false, ouAuthzService)
 	fatalOnError(ctx, logger, err, "Failed to initialize LayoutMgtService")
 	exporters = append(exporters, layoutExporter)
+
+	// The VC settings of each project, laid over the openid4vc server-config section initialized above. The
+	// runtime reads a project's through the service, and finds the project of an organization unit
+	// through the OU service.
+	openID4VCSettingsService, openID4VCSettingsExporter, err := projectsettings.Initialize(mux, auditBus, nil,
+		ouAuthzService)
+	fatalOnError(ctx, logger, err, "Failed to initialize OpenID4VCSettingsService")
+	exporters = append(exporters, openID4VCSettingsExporter)
+	openid4vc.SetProjectSource(openID4VCSettingsService)
+	openid4vc.SetOUProjectResolver(projectsettings.NewOUResolver(ouService, ou.ErrorOrganizationUnitNotFound.Code))
 
 	cimdService := cimd.Initialize(mux, strictOutboundClients)
 	inboundClientService, err := inboundclient.Initialize(
@@ -695,6 +712,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		auditBus,
 		// This deployment holds the configuration it imports.
 		nil,
+		importer.WithOpenID4VCSettingsService(openID4VCSettingsService),
 	)
 	fatalOnError(ctx, logger, err, "Failed to initialize import service")
 	importer.RegisterMCPTools(mcpServer, importService)
@@ -740,7 +758,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// Initialized after the OAuth services because credential issuance validates the presented
 	// access token with the OAuth token validator and resolves the wallet application behind it.
 	_, err = openid4vci.Initialize(mux, runtimeCryptoSvc, tokenValidator, userService, dpopVerifier,
-		openid4vciCredSvc, actorProvider, runtimeStoreProvider)
+		openid4vciCredSvc, actorProvider, runtimeStoreProvider, ouAuthzService, auditBus,
+		notifSenderSvc, notifTemplateRenderer)
 	fatalOnError(ctx, logger, err, "Failed to initialize OpenID4VCI issuer service")
 
 	if oauthCfg.OAuth.DCR.IsEnabled() {

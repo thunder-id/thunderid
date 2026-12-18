@@ -4,6 +4,8 @@
 package dpop
 
 import (
+	"time"
+
 	oauthconfig "github.com/thunder-id/thunderid/internal/oauth/config"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/jti"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -12,8 +14,14 @@ import (
 // Initialize builds a DPoP verifier from the OAuth config, using the provided
 // JTI replay-cache store.
 func Initialize(cfg oauthconfig.Config, jtiStore jti.JTIStoreInterface,
-	runtimeCryptoProvider providers.RuntimeCryptoProvider) VerifierInterface {
+	runtimeCryptoProvider providers.RuntimeCryptoProvider,
+	runtimeStoreProvider providers.RuntimeStoreProvider) VerifierInterface {
 	dpopCfg := cfg.OAuth.DPoP
+
+	var nonces *nonceIssuer
+	if dpopCfg.NonceRequired {
+		nonces = newNonceIssuer(runtimeStoreProvider, time.Duration(dpopCfg.NonceTTL)*time.Second)
+	}
 
 	return newVerifier(
 		jtiStore,
@@ -22,5 +30,6 @@ func Initialize(cfg oauthconfig.Config, jtiStore jti.JTIStoreInterface,
 		dpopCfg.Leeway,
 		dpopCfg.MaxJTILength,
 		runtimeCryptoProvider,
+		nonces,
 	)
 }

@@ -119,6 +119,12 @@ var requiredActions = map[security.ResourceType]map[string][]security.Action{
 		"update": {security.ActionUpdateDesign},
 		"delete": {security.ActionDeleteDesign},
 	},
+	security.ResourceTypeOpenID4VCSettings: {
+		"view":   {security.ActionReadOpenID4VCSettings},
+		"create": {security.ActionCreateOpenID4VCSettings},
+		"update": {security.ActionUpdateOpenID4VCSettings},
+		"delete": {security.ActionDeleteOpenID4VCSettings},
+	},
 	security.ResourceTypeI18n: {
 		"view": {security.ActionReadI18n},
 		// The Console adds a language through POST /i18n/languages/{lang}/translations, which needs update.
