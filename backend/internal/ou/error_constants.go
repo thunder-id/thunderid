@@ -303,6 +303,62 @@ var (
 			DefaultValue: "The includeAll parameter must be true or false",
 		},
 	}
+	// ErrorInvalidOUType is the error returned when an organization unit names a type that does not exist.
+	ErrorInvalidOUType = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "OU-1030",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.ouservice.invalid_ou_type",
+			DefaultValue: "Invalid organization unit type",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.ouservice.invalid_ou_type_description",
+			DefaultValue: "No organization unit type has the given handle",
+		},
+	}
+	// ErrorInvalidOUAttributes is the error returned when the attributes of an organization unit do not match
+	// the schema of its type.
+	ErrorInvalidOUAttributes = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "OU-1031",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.ouservice.invalid_ou_attributes",
+			DefaultValue: "Invalid organization unit attributes",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.ouservice.invalid_ou_attributes_description",
+			DefaultValue: "The attributes do not match the schema of the organization unit type",
+		},
+	}
+	// ErrorOUAttributeConflict is the error returned when a unique attribute of an organization unit has a value
+	// that is already in use.
+	ErrorOUAttributeConflict = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "OU-1032",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.ouservice.ou_attribute_conflict",
+			DefaultValue: "Attribute value already in use",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.ouservice.ou_attribute_conflict_description",
+			DefaultValue: "A unique attribute of the organization unit type already has this value. Use another value",
+		},
+	}
+	// ErrorOUTypeNotAllowed is the error returned when an organization unit names a type that is not owned by one
+	// of its ancestors.
+	ErrorOUTypeNotAllowed = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "OU-1033",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.ouservice.ou_type_not_allowed",
+			DefaultValue: "Organization unit type not allowed",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.ouservice.ou_type_not_allowed_description",
+			DefaultValue: "The organization unit type must be owned by an ancestor of the organization unit. " +
+				"Use a type of a parent organization unit or the default type",
+		},
+	}
 )
 
 // Error variables

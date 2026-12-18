@@ -5,6 +5,7 @@ package ou
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -33,6 +34,9 @@ type OrganizationUnitRequest struct {
 	TosURI                    string  `json:"tosUri,omitempty" native:"omitempty,url,max=2048"`
 	PolicyURI                 string  `json:"policyUri,omitempty" native:"omitempty,url,max=2048"`
 	CookiePolicyURI           string  `json:"cookiePolicyUri,omitempty" native:"omitempty,url,max=2048"`
+	// Type is the handle of the organization unit type. An organization unit without one has no attributes.
+	Type       string          `json:"type,omitempty" native:"omitempty,max=100"`
+	Attributes json.RawMessage `json:"attributes,omitempty"`
 }
 
 // OwnerErrors are the errors a kind of resource answers with when it refuses the organization unit that owns it, so
@@ -71,6 +75,9 @@ type OrganizationUnit struct {
 	CookiePolicyURI           string    `json:"cookiePolicyUri,omitempty" yaml:"cookiePolicyUri,omitempty"`
 	CreatedAt                 time.Time `json:"createdAt" yaml:"createdAt"`
 	UpdatedAt                 time.Time `json:"updatedAt" yaml:"updatedAt"`
+	// Type and Attributes are kept in the entity of the organization unit, not in the organization unit store.
+	Type       string          `json:"type,omitempty" yaml:"-"`
+	Attributes json.RawMessage `json:"attributes,omitempty" yaml:"-"`
 	// IsReadOnly marks an organization unit declared in a resource file or deployed by a control plane.
 	// It is never exported.
 	IsReadOnly bool `json:"isReadOnly" yaml:"-"`
@@ -100,6 +107,10 @@ type OrganizationUnitRequestWithID struct {
 	TosURI          string `json:"tosUri,omitempty" yaml:"tosUri,omitempty" native:"omitempty,url,max=2048"`
 	PolicyURI       string `json:"policyUri,omitempty" yaml:"policyUri,omitempty" native:"omitempty,url,max=2048"`
 	CookiePolicyURI string `json:"cookiePolicyUri,omitempty" yaml:"cookiePolicyUri,omitempty" native:"url,max=2048"`
+
+	// Type is the handle of the organization unit type. An organization unit without one has no attributes.
+	Type       string          `json:"type,omitempty" yaml:"-"`
+	Attributes json.RawMessage `json:"attributes,omitempty" yaml:"-"`
 }
 
 // OrganizationUnitListResponse represents the response for listing organization units with pagination.
@@ -205,4 +216,25 @@ type OURoleResolver interface {
 	// GetRoleListByOUID returns one page of the roles an organization unit owns, followed by the ones
 	// shared with it, and the total across every page.
 	GetRoleListByOUID(ctx context.Context, ouID string, limit, offset int) ([]Role, int, error)
+}
+
+// OUEntityStore keeps the entity that holds the attributes of an organization unit with a type. The entity has
+// the organization unit's ID. It is implemented outside this package, since the entity service imports it.
+type OUEntityStore interface {
+	// ValidateOUEntity checks attributes against the schema of the organization unit type without writing
+	// anything. Uniqueness is checked when the entity is written, since it depends on the values stored then.
+	ValidateOUEntity(ctx context.Context, ouType string, attributes json.RawMessage) *tidcommon.ServiceError
+	// GetOUTypeOwner returns the ID of the organization unit that owns an organization unit type.
+	GetOUTypeOwner(ctx context.Context, ouType string) (string, *tidcommon.ServiceError)
+	// CreateOUEntity creates the entity of an organization unit that gets a type, checking its attributes
+	// against the type's schema and the values other entities hold.
+	CreateOUEntity(ctx context.Context, ouID, projectID, ouType string,
+		attributes json.RawMessage) *tidcommon.ServiceError
+	// GetOUEntity returns the type and attributes of an organization unit. The type is empty when it has none.
+	GetOUEntity(ctx context.Context, ouID string) (string, json.RawMessage, *tidcommon.ServiceError)
+	// UpdateOUEntity replaces the type and attributes of an organization unit with a type, checking them as
+	// CreateOUEntity does.
+	UpdateOUEntity(ctx context.Context, ouID, ouType string, attributes json.RawMessage) *tidcommon.ServiceError
+	// DeleteOUEntity deletes the entity of an organization unit. An organization unit without one is left as is.
+	DeleteOUEntity(ctx context.Context, ouID string) *tidcommon.ServiceError
 }

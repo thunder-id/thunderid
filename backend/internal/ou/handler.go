@@ -255,7 +255,8 @@ func (
 		switch svcErr.Code {
 		case ErrorOrganizationUnitNotFound.Code:
 			statusCode = http.StatusNotFound
-		case ErrorOrganizationUnitNameConflict.Code, ErrorOrganizationUnitHandleConflict.Code:
+		case ErrorOrganizationUnitNameConflict.Code, ErrorOrganizationUnitHandleConflict.Code,
+			ErrorOUAttributeConflict.Code:
 			statusCode = http.StatusConflict
 		case ErrorInvalidLimit.Code, ErrorInvalidOffset.Code, ErrorInvalidHandlePath.Code, ErrorInvalidFilter.Code,
 			ErrorInvalidIncludeAll.Code:
@@ -297,6 +298,8 @@ func (ouh *organizationUnitHandler) sanitizeOrganizationUnitRequest(
 		TosURI:                    request.TosURI,
 		PolicyURI:                 request.PolicyURI,
 		CookiePolicyURI:           request.CookiePolicyURI,
+		Type:                      sysutils.SanitizeString(request.Type),
+		Attributes:                request.Attributes,
 	}
 }
 

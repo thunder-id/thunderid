@@ -109,6 +109,7 @@ func (s *OUServiceAuditTestSuite) service(bus eventbus.EventBusInterface) *organ
 	mtx.On("Transact", mock.Anything, mock.Anything).Return(nil)
 	service := newOrganizationUnitService(s.authz, s.store, mtx, false, bus).(*organizationUnitService)
 	service.dependencyRegistry = &stubDependencyRegistry{resp: emptyDeps()}
+	service.entityStore = newUntypedOUEntityStore(s.T())
 	return service
 }
 

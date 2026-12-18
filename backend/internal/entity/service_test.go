@@ -765,6 +765,18 @@ func (s *ServiceTestSuite) TestStripUndeclaredAttributes_DropsUndeclared() {
 	s.Equal(map[string]interface{}{"username": "a", "email": "b"}, m)
 }
 
+func (s *ServiceTestSuite) TestStripUndeclaredAttributes_DropsUndeclaredForOUEntities() {
+	svc, ets := s.newSvcWithEntityType()
+	ets.On("GetAttributes", mock.Anything, entitytype.TypeCategoryOU, "partner",
+		entitytype.AttributeFilter{AllowCredential: true, AllowNonCredential: true}).
+		Return([]entitytype.AttributeInfo{{Attribute: "registrationNo"}}, nil).Once()
+
+	out, err := svc.stripUndeclaredAttributes(s.ctx, providers.EntityCategoryOU, "partner",
+		json.RawMessage(`{"registrationNo":"REG-1","region":"EU"}`))
+	s.NoError(err)
+	s.JSONEq(`{"registrationNo":"REG-1"}`, string(out))
+}
+
 func (s *ServiceTestSuite) TestStripUndeclaredAttributes_PreservesLargeIntWhileDropping() {
 	svc, ets := s.newSvcWithEntityType()
 	ets.On("GetAttributes", mock.Anything, mock.Anything, "employee",
@@ -2189,6 +2201,17 @@ func (s *ServiceTestSuite) TestValidateEntityType_UniquenessIgnoresTheSignInBoun
 
 	s.ErrorIs(err, ErrAttributeConflict)
 	s.store.AssertNotCalled(s.T(), "SearchEntities", mock.Anything, mock.Anything)
+}
+
+func (s *ServiceTestSuite) TestValidateEntityType_ChecksOUEntities() {
+	svc, ets := s.newSvcWithEntityType()
+	attrs := json.RawMessage(`{"registrationNo":"REG-1"}`)
+	ets.On("ValidateEntity", mock.Anything, entitytype.TypeCategoryOU, "partner", attrs, false).
+		Return(false, nil).Once()
+
+	err := svc.validateEntityType(s.ctx, providers.EntityCategoryOU, "partner", attrs, "", false)
+
+	s.ErrorIs(err, ErrSchemaValidationFailed)
 }
 
 // A server error while validating is not a rejection of the attributes, so it does not report a
