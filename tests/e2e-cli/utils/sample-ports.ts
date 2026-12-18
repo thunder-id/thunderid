@@ -20,6 +20,8 @@ export const SAMPLE_PORTS = {
   SMTP: 2525,
   /** Lounge kiosk. */
   LOUNGE: 8795,
+  /** AI concierge agent, only started by the agent try-out. */
+  AI_AGENT: 8790,
 } as const;
 
 /**
@@ -30,7 +32,16 @@ export const SAMPLE_PORTS = {
  * entirely the caller's job.
  */
 export async function stopSample(): Promise<void> {
-  for (const port of [...Object.values(SAMPLE_PORTS), DEFAULT_PORT]) {
+  await stopSampleServices();
+  await freePort(DEFAULT_PORT);
+}
+
+/**
+ * Releases the sample's own ports and leaves the ThunderID server alone, for a spec whose REPL
+ * session owns that server and frees it on teardown.
+ */
+export async function stopSampleServices(): Promise<void> {
+  for (const port of Object.values(SAMPLE_PORTS)) {
     await freePort(port);
   }
 }

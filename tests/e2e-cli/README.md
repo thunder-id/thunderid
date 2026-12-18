@@ -146,7 +146,7 @@ tests/
 | `repl`          | `install`        | The onboarding picker and command overlay, `/status`, `/logs`, `/open-console`, `/integrate-react`, `/stop` |
 | `restart`       | `install`        | Warm start, `--setup`                                                                                       |
 | `port-conflict` | `install`        | Alternate port, abort, reclaim                                                                              |
-| `sample`        | all of the above | Unknown sample name, and `try wayfinder` through a browser login                                            |
+| `sample`        | all of the above | Unknown sample name, `try wayfinder` and the REPL try-outs through a browser login, and `/try-agentid`      |
 
 Supporting code:
 
@@ -159,7 +159,7 @@ Supporting code:
 | `utils/cli-process.ts`       | A non-pty runner, for commands that background work and exit                 |
 | `utils/workspace.ts`         | Temp `HOME` and working directory, plus the state file                       |
 | `utils/ports.ts`             | Port checks, readiness probes, the port holder                               |
-| `utils/sample-ports.ts`      | The sample's five fixed ports, and stopping what it leaves behind            |
+| `utils/sample-ports.ts`      | The sample's fixed ports, and stopping what it leaves behind                 |
 | `utils/browser-stub.ts`      | Records what the CLI asks the system browser to open                         |
 | `utils/release-source.ts`    | Serves a locally built distribution with a generated manifest                |
 | `pages/wayfinder.page.ts`    | A minimal page object for the sample and the gate                            |
@@ -177,8 +177,6 @@ wedged REPL cannot take the rest of the file down with it.
 
 ## Deliberately not covered
 
-- **`/try-consumer` from inside the REPL.** The command-line `try wayfinder` covers the
-  same sample runner; the REPL path additionally drives the walkthrough overlay.
 - **`upgrade` performing a real upgrade.** It depends on two releases existing and on
   which one is latest at the time, so it cannot assert anything stable on a PR.
 - **The offline fallback** (`root.go` warns and starts the installed version when the
@@ -225,6 +223,26 @@ wedged REPL cannot take the rest of the file down with it.
   `StopServices`, so it leaves npm and all five services running.
 - A cold run pays for an `npm install` across the sample's five-package workspace, so
   budget minutes rather than seconds on a clean machine.
+
+### The REPL try-outs
+
+`tests/sample/try-repl.spec.ts` starts the same sample the way a user does: the first-run
+picker's **Secured Web Application**, and `/try-agentid` with its LLM prompts answered.
+`try wayfinder` cannot stand in for it. A one-shot `try` has no REPL around it, so nothing
+is holding connections to the server when the try-out stops it.
+
+That is what #7297 needed. The REPL's readiness probes left kept-alive connections open,
+the port lookup in `FreePort` matched them, and the CLI sent itself SIGTERM at
+"Stopping ThunderID..." and quit with exit code 0. Each case therefore lets the REPL probe
+for a few polls first, and asserts the REPL is still alive and still answers `/status`
+once the sample is up.
+
+- It uses a pty session, unlike `try-wayfinder.spec.ts`. The REPL keeps running after the
+  launch, so closing the pty does not cut the server off mid-try.
+- The agent try-out gets a placeholder API key. Nothing calls the model; the spec checks
+  that the agent binds its port.
+- It frees only the sample's ports between cases. The server belongs to the `repl`
+  fixture, which frees it on teardown.
 
 ## node-pty, and why this is a separate workspace
 
