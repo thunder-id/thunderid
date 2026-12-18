@@ -20,7 +20,7 @@ interface Node {
 interface Template {
   type?: string;
   flowType?: string;
-  config?: {nodes?: Node[]};
+  config?: {nodes?: Node[]; data?: {steps?: {type: string; data?: {action?: object}}[]}};
 }
 
 /** Every password check in the sign-in templates, with the nodes of its template. */
@@ -49,5 +49,16 @@ describe('sign-in templates', () => {
           prompt.action?.nextNode === node.id && prompt.inputs?.some((input) => input.type === 'PASSWORD_INPUT'),
       ),
     ).toBe(true);
+  });
+
+  it('give every executor step in the basic federated template a failure edge', () => {
+    const steps =
+      (templates as Template[]).find((template) => template.type === 'BASIC_FEDERATED')?.config?.data?.steps ?? [];
+    const executorSteps = steps.filter((step) => step.type === 'TASK_EXECUTION');
+
+    expect(executorSteps.length).toBeGreaterThan(0);
+    for (const step of executorSteps) {
+      expect(step.data?.action).toHaveProperty('onFailure');
+    }
   });
 });
