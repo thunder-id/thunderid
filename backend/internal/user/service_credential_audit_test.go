@@ -349,6 +349,11 @@ func (s *ServiceCredentialAuditTestSuite) TestRemoveUserCredential_PublishesOneE
 			name: "a credential the server manages", userID: svcTestUserID1, credential: "passkey",
 			arrange: func() {}, wantErr: &ErrorInvalidCredential, outcome: audit.OutcomeFailed("usr_1024"),
 		},
+		// An authenticator app has no value to set again, so the credential reset that calls this refuses it too.
+		{
+			name: "an authenticator app", userID: svcTestUserID1, credential: "totp",
+			arrange: func() {}, wantErr: &ErrorInvalidCredential, outcome: audit.OutcomeFailed("usr_1024"),
+		},
 		{
 			name: "the user does not exist", userID: svcTestUserID1, credential: "password",
 			arrange: func() {
@@ -603,4 +608,93 @@ func (s *ServiceCredentialAuditTestSuite) invalidatable(credential string, remov
 		marker = ""
 	}
 	s.entities.On("RemoveCredential", mock.Anything, svcTestUserID1, credential).Return(marker, removeErr).Once()
+}
+
+// Each attempt to remove a system-managed credential that reaches a result publishes one invalidation event naming
+// the credential type, and an attempt that finds none held publishes nothing.
+func (s *ServiceCredentialAuditTestSuite) TestRemoveUserSystemCredential() {
+	cases := []struct {
+		name        string
+		credential  CredentialType
+		arrange     func()
+		wantRemoved bool
+		wantErr     *tidcommon.ServiceError
+		outcome     *audit.Outcome
+	}{
+		{
+			name: "the authenticator app is removed", credential: CredentialTypeTOTP,
+			arrange: func() {
+				s.existing(true)
+				s.entities.On("RemoveSystemCredential", mock.Anything, svcTestUserID1, "totp").Return(true, nil).Once()
+			},
+			wantRemoved: true, outcome: &audit.OutcomeSucceeded,
+		},
+		{
+			name: "no authenticator app is held", credential: CredentialTypeTOTP,
+			arrange: func() {
+				s.existing(true)
+				s.entities.On("RemoveSystemCredential", mock.Anything, svcTestUserID1, "totp").Return(false, nil).Once()
+			},
+		},
+		{
+			name: "a credential the user's type declares", credential: "password", arrange: func() {},
+			wantErr: &ErrorInvalidCredential, outcome: outcomeOf(audit.OutcomeFailed("usr_1024")),
+		},
+		{
+			name: "the caller may not change the user", credential: CredentialTypeTOTP,
+			arrange: func() { s.existing(false) },
+			wantErr: &tidcommon.ErrorUnauthorized, outcome: outcomeOf(audit.OutcomeDenied("forbidden")),
+		},
+		{
+			name: "a declarative user", credential: CredentialTypeTOTP,
+			arrange: func() {
+				s.entities.On("GetEntityProfile", mock.Anything, svcTestUserID1).Return(&providers.Entity{
+					Category: providers.EntityCategoryUser, ID: svcTestUserID1, OUID: testOrgID,
+				}, nil).Once()
+				s.authz.On("IsActionAllowed", mock.Anything, security.ActionUpdateUser, mock.Anything).
+					Return(true, (*tidcommon.ServiceError)(nil)).Once()
+				s.authz.On("CanControlEntity", mock.Anything, svcTestUserID1).Return(nil).Once()
+				s.entities.On("IsEntityDeclarative", mock.Anything, svcTestUserID1).Return(true, nil).Once()
+			},
+			wantErr: &ErrorCannotModifyDeclarativeResource, outcome: outcomeOf(audit.OutcomeFailed("usr_1025")),
+		},
+		{
+			name: "the credential cannot be removed", credential: CredentialTypeTOTP,
+			arrange: func() {
+				s.existing(true)
+				s.entities.On("RemoveSystemCredential", mock.Anything, svcTestUserID1, "totp").
+					Return(false, errors.New("database is unavailable")).Once()
+			},
+			wantErr: &tidcommon.InternalServerError, outcome: outcomeOf(audit.OutcomeFailed("sse_5000")),
+		},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			bus, published := newRecordingBus(s.T())
+			s.service.bus = bus
+			tc.arrange()
+
+			removed, svcErr := s.service.RemoveUserSystemCredential(adminContext(), svcTestUserID1, tc.credential)
+
+			s.Equal(tc.wantErr, svcErr)
+			s.Equal(tc.wantRemoved, removed)
+			s.entities.AssertNotCalled(s.T(), "RemoveCredential", mock.Anything, mock.Anything, mock.Anything)
+			events := published()
+			if tc.outcome == nil {
+				s.Empty(events)
+				return
+			}
+			s.Require().Len(events, 1)
+			event := events[0]
+			s.Equal(audit.EventUserCredentialInvalidate, event.name)
+			s.Equal(audit.Ref{Type: audit.TargetTypeUser, ID: svcTestUserID1}, event.payload.Target())
+			s.Equal(*tc.outcome, event.payload.Outcome())
+			s.Equal(map[string]string{audit.DetailCredentialType: tc.credential.String()}, event.payload.Details())
+		})
+	}
+}
+
+// outcomeOf returns a pointer to an outcome, for a table field that leaves it out when no event is expected.
+func outcomeOf(outcome audit.Outcome) *audit.Outcome {
+	return &outcome
 }

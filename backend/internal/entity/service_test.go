@@ -5282,3 +5282,183 @@ func (s *ServiceTestSuite) TestSetLastUsedStepIfUnchanged_PassesTheExpectedStepT
 	s.Require().NoError(err)
 	s.False(written)
 }
+
+// Removing a system credential keeps the entity's other credentials and stamps the removal marker. It leaves the
+// credential marker, which the refresh grant checks, as it was, and runs no revocation flows.
+func (s *ServiceTestSuite) TestRemoveSystemCredential_RemovesOnlyThatCredentialWithoutSigningOut() {
+	svc, _ := s.newSvcWithEntityType()
+	r := s.recordFlows(svc, "")
+	e := testEntity("e-totp-remove")
+	e.SystemAttributes = json.RawMessage(`{"credentialUpdatedAt":"2026-01-01T00:00:00Z","name":"kept"}`)
+	s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).Return(&entityWithCredentials{Entity: e,
+		SystemCredentials: json.RawMessage(`{"passkey":[{"value":"pk"}],"totp":` + testTOTPEntries + `}`)}, nil).
+		Once()
+	s.store.On("UpdateSystemCredentials", mock.Anything, e.ID, json.RawMessage(`{"passkey":[{"value":"pk"}]}`)).
+		Return(nil).Once()
+	var stamped json.RawMessage
+	s.store.On("UpdateSystemAttributes", mock.Anything, e.ID, mock.IsType(json.RawMessage(nil))).
+		Run(func(args mock.Arguments) { stamped, _ = args.Get(2).(json.RawMessage) }).Return(nil).Once()
+	before := time.Now()
+
+	removed, err := svc.RemoveSystemCredential(s.ctx, e.ID, "totp")
+
+	s.Require().NoError(err)
+	s.True(removed)
+	var attrs map[string]interface{}
+	s.Require().NoError(json.Unmarshal(stamped, &attrs))
+	marker, ok := attrs[authnprovidercm.SystemAttrSystemCredentialRemovedAt].(string)
+	s.Require().True(ok, "the removal marker must be stamped")
+	written, err := time.Parse(time.RFC3339Nano, marker)
+	s.Require().NoError(err, "the removal marker must be an RFC 3339 time")
+	s.WithinDuration(before, written, time.Minute, "the removal marker must be the time of the removal")
+	s.Equal("2026-01-01T00:00:00Z", attrs[authnprovidercm.SystemAttrCredentialUpdatedAt],
+		"the credential marker must not move, so no refresh token is refused")
+	s.Equal("kept", attrs["name"], "unrelated system attributes must survive the stamp")
+	s.Empty(r.runs, "removing a system credential must run no revocation flows")
+	s.store.AssertNotCalled(s.T(), "UpdateCredentials", mock.Anything, mock.Anything, mock.Anything)
+}
+
+// A credential that is not held is not written, but the removal marker is still stamped, so a setup that has not
+// stored its credential yet ends too.
+func (s *ServiceTestSuite) TestRemoveSystemCredential_NothingHeld() {
+	tests := []struct {
+		name        string
+		credentials json.RawMessage
+	}{
+		{name: "another type held", credentials: json.RawMessage(`{"passkey":[{"value":"pk"}]}`)},
+		{name: "no system credentials"},
+	}
+	for _, tc := range tests {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			e := testEntity("e-totp-none")
+			e.SystemAttributes = json.RawMessage(`{"credentialUpdatedAt":"2026-01-01T00:00:00Z"}`)
+			s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).
+				Return(&entityWithCredentials{Entity: e, SystemCredentials: tc.credentials}, nil).Once()
+			var stamped json.RawMessage
+			s.store.On("UpdateSystemAttributes", mock.Anything, e.ID, mock.IsType(json.RawMessage(nil))).
+				Run(func(args mock.Arguments) { stamped, _ = args.Get(2).(json.RawMessage) }).Return(nil).Once()
+
+			removed, err := s.svc.RemoveSystemCredential(s.ctx, e.ID, "totp")
+
+			s.Require().NoError(err)
+			s.False(removed)
+			s.store.AssertNotCalled(s.T(), "UpdateSystemCredentials", mock.Anything, mock.Anything, mock.Anything)
+			var attrs map[string]interface{}
+			s.Require().NoError(json.Unmarshal(stamped, &attrs))
+			s.Contains(attrs, authnprovidercm.SystemAttrSystemCredentialRemovedAt,
+				"the removal marker must be stamped")
+			s.Equal("2026-01-01T00:00:00Z", attrs[authnprovidercm.SystemAttrCredentialUpdatedAt],
+				"the credential marker must not move")
+		})
+	}
+}
+
+// A new removal marker is always later than the stored one, as the credential marker is.
+func (s *ServiceTestSuite) TestRemoveSystemCredential_TheMarkerIsLaterThanTheStoredOne() {
+	e := testEntity("e-totp-remove-later")
+	e.SystemAttributes = json.RawMessage(`{"systemCredentialRemovedAt":"2999-01-01T00:00:00Z"}`)
+	s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).Return(&entityWithCredentials{Entity: e,
+		SystemCredentials: json.RawMessage(`{"totp":` + testTOTPEntries + `}`)}, nil).Once()
+	s.store.On("UpdateSystemCredentials", mock.Anything, e.ID, json.RawMessage(`{}`)).Return(nil).Once()
+	s.store.On("UpdateSystemAttributes", mock.Anything, e.ID,
+		json.RawMessage(`{"systemCredentialRemovedAt":"2999-01-01T00:00:00.000000001Z"}`)).Return(nil).Once()
+
+	removed, err := s.svc.RemoveSystemCredential(s.ctx, e.ID, "totp")
+
+	s.Require().NoError(err)
+	s.True(removed)
+}
+
+func (s *ServiceTestSuite) TestRemoveSystemCredential_Failures() {
+	held := json.RawMessage(`{"totp":` + testTOTPEntries + `}`)
+	tests := []struct {
+		name        string
+		lockErr     error
+		credentials json.RawMessage
+		writeErr    error
+		stampErr    error
+	}{
+		{name: "lock", lockErr: errors.New("lock failed")},
+		{name: "unreadable credentials", credentials: json.RawMessage(`[`)},
+		{name: "credential write", credentials: held, writeErr: errors.New("write failed")},
+		{name: "marker write", credentials: held, stampErr: errors.New("stamp failed")},
+		{name: "marker write with nothing held", stampErr: errors.New("stamp failed")},
+	}
+	for _, tc := range tests {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			e := testEntity("e-totp-remove-fail")
+			if tc.lockErr != nil {
+				s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).Return(nil, tc.lockErr).Once()
+			} else {
+				s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).
+					Return(&entityWithCredentials{Entity: e, SystemCredentials: tc.credentials}, nil).Once()
+			}
+			s.store.On("UpdateSystemCredentials", mock.Anything, e.ID, mock.Anything).Return(tc.writeErr).Maybe()
+			s.store.On("UpdateSystemAttributes", mock.Anything, e.ID, mock.Anything).Return(tc.stampErr).Maybe()
+
+			removed, err := s.svc.RemoveSystemCredential(s.ctx, e.ID, "totp")
+
+			s.Error(err)
+			s.False(removed)
+		})
+	}
+}
+
+// A removal after the enrollment started ends it, as a credential change does: a setup started before an app was
+// removed cannot store a secret after it. A removal before it, at the same instant, or none leaves it to finish.
+func (s *ServiceTestSuite) TestAddSystemCredentialIfUnchanged_ChecksTheRemovalMarker() {
+	marked := func(key string, at time.Time) string {
+		return `"` + key + `":"` + at.Format(time.RFC3339Nano) + `"`
+	}
+	removedAt := func(at time.Time) string {
+		return marked(authnprovidercm.SystemAttrSystemCredentialRemovedAt, at)
+	}
+	tests := []struct {
+		name             string
+		systemAttributes string
+		added            bool
+	}{
+		{name: "removed after the start", systemAttributes: `{` +
+			removedAt(testEnrollmentStart.Add(time.Nanosecond)) + `}`},
+		{name: "removed at the start", systemAttributes: `{` + removedAt(testEnrollmentStart) + `}`, added: true},
+		{name: "removed before the start", systemAttributes: `{` +
+			removedAt(testEnrollmentStart.Add(-time.Second)) + `}`, added: true},
+		{name: "credential changed before, removed after", systemAttributes: `{` +
+			marked(authnprovidercm.SystemAttrCredentialUpdatedAt, testEnrollmentStart.Add(-time.Second)) + `,` +
+			removedAt(testEnrollmentStart.Add(time.Second)) + `}`},
+	}
+	for _, tc := range tests {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			e := testEntity("e-totp-removal-marker")
+			e.SystemAttributes = json.RawMessage(tc.systemAttributes)
+			s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).
+				Return(&entityWithCredentials{Entity: e}, nil).Once()
+			s.store.On("UpdateSystemCredentials", mock.Anything, e.ID, mock.Anything).Return(nil).Maybe()
+
+			added, err := s.svc.AddSystemCredentialIfUnchanged(s.ctx, e.ID, "totp", json.RawMessage(testTOTPEntries),
+				testEnrollmentStart)
+
+			s.Require().NoError(err)
+			s.Equal(tc.added, added)
+			if !tc.added {
+				s.store.AssertNotCalled(s.T(), "UpdateSystemCredentials", mock.Anything, mock.Anything, mock.Anything)
+			}
+		})
+	}
+}
+
+func (s *ServiceTestSuite) TestAddSystemCredentialIfUnchanged_UnreadableRemovalMarker() {
+	e := testEntity("e-totp-removal-marker-bad")
+	e.SystemAttributes = json.RawMessage(`{"` + authnprovidercm.SystemAttrSystemCredentialRemovedAt + `":"yesterday"}`)
+	s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).Return(&entityWithCredentials{Entity: e}, nil).Once()
+
+	added, err := s.svc.AddSystemCredentialIfUnchanged(s.ctx, e.ID, "totp", json.RawMessage(testTOTPEntries),
+		testEnrollmentStart)
+
+	s.Error(err)
+	s.False(added)
+	s.store.AssertNotCalled(s.T(), "UpdateSystemCredentials", mock.Anything, mock.Anything, mock.Anything)
+}
