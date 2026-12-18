@@ -1,7 +1,7 @@
 # SSO Session Management Specification
 
 - **Status:** Draft
-- **Version:** 0.20
+- **Version:** 0.21
 - **Related documents:** [Feature issue #3400: Self-service and admin session management](https://github.com/thunder-id/thunderid/issues/3400), [Design discussion #4130: Session visibility](https://github.com/thunder-id/thunderid/discussions/4130), [Revised design: session visibility and revocation](https://github.com/thunder-id/thunderid/discussions/4130#discussioncomment-18580774), [Client IP design](https://github.com/thunder-id/thunderid/discussions/4130#discussioncomment-18771408), [Design discussion #6322: Session tracking, token lifecycle and session management](https://github.com/thunder-id/thunderid/discussions/6322), [OIDC back-channel logout specification](../back-channel-logout/spec.md)
 
 ## Summary
@@ -226,7 +226,7 @@ The `configure-sessions` package provides a Sessions panel, shown as a tab on th
 
 ![Sessions tab on the user edit page in the Console](assets/sessions-user-tab.png)
 
-- The edit pages show the tab only when the host app passes the panel, so it appears only where sessions exist. The Console of a server shows it on the user and agent pages. An application's page shows none, and its sessions are listed through the API. The Control Plane console shows no Sessions tab.
+- The edit pages show the tab only when the host app passes the panel, so it appears only where sessions exist. The Console of a server shows it on the user and agent pages, and so does the Control Plane console, where it lists and revokes the sessions of the runtime the page runs against. An application's page shows none, and its sessions are listed through the API.
 - Each session shows the browser, operating system and device described from its User-Agent, its last-active IP, when it was last active, and its applications and agents. The User-Agent the mobile SDKs send is recognized as a native app. A User-Agent that names no recognized browser, operating system or device, such as a command-line client's, is shown as it is.
 - A session's applications and agents are shown together under Participants, each by its logo. Its tooltip and accessible name give its name with `(application)` or `(agent)`, as its `type` says, so an agent with a logo is told apart from an application. One with no logo is shown by the application icon, or by the agent icon when its `type` is `agent`.
 - The creation IP is shown as well when it differs from the last-active IP.
@@ -397,7 +397,7 @@ The key is also exposed through the Helm chart as `configuration.server.trustedP
 **Acceptance criteria:**
 
 - **AC11.1:** Given a user with live sessions, when an administrator opens the user's Sessions tab, then each session shows its device, last-active IP, last-active time, and applications and agents, with actions to revoke it and to revoke all.
-- **AC11.4:** Given the Control Plane console, when an administrator opens a user, an agent or an application, then there is no Sessions tab.
+- **AC11.4:** Given the Control Plane console, when an administrator opens a user or an agent, then its Sessions tab lists and revokes the sessions the chosen runtime holds for it, and an application's page has no Sessions tab.
 - **AC11.16:** Given the Console of a standalone server, when an administrator opens an application, then there is no Sessions tab.
 - **AC11.5:** Given a session a delegated agent with no logo has joined, when an administrator opens it on the user's Sessions tab, then the agent is shown with the agent icon under Participants, and its tooltip names it as an agent.
 - **AC11.6:** Given a session a delegated agent with a logo has joined, when an administrator opens it on the user's Sessions tab, then the agent is shown with its logo under Participants, and its tooltip names it as an agent.
@@ -443,3 +443,4 @@ The key is also exposed through the Helm chart as `configuration.server.trustedP
 | 0.18 | 2026-12-07 | The Console shows no Sessions tab on an application's page, since the panel's list of session cards doesn't suit an application with many users. An application's sessions are listed through the API. AC11.2, AC11.3 and AC11.14 are out of scope, and AC11.16 checks the tab is absent. |
 | 0.19 | 2026-12-08 | An application that revokes its own grant's token family leaves its session. A direct session it was the last grant of ends, audited as `session.participant.remove` and a `session.terminate` that names none. An SSO session continues, and a sign-out of it no longer tells the application, until it signs in through the session again. Revoking only the one token, or failing to leave the session, leaves it as it is. A sign-in records its participant under the session row's lock, which removes the known limitation of a participant recorded after a revocation's delete, and records none in a session that expired while it waited for that lock. |
 | 0.20 | 2026-12-14 | The Data Plane Admin Console is removed, so the Sessions panel is shown by the Console. |
+| 0.21 | 2026-12-18 | The Control Plane console shows the Sessions tab on a user's and an agent's page, for the sessions of the runtime the page runs against, so the pack's sessions are managed without the Data Plane's Console. AC11.4 changes to match. |

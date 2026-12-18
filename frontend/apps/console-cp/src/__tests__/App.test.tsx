@@ -53,6 +53,30 @@ vi.mock('@thunderid/configure-users/pages/UsersListPage', () => ({
   default: () => <div data-testid="users-list-page" />,
 }));
 
+vi.mock('@thunderid/configure-users/pages/UserEditPage', () => ({
+  default: ({renderSessions = undefined}: {renderSessions?: (userId: string) => ReactNode}) => (
+    <div data-testid="user-edit-page">{renderSessions?.('user-123')}</div>
+  ),
+}));
+
+vi.mock('@thunderid/configure-verifiable-credentials/pages/VerifiableCredentialsListPage', () => ({
+  default: ({showWalletQr = false}: {showWalletQr?: boolean}) => (
+    <div data-testid="verifiable-credentials-list-page" data-wallet-qr={String(showWalletQr)} />
+  ),
+}));
+
+vi.mock('@thunderid/configure-verifiable-credentials/pages/VerifiablePresentationsListPage', () => ({
+  default: ({showWalletQr = false}: {showWalletQr?: boolean}) => (
+    <div data-testid="verifiable-presentations-list-page" data-wallet-qr={String(showWalletQr)} />
+  ),
+}));
+
+vi.mock('@thunderid/configure-sessions/components/SessionsPanel', () => ({
+  default: ({filter}: {filter: Record<string, string>}) => (
+    <div data-testid="sessions-panel">{JSON.stringify(filter)}</div>
+  ),
+}));
+
 vi.mock('@thunderid/configure-gateways', () => ({
   GatewaysListPage: () => <div data-testid="gateways-list-page">Gateways List Page</div>,
   GatewayDetailPage: () => <div data-testid="gateway-detail-page">Gateway Detail Page</div>,
@@ -161,7 +185,9 @@ vi.mock('@thunderid/configure-connections/pages/TrustedIssuerDetailPage', () => 
 }));
 
 vi.mock('@thunderid/configure-agents/pages/AgentEditPage', () => ({
-  default: () => <div data-testid="agent-edit-page">Agent Edit Page</div>,
+  default: ({renderSessions = undefined}: {renderSessions?: (agentId: string) => ReactNode}) => (
+    <div data-testid="agent-edit-page">Agent Edit Page{renderSessions?.('agent-123')}</div>
+  ),
 }));
 
 vi.mock('@thunderid/configure-agents/pages/AgentAddRoute', () => ({
@@ -472,6 +498,30 @@ describe('App', () => {
     window.history.pushState({}, '', '/users');
     render(<App />);
     expect(await screen.findByTestId('users-list-page')).toBeInTheDocument();
+  });
+
+  it('gives UserEditPage the sessions of the user it shows', async () => {
+    window.history.pushState({}, '', '/users/user-123');
+    render(<App />);
+    expect(await screen.findByTestId('sessions-panel')).toHaveTextContent('{"userId":"user-123"}');
+  });
+
+  it('gives AgentEditPage the sessions of the agent it shows', async () => {
+    window.history.pushState({}, '', '/agents/agent-123');
+    render(<App />);
+    expect(await screen.findByTestId('sessions-panel')).toHaveTextContent('{"agentId":"agent-123"}');
+  });
+
+  it('offers the wallet QR on the verifiable credentials list', async () => {
+    window.history.pushState({}, '', '/verifiable-credentials');
+    render(<App />);
+    expect(await screen.findByTestId('verifiable-credentials-list-page')).toHaveAttribute('data-wallet-qr', 'true');
+  });
+
+  it('offers the wallet QR on the verifiable presentations list', async () => {
+    window.history.pushState({}, '', '/verifiable-presentations');
+    render(<App />);
+    expect(await screen.findByTestId('verifiable-presentations-list-page')).toHaveAttribute('data-wallet-qr', 'true');
   });
 
   it('loads ResourceServersListPage lazily at /resource-servers', async () => {

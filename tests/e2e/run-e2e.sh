@@ -5,8 +5,8 @@
 # run-e2e.sh - Local E2E test runner for ThunderID.
 #
 # Extracts the built quickstart pack (make build_quickstart) to tests/e2e/distribution/, runs its
-# setup.sh once, then starts its two deployments (the Data Plane and the Control Plane). The suite exercises the Data Plane (https://localhost:8090): its Console and the
-# applications it authenticates. The Data Plane's resources are imported directly through its
+# setup.sh once, then starts its two deployments (the Data Plane and the Control Plane). The suite exercises the Data Plane (https://localhost:8090), through the
+# Control Plane console (https://localhost:8095) and the applications it authenticates. The Data Plane's resources are imported directly through its
 # import API, authenticated with the management API key this script hands setup.sh (a Data Plane
 # takes deployment-wide resources such as server configuration only from that key), and the
 # Playwright test suite runs against it.
@@ -47,7 +47,8 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 SAMPLE_APP_DIR="$PROJECT_ROOT/samples/apps/react-sdk-sample"
 WAYFINDER_APP_DIR="$PROJECT_ROOT/samples/apps/wayfinder-sample/frontend"
 SMTP_SERVER_DIR="$PROJECT_ROOT/samples/apps/wayfinder-sample/smtp-server"
-SERVER_URL="${BASE_URL:-https://localhost:8090}"
+SERVER_URL="${SERVER_URL:-https://localhost:8090}"
+CONSOLE_URL="${BASE_URL:-https://localhost:8095}"
 SAMPLE_URL="${SAMPLE_APP_URL:-https://localhost:3000}"
 WAYFINDER_URL="${WAYFINDER_APP_URL:-http://localhost:5173}"
 MOCK_SMTP_INBOX_URL="${MOCK_SMTP_INBOX_URL:-http://localhost:8788}"
@@ -311,7 +312,7 @@ setup_env() {
         echo "Creating default .env for E2E tests..."
         cp "$SCRIPT_DIR/defaults.env" "$SCRIPT_DIR/.env"
     fi
-    export BASE_URL="$SERVER_URL"
+    export BASE_URL="$CONSOLE_URL"
     export SERVER_URL="$SERVER_URL"
     export ADMIN_USERNAME="$ADMIN_USER"
     export ADMIN_PASSWORD="$ADMIN_PASS"
@@ -384,7 +385,6 @@ if [ -z "$PHASE" ] || [ "$PHASE" = "2" ]; then
         stop_server
     fi
     start_fresh_server
-    import_config "$SCRIPT_DIR/thunderid-config.yaml" "" "E2E admin app"
     wayfinder_config="$PROJECT_ROOT/samples/apps/wayfinder-sample/thunderid-config/redirect"
     # thunderid.env ships SKYPASS_ISSUER_CERTIFICATE empty: each server generates its own signing
     # certificate. The appended line wins over the empty one when the file becomes JSON.
@@ -394,6 +394,9 @@ if [ -z "$PHASE" ] || [ "$PHASE" = "2" ]; then
     } > "$wayfinder_env"
     import_config "$wayfinder_config/thunderid-config.yaml" "$wayfinder_env" "Wayfinder bundle"
     rm -f "$wayfinder_env"
+    # After the Wayfinder bundle, whose CORS allowlist would otherwise replace this one's, which also
+    # allows the Wayfinder app and the Control Plane console.
+    import_config "$SCRIPT_DIR/thunderid-config.yaml" "" "E2E admin app"
     start_wayfinder_app
     start_mock_smtp_server
 

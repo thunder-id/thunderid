@@ -1,7 +1,7 @@
 # Email and Mobile Attribute Verification Specification
 
 - **Status:** Draft
-- **Version:** 0.10
+- **Version:** 0.12
 - **Related documents:** Attribute verification threat model [#6258](https://github.com/thunder-id/thunderid/pull/6258); feature issue [#5439](https://github.com/thunder-id/thunderid/issues/5439); default self-service flows issue [#7370](https://github.com/thunder-id/thunderid/issues/7370); agent owner verification issue [#6528](https://github.com/thunder-id/thunderid/issues/6528); design discussion [#5440](https://github.com/thunder-id/thunderid/discussions/5440); contact attribute types [#5787](https://github.com/thunder-id/thunderid/pull/5787); account lock and suspension specification [#5442](https://github.com/thunder-id/thunderid/pull/5442) and identity governance service [#5681](https://github.com/thunder-id/thunderid/pull/5681); ThunderID Account self-care sample [thunder-id/samples#2](https://github.com/thunder-id/samples/pull/2); [OpenID Connect Core 1.0 §5.1](https://openid.net/specs/openid-connect-core-1_0.html#StandardClaims); [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html); [OWASP ASVS 5.0.0 V6](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x15-V6-Authentication.md).
 
 ## Summary
@@ -244,7 +244,7 @@ START → PermissionValidator (system:agent:update, org:agent:update)
 
 **Claim.** An agent's client token can carry `owner_verified` when the agent's client token attributes select it: `true` or `false` for a verifiable owner, absent otherwise, including for a declarative agent. The server alone states it: an attribute of the agent's type named `owner_verified` is never released into the agent's token, and no grant for a user or an agent signing in copies an attribute of that name into an access token. It is read from the agent when the token is issued. A token the agent obtains for a user, on a grant that names the agent itself as the actor, carries the `owner` and `owner_verified` its client token attributes select inside `act`, beside the agent's `sub`, so a resource server sees who is accountable for the agent acting; another actor's `act` carries neither.
 
-**Console.** Where agent administration runs through flows, an agent's Overview shows the owner's status, and the Advanced tab sends the link through the configured flow and follows it until the owner confirms. With no flow configured, for an agent shared into the viewer's organization unit, or when the setting cannot be read, the Advanced tab shows the status only; an unreadable setting says so, and an empty one names the setting to set. For a verifiable owner, the Advanced tab also says when the agent's client token does not select `owner_verified`, so the APIs it calls cannot read the verification. The Control Plane Console runs agent administration natively and shows neither.
+**Console.** Where agent administration runs through flows, an agent's Overview shows the owner's status, and the Advanced tab sends the link through the configured flow and follows it until the owner confirms. With no flow configured, for an agent shared into the viewer's organization unit, or when the setting cannot be read, the Advanced tab shows the status only; an unreadable setting says so, and an empty one names the setting to set. For a verifiable owner, the Advanced tab also says when the agent's client token does not select `owner_verified`, so the APIs it calls cannot read the verification. The Control Plane Console shows both on a runtime's agent page, where it runs that runtime's agent administration through flows.
 
 ### Verification in other flow types
 
@@ -384,7 +384,7 @@ An attribute appears when it has a recorded verification. The entries are read f
 
 **Control Plane Console user page.** Every eligible attribute shows a Verified or Unverified status inline with its label as compact caption text with a thin outline around both states, green when verified and amber when unverified, on the General tab and on the Attributes tab while the field holds the stored value; its tooltip gives the verification time. Declarative users, nested contacts, arrays and empty values show no status.
 
-**Console user page action.** Where user administration runs through flows, in the Console but not the Control Plane Console, the Attributes tab offers Verify (tooltip "Send verification link") beside an unverified stored `email` attribute. It starts the `ADMIN_INITIATED` flow that `flow.adminAttributeVerificationFlow.defaultHandle` names, with `subject` and the field's `attribute`, and reports the masked destination; a start that does not pause with the link sent by email or SMS is shown as a failure. It needs an operator who may update users and can read that handle, and is hidden when no handle is set. It is disabled for a suspended or expired user. A field with an unsaved edit shows "Save to verify" instead. Mobile attributes and the General tab show status only.
+**Console user page action.** Where user administration runs through flows, in the Console and on a runtime's user page in the Control Plane Console, the Attributes tab offers Verify (tooltip "Send verification link") beside an unverified stored `email` attribute. It starts the `ADMIN_INITIATED` flow that `flow.adminAttributeVerificationFlow.defaultHandle` names, with `subject` and the field's `attribute`, and reports the masked destination; a start that does not pause with the link sent by email or SMS is shown as a failure. It needs an operator who may update users and can read that handle, and is hidden when no handle is set. It is disabled for a suspended or expired user. A field with an unsaved edit shows "Save to verify" instead. Mobile attributes and the General tab show status only.
 
 ```text
 ┌ Attributes ───────────────────────────────────────────────────────┐
@@ -575,7 +575,7 @@ Set the `flow` section through declarative server configuration resources or the
 
 **Acceptance criteria:**
 
-- **AC9.1:** Given a user page, when it loads, then each eligible attribute shows Verified or Unverified inline with its label on both tabs; in the Control Plane Console no action starts verification.
+- **AC9.1:** Given a user page, when it loads, then each eligible attribute shows Verified or Unverified inline with its label on both tabs.
 - **AC9.2:** Given a verified attribute, when the user page loads, then it shows Verified with its time.
 - **AC9.3:** Given a signed-in user, when `UserProfile` renders, then each top-level `email` and `mobile` field with a value shows Verified or Unverified from `verifiedAttributes`. On iOS, Android and Flutter, the built-in status displays and announces the status alone.
 - **AC9.4:** Given an unverified `email` or `mobile` field showing its stored value, when the user selects "Verify", then the flow runs inline with the user's access token, `flowType: SELF`, the default handle or the one the application set, and the field's attribute name, and the status updates on success.
@@ -670,3 +670,5 @@ Set the `flow` section through declarative server configuration resources or the
 | 0.8 | 2026-12-11 | A failed SMS send fails the node in every flow type: `FET-1042` for an unusable sender, `FET-1147` when the provider fails or does not answer (AC5.22). |
 | 0.9 | 2026-12-14 | The Data Plane Admin Console is removed, so the Verify action is named in the Console only. |
 | 0.10 | 2026-12-15 | `flow.selfAttributeVerificationFlow` names the `SELF` flow applications start to verify an attribute, without its own expiry, and `GET /users/me/meta` returns it as `flows.attributeVerification.handle`, the entry left out when unset (#7370, AC5.23). |
+| 0.11 | 2026-12-18 | The Control Plane Console offers Verify on a runtime's user page too, since it runs that runtime's user administration through flows; AC9.1 no longer says it offers no action. |
+| 0.12 | 2026-12-18 | The Control Plane Console shows an agent owner's status and the owner verification panel on a runtime's agent page too, since it runs that runtime's agent administration through flows. |

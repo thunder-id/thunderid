@@ -1,8 +1,8 @@
 # ThunderID Data Plane E2E Tests
 
-End-to-end automation test suite for the Data Plane, built with [Playwright](https://playwright.dev/). It runs against the quickstart pack (a Data Plane and a Control Plane) and drives the Data Plane at `https://localhost:8090`: its Console, and the business applications that sign in through it (the React SDK sample, the Wayfinder sample).
+End-to-end automation test suite for the Data Plane, built with [Playwright](https://playwright.dev/). It runs against the quickstart pack (a Data Plane and a Control Plane) and drives the Data Plane at `https://localhost:8090` (`SERVER_URL`) through the Control Plane console at `https://localhost:8095` (`BASE_URL`), which signs in at the Data Plane and manages it, and through the business applications that sign in at it (the React SDK sample, the Wayfinder sample).
 
-Applications, connections, flows, user types and settings are authored on the default gateway, the Data Plane, through the Console or the API. The Console pages for them are not part of this suite, and no test here covers the Control Plane console's version flows (create a version, the deploy dialog, the runtime switcher); the API and component tests cover what they call.
+Applications, connections, flows, user types and settings are authored on the default gateway, the Data Plane, through the console or the API. The console pages for them are not part of this suite, and no test here covers the Control Plane console's version flows (create a version, the deploy dialog, the runtime switcher); the API and component tests cover what they call.
 
 ## 📋 Overview
 
@@ -98,7 +98,7 @@ To customize the CI environment, add the following to **Settings > Secrets and v
 
 | Name                            | Type       | Purpose             | Fallback                 |
 | :------------------------------ | :--------- | :------------------ | :----------------------- |
-| `PLAYWRIGHT_BASE_URL`           | Variable   | App URL             | `https://localhost:8090` |
+| `PLAYWRIGHT_BASE_URL`           | Variable   | Console URL         | `https://localhost:8095` |
 | `PLAYWRIGHT_ADMIN_USERNAME`     | Variable   | Admin Login         | `admin`                  |
 | `PLAYWRIGHT_ADMIN_PASSWORD`     | **Secret** | Admin Password      | `admin`                  |
 | `PLAYWRIGHT_TEST_USER_USERNAME` | Variable   | Test User Login     | `testuser`               |

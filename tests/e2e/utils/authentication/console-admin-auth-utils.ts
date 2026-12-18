@@ -210,7 +210,7 @@ export async function setupAuthentication(
     return authPath;
   }
 
-  if (await isTokenRevoked(page, baseUrl, authState)) {
+  if (await isTokenRevoked(page, process.env.SERVER_URL || baseUrl, authState)) {
     console.log("⚠️ Tokens revoked by the server, performing inline login...");
     await performInlineLogin(page, baseUrl, authPath, debug);
     return authPath;
@@ -381,14 +381,14 @@ function checkTokensExpired(authState: AuthState, debug: boolean): boolean {
  * so a token revoked within the last minute still passes there. Introspection reads the deny list
  * directly. Only `active: false` counts as revoked; any other outcome leaves the decision to the test.
  */
-async function isTokenRevoked(page: Page, baseUrl: string, authState: AuthState): Promise<boolean> {
+async function isTokenRevoked(page: Page, serverUrl: string, authState: AuthState): Promise<boolean> {
   const sessionDataKey = authState.origins?.[0]?.sessionStorage?.find(item =>
     item.name.includes(SESSION_DATA_KEY_SUBSTRING)
   );
   const accessToken = sessionDataKey && JSON.parse(sessionDataKey.value).access_token;
 
   const response = await page.request
-    .post(`${baseUrl}/oauth2/introspect`, {
+    .post(`${serverUrl}/oauth2/introspect`, {
       form: { token: accessToken },
       headers: {
         Authorization: `Basic ${Buffer.from(`${E2E_ADMIN_CLIENT_ID}:${E2E_ADMIN_CLIENT_SECRET}`).toString("base64")}`,

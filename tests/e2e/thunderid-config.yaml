@@ -37,11 +37,13 @@ inboundAuthConfig:
 
 ---
 resource_type: server_config
-# Allows the sample apps' browser origins to reach the API during E2E tests. CORS origins come only from
-# the server-config "cors" section (no default ships), so the E2E setup imports them here.
+# Allows the browser origins the E2E tests drive to reach the API: the sample apps, and the Control Plane
+# console, which manages the Data Plane from its own origin. An import replaces the whole allowlist,
+# including the quickstart pack's own entry for that console, so it is repeated here.
 name: cors
 value:
   allowedOrigins:
+    - "https://localhost:8095"
     - "https://localhost:3000"
     - "http://localhost:5173"
     - "http://localhost:6274"
