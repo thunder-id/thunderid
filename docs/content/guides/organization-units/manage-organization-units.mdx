@@ -137,12 +137,26 @@ An OU created on the control plane reaches a data plane only when its project is
 
 ## View an Organization Unit
 
-Navigate to **Organization units** in the <ProductName /> Console to see all OUs. On the control plane, open the project first and select **Organization units** under **Identities**. Click the three-dot menu on any OU and select **Edit** to view its details:
+Navigate to **Organization units** in the <ProductName /> Console to see the organization-unit tree. On the control plane, open the project first and select **Organization units** under **Identities**. Click **Edit** on an editable OU, or **View** on a read-only OU, to open its detail page:
 
-- **Details** - name, handle, description, and parent OU.
-- **Child organization units** - nested OUs directly under this OU.
-- **Users** - all users belonging to this OU.
-- **Groups** - all groups belonging to this OU.
+- **General**: copy the **Handle** and **Organization unit ID**, and check or open the **Parent organization unit**.
+- **Child OUs**: browse nested organization units directly under this OU and select one to open its detail page.
+- **Users**: view all users belonging to this OU.
+- **Groups**: view all groups belonging to this OU.
+- **Flows**: view the default sign-in, sign-up, and recovery flows configured for this OU, when available.
+- **Customization**: view the **Theme** and **Layout** applied to this OU.
+
+### Read-Only View in the Console
+
+Declarative organization units, as well as organization units deployed from a control plane to a data plane, cannot be modified at runtime. In the **Organization units** tree, a read-only row hides **Add child OU**, **Edit**, and **Delete**, and provides only the **View** action.
+
+When you open a read-only OU with **View**, the Console displays the notice `This resource is read-only and cannot be modified.` at the top of the page. Subject to your permissions, you can still copy identifiers on the **General** tab and browse **Child OUs**, **Users**, and **Groups**.
+
+Editing and deletion controls are disabled or hidden in the read-only view:
+
+- **Header fields**: the logo update action and the inline edit buttons for **Name** and **Description** are hidden.
+- **Flows and branding**: the **Theme** and **Layout** selectors on the **Customization** tab, along with the flow selectors and toggles on the **Flows** tab, are disabled.
+- **Danger zone**: the **Advanced** tab and its **Danger zone** (**Delete organization unit**) are hidden.
 
 When using the Organization Unit APIs, each OU response also includes system metadata:
 
