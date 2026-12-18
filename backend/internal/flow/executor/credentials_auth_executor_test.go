@@ -762,6 +762,98 @@ func (suite *CredentialsAuthExecutorTestSuite) TestExecute_RequestedSubject_Asks
 	assert.Equal(suite.T(), userAttributePassword, resp.Inputs[0].Identifier)
 }
 
+func (suite *CredentialsAuthExecutorTestSuite) TestExecute_SelfFlowUser_AsksOnlyForThePassword() {
+	for name, flowType := range map[string]providers.FlowType{
+		"in a self flow":                   providers.FlowTypeSelf,
+		"in a flow that a self flow calls": providers.FlowTypeAuthentication,
+	} {
+		suite.Run(name, func() {
+			ctx := &providers.NodeContext{ExecutionID: "flow-123", FlowType: flowType,
+				UserInputs: map[string]string{}, RuntimeData: map[string]string{}}
+			ctx.SetSelfFlowUser("self-user-123")
+
+			resp, err := suite.executor.Execute(ctx)
+
+			suite.Require().NoError(err)
+			suite.Equal(providers.ExecUserInputRequired, resp.Status)
+			suite.Require().Len(resp.Inputs, 1)
+			suite.Equal(userAttributePassword, resp.Inputs[0].Identifier)
+		})
+	}
+}
+
+func (suite *CredentialsAuthExecutorTestSuite) TestExecute_SelfFlowUser_IsTheUserWhoseCredentialsAreChecked() {
+	ctx := &providers.NodeContext{
+		ExecutionID: "flow-123",
+		FlowType:    providers.FlowTypeSelf,
+		UserInputs:  map[string]string{userAttributeUsername: "someone-else", userAttributePassword: "password123"},
+		RuntimeData: map[string]string{userAttributeUserID: "identified-user-123"},
+	}
+	ctx.SetSelfFlowUser("self-user-123")
+
+	suite.mockAuthnProvider.On("AuthenticateUser", mock.Anything,
+		mock.MatchedBy(func(identifiers map[string]interface{}) bool {
+			return identifiers[userAttributeUserID] == "self-user-123"
+		}),
+		map[string]interface{}{userAttributePassword: "password123"},
+		mock.Anything, mock.Anything, mock.Anything).
+		Return(newCredentialsAuthAuthenticatedUser(), providers.AuthenticatedClaims{}, nil)
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecComplete, resp.Status)
+	suite.mockAuthnProvider.AssertExpectations(suite.T())
+}
+
+func (suite *CredentialsAuthExecutorTestSuite) TestExecute_SelfFlowUser_WinsOverASubmittedUserID() {
+	ctx := &providers.NodeContext{
+		ExecutionID: "flow-123",
+		FlowType:    providers.FlowTypeSelf,
+		UserInputs:  map[string]string{userAttributeUserID: "identified-user", userAttributePassword: "password123"},
+		RuntimeData: map[string]string{},
+	}
+	ctx.SetSelfFlowUser("self-user-123")
+	suite.executor.Executor = createMockExecutorWithCustomInputs(suite.T(), ExecutorNameCredentialsAuth,
+		[]providers.Input{
+			{Identifier: userAttributeUserID, Type: providers.InputTypeText, Required: true},
+			{Identifier: userAttributePassword, Type: providers.InputTypePassword, Required: true},
+		})
+
+	suite.mockAuthnProvider.On("AuthenticateUser", mock.Anything,
+		map[string]interface{}{userAttributeUserID: "self-user-123"},
+		map[string]interface{}{userAttributePassword: "password123"},
+		mock.Anything, mock.Anything, mock.Anything).
+		Return(newCredentialsAuthAuthenticatedUser(), providers.AuthenticatedClaims{}, nil)
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecComplete, resp.Status)
+	suite.mockAuthnProvider.AssertExpectations(suite.T())
+}
+
+// In a registration flow a self flow calls, the step finds the signed-in user and fails, checking no password.
+func (suite *CredentialsAuthExecutorTestSuite) TestExecute_SelfFlowUser_InARegistrationFlowFindsTheUser() {
+	ctx := &providers.NodeContext{
+		ExecutionID: "flow-123",
+		FlowType:    providers.FlowTypeRegistration,
+		UserInputs:  map[string]string{userAttributeUsername: "new-user", userAttributePassword: "password123"},
+		RuntimeData: map[string]string{},
+	}
+	ctx.SetSelfFlowUser("self-user-123")
+	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, "self-user-123").
+		Return(&providers.Entity{ID: "self-user-123", Category: providers.EntityCategoryUser}, nil).Once()
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecFailure, resp.Status)
+	suite.Equal(ErrEntityAlreadyExists.Code, resp.Error.Code)
+	suite.mockAuthnProvider.AssertNotCalled(suite.T(), "AuthenticateUser",
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
+
 func (suite *CredentialsAuthExecutorTestSuite) TestExecute_OwnIdentifiedUser_WinsOverTheRequestedSubject() {
 	ctx := &providers.NodeContext{
 		ExecutionID: "flow-123",

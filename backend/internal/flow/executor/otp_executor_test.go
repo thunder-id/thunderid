@@ -202,6 +202,56 @@ func (suite *OTPExecutorTestSuite) TestExecuteGenerate_HeldSkipsDelivery() {
 	suite.Equal(dataValueTrue, resp.RuntimeData[common.RuntimeKeySkipDelivery])
 }
 
+// In a self flow the code is generated for the self flow user, not for a user an identifying input names, and it is
+// checked at the dispatch plane, as in sign-in: a lock there stops it.
+func (suite *OTPExecutorTestSuite) TestExecuteGenerate_SelfFlowActsForTheSelfFlowUser() {
+	locked := providers.AccessDecision{Reason: providers.AccessRefusalReasonLocked}
+	for name, test := range map[string]struct {
+		flowType  providers.FlowType
+		decision  providers.AccessDecision
+		wantError string
+	}{
+		"admitted": {flowType: providers.FlowTypeSelf, decision: providers.AccessDecision{Admitted: true}},
+		"locked":   {flowType: providers.FlowTypeSelf, decision: locked, wantError: ErrAccountLocked.Code},
+		"locked, in a recovery flow it calls": {flowType: providers.FlowTypeRecovery, decision: locked,
+			wantError: ErrAccountLocked.Code},
+		"locked, in a registration flow it calls": {flowType: providers.FlowTypeRegistration, decision: locked,
+			wantError: ErrAccountLocked.Code},
+	} {
+		suite.Run(name, func() {
+			suite.SetupTest()
+			suite.executor.accessGuard = newAccessGuard(suite.dispatchDecision(test.decision, nil))
+			if test.wantError == "" {
+				suite.mockOTPService.On("GenerateOTP", mock.Anything, testOTPUserID,
+					authnprovidercm.UserAttributeUserID, mock.Anything).
+					Return("session-tok-1", "654321", int64(300), (*tidcommon.ServiceError)(nil)).Once()
+			}
+			ctx := &providers.NodeContext{
+				ExecutionID:  "exec-self",
+				FlowType:     test.flowType,
+				ExecutorMode: ExecutorModeGenerate,
+				UserInputs:   map[string]string{"username": "someone-else"},
+				RuntimeData:  map[string]string{},
+			}
+			ctx.SetSelfFlowUser(testOTPUserID)
+
+			resp, err := suite.executor.Execute(ctx)
+
+			suite.Require().NoError(err)
+			suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything, mock.Anything)
+			if test.wantError != "" {
+				suite.Equal(providers.ExecFailure, resp.Status)
+				suite.Equal(test.wantError, resp.Error.Code)
+				suite.mockOTPService.AssertNotCalled(suite.T(), "GenerateOTP",
+					mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+				return
+			}
+			suite.Equal(providers.ExecComplete, resp.Status)
+			suite.Equal("session-tok-1", resp.RuntimeData[common.RuntimeKeyOTPSessionToken])
+		})
+	}
+}
+
 func (suite *OTPExecutorTestSuite) TestExecuteGenerate_HeldStatesTheHold() {
 	resp, err := suite.heldOTPGenerate(suite.dispatchDecision(
 		providers.AccessDecision{Reason: providers.AccessRefusalReasonSuspended}, nil), map[string]string{})
@@ -1483,15 +1533,18 @@ func (suite *OTPExecutorTestSuite) TestExecuteGenerate_PinnedContactIsCheckedAtT
 		authnprovidercm.UserAttributeUserID, mock.Anything).
 		Return("session-new", "221100", int64(300), (*tidcommon.ServiceError)(nil)).Once()
 
-	resp, err := suite.executor.Execute(&providers.NodeContext{
+	ctx := &providers.NodeContext{
 		Context:           context.Background(),
 		ExecutionID:       "exec-pin-locked",
 		FlowType:          providers.FlowTypeSelf,
 		ExecutorMode:      ExecutorModeGenerate,
 		UserInputs:        map[string]string{},
-		RuntimeData:       map[string]string{userAttributeUserID: testOTPUserID},
+		RuntimeData:       map[string]string{},
 		SharedRuntimeData: pinnedEmailEvidence(suite.T(), false),
-	})
+	}
+	ctx.SetSelfFlowUser(testOTPUserID)
+
+	resp, err := suite.executor.Execute(ctx)
 
 	suite.Require().NoError(err)
 	suite.Equal(providers.ExecComplete, resp.Status)
@@ -1504,15 +1557,18 @@ func (suite *OTPExecutorTestSuite) TestExecuteGenerate_PinnedContactOfASuspended
 		providers.AccessPlaneVerification, providers.AuthenticationMethodOTP,
 		providers.AccessDecision{Reason: providers.AccessRefusalReasonSuspended}, nil))
 
-	resp, err := suite.executor.Execute(&providers.NodeContext{
+	ctx := &providers.NodeContext{
 		Context:           context.Background(),
 		ExecutionID:       "exec-pin-suspended",
 		FlowType:          providers.FlowTypeSelf,
 		ExecutorMode:      ExecutorModeGenerate,
 		UserInputs:        map[string]string{},
-		RuntimeData:       map[string]string{userAttributeUserID: testOTPUserID},
+		RuntimeData:       map[string]string{},
 		SharedRuntimeData: pinnedEmailEvidence(suite.T(), true),
-	})
+	}
+	ctx.SetSelfFlowUser(testOTPUserID)
+
+	resp, err := suite.executor.Execute(ctx)
 
 	suite.Require().NoError(err)
 	suite.Equal(providers.ExecFailure, resp.Status)
