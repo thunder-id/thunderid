@@ -56,7 +56,7 @@ var catalog = map[string]providers.ExecutorMeta{
 	ExecutorNameCriteriaRevocation: {
 		DefaultMode:        ExecutorModeRevoke,
 		SupportedModes:     []string{ExecutorModeAdvanceCutoff, ExecutorModeRevoke},
-		SupportedFlowTypes: []providers.FlowType{"ADMINISTRATION", "SYSTEM"},
+		SupportedFlowTypes: []providers.FlowType{"ADMINISTRATION", "SYSTEM", "SELF", "ADMIN_INITIATED"},
 	},
 	ExecutorNameEmailExecutor: {
 		SupportedModes: []string{"send"},
@@ -226,7 +226,7 @@ var catalog = map[string]providers.ExecutorMeta{
 		SupportedFlowTypes: []providers.FlowType{"AUTHENTICATION"},
 	},
 	ExecutorNameSessionRevocation: {
-		SupportedFlowTypes: []providers.FlowType{"ADMINISTRATION", "SYSTEM"},
+		SupportedFlowTypes: []providers.FlowType{"ADMINISTRATION", "SYSTEM", "SELF", "ADMIN_INITIATED"},
 	},
 	ExecutorNameSessionSignOut: {
 		SupportedFlowTypes: []providers.FlowType{"SIGNOUT"},

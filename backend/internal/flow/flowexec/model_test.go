@@ -1230,15 +1230,18 @@ func (s *ModelTestSuite) TestBoundSubject_RoundTrip() {
 		Context: context.Background(), ExecutionID: "exec-bound", FlowType: providers.FlowTypeSelf,
 		Graph: mockGraph, UserInputs: map[string]string{}, RuntimeData: map[string]string{},
 		ExecutionHistory: map[string]*providers.NodeExecutionRecord{}, boundSubject: "user-1",
+		boundSubjectSource: providers.BoundSubjectSourceOwnToken,
 	}
 
 	dbModel := &FlowContextDB{}
 	s.Require().NoError(dbModel.FromEngineContext(ctx))
 	s.Equal("user-1", s.getContextContent(dbModel).BoundSubject)
+	s.Equal(string(providers.BoundSubjectSourceOwnToken), s.getContextContent(dbModel).BoundSubjectSource)
 	resultCtx, err := dbModel.ToEngineContext(context.Background(), mockGraph, nil)
 
 	s.Require().NoError(err)
 	s.Equal("user-1", resultCtx.boundSubject)
+	s.Equal(providers.BoundSubjectSourceOwnToken, resultCtx.boundSubjectSource)
 	s.False(resultCtx.AuthUser.IsAuthenticated())
 	s.Empty(resultCtx.AuthenticatedUser.UserID)
 }

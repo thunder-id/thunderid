@@ -589,6 +589,7 @@ func (s *flowExecService) loadNewContext(ctx context.Context, flowID, appID, flo
 	// A self flow is named by its handle, runs for no application and binds the caller. An
 	// administrator-initiated flow is named the same way and binds the user the administrator names.
 	var boundSubject string
+	var boundSubjectSource providers.BoundSubjectSource
 	switch flowType {
 	case providers.FlowTypeSelf:
 		resolvedFlow, boundSubject, svcErr = s.resolveSelfFlow(ctx, handle)
@@ -596,7 +597,7 @@ func (s *flowExecService) loadNewContext(ctx context.Context, flowID, appID, flo
 			return nil, svcErr
 		}
 
-		flowID, appID = resolvedFlow.ID, ""
+		flowID, appID, boundSubjectSource = resolvedFlow.ID, "", selfSubjectSource(ctx)
 	case providers.FlowTypeAdminInitiated:
 		resolvedFlow, svcErr = s.resolveFlowByHandle(ctx, handle, flowType)
 		if svcErr != nil {
@@ -607,6 +608,7 @@ func (s *flowExecService) loadNewContext(ctx context.Context, flowID, appID, flo
 		}
 
 		flowID, appID, boundSubject = resolvedFlow.ID, "", inputs[adminInitiatedSubjectInput]
+		boundSubjectSource = providers.BoundSubjectSourceAdministrator
 	}
 
 	if svcErr := s.checkDirectFlowInitiationAllowed(
@@ -619,6 +621,7 @@ func (s *flowExecService) loadNewContext(ctx context.Context, flowID, appID, flo
 		return nil, err
 	}
 	engineCtx.boundSubject = boundSubject
+	engineCtx.boundSubjectSource = boundSubjectSource
 
 	prepareContext(engineCtx, action, inputs)
 	if maxAge, ok := requestedMaxAge(ctx); ok && flowType == providers.FlowTypeAuthentication {

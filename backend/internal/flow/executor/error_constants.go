@@ -1993,6 +1993,20 @@ var (
 			DefaultValue: "An authenticator app cannot be set up for this account. Contact your administrator",
 		},
 	}
+
+	// errRevocationSubjectNotEstablished is returned when a revocation executor finds no user the flow lets it act on.
+	errRevocationSubjectNotEstablished = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1155",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.revocation_subject_not_established",
+			DefaultValue: "Revocation not allowed",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.revocation_subject_not_established_description",
+			DefaultValue: "The flow has not established a user whose tokens or sessions this step may revoke",
+		},
+	}
 )
 
 // errForEntityCategory returns a copy of err whose messages name the entity category they are

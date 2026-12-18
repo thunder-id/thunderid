@@ -16,19 +16,22 @@ import (
 // revocation plan.
 type sessionRevocationExecutor struct {
 	providers.Executor
-	sessionSvc session.Service
+	sessionSvc      session.Service
+	userMgtProvider providers.UserMgtProvider
 }
 
 var _ providers.Executor = (*sessionRevocationExecutor)(nil)
 
 // newSessionRevocationExecutor creates an executor that terminates sessions matching a trusted plan.
 func newSessionRevocationExecutor(factory core.FlowFactoryInterface,
-	sessionSvc session.Service) *sessionRevocationExecutor {
+	sessionSvc session.Service, userMgtProvider providers.UserMgtProvider) *sessionRevocationExecutor {
 	base := factory.CreateExecutor(ExecutorNameSessionRevocation, providers.ExecutorTypeUtility,
 		nil, nil, &providers.ExecutorMeta{
-			SupportedFlowTypes: []providers.FlowType{providers.FlowTypeAdministration, providers.FlowTypeSystem},
+			SupportedFlowTypes: []providers.FlowType{
+				providers.FlowTypeAdministration, providers.FlowTypeSystem, providers.FlowTypeSelf,
+				providers.FlowTypeAdminInitiated},
 		})
-	return &sessionRevocationExecutor{Executor: base, sessionSvc: sessionSvc}
+	return &sessionRevocationExecutor{Executor: base, sessionSvc: sessionSvc, userMgtProvider: userMgtProvider}
 }
 
 // Execute acts on every session dimension the trusted plan selects. A subject plan ends that subject's
@@ -38,6 +41,9 @@ func newSessionRevocationExecutor(factory core.FlowFactoryInterface,
 func (e *sessionRevocationExecutor) Execute(ctx *providers.NodeContext) (*providers.ExecutorResponse, error) {
 	if e.sessionSvc == nil {
 		return nil, fmt.Errorf("session service is not configured")
+	}
+	if revokesForFlowSubject(ctx.FlowType) {
+		return e.revokeFlowSubject(ctx)
 	}
 	plan, err := decodeRevocationPlan(ctx.SharedRuntimeData)
 	if err != nil {
@@ -62,6 +68,24 @@ func (e *sessionRevocationExecutor) Execute(ctx *providers.NodeContext) (*provid
 		if err := e.sessionSvc.DetachApplication(ctx.Context, plan.TargetID, reason); err != nil {
 			return nil, fmt.Errorf("failed to detach application from sessions: %w", err)
 		}
+	}
+	return &providers.ExecutorResponse{Status: providers.ExecComplete}, nil
+}
+
+// revokeFlowSubject ends every session of the flow's own user and revokes the grants issued through them, and fails
+// when the flow has no such user.
+func (e *sessionRevocationExecutor) revokeFlowSubject(ctx *providers.NodeContext) (
+	*providers.ExecutorResponse, error) {
+	subject := flowRevocationSubject(ctx)
+	if subject == "" {
+		return &providers.ExecutorResponse{
+			Status: providers.ExecFailure, Error: &errRevocationSubjectNotEstablished}, nil
+	}
+	if refusal, err := flowRevocationRefusal(ctx, e.userMgtProvider, subject); refusal != nil || err != nil {
+		return refusal, err
+	}
+	if err := e.sessionSvc.RevokeBySubject(ctx.Context, subject, ""); err != nil {
+		return nil, fmt.Errorf("failed to revoke sessions by subject: %w", err)
 	}
 	return &providers.ExecutorResponse{Status: providers.ExecComplete}, nil
 }

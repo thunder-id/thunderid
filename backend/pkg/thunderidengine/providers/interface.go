@@ -127,6 +127,9 @@ type UserMgtProvider interface {
 	// ValidateRemoveUserCredential checks whether the caller may invalidate the user's credential of
 	// credentialType, changing nothing. Errors from the user service are returned unchanged.
 	ValidateRemoveUserCredential(ctx context.Context, userID, credentialType string) *common.ServiceError
+	// ValidateUserRevocation checks whether the caller may revoke the user's tokens and end their sessions,
+	// changing nothing. Errors from the user service are returned unchanged.
+	ValidateUserRevocation(ctx context.Context, userID string) *common.ServiceError
 	// RemoveUserCredential removes the user's credential of credentialType, so its value no longer
 	// authenticates, and returns a marker of the removal for IsUserCredentialUnchangedSince. Errors from the
 	// user service are returned unchanged.

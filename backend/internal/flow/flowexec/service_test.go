@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -5191,13 +5192,21 @@ const (
 // selfIssuedTokenContext is the request context the security gate builds for an access token this
 // deployment issued to the subject.
 func (s *ServiceTestSuite) selfIssuedTokenContext(subject string) context.Context {
+	return s.selfIssuedTokenContextWithClaims(subject, nil)
+}
+
+// selfIssuedTokenContextWithClaims is selfIssuedTokenContext for a token that carries further claims.
+func (s *ServiceTestSuite) selfIssuedTokenContextWithClaims(subject string,
+	claims map[string]interface{}) context.Context {
 	config.ResetServerRuntime()
 	s.Require().NoError(config.InitializeServerRuntime(s.T().TempDir(), &config.Config{
 		JWT: engineconfig.JWTConfig{Issuer: testSelfFlowIssuer},
 	}))
 	s.T().Cleanup(config.ResetServerRuntime)
 	header, _ := json.Marshal(map[string]interface{}{"alg": "RS256", "typ": jwt.TokenTypeAccessToken})
-	payload, _ := json.Marshal(map[string]interface{}{"sub": subject, "iss": testSelfFlowIssuer})
+	tokenClaims := map[string]interface{}{"sub": subject, "iss": testSelfFlowIssuer}
+	maps.Copy(tokenClaims, claims)
+	payload, _ := json.Marshal(tokenClaims)
 	token := base64.RawURLEncoding.EncodeToString(header) + "." +
 		base64.RawURLEncoding.EncodeToString(payload) + ".signature"
 	jwtService := jwtmock.NewJWTServiceInterfaceMock(s.T())
@@ -5238,6 +5247,7 @@ func (s *ServiceTestSuite) TestLoadNewContext_SelfFlowBindsTheCaller() {
 
 			s.Require().Nil(svcErr)
 			s.Equal(testSelfFlowUser, engineCtx.boundSubject)
+			s.Equal(providers.BoundSubjectSourceOwnToken, engineCtx.boundSubjectSource)
 			s.Equal(flow.ID, engineCtx.Graph.GetID())
 			s.Equal(providers.FlowTypeSelf, engineCtx.FlowType)
 			s.Empty(engineCtx.AppID)
@@ -5245,6 +5255,23 @@ func (s *ServiceTestSuite) TestLoadNewContext_SelfFlowBindsTheCaller() {
 			s.Equal("email", engineCtx.UserInputs["attribute"])
 		})
 	}
+}
+
+// A delegated token still starts a self flow, and the engine records that it did.
+func (s *ServiceTestSuite) TestLoadNewContext_SelfFlowRecordsADelegatedToken() {
+	flowProvider := NewFlowProviderMock(s.T())
+	service, flow := s.selfFlowService(flowProvider)
+	flowProvider.EXPECT().GetFlowByHandle(mock.Anything, testSelfFlowHandle,
+		providers.FlowTypeSelf).Return(flow, nil).Once()
+	ctx := s.selfIssuedTokenContextWithClaims(testSelfFlowUser,
+		map[string]interface{}{"act": map[string]interface{}{"sub": "client-1"}})
+
+	engineCtx, svcErr := service.loadNewContext(ctx, "", "", string(providers.FlowTypeSelf),
+		testSelfFlowHandle, false, "", map[string]string{}, "", "", log.GetLogger())
+
+	s.Require().Nil(svcErr)
+	s.Equal(testSelfFlowUser, engineCtx.boundSubject)
+	s.Equal(providers.BoundSubjectSourceDelegatedToken, engineCtx.boundSubjectSource)
 }
 
 // The caller is checked before the handle, so an unauthenticated caller cannot learn which handles exist.
@@ -5910,6 +5937,7 @@ func (s *ServiceTestSuite) TestLoadNewContext_AdminInitiatedFlowStartsForAnAdmin
 	s.Equal(flow.ID, engineCtx.Graph.GetID())
 	s.Equal(providers.FlowTypeAdminInitiated, engineCtx.FlowType)
 	s.Equal("user-1", engineCtx.boundSubject)
+	s.Equal(providers.BoundSubjectSourceAdministrator, engineCtx.boundSubjectSource)
 	s.Empty(engineCtx.AppID)
 	s.Empty(engineCtx.Application.ID)
 	s.Require().NotNil(engineCtx.authority, "the flow records the administrator for the link's steps")
