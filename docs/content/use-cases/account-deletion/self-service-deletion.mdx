@@ -1,0 +1,162 @@
+---
+title: Let Customers Delete Their Own Account
+sidebar_label: Self-Service Deletion
+docType: use-case
+sidebar_position: 1
+description: Let signed-in customers delete their own account from your app, hold it for a grace period an administrator can undo, and delete it for good when the period ends.
+---
+
+# Let Customers Delete Their Own Account
+
+A customer of a travel-booking service no longer travels with it and wants their account gone. They open the app's account settings and choose **Delete account**. The service must confirm it is really them, sign them out everywhere, and remove the account. It also wants a short window in which support can undo a deletion the customer regrets.
+
+:::info Proposed capability
+This page describes the self-service account deletion proposed in <RepoLink path="/issues/7310">issue #7310</RepoLink>. The deletion flow, the pending deletion status and the restore action require that implementation; they are not available on the current main branch.
+:::
+
+## The Problem
+
+Today only an administrator can delete an account, and the deletion takes effect at once. An app that offers deletion in its own settings has different requirements:
+
+- **The customer starts it.** Deletion is a self-service action in the app, not a support ticket.
+- **The person at the keyboard is the account holder.** A signed-in session alone is not enough to delete an account.
+- **Access ends at once.** Every session and token the customer holds stops working when they confirm.
+- **A regretted deletion can be undone for a while.** Support can restore the account during a grace period, and the customer's username, email address and mobile number stay reserved until it ends.
+- **The account is really deleted.** When the grace period ends, the account and its data are removed without anyone acting on it.
+
+## How It Works
+
+The customer confirms their identity again, then the identity service revokes their access and holds the account. When the grace period ends, the service deletes the account.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Customer
+    participant A as Booking app
+    participant I as Identity service
+    actor S as Support
+    C->>A: Choose Delete account
+    A->>I: Start the deletion journey with the customer's token
+    I-->>C: Ask for the password and a one-time code
+    C->>I: Submit the password and the code
+    I->>I: Revoke every token and session, then hold the account
+    I-->>C: Email the deletion date
+    opt During the grace period
+        S->>I: Restore the account, or delete it at once
+    end
+    I->>I: Grace period ends: delete the account
+```
+
+In <ProductName />, a [flow](../../../guides/flows/what-are-flows) defines the deletion journey. The default journey asks for the customer's password and a one-time code, then holds the account in the **Pending deletion** status for the grace period. A customized journey can ask for other proof before the request.
+
+:::tip Not Your Pattern?
+- To stop access to an account during an investigation without deleting it, see [Suspend and Restore Accounts](../../../guides/account-protection/suspend-and-restore-accounts).
+- To delete an account as an administrator, see [Delete a User](../../../guides/users/manage-users#delete-a-user).
+:::
+
+## Let the Customer Request Deletion
+
+The booking service runs `default-self-account-deletion-flow` for the signed-in customer. The flow acts only on the customer whose access token started it:
+
+1. The customer enters their password.
+2. The customer chooses email or mobile, and the flow sends a one-time code to the address or number stored on their account. A customer without that contact gets an error and chooses again.
+3. The customer enters the code.
+4. The flow revokes every access token, refresh token and session the customer holds, and puts the account in **Pending deletion**.
+5. The flow emails the customer the deletion date.
+
+The default journey ships without an email or SMS provider, like the other shipped flows. Select the providers in the flow before offering deletion in the app. A customer without an email address or mobile number, or one who signs in only through an external identity provider, cannot complete the default journey and contacts support instead.
+
+### Run the Steps in the App
+
+The app draws each step itself and sends the customer's own access token. It starts the flow through the flow execution API:
+
+```http
+POST /flow/execute
+Authorization: Bearer <customer access token>
+Content-Type: application/json
+
+{
+  "flowType": "SELF",
+  "handle": "default-self-account-deletion-flow",
+  "verbose": true
+}
+```
+
+The app continues the flow with the `executionId` and each step's inputs, as for any flow. When the flow completes, `additionalData.deletionDate` gives the deletion date, and `additionalData.deletionCompleted` is `"true"` when the account was deleted at once. The customer's tokens no longer work, so the app signs the customer out.
+
+### Send the Customer to a Hosted Page
+
+An app that does not draw flow steps itself, such as a server-rendered site, sends the customer to a page that <ProductName /> hosts. The app starts the flow with the customer's access token, a return address and an optional `state`:
+
+```http
+POST /flow/self/initiate
+Authorization: Bearer <customer access token>
+Content-Type: application/json
+
+{
+  "handle": "default-self-account-deletion-flow",
+  "returnUri": "https://booking.example.com/account",
+  "state": "3f9c1a7e"
+}
+```
+
+The return address must be one of the app's registered redirect URIs. The response's `redirectUrl` is the hosted page, which runs the same steps. When the customer finishes or cancels, the browser returns to `returnUri` with the app's `state` and `flow_status`: `complete`, `error` or `cancelled`. The app's access token stays in the app; the hosted page's address carries only identifiers. The hosted page must be opened within 2 minutes of the start.
+
+`flow_status` tells the app which page to show; it changes nothing. A customer can leave the hosted page without returning, so a completed deletion can come back as `cancelled`, or not at all. The deletion stands either way, and the app learns of it when the customer's tokens stop working.
+
+## Hold the Account During the Grace Period
+
+While the account is pending deletion:
+
+- Sign-in and account recovery answer as for an account that does not exist, whatever the password or code.
+- Tokens cannot be issued, refreshed or exchanged for the customer, and single sign-on does not reuse their session.
+- The customer's username, email address and mobile number stay reserved. Registering another account with one of them is refused as taken.
+- No caller can change the account, administrators included. Updates, credential changes, group and role additions and sharing are refused with `409 Conflict`; reads and removals still work.
+- The customer's personal agents are held with the account.
+
+The Console shows the account as **Pending deletion**, with the deletion date in a banner on the user's page.
+
+A customer cannot cancel their own request. A customer who changes their mind contacts support.
+
+## Restore or Delete the Account
+
+During the grace period, support can:
+
+- **Restore the account.** The user page's **Restore** action runs `default-user-restore-flow`, which needs `system:user:update` or `org:user:update`. The account becomes active again, and the customer is emailed when the flow names a sender. Tokens revoked at the request stay revoked, so the customer signs in again.
+- **Delete it at once.** The **Delete** action, or `DELETE /users/{id}`, removes the account without waiting for the grace period.
+
+## Delete the Account When the Grace Period Ends
+
+Each server sweeps for accounts whose grace period has passed, every 6 hours by default, and deletes them through the same path as an administrator's delete. The deletion removes the customer's consent records with the account. It sends no email; the customer was told the date when they confirmed.
+
+## Choose the Grace Period
+
+The grace period is 14 days by default and can be set from 0 to 30 days with `accountAccess.user.deletion.gracePeriodDays` in the server configuration. Each account's deletion date is its request time plus the grace period in force, so changing the period moves the date of every pending deletion.
+
+With a grace period of 0, the flow deletes the account as soon as the customer confirms and emails them that the account was deleted. Nothing can be restored.
+
+## Handle Refused Requests
+
+| Situation | Result |
+| --- | --- |
+| Wrong password or code | The account is unchanged. A wrong password counts toward the account lock, as at sign-in. |
+| The account cannot be deleted, such as a user defined in a configuration file, or it is already on hold | The flow answers `FET-1148` after the customer's proof, and nothing is revoked. |
+| The token was issued to someone acting for the customer, such as an agent | The flow answers `FET-1149`, and nothing is revoked. |
+| An email after the request fails | The request stands. |
+
+## Trace a Deletion
+
+Each step records an audit event:
+
+| Event | When |
+| --- | --- |
+| `user.deletion.request` | The customer requests deletion, or the request is refused. |
+| `user.deletion.restore` | An administrator restores the account. |
+| `user.delete` | The account is deleted, by the sweep or by an administrator. |
+| `user.deletion.fail` | The sweep could not delete the account; it tries again later. |
+
+## Next Steps
+
+- Follow <RepoLink path="/issues/7310">issue #7310</RepoLink> for the implementation and its acceptance criteria.
+- Review [What Are Flows?](../../../guides/flows/what-are-flows) before customizing the deletion journey.
+- Configure delivery with [Configure an Email Provider](../../../guides/notifications/email-providers) and [Configure an SMS Provider](../../../guides/notifications/sms-providers).
