@@ -1,7 +1,7 @@
 # Control Plane and Data Plane Separation Specification
 
 - **Status:** Draft
-- **Version:** 0.15
+- **Version:** 0.16
 - **Related documents:** [#4281](https://github.com/thunder-id/thunderid/issues/4281) (separate ThunderID into a Control Plane and a Data Plane), [#5602](https://github.com/thunder-id/thunderid/issues/5602) (capture configuration versions and apply them to a gateway), [#5582](https://github.com/thunder-id/thunderid/issues/5582) (default gateway), [#5738](https://github.com/thunder-id/thunderid/issues/5738) (Control Plane and Data Plane out of the box for on-prem), [#6246](https://github.com/thunder-id/thunderid/issues/6246) (a revert on the Control Plane must reach the Data Plane), [#6392](https://github.com/thunder-id/thunderid/issues/6392) (pack naming), [Discussion #5862](https://github.com/thunder-id/thunderid/discussions/5862#discussioncomment-19390966) (projects). User guides: [configuration versions](../../docs/content/guides/declarative-configurations/configuration-versions.mdx), [import resources](../../docs/content/guides/declarative-configurations/import-resources.mdx), [value references](../../docs/content/guides/declarative-configurations/value-references.mdx), [centralized configuration](../../docs/content/use-cases/managed-deployments/centralized-configuration.mdx). API: [gateway](../../api/gateway.yaml), [configuration-version](../../api/configuration-version.yaml), [export](../../api/export.yaml), [import](../../api/import.yaml), [variable-store](../../api/variable-store.yaml), [project](../../api/project.yaml). Threat model: not yet written (see Open questions).
 
 > **Version 0.5 is a redesign that is mostly built.** The backend, the quickstart pack and the Console (the runtime switcher, the Deploy page and the overview pages) are built; an acceptance criterion still marked *(planned)* has no test yet. Configuration is now authored on the default gateway, not on the CP. *(planned)* marks only what has no code or test. See the [change log](#change-log) for what 0.5 removes.
@@ -96,7 +96,7 @@ Deployment shapes:
 
 | Shape | Processes | Notes |
 |---|---|---|
-| Quickstart | DP (8090), CP (8095) | The `thunderid` quickstart pack, wired together by `setup.sh`. The DP is the default gateway and signs CP operators in. The separate authentication DP (`auth-dp`, 8091) is removed from the pack. |
+| Quickstart | DP (8090), CP (8095) | The `thunderid` quickstart pack, wired together by `setup.sh`. The DP is the default gateway and signs CP operators in. The DP serves the Gate but no console of its own, and has no `CONSOLE` application: the CP's Console manages it. The separate authentication DP (`auth-dp`, 8091) is removed from the pack. |
 | Default gateway with a separate issuer | default gateway DP, issuer DP, CP | Configured, not packaged. Operators sign in at a DP that is not a gateway, as `auth-dp` did. See [Operator sign-in](#operator-sign-in-and-permissions). |
 | DP alone | one DP binary (`thunderid-gateway` pack) | Authors and serves in one place. No CP, no gateways. Still supported. |
 
@@ -164,7 +164,7 @@ Every DP bootstraps resources under fixed IDs (`backend/cmd/server/bootstrap/01-
 
 | Kind | Resources | In a version |
 |---|---|---|
-| Deployment administration, every DP | The `System` resource server, the bootstrap `admin` user, the `Administrators` group, the `Administrator` role, the `Console` application | Never. Each gateway keeps its own, so populating a gateway never takes over its administrator. A captured resource may name one, such as a role assigned to the `Administrators` group, and it resolves on the target to that gateway's own copy. |
+| Deployment administration, every DP | The `System` resource server, the bootstrap `admin` user, the `Administrators` group, the `Administrator` role, the `Console` application where the DP ships its own console (the quickstart's DP does not) | Never. Each gateway keeps its own, so populating a gateway never takes over its administrator. A captured resource may name one, such as a role assigned to the `Administrators` group, and it resolves on the target to that gateway's own copy. |
 | Control Plane sign-in, quickstart default gateway | The Control Plane resource server, the Control Plane Console application, the Control Plane Administrator role | Never. Other gateways have no copy, so a capture that would hold a resource naming one is refused with a new `GTW` code (`GTW-1045`), naming each place. |
 | Shared defaults | The `default` organization unit and project, the user and agent types, the default flows, themes, layout, translations and notification templates | When selected. A populate takes over the target's copies, which are then read only there, as on `main`. A flow keeps its bootstrap ID on every DP, so the takeover is by ID and `IMP-1009` (a flow matched by handle alone) does not apply. |
 
@@ -209,7 +209,7 @@ Removed. On `main` the CP sent the values of each resource written on it to the 
 
 **Managed import.** `POST /import/managed` takes the plain import's request and answers with its response. It exists only on a DP and only the management key may call it (`IMP-1008` for a token). A resource it writes successfully is recorded in `MANAGED_RESOURCE` and, from then on:
 
-- the DP's own APIs and Console refuse to update or delete it, and refuse changes to what it holds, with a per type `400` code (for example `GRP-1023`, `APP-1069`);
+- the DP's own APIs, and any console that calls them, refuse to update or delete it, and refuse changes to what it holds, with a per type `400` code (for example `GRP-1023`, `APP-1069`);
 - a plain `POST /import` is refused the same way for it;
 - reads return `isReadOnly: true` for lists and for the resource types whose responses carry the field;
 - only a later managed import changes or removes it.
@@ -298,13 +298,13 @@ Each acceptance criterion names the test that covers it. A criterion marked *(pl
 
 - **AC2.1:** Given a token without the `system` scope, when it calls a CP API, then it is refused. Verified by `TestATokenWithoutTheSystemScopeIsRefused`.
 - **AC2.2:** Given a token the trusted issuer did not sign, when it calls a CP API, then it is refused. Verified by `TestATokenTheTrustedIssuerDidNotSignIsRefused`.
-- **AC2.3:** Given each plane, when it receives its own token, then it accepts it. Verified by `pack/smoke` `TestOneSignInReachesBothPlanes`.
+- **AC2.3:** Given each plane, when it receives its own token, then it accepts it. Verified by `pack/smoke` `TestOneSignInReachesBothPlanes`, with a client the tests add to the DP.
 - **AC2.4:** Given a version captured by a user the issuer knows, when it is read with a user lookup configured, then `createdBy` carries the name, and without a lookup it carries the id only. Verified by `TestAVersionNamesWhoCapturedIt`, `TestAUserTheIssuerDoesNotKnowIsLeftOut` and `gateway_versions_test.go` `TestWithoutALookupNoUserIsNamed`.
 - **AC2.5:** Given the data plane permission catalog, when it is built, then it holds the data plane set only. Verified by `data_plane_permissions_test.go`.
 - **AC2.6:** Given the quickstart pack, when the `admin` user signs in at the DP for the CP console, then the token is accepted by the CP and by the DP's management APIs. Verified by `pack/smoke` `TestOneSignInReachesBothPlanes`.
 - **AC2.7:** *(planned)* Given a CP and a default gateway that both trust a separate issuer DP, when an operator signs in there, then the token is accepted by both.
 - **AC2.8:** Given the operator sign-in resources on the default gateway, when an operator's token updates or deletes them, then it is refused. The refusal is `400` (`APP-1069`). Verified for the console application by `pack/smoke` `TestTheControlPlaneSignInIsReadOnlyOnTheDataPlane`.
-- **AC2.9:** Given the quickstart pack, when a token the DP issued for its own Console calls the CP, then it is refused, as the CP takes only a token whose audience is its own URL (`server.security.trusted_issuer.audience`). Verified by `pack/smoke` `TestOneSignInReachesBothPlanes`.
+- **AC2.9:** Given the quickstart pack with a DP client other than `CP_CONSOLE` (the pack ships none; its integration tests add one), when a token the DP issued for that client calls the CP, then it is refused, as the CP takes only a token whose audience is its own URL (`server.security.trusted_issuer.audience`). Verified by `pack/smoke` `TestOneSignInReachesBothPlanes`.
 
 ### R3. Gateways are registered and bounded
 
@@ -467,3 +467,4 @@ These are known gaps in what is built, or decisions not yet made. None is a requ
 | 0.13 | 2026-12-14 | The Data Plane no longer ships a separate Admin Console: it serves the Console, and the quickstart's Data Plane keeps the default `CONSOLE` application. AC2.9 refers to the Data Plane's own Console token, and the keep-out of versions no longer names a quickstart Admin Console application. The CP's shipped `deployment.yaml` keeps `gateway.max_gateways` at 1, so the Console shows no runtime management there, and the pack's integration tests raise it to 2 to register a second gateway. |
 | 0.14 | 2026-12-15 | A project's deploy is checked before anything is sent: `GTW-1040` for a left-out change that a selected change needs, `GTW-1039` when a selected shared change needs another project's own resource, and `GTW-1042` for a promotion whose source does not run it. Implemented in #7208. |
 | 0.15 | 2026-12-15 | An export leaves out a theme or layout that an application, agent or organization unit names but that was deleted, so deleting one no longer blocks the next deploy, as implemented in #7342. |
+| 0.16 | 2026-12-18 | The quickstart's Data Plane ships no console of its own and no `CONSOLE` application: the Control Plane's Console manages it. AC2.9 refers to a token for another DP client, which the pack's integration tests add. Deployment administration names the `Console` application only where a DP ships one, and the managed-import protection is stated for any console calling the DP's APIs. |

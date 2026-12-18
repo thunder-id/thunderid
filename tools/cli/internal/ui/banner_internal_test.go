@@ -160,17 +160,25 @@ func TestHolderLines_EmptyForNoHolders(t *testing.T) {
 }
 
 // The quickstart runs a Data Plane beside the Control Plane the session is known by, so the
-// status box lists its console too.
+// status box lists it too, with its console only when the pack ships one.
 func TestStatusBoxString_ListsTheQuickstartDataPlane(t *testing.T) {
-	single := StatusBoxString("https://localhost:8090", "")
+	single := StatusBoxString("https://localhost:8090", "", false)
 	if strings.Contains(single, "Data Plane") {
 		t.Fatalf("a single-server install must not list a Data Plane, got:\n%s", single)
 	}
 
-	quickstart := StatusBoxString("https://localhost:8095", "https://localhost:8090")
-	for _, want := range []string{"https://localhost:8095/console", "Data Plane", "https://localhost:8090/console"} {
+	quickstart := StatusBoxString("https://localhost:8095", "https://localhost:8090", false)
+	for _, want := range []string{"https://localhost:8095/console", "Data Plane", "https://localhost:8090"} {
 		if !strings.Contains(quickstart, want) {
 			t.Fatalf("expected %q in the status box, got:\n%s", want, quickstart)
 		}
+	}
+	if strings.Contains(quickstart, "https://localhost:8090/console") {
+		t.Fatalf("a Data Plane without a console must not list one, got:\n%s", quickstart)
+	}
+
+	withConsole := StatusBoxString("https://localhost:8095", "https://localhost:8090", true)
+	if !strings.Contains(withConsole, "https://localhost:8090/console") {
+		t.Fatalf("expected the Data Plane's console in the status box, got:\n%s", withConsole)
 	}
 }

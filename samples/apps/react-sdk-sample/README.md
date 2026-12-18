@@ -35,7 +35,7 @@ The sample ships with a `thunderid-config/` directory containing a declarative Y
 
     `REACT_SDK_SAMPLE_POST_LOGOUT_REDIRECT_URIS` lists the URLs the server is allowed to return the browser to after sign-out. Sign-out fails unless the URL the app lands on is registered here.
 
-2. Import via the ThunderID Console ([https://localhost:8090/console](https://localhost:8090/console)):
+2. Import via the ThunderID Console ([https://localhost:8095/console](https://localhost:8095/console) if you started ThunderID with the CLI, or [https://localhost:8090/console](https://localhost:8090/console) with Docker Compose):
    - **First-time login**: a welcome screen appears with an **Open** button to upload the YAML file directly.
    - **Later**: access the same welcome screen from the user profile menu in the top-right corner of the console.
 

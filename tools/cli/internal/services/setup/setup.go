@@ -556,6 +556,15 @@ func DataPlanePort(installPath string) int {
 	return ReadServerPort(filepath.Join(installPath, quickstartDataPlaneDir))
 }
 
+// DataPlaneHasConsole reports whether the quickstart's Data Plane serves a console of its own. The
+// pack's build leaves the Data Plane's console app (CONSOLE_APP_DIST_DIR in build.sh) out, as the
+// Control Plane console manages the Data Plane, but packs of older releases ship one. setup.sh and
+// setup.ps1 probe the same file.
+func DataPlaneHasConsole(installPath string) bool {
+	return DataPlanePort(installPath) > 0 &&
+		fileExists(filepath.Join(installPath, quickstartDataPlaneDir, "apps", "console", "index.html"))
+}
+
 // ServerPort returns the port the install serves on: the configured one, or the
 // default when deployment.yaml does not say. This is the single answer to "which port
 // is this install on" that the start, attach, upgrade and sample paths all need.

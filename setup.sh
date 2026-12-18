@@ -564,8 +564,12 @@ if [ "$SILENT_MODE" = "true" ]; then
     echo "✅ Setup completed successfully!"
     echo "========================================="
     echo ""
-    echo "Console URL: ${PUBLIC_URL}/console"
-    echo ""
+    # A pack whose console is another deployment's, such as the quickstart's Data Plane, ships none.
+    # The console's folder is CONSOLE_APP_DIST_DIR in build.sh; the CLI's DataPlaneHasConsole probes the same file.
+    if [ -f "./apps/console/index.html" ]; then
+        echo "Console URL: ${PUBLIC_URL}/console"
+        echo ""
+    fi
     print_admin_credentials_notice
     print_direct_auth_secret_notice
     print_certificates_notice

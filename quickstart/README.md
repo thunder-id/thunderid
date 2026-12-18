@@ -4,10 +4,10 @@ The quickstart pack runs two ThunderID deployments already wired together:
 
 | Deployment | Port | Role |
 |---|---|---|
-| **dp** (Data Plane) | 8090 | The Control Plane's default gateway: configuration is authored here, and versions are captured from here. It also signs operators into the Control Plane console. Its own console is the standard **Console**, registered as the `CONSOLE` application. |
+| **dp** (Data Plane) | 8090 | The Control Plane's default gateway: configuration is authored here, and versions are captured from here. It also signs operators into the Control Plane console. It ships no console of its own: the Control Plane console manages it. |
 | **cp** (Control Plane) | 8095 | The Control Plane console. It holds projects, the gateway registry and versions: snapshots of the Data Plane taken on request, which populate the other gateways you register. |
 
-There is one account, asked for once, in `setup`: **admin** (default username `admin`), the Data Plane's own administrator. It signs into the Data Plane's Console and, through the Data Plane, into the Control Plane console.
+There is one account, asked for once, in `setup`: **admin** (default username `admin`), the Data Plane's own administrator. It signs into the Control Plane console, through the Data Plane.
 
 ## Architecture
 
@@ -51,7 +51,7 @@ The result is `target/dist/thunderid-<version>-<os>-<arch>.zip`.
 
 - layers the bootstrap resources under [bootstrap/](bootstrap) onto each plane (see below)
 - puts the Control Plane sign-in resources in `dp/cp-sign-in/`, which `setup.sh` writes with the managed import rather than as bootstrap resources
-- strips the default `CONSOLE` application from the Control Plane's bootstrap, since it does not use it
+- strips the default `CONSOLE` application from the bootstrap of both planes, and leaves the Data Plane's console app out of `dp/`, since the Control Plane console manages the Data Plane
 - ships `console-cp` (the console that runs every operation as a direct API call) as the Control Plane's console, and points it at the Data Plane as its trusted issuer, with client `CP_CONSOLE`
 - makes the Control Plane trust the Data Plane as its issuer: `server.security.trusted_issuer` with the Data Plane's JWKS URL, the Control Plane's URL as the audience, and the Data Plane's certificate as `ca_cert_file`
 - turns on `gateway.allow_private_addresses` in the Control Plane's `deployment.yaml`, which lets it reach the Data Plane on `localhost`, refused by default
@@ -114,7 +114,7 @@ Register another gateway, give it the values the version refers to (`/gateways/{
 
 ## Starting over
 
-The two deployments keep their state in their own SQLite databases and key material. To reset, stop the pack and delete the unzipped folder, then unzip again. Do this after rebuilding the pack, because bootstrap resources only apply on a fresh database; a stale one keeps old applications such as `CONSOLE`.
+The two deployments keep their state in their own SQLite databases and key material. To reset, stop the pack and delete the unzipped folder, then unzip again. Do this after rebuilding the pack, because bootstrap resources only apply on a fresh database; a stale one keeps old resources, such as the `CONSOLE` application an earlier pack shipped.
 
 ## Troubleshooting
 

@@ -49,7 +49,8 @@ const (
 	PackPassword      = AdminPassword
 
 	// PackCPConsoleClientID is the client the Data Plane signs the Control Plane's operators in with,
-	// and PackConsoleClientID the Data Plane's own Console client.
+	// and PackConsoleClientID the client the tests sign the admin into the Data Plane with. The pack
+	// ships no console of the Data Plane's own, so PreparePack adds that client to its bootstrap.
 	PackCPConsoleClientID = "CP_CONSOLE"
 	PackConsoleClientID   = "CONSOLE"
 
@@ -189,7 +190,31 @@ func PreparePack() error {
 	if err := rewritePackPorts(packHome, packPortOffset()); err != nil {
 		return err
 	}
+	if err := addPackConsoleClient(packHome); err != nil {
+		return err
+	}
 	return os.Setenv(PackHomeEnv, packHome)
+}
+
+// gatewayBootstrapPath is the bootstrap the gateway pack ships, which holds its CONSOLE application.
+const gatewayBootstrapPath = "../../backend/cmd/server/bootstrap/01-default-resources.yaml"
+
+// addPackConsoleClient adds the gateway's CONSOLE application to the Data Plane's bootstrap, which
+// setup.sh applies with the rest of it. The pack ships no console of the Data Plane's own, so the
+// tests sign the admin in to the Data Plane through it. A version leaves its id out, so it never
+// travels to another gateway.
+func addPackConsoleClient(home string) error {
+	content, err := os.ReadFile(gatewayBootstrapPath)
+	if err != nil {
+		return err
+	}
+	for _, doc := range strings.Split(string(content), "\n---\n") {
+		if strings.Contains(doc, "clientId: "+PackConsoleClientID+"\n") {
+			file := filepath.Join(home, "dp", "bootstrap", "99-test-console.yaml")
+			return os.WriteFile(file, []byte(doc+"\n"), 0o600)
+		}
+	}
+	return fmt.Errorf("%s has no %s application", gatewayBootstrapPath, PackConsoleClientID)
 }
 
 // packPortPattern matches the pack's two ports as whole numbers.
@@ -604,8 +629,7 @@ func PackCPToken() (string, error) {
 	})
 }
 
-// PackDPToken returns a Data Plane token for the pack's admin, through the Data Plane's own Console
-// client.
+// PackDPToken returns a Data Plane token for the pack's admin, through PackConsoleClientID.
 func PackDPToken() (string, error) {
 	return cachedPackToken(packDataPlane, func() (*TokenResponse, error) {
 		return packLogin(PackDPURL(), PackConsoleClientID, PackDPURL()+"/console", "system",

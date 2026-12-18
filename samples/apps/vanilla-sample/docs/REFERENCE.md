@@ -68,7 +68,7 @@ Required environment values:
 
 `SAMPLE_APP_SMS_SENDER_ID` must reference a sender already configured on the server; the YAML does not create it, and importing with a made-up value does not fail until the SMS OTP flow actually runs. There's no default sender shipped with the server, so you need to create one first:
 
-- **Console UI** (`https://localhost:8090/console` → Connections): only Twilio and Vonage are available today, both requiring a real account with that provider.
+- **Console UI** (`https://localhost:8095/console` with the CLI, or `https://localhost:8090/console` with Docker Compose → Connections): only Twilio and Vonage are available today, both requiring a real account with that provider.
 - **Direct API call**, for local testing with no real SMS provider: create an `sms-gateway` connection, which posts the OTP to any HTTP endpoint you control (e.g. [webhook.site](https://webhook.site) for a quick, disposable inbox) instead of sending a real text.
   ```bash
   curl -sk -X POST https://localhost:8090/connections/sms-gateway \

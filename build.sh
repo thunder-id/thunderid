@@ -106,6 +106,8 @@ SERVER_DB_SCRIPTS_DIR=$BACKEND_BASE_DIR/dbscripts
 SECURITY_DIR=config/certs
 FRONTEND_BASE_DIR=frontend
 GATE_APP_DIST_DIR=apps/gate
+# setup.sh, setup.ps1 and the CLI's DataPlaneHasConsole look for $CONSOLE_APP_DIST_DIR/index.html to tell
+# whether a pack ships its console: keep them in step when this moves.
 CONSOLE_APP_DIST_DIR=apps/console
 FRONTEND_GATE_APP_SOURCE_DIR=$FRONTEND_BASE_DIR/apps/gate
 FRONTEND_CONSOLE_APP_SOURCE_DIR=$FRONTEND_BASE_DIR/apps/console
@@ -875,11 +877,16 @@ function stage_quickstart_pack() {
     # own CP_CONSOLE client. It is dropped from the Control Plane's bootstrap.
     strip_console_application "$cp_dir"
 
+    # The Control Plane console manages the Data Plane, so the pack ships no console of the Data
+    # Plane's own: neither its app nor the CONSOLE application it signs in with.
+    rm -rf "${dp_dir:?}/$CONSOLE_APP_DIST_DIR"
+    strip_console_application "$dp_dir"
+
     # The CP issues no tokens of its own: the DP signs its operators in, so the CP trusts the DP as
     # its issuer. It verifies a token against the DP's published JWKS, fetched over HTTPS, and holds
     # none of the DP's private keys. It accepts only a token issued for it, one whose audience is the
-    # Control Plane's URL, the resource its console asks a token for, so the DP's other tokens, such
-    # as its console's, do not reach it. The DP's certificate is self-signed, so the JWKS
+    # Control Plane's URL, the resource its console asks a token for, so the DP's other tokens
+    # do not reach it. The DP's certificate is self-signed, so the JWKS
     # endpoint is verified against it: setup.sh gives the CP the DP's certificate as its own, at
     # config/certs/server.cert.
     awk -v dp_port="$QUICKSTART_DP_PORT" -v cp_port="$QUICKSTART_CP_PORT" '
@@ -966,6 +973,10 @@ function stage_quickstart_pack() {
     assert_patched "$cp_dir/$CONSOLE_APP_DIST_DIR/config.js" "trusted_issuer"
     assert_patched "$cp_dir/$CONSOLE_APP_DIST_DIR/config.js" "  gate_client: {"
     assert_patched "$cp_dir/config/resources/server_configs/csp.yaml" "https://localhost:$QUICKSTART_DP_PORT"
+    if [ -e "$dp_dir/$CONSOLE_APP_DIST_DIR" ] || grep -q "clientId: CONSOLE$" "$dp_dir/bootstrap/01-default-resources.yaml"; then
+        echo "Quickstart patch did not apply: the Data Plane still ships its console in $dp_dir"
+        exit 1
+    fi
 
     if [ "$GO_OS" = "windows" ]; then
         echo "Including orchestration scripts (setup.ps1, start.ps1)..."
@@ -1628,7 +1639,6 @@ function run_quickstart() {
     if [ "$run_dp" = "true" ]; then
         echo "  📱 Data Plane: $dp_url"
         echo "      🚪 Gate (Login/Register): https://localhost:$GATE_APP_DEFAULT_PORT/gate"
-        echo "      🛠️  Console: $dp_url/console"
         echo "      Sign in as $ADMIN_USERNAME"
     fi
     if [ "$run_cp" = "true" ]; then
