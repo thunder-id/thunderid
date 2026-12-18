@@ -50,6 +50,23 @@ type storedRequestState struct {
 	Result        *VerifiedPresentation
 	FailureReason string
 	ExpiresAt     time.Time
+<<<<<<< HEAD:backend/internal/authn/openid4vp/store.go
+=======
+	// ValidatedVP is held as bytes (base64 in JSON) rather than embedded JSON, because a JSONB column
+	// would reorder the keys of an object presentation and drop duplicates.
+	ValidatedVP []byte `json:",omitempty"`
+
+	RequireUserCodeConfirmation bool
+	BindingHash                 string
+	ResponseCodeHash            string
+	ResponseCodeExpiresAt       time.Time
+	UserCodeHash                string
+	UserCodeExpiresAt           time.Time
+	UserCodeAttemptsRemaining   int
+	Revision                    string
+	ClientName                  string
+	ClientLogoURI               string
+>>>>>>> f58ac5ccc (Bug fixes and integration tests added):backend/internal/oauth/oauth2/openid4vp/store.go
 }
 
 // newOpenID4VPStore constructs a runtime-store-backed request state store using the given crypto provider.
@@ -76,6 +93,21 @@ func (s *openID4VPStore) SaveRequestState(ctx context.Context, st *RequestState)
 		Result:        st.Result,
 		FailureReason: st.FailureReason,
 		ExpiresAt:     st.ExpiresAt,
+<<<<<<< HEAD:backend/internal/authn/openid4vp/store.go
+=======
+		ValidatedVP:   st.ValidatedVP,
+
+		RequireUserCodeConfirmation: st.RequireUserCodeConfirmation,
+		BindingHash:                 st.BindingHash,
+		ResponseCodeHash:            st.ResponseCodeHash,
+		ResponseCodeExpiresAt:       st.ResponseCodeExpiresAt,
+		UserCodeHash:                st.UserCodeHash,
+		UserCodeExpiresAt:           st.UserCodeExpiresAt,
+		UserCodeAttemptsRemaining:   st.UserCodeAttemptsRemaining,
+		Revision:                    st.Revision,
+		ClientName:                  st.ClientName,
+		ClientLogoURI:               st.ClientLogoURI,
+>>>>>>> f58ac5ccc (Bug fixes and integration tests added):backend/internal/oauth/oauth2/openid4vp/store.go
 	}
 
 	if st.EphemeralKey != nil {
@@ -142,6 +174,21 @@ func (s *openID4VPStore) decode(ctx context.Context, data []byte) (*RequestState
 		Result:        stored.Result,
 		FailureReason: stored.FailureReason,
 		ExpiresAt:     stored.ExpiresAt,
+<<<<<<< HEAD:backend/internal/authn/openid4vp/store.go
+=======
+		ValidatedVP:   stored.ValidatedVP,
+
+		RequireUserCodeConfirmation: stored.RequireUserCodeConfirmation,
+		BindingHash:                 stored.BindingHash,
+		ResponseCodeHash:            stored.ResponseCodeHash,
+		ResponseCodeExpiresAt:       stored.ResponseCodeExpiresAt,
+		UserCodeHash:                stored.UserCodeHash,
+		UserCodeExpiresAt:           stored.UserCodeExpiresAt,
+		UserCodeAttemptsRemaining:   stored.UserCodeAttemptsRemaining,
+		Revision:                    stored.Revision,
+		ClientName:                  stored.ClientName,
+		ClientLogoURI:               stored.ClientLogoURI,
+>>>>>>> f58ac5ccc (Bug fixes and integration tests added):backend/internal/oauth/oauth2/openid4vp/store.go
 	}
 
 	if len(stored.EphemeralKey) > 0 {

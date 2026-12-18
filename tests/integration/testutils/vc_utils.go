@@ -711,6 +711,7 @@ type VPRequestObject struct {
 	VCT          string
 	EncKey       *ecdsa.PublicKey
 	EncAlg       string
+	WalletNonce  string
 	Raw          map[string]any
 }
 
@@ -737,6 +738,7 @@ func ParseVPRequestObject(jar string) (*VPRequestObject, error) {
 		State:       stringClaim(claims, "state"),
 		ResponseURI: stringClaim(claims, "response_uri"),
 		EncAlg:      "A128GCM",
+		WalletNonce: stringClaim(claims, "wallet_nonce"),
 		Raw:         claims,
 	}
 
@@ -780,14 +782,41 @@ func ParseVPRequestObject(jar string) (*VPRequestObject, error) {
 	return req, nil
 }
 
+// VPPresentationOptions alters the presentation BuildPresentationWithOptions builds, so tests can
+// produce credentials the verifier must reject. In the override maps a nil value removes the claim.
+type VPPresentationOptions struct {
+	// IssuerHeader overrides issuer JWT header parameters (typ, x5c).
+	IssuerHeader map[string]any
+	// IssuerPayload overrides issuer JWT claims (iss, vct, cnf, sub, exp).
+	IssuerPayload map[string]any
+	// KeyBindingHeader overrides Key Binding JWT header parameters.
+	KeyBindingHeader map[string]any
+	// KeyBindingPayload overrides Key Binding JWT claims (aud, nonce, iat, sd_hash).
+	KeyBindingPayload map[string]any
+	// KeyBindingKey signs the Key Binding JWT in place of the holder key bound in cnf.
+	KeyBindingKey *DPoPKey
+	// OmitKeyBinding leaves the Key Binding JWT out of the presentation.
+	OmitKeyBinding bool
+	// ForgeIssuerSignature signs the issuer JWT with a key other than the one in the x5c certificate.
+	ForgeIssuerSignature bool
+	// TamperDisclosure changes the value in one disclosure after its digest is placed in _sd.
+	TamperDisclosure bool
+}
+
 // BuildPresentation issues a self-signed SD-JWT VC disclosing the given claims,
 // binds it to the wallet's holder key, appends a Key Binding JWT over the
 // request nonce and audience, and returns the combined presentation string.
 func (w *VPWallet) BuildPresentation(req *VPRequestObject, claims map[string]any) (string, error) {
+	return w.BuildPresentationWithOptions(req, claims, VPPresentationOptions{})
+}
+
+// BuildPresentationWithOptions builds the presentation BuildPresentation does, altered by opts.
+func (w *VPWallet) BuildPresentationWithOptions(
+	req *VPRequestObject, claims map[string]any, opts VPPresentationOptions,
+) (string, error) {
 	now := time.Now()
 
-	type disclosure struct{ raw, digest string }
-	disclosures := make([]disclosure, 0, len(claims))
+	disclosures := make([]string, 0, len(claims))
 	digests := make([]string, 0, len(claims))
 	for name, value := range claims {
 		saltBytes := make([]byte, 16)
@@ -795,15 +824,18 @@ func (w *VPWallet) BuildPresentation(req *VPRequestObject, claims map[string]any
 			return "", fmt.Errorf("generate salt: %w", err)
 		}
 		salt := base64.RawURLEncoding.EncodeToString(saltBytes)
-		encoded, err := json.Marshal([]any{salt, name, value})
+		raw, err := encodeDisclosure(salt, name, value)
 		if err != nil {
-			return "", fmt.Errorf("marshal disclosure %q: %w", name, err)
+			return "", err
 		}
-		raw := base64.RawURLEncoding.EncodeToString(encoded)
 		sum := sha256.Sum256([]byte(raw))
-		digest := base64.RawURLEncoding.EncodeToString(sum[:])
-		disclosures = append(disclosures, disclosure{raw: raw, digest: digest})
-		digests = append(digests, digest)
+		digests = append(digests, base64.RawURLEncoding.EncodeToString(sum[:]))
+		if opts.TamperDisclosure && len(disclosures) == 0 {
+			if raw, err = encodeDisclosure(salt, name, "tampered-value"); err != nil {
+				return "", err
+			}
+		}
+		disclosures = append(disclosures, raw)
 	}
 	sort.Strings(digests)
 
@@ -812,6 +844,7 @@ func (w *VPWallet) BuildPresentation(req *VPRequestObject, claims map[string]any
 		"typ": "dc+sd-jwt",
 		"x5c": []string{base64.StdEncoding.EncodeToString(w.issuerCertDER)},
 	}
+	applyClaimOverrides(header, opts.IssuerHeader)
 	payload := map[string]any{
 		"iss":     w.issuer,
 		"vct":     req.VCT,
@@ -821,6 +854,7 @@ func (w *VPWallet) BuildPresentation(req *VPRequestObject, claims map[string]any
 		"_sd":     digests,
 		"_sd_alg": "sha-256",
 	}
+<<<<<<< HEAD
 	if w.omitIssuer {
 		delete(payload, "iss")
 	}
@@ -832,28 +866,53 @@ func (w *VPWallet) BuildPresentation(req *VPRequestObject, claims map[string]any
 		payload[name] = value
 	}
 	issuerJWT, err := signCompactJWS(header, payload, w.issuerKey, "ES256")
+=======
+	applyClaimOverrides(payload, opts.IssuerPayload)
+	issuerKey := w.issuerKey
+	if opts.ForgeIssuerSignature {
+		forgedKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			return "", fmt.Errorf("generate forged issuer key: %w", err)
+		}
+		issuerKey = forgedKey
+	}
+	issuerJWT, err := signCompactJWS(header, payload, issuerKey, "ES256")
+>>>>>>> f58ac5ccc (Bug fixes and integration tests added)
 	if err != nil {
 		return "", fmt.Errorf("sign issuer JWT: %w", err)
 	}
 
 	combined := issuerJWT
 	for _, d := range disclosures {
-		combined += "~" + d.raw
+		combined += "~" + d
 	}
 	combined += "~"
+	if opts.OmitKeyBinding {
+		return combined, nil
+	}
 
 	sdHashSum := sha256.Sum256([]byte(combined))
 	kbHeader := map[string]any{"alg": "ES256", "typ": "kb+jwt"}
+	applyClaimOverrides(kbHeader, opts.KeyBindingHeader)
 	kbPayload := map[string]any{
 		"aud":     req.ClientID,
 		"nonce":   req.Nonce,
 		"iat":     now.Unix(),
 		"sd_hash": base64.RawURLEncoding.EncodeToString(sdHashSum[:]),
 	}
+<<<<<<< HEAD
 	if w.keyBindingIAT != nil {
 		kbPayload["iat"] = w.keyBindingIAT
 	}
 	kbJWT, err := signCompactJWS(kbHeader, kbPayload, w.holderKey.Private, "ES256")
+=======
+	applyClaimOverrides(kbPayload, opts.KeyBindingPayload)
+	kbKey := w.holderKey
+	if opts.KeyBindingKey != nil {
+		kbKey = opts.KeyBindingKey
+	}
+	kbJWT, err := signCompactJWS(kbHeader, kbPayload, kbKey.Private, "ES256")
+>>>>>>> f58ac5ccc (Bug fixes and integration tests added)
 	if err != nil {
 		return "", fmt.Errorf("sign key binding JWT: %w", err)
 	}
@@ -861,16 +920,41 @@ func (w *VPWallet) BuildPresentation(req *VPRequestObject, claims map[string]any
 	return combined + kbJWT, nil
 }
 
+// encodeDisclosure returns the base64url encoded [salt, name, value] disclosure.
+func encodeDisclosure(salt, name string, value any) (string, error) {
+	encoded, err := json.Marshal([]any{salt, name, value})
+	if err != nil {
+		return "", fmt.Errorf("marshal disclosure %q: %w", name, err)
+	}
+	return base64.RawURLEncoding.EncodeToString(encoded), nil
+}
+
+// applyClaimOverrides sets each override in claims, removing the claims whose override is nil.
+func applyClaimOverrides(claims, overrides map[string]any) {
+	for name, value := range overrides {
+		if value == nil {
+			delete(claims, name)
+			continue
+		}
+		claims[name] = value
+	}
+}
+
 // EncryptResponse builds the {state, vp_token} authorization response and
 // ECDH-ES/A128GCM encrypts it to the verifier's ephemeral key, returning the
 // compact JWE for the `response` form field.
 func (w *VPWallet) EncryptResponse(req *VPRequestObject, presentation string) (string, error) {
-	responseObj := map[string]any{
+	return w.EncryptResponseObject(req, map[string]any{
 		"state": req.State,
 		"vp_token": map[string]any{
 			req.CredentialID: []string{presentation},
 		},
-	}
+	})
+}
+
+// EncryptResponseObject ECDH-ES/A128GCM encrypts the given authorization response object to the
+// verifier's ephemeral key, returning the compact JWE for the `response` form field.
+func (w *VPWallet) EncryptResponseObject(req *VPRequestObject, responseObj map[string]any) (string, error) {
 	plaintext, err := json.Marshal(responseObj)
 	if err != nil {
 		return "", fmt.Errorf("marshal authorization response: %w", err)
@@ -957,10 +1041,35 @@ func InitiateVP(definitionID string) (*VCHTTPResult, *VPInitiateResponse, error)
 
 // FetchVPRequestObject retrieves the signed request object (JAR) for a state.
 func FetchVPRequestObject(state string) (*VCHTTPResult, string, string, error) {
-	u := TestServerURL + "/openid4vp/request?state=" + url.QueryEscape(state)
-	req, err := http.NewRequest("GET", u, nil)
+	return fetchVPRequestObject(http.MethodGet,
+		TestServerURL+"/openid4vp/request?state="+url.QueryEscape(state), nil)
+}
+
+// FetchVPRequestObjectPost retrieves the signed request object (JAR) for a state with POST
+// (request_uri_method=post). state stays in the query; form, when not nil, is sent as the
+// form-encoded body (wallet_metadata, wallet_nonce).
+func FetchVPRequestObjectPost(state string, form url.Values) (*VCHTTPResult, string, string, error) {
+	u := TestServerURL + "/openid4vp/request"
+	if state != "" {
+		u += "?state=" + url.QueryEscape(state)
+	}
+	return fetchVPRequestObject(http.MethodPost, u, form)
+}
+
+// fetchVPRequestObject sends a request object request with the given method to u, with form, when
+// not nil, as the body of a form-encoded POST, and returns the response with its body and
+// Content-Type.
+func fetchVPRequestObject(method, u string, form url.Values) (*VCHTTPResult, string, string, error) {
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	}
+	req, err := http.NewRequest(method, u, body)
 	if err != nil {
 		return nil, "", "", err
+	}
+	if method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	client := GetRawHTTPClient()
 	resp, err := client.Do(req)
@@ -971,6 +1080,32 @@ func FetchVPRequestObject(state string) (*VCHTTPResult, string, string, error) {
 	raw, _ := io.ReadAll(resp.Body)
 	return &VCHTTPResult{StatusCode: resp.StatusCode, Body: raw},
 		string(raw), resp.Header.Get("Content-Type"), nil
+}
+
+// ExchangeVPResponseCode posts the response_code from the wallet redirect to
+// /openid4vp/response-code, with the binding the starting browser holds ("" from another device).
+func ExchangeVPResponseCode(state, responseCode, binding string) (*VCHTTPResult, map[string]any, error) {
+	body, _ := json.Marshal(map[string]string{
+		"state":         state,
+		"response_code": responseCode,
+		"binding":       binding,
+	})
+	req, err := http.NewRequest("POST", TestServerURL+"/openid4vp/response-code", bytes.NewReader(body))
+	if err != nil {
+		return nil, nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, raw, err := doRawVCRequest(req)
+	if err != nil {
+		return nil, nil, err
+	}
+	var parsed map[string]any
+	if res.StatusCode == http.StatusOK {
+		if err := json.Unmarshal(raw, &parsed); err != nil {
+			return res, nil, fmt.Errorf("parse response-code response: %w. Body: %s", err, string(raw))
+		}
+	}
+	return res, parsed, nil
 }
 
 // SubmitVPResponse posts an encrypted VP response for a state.

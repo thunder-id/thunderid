@@ -146,6 +146,69 @@ func (suite *OpenID4VPStoreTestSuite) TestRoundTripPending() {
 	suite.Equal(StatusPending, rs.Status)
 	suite.Nil(rs.EphemeralKey)
 	suite.Nil(rs.Result)
+<<<<<<< HEAD:backend/internal/authn/openid4vp/store_test.go
+=======
+	suite.Nil(rs.ValidatedVP)
+}
+
+func (suite *OpenID4VPStoreTestSuite) TestRoundTripVerified() {
+	st := &RequestState{
+		State:                       "state-3",
+		Status:                      StatusVerified,
+		Result:                      &VerifiedPresentation{KeyBindingThumbprint: "jkt-1"},
+		ValidatedVP:                 json.RawMessage(`"vp-token"`),
+		RequireUserCodeConfirmation: true,
+		ExpiresAt:                   time.Now().Add(time.Minute),
+	}
+	suite.Require().NoError(suite.store.SaveRequestState(suite.ctx, st))
+
+	rs, ok := suite.store.GetRequestState(suite.ctx, "state-3")
+	suite.Require().True(ok)
+	suite.Equal(StatusVerified, rs.Status)
+	suite.Equal(json.RawMessage(`"vp-token"`), rs.ValidatedVP)
+	suite.True(rs.RequireUserCodeConfirmation)
+}
+
+func (suite *OpenID4VPStoreTestSuite) TestRoundTripUserCodeIssued() {
+	userCodeExpiry := time.Now().Add(30 * time.Second)
+	st := &RequestState{
+		State:                     "state-user-code",
+		Status:                    StatusUserCodeIssued,
+		UserCodeHash:              "user-code-hash",
+		UserCodeExpiresAt:         userCodeExpiry,
+		UserCodeAttemptsRemaining: 2,
+		ExpiresAt:                 time.Now().Add(time.Minute),
+	}
+	suite.Require().NoError(suite.store.SaveRequestState(suite.ctx, st))
+
+	rs, ok := suite.store.GetRequestState(suite.ctx, "state-user-code")
+	suite.Require().True(ok)
+	suite.Equal(StatusUserCodeIssued, rs.Status)
+	suite.Equal("user-code-hash", rs.UserCodeHash)
+	suite.WithinDuration(userCodeExpiry, rs.UserCodeExpiresAt, time.Second)
+	suite.Equal(2, rs.UserCodeAttemptsRemaining)
+}
+
+func (suite *OpenID4VPStoreTestSuite) TestRoundTripObjectPresentation() {
+	// Key order, duplicate keys, whitespace, unescaped characters and large numbers are all kept.
+	vp := json.RawMessage(`{ "type": ["VerifiablePresentation"], "name": "Erika  M & <Co> ",` +
+		` "id": 9007199254740993, "a": 1, "a": 2 }`)
+	st := &RequestState{
+		State: "state-4", Status: StatusCompleted, ValidatedVP: vp, ExpiresAt: time.Now().Add(time.Minute),
+	}
+	suite.Require().NoError(suite.store.SaveRequestState(suite.ctx, st))
+
+	// The presentation must not be embedded as JSON, which a JSONB column would rewrite.
+	data, err := (&openID4VPStore{}).encode(suite.ctx, st)
+	suite.Require().NoError(err)
+	var stored map[string]interface{}
+	suite.Require().NoError(json.Unmarshal(data, &stored))
+	suite.IsType("", stored["ValidatedVP"])
+
+	rs, ok := suite.store.GetRequestState(suite.ctx, "state-4")
+	suite.Require().True(ok)
+	suite.Equal(string(vp), string(rs.ValidatedVP))
+>>>>>>> f58ac5ccc (Bug fixes and integration tests added):backend/internal/oauth/oauth2/openid4vp/store_test.go
 }
 
 // SaveRequestState overwrites the existing entry, so status transitions are persisted.
