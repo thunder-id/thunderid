@@ -22,10 +22,8 @@ on:
       # Target of forward-port PRs, listed only to delete their branches once closed.
       - "main"
 
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+# Each job asks for the permissions its GITHUB_TOKEN needs.
+permissions: {}
 
 env:
   MAIN_BRANCH: "main"
@@ -41,6 +39,9 @@ jobs:
       !startsWith(github.event.pull_request.head.ref, 'forward-port/') &&
       (github.event.action != 'closed' || github.event.pull_request.merged == true)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     # Runs for the same PR are queued, so a run always sees the comment posted by the previous one.
     concurrency:
       group: forward-port-targets-${{ github.event.pull_request.number }}
@@ -154,6 +155,8 @@ jobs:
     needs: resolve-targets
     if: needs.resolve-targets.outputs.targets != '[]'
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
     strategy:
       fail-fast: false
       matrix:
@@ -399,6 +402,8 @@ jobs:
       startsWith(github.event.pull_request.head.ref, 'forward-port/') &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: 🧹 Delete Branch
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
