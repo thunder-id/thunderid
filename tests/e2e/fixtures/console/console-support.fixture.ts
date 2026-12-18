@@ -8,7 +8,7 @@
  * (same shape as `console-routes.fixture.ts`).
  *
  * - `usersApi` / `userTypesApi` / `applicationsApi` / `flowsApi` / `connectionsApi` / `agentsApi` /
- *   `organizationUnitsApi` / `sessionsApi`: the shared API helpers bound to the test's request context. `beforeAll`/`afterAll` cannot take
+ *   `organizationUnitsApi` / `sessionsApi` / `projectsApi`: the shared API helpers bound to the test's request context. `beforeAll`/`afterAll` cannot take
  *   test-scoped fixtures, so they construct `new UsersApi(request)` (etc.) themselves - same
  *   class, so no logic lives in two places.
  * - `isolatedPage`: a page in a throwaway browser context, closed on teardown. For
@@ -25,6 +25,7 @@ import { ConnectionsApi } from "../../utils/connections-api";
 import { AgentsApi } from "../../utils/agents-api";
 import { OrganizationUnitsApi } from "../../utils/organization-units-api";
 import { SessionsApi } from "../../utils/sessions-api";
+import { ProjectsApi } from "../../utils/projects-api";
 
 type SupportFixtures = {
   usersApi: UsersApi;
@@ -36,6 +37,7 @@ type SupportFixtures = {
   agentsApi: AgentsApi;
   organizationUnitsApi: OrganizationUnitsApi;
   sessionsApi: SessionsApi;
+  projectsApi: ProjectsApi;
   isolatedPage: Page;
 };
 
@@ -74,6 +76,10 @@ export const test = base.extend<SupportFixtures>({
 
   sessionsApi: async ({ request }, use) => {
     await use(new SessionsApi(request));
+  },
+
+  projectsApi: async ({ request }, use) => {
+    await use(new ProjectsApi(request));
   },
 
   isolatedPage: async ({ browser }, use) => {
