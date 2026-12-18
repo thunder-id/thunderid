@@ -283,6 +283,13 @@ func newMockFlowFactory(t interface {
 	baseMock.On("GetPriority").Return(PriorityDefault).Maybe()
 	factoryMock.On("CreateInterceptor", ChallengeTokenInterceptor, true, PriorityDefault).Return(baseMock).Maybe()
 
+	// CreateInterceptor is called by newDeviceProfilingInterceptor, which every registration of all built-ins
+	// includes.
+	deviceProfilingMock := coremock.NewInterceptorInterfaceMock(t)
+	deviceProfilingMock.On("GetName").Return(DeviceProfilingInterceptor).Maybe()
+	factoryMock.On("CreateInterceptor", DeviceProfilingInterceptor, false, BasePriorityConfigurable).
+		Return(deviceProfilingMock).Maybe()
+
 	// CreateInterceptorUnit is called by initDefaultInterceptorUnits.
 	preUnit := coremock.NewInterceptorUnitInterfaceMock(t)
 	preUnit.On("GetName").Return(ChallengeTokenInterceptor).Maybe()

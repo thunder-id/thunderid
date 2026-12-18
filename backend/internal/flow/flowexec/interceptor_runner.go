@@ -4,6 +4,7 @@
 package flowexec
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -112,14 +113,14 @@ func (s *interceptorRunner) executeInterceptors(
 	logger := s.logger.With(log.String(log.LoggerKeyExecutionID, execCtx.ExecutionID))
 
 	resp := &common.InterceptorResponse{
-		Status:        common.InterceptorStatusComplete,
-		EngineOutputs: make(map[string]string),
+		Status:         common.InterceptorStatusComplete,
+		EngineOutputs:  make(map[string]string),
+		AdditionalData: make(map[string]string),
 	}
 	for _, b := range applicable {
-		ic := b.GetInterceptor()
-		name := ic.GetName()
+		name := b.GetInterceptor().GetName()
 
-		result, svcErr := s.executeInterceptor(ic, name, mode, execCtx, logger)
+		result, svcErr := s.executeInterceptor(b, mode, execCtx, logger)
 		if svcErr != nil {
 			return nil, svcErr
 		}
@@ -148,14 +149,16 @@ func (s *interceptorRunner) executeInterceptors(
 	return resp, nil
 }
 
-// executeInterceptor builds the InterceptorContext and executes a single interceptor.
+// executeInterceptor builds the InterceptorContext, with the unit's properties, and executes the unit's
+// interceptor.
 func (s *interceptorRunner) executeInterceptor(
-	ic core.InterceptorInterface,
-	name string,
+	unit core.InterceptorUnitInterface,
 	mode providers.InterceptorMode,
 	execCtx *InterceptorRunnerContext,
 	logger *log.Logger,
 ) (*common.InterceptorResponse, *tidcommon.ServiceError) {
+	ic := unit.GetInterceptor()
+	name := ic.GetName()
 	logger.Debug(execCtx.Ctx, "Running interceptor",
 		log.String("interceptorName", name),
 		log.String("mode", string(mode)),
@@ -168,6 +171,7 @@ func (s *interceptorRunner) executeInterceptor(
 		FlowType:            execCtx.FlowType,
 		FlowStatus:          execCtx.FlowStatus,
 		Mode:                mode,
+		Properties:          maps.Clone(unit.GetProperties()),
 		UserInputs:          execCtx.UserInputs,
 		CurrentNodeID:       execCtx.CurrentNodeID,
 		NodeType:            execCtx.NodeType,
@@ -195,11 +199,12 @@ func (s *interceptorRunner) executeInterceptor(
 }
 
 // mergeInterceptorResponse accumulates fields from src into dst.
-// EngineOutputs are merged (src wins on key collisions); other fields are overwritten.
+// EngineOutputs and AdditionalData are merged (src wins on key collisions); other fields are overwritten.
 func (s *interceptorRunner) mergeInterceptorResponse(dst, src *common.InterceptorResponse) {
 	for k, v := range src.EngineOutputs {
 		dst.EngineOutputs[k] = v
 	}
+	maps.Copy(dst.AdditionalData, src.AdditionalData)
 	dst.FieldErrors = src.FieldErrors
 	dst.ChallengeToken = src.ChallengeToken
 	dst.Error = src.Error

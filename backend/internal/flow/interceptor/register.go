@@ -13,6 +13,7 @@ import (
 
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
+	"github.com/thunder-id/thunderid/internal/connection/httpconnection"
 	"github.com/thunder-id/thunderid/internal/flow/core"
 	"github.com/thunder-id/thunderid/internal/system/log"
 )
@@ -97,12 +98,15 @@ func (r *interceptorRegistry) IsRegistered(name string) bool {
 type InterceptorDependencies struct {
 	FlowFactory    core.FlowFactoryInterface
 	CaptchaService providers.CaptchaValidationProvider
+	// HTTPConnectionProvider resolves the HTTP connections interceptors name in their properties.
+	HTTPConnectionProvider httpconnection.HTTPConnectionProvider
 }
 
 // builtinRegistrars maps each built-in interceptor name to its registration function.
 var builtinRegistrars = map[string]func(InterceptorDependencies, InterceptorRegistryInterface) error{
-	ChallengeTokenInterceptor: registerChallengeTokenInterceptor,
-	CaptchaInterceptor:        registerCaptchaInterceptor,
+	ChallengeTokenInterceptor:  registerChallengeTokenInterceptor,
+	CaptchaInterceptor:         registerCaptchaInterceptor,
+	DeviceProfilingInterceptor: registerDeviceProfilingInterceptor,
 }
 
 // registerInterceptors registers the given interceptors in the registry. If the list is empty,
@@ -179,6 +183,18 @@ func registerCaptchaInterceptor(deps InterceptorDependencies, registry Intercept
 		return nil
 	}
 	registry.RegisterInterceptor(CaptchaInterceptor, newCaptchaInterceptor(deps.FlowFactory, deps.CaptchaService))
+	return nil
+}
+
+// registerDeviceProfilingInterceptor registers the device profiling interceptor in the registry. It is registered
+// without an HTTP connection provider too, so that a flow using it can be validated; a server source then fails
+// when it runs.
+func registerDeviceProfilingInterceptor(deps InterceptorDependencies, registry InterceptorRegistryInterface) error {
+	if deps.FlowFactory == nil {
+		return fmt.Errorf("FlowFactory dependency is required for %s", DeviceProfilingInterceptor)
+	}
+	registry.RegisterInterceptor(DeviceProfilingInterceptor,
+		newDeviceProfilingInterceptor(deps.FlowFactory, deps.HTTPConnectionProvider))
 	return nil
 }
 

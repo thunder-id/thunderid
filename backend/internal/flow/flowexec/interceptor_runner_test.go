@@ -219,6 +219,71 @@ func (s *InterceptorRunnerTestSuite) TestRunInterceptors_EngineOutputsAreReturne
 	assert.Equal(s.T(), "rtVal", resp.EngineOutputs["rtKey"])
 }
 
+func (s *InterceptorRunnerTestSuite) TestRunInterceptors_PropertiesArePassedAsACopy() {
+	properties := map[string]interface{}{"sessionIdParam": "session_id"}
+	var received map[string]interface{}
+	icMock := newTestInterceptorMock(s.T(), "Configured", false, 100)
+	icMock.On("Execute", mock.Anything).
+		Run(func(args mock.Arguments) {
+			ctx := args.Get(0).(*core.InterceptorContext)
+			received = ctx.Properties
+			ctx.Properties["sessionIdParam"] = "changed"
+		}).
+		Return(&common.InterceptorResponse{Status: common.InterceptorStatusComplete}, nil)
+	unit := coremock.NewInterceptorUnitInterfaceMock(s.T())
+	unit.On("GetName").Return("Configured").Maybe()
+	unit.On("GetScope").Return(providers.InterceptorScopeAll).Maybe()
+	unit.On("GetInterceptor").Return(icMock)
+	unit.On("GetProperties").Return(properties)
+
+	execCtx := &InterceptorRunnerContext{
+		Ctx:                  context.Background(),
+		ResolvedInterceptors: []core.InterceptorUnitInterface{unit},
+		SharedData:           map[string]string{},
+	}
+
+	_, svcErr := s.service.runInterceptors(providers.InterceptorModePreRequest, execCtx)
+
+	assert.Nil(s.T(), svcErr)
+	assert.Equal(s.T(), "changed", received["sessionIdParam"])
+	assert.Equal(s.T(), "session_id", properties["sessionIdParam"],
+		"A change the interceptor makes must not reach the flow's properties")
+}
+
+func (s *InterceptorRunnerTestSuite) TestRunInterceptors_AdditionalDataIsMerged() {
+	firstMock := newTestInterceptorMock(s.T(), "First", false, 100)
+	firstMock.On("Execute", mock.Anything).
+		Return(&common.InterceptorResponse{
+			Status:         common.InterceptorStatusComplete,
+			AdditionalData: map[string]string{"riskSignal": "first", "shared": "first"},
+		}, nil)
+	secondMock := newTestInterceptorMock(s.T(), "Second", false, 200)
+	secondMock.On("Execute", mock.Anything).
+		Return(&common.InterceptorResponse{
+			Status:         common.InterceptorStatusIncomplete,
+			AdditionalData: map[string]string{"shared": "second"},
+		}, nil)
+	s.registry.On("GetInterceptor", "First").Return(firstMock, nil)
+	s.registry.On("GetInterceptor", "Second").Return(secondMock, nil)
+
+	execCtx := &InterceptorRunnerContext{
+		Ctx: context.Background(),
+		ResolvedInterceptors: []core.InterceptorUnitInterface{
+			newTestInterceptorUnitMock(s.T(), "First", providers.InterceptorModePreNode,
+				providers.InterceptorScopeAll, nil),
+			newTestInterceptorUnitMock(s.T(), "Second", providers.InterceptorModePreNode,
+				providers.InterceptorScopeAll, nil),
+		},
+		SharedData: map[string]string{},
+	}
+
+	resp, svcErr := s.service.runInterceptors(providers.InterceptorModePreNode, execCtx)
+
+	assert.Nil(s.T(), svcErr)
+	assert.Equal(s.T(), common.InterceptorStatusIncomplete, resp.Status)
+	assert.Equal(s.T(), map[string]string{"riskSignal": "first", "shared": "second"}, resp.AdditionalData)
+}
+
 func (s *InterceptorRunnerTestSuite) TestRunInterceptors_SharedDataVisibleAcrossInterceptors() {
 	firstMock := newTestInterceptorMock(s.T(), "First", false, 100)
 	firstMock.On("Execute", mock.Anything).
@@ -465,6 +530,7 @@ func newTestInterceptorUnitMock(t interface {
 	m.On("GetMode").Return(mode).Maybe()
 	m.On("GetScope").Return(scope).Maybe()
 	m.On("GetApplyTo").Return(applyTo).Maybe()
+	m.On("GetProperties").Return(map[string]interface{}(nil)).Maybe()
 
 	var ic core.InterceptorInterface
 	m.On("GetInterceptor").Return(func() core.InterceptorInterface { return ic }).Maybe()

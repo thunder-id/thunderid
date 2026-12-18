@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -20,6 +21,8 @@ import (
 	"github.com/thunder-id/thunderid/internal/flow/interceptor"
 	"github.com/thunder-id/thunderid/internal/group"
 	"github.com/thunder-id/thunderid/internal/role"
+	"github.com/thunder-id/thunderid/internal/system/cmodels"
+	"github.com/thunder-id/thunderid/internal/system/outboundauth"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 	"github.com/thunder-id/thunderid/tests/mocks/flow/executormock"
@@ -1609,6 +1612,181 @@ func (s *ValidatorTestSuite) TestValidateInterceptorDefinitions_Registered() {
 		{Name: "my-ic", Mode: providers.InterceptorModePreRequest},
 	}
 	err := s.v.validateInterceptorDefinitions(interceptors)
+	s.Nil(err)
+}
+
+// ---------------------------------------------------------------------------
+// validateDeviceProfilingInterceptors
+// ---------------------------------------------------------------------------
+
+// deviceProfilingInterceptor returns a PRE_NODE device profiling interceptor with the given properties.
+func deviceProfilingInterceptor(properties map[string]interface{}) providers.InterceptorDefinition {
+	return providers.InterceptorDefinition{
+		Name:       interceptor.DeviceProfilingInterceptor,
+		Mode:       providers.InterceptorModePreNode,
+		Scope:      providers.InterceptorScopeSelected,
+		ApplyTo:    []string{"task"},
+		Properties: properties,
+	}
+}
+
+// serverDeviceProfilingProperties returns the properties of a server source device profiling interceptor.
+func serverDeviceProfilingProperties() map[string]interface{} {
+	return map[string]interface{}{
+		interceptor.DeviceProfilingPropertySessionIDSource: "server",
+		interceptor.DeviceProfilingPropertySessionIDParam:  "session_id",
+		interceptor.DeviceProfilingPropertyConnectionID:    "conn-profiling",
+	}
+}
+
+// authProperties returns the stored authentication type of a connection. Its credentials are left out, as the
+// validator does not read them.
+func (s *ValidatorTestSuite) authProperties(authType outboundauth.Type) []cmodels.Property {
+	property, err := cmodels.NewProperty(outboundauth.PropertyKeyType, string(authType), false)
+	s.Require().NoError(err)
+	return []cmodels.Property{*property}
+}
+
+// validateDeviceProfiling validates the one interceptor.
+func (s *ValidatorTestSuite) validateDeviceProfiling(ic providers.InterceptorDefinition) *tidcommon.ServiceError {
+	return s.v.validateDeviceProfilingInterceptors(context.Background(), []providers.InterceptorDefinition{ic})
+}
+
+func (s *ValidatorTestSuite) TestValidateFlowDefinition_DeviceProfilingInterceptorIsValidated() {
+	s.mockExecutorRegistry.EXPECT().IsRegistered("test-executor").Return(true)
+	s.mockExecutorRegistry.EXPECT().GetExecutorMeta("test-executor").Return(nil, nil)
+	s.mockInterceptorRegistry.On("IsRegistered", interceptor.DeviceProfilingInterceptor).Return(true)
+	s.mockConnections.EXPECT().GetHTTPConnection(mock.Anything, "conn-profiling").
+		Return(nil, &httpconnection.ErrorNotFound)
+	fd := minimalValidFlow()
+	fd.Interceptors = []providers.InterceptorDefinition{deviceProfilingInterceptor(serverDeviceProfilingProperties())}
+
+	err := s.v.ValidateFlowDefinition(context.Background(), fd)
+
+	s.Require().NotNil(err)
+	s.Equal("error.flowmgtservice.interceptor_connection_not_found_description", err.ErrorDescription.Key)
+}
+
+func (s *ValidatorTestSuite) TestValidateDeviceProfiling_ServerSourceWithAPublicConnection() {
+	cases := map[string]*httpconnection.HTTPConnection{
+		"no authentication": {URL: "https://profiling.vendor.example/profile.js?account_id=abc"},
+		"authentication 'none'": {URL: "https://profiling.vendor.example/profile.js",
+			AuthProperties: s.authProperties(outboundauth.TypeNone)},
+		"http on loopback": {URL: "http://localhost:9701/profile.js"},
+	}
+	for name, connection := range cases {
+		s.Run(name, func() {
+			s.SetupTest()
+			s.mockConnections.EXPECT().GetHTTPConnection(mock.Anything, "conn-profiling").Return(connection, nil)
+
+			s.Nil(s.validateDeviceProfiling(deviceProfilingInterceptor(serverDeviceProfilingProperties())))
+		})
+	}
+}
+
+func (s *ValidatorTestSuite) TestValidateDeviceProfiling_ConnectionThatIsNotPublicIsRefused() {
+	publicURL := "https://profiling.vendor.example/profile.js"
+	cases := map[string]*httpconnection.HTTPConnection{
+		"authentication":         {URL: publicURL, AuthProperties: s.authProperties(outboundauth.TypeBearer)},
+		"unknown authentication": {URL: publicURL, AuthProperties: s.authProperties("custom")},
+		"headers": {
+			URL:     publicURL,
+			Headers: []httpconnection.Header{{Name: "X-Tenant", Value: "acme"}},
+		},
+		"plain http to a remote host": {URL: "http://profiling.vendor.example/profile.js"},
+	}
+	for name, connection := range cases {
+		s.Run(name, func() {
+			s.SetupTest()
+			s.mockConnections.EXPECT().GetHTTPConnection(mock.Anything, "conn-profiling").Return(connection, nil)
+
+			err := s.validateDeviceProfiling(deviceProfilingInterceptor(serverDeviceProfilingProperties()))
+
+			s.Require().NotNil(err)
+			s.Equal(ErrorInvalidFlowData.Code, err.Code)
+			s.Equal("error.flowmgtservice.device_profiling_connection_not_public_description",
+				err.ErrorDescription.Key)
+			s.Equal(interceptor.DeviceProfilingPropertyConnectionID, err.ErrorDescription.Params["propertyKey"])
+		})
+	}
+}
+
+func (s *ValidatorTestSuite) TestValidateDeviceProfiling_ConnectionLookupFailures() {
+	s.Run("not found", func() {
+		s.SetupTest()
+		s.mockConnections.EXPECT().GetHTTPConnection(mock.Anything, "conn-profiling").
+			Return(nil, &httpconnection.ErrorNotFound)
+
+		err := s.validateDeviceProfiling(deviceProfilingInterceptor(serverDeviceProfilingProperties()))
+
+		s.Require().NotNil(err)
+		s.Equal(ErrorInvalidFlowData.Code, err.Code)
+		s.Equal("conn-profiling", err.ErrorDescription.Params["connectionID"])
+	})
+	s.Run("server error", func() {
+		s.SetupTest()
+		s.mockConnections.EXPECT().GetHTTPConnection(mock.Anything, "conn-profiling").
+			Return(nil, &tidcommon.InternalServerError)
+
+		err := s.validateDeviceProfiling(deviceProfilingInterceptor(serverDeviceProfilingProperties()))
+
+		s.Require().NotNil(err)
+		s.Equal(tidcommon.InternalServerError.Code, err.Code)
+	})
+}
+
+func (s *ValidatorTestSuite) TestValidateDeviceProfiling_ClientSourceNeedsNoConnection() {
+	err := s.validateDeviceProfiling(deviceProfilingInterceptor(map[string]interface{}{
+		interceptor.DeviceProfilingPropertySessionIDSource: "client",
+	}))
+
+	s.Nil(err)
+	s.mockConnections.AssertNotCalled(s.T(), "GetHTTPConnection", mock.Anything, mock.Anything)
+}
+
+func (s *ValidatorTestSuite) TestValidateDeviceProfiling_ModeOtherThanPreNodeIsRefused() {
+	ic := deviceProfilingInterceptor(serverDeviceProfilingProperties())
+	ic.Mode = providers.InterceptorModePostNode
+
+	err := s.validateDeviceProfiling(ic)
+
+	s.Require().NotNil(err)
+	s.Equal("error.flowmgtservice.device_profiling_interceptor_mode_description", err.ErrorDescription.Key)
+	s.mockConnections.AssertNotCalled(s.T(), "GetHTTPConnection", mock.Anything, mock.Anything)
+}
+
+func (s *ValidatorTestSuite) TestValidateDeviceProfiling_UnusablePropertyIsRefused() {
+	cases := []struct {
+		name     string
+		property string
+		value    interface{}
+	}{
+		{"unknown source", interceptor.DeviceProfilingPropertySessionIDSource, "browser"},
+		{"parameter name with a space", interceptor.DeviceProfilingPropertySessionIDParam, "session id"},
+		{"parameter name too long", interceptor.DeviceProfilingPropertySessionIDParam, strings.Repeat("a", 65)},
+		{"blank connection", interceptor.DeviceProfilingPropertyConnectionID, "  "},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			properties := serverDeviceProfilingProperties()
+			properties[tc.property] = tc.value
+
+			err := s.validateDeviceProfiling(deviceProfilingInterceptor(properties))
+
+			s.Require().NotNil(err)
+			s.Equal(ErrorInvalidFlowData.Code, err.Code)
+			s.Equal(tc.property, err.ErrorDescription.Params["propertyKey"])
+			s.mockConnections.AssertNotCalled(s.T(), "GetHTTPConnection", mock.Anything, mock.Anything)
+		})
+	}
+}
+
+func (s *ValidatorTestSuite) TestValidateDeviceProfiling_OtherInterceptorsAreNotChecked() {
+	err := s.v.validateDeviceProfilingInterceptors(context.Background(), []providers.InterceptorDefinition{
+		{Name: "OtherInterceptor", Mode: providers.InterceptorModePreRequest},
+	})
+
 	s.Nil(err)
 }
 

@@ -937,6 +937,12 @@ func (fe *flowEngine) updateContextWithInterceptorResponse(
 	if len(resp.EngineOutputs) > 0 {
 		engineCtx.mergeRuntimeData(resp.EngineOutputs)
 	}
+	if len(resp.AdditionalData) > 0 {
+		if engineCtx.AdditionalData == nil {
+			engineCtx.AdditionalData = make(map[string]string)
+		}
+		engineCtx.AdditionalData = sysutils.MergeStringMaps(engineCtx.AdditionalData, resp.AdditionalData)
+	}
 }
 
 // processInterceptorResponse processes the interceptor response and determines whether to continue
@@ -965,7 +971,9 @@ func (fe *flowEngine) processInterceptorResponse(resp *common.InterceptorRespons
 }
 
 // updateFlowStepWithInterceptorResponse updates the FlowStep with relevant information from the interceptor response,
-// such as errors, field errors, and challenge tokens.
+// such as errors, field errors, challenge tokens, and additional data. Additional data is added to the step directly
+// as well as to the context, so it reaches the client when an interceptor stops the flow or runs after the step is
+// built.
 func (fe *flowEngine) updateFlowStepWithInterceptorResponse(flowStep *FlowStep, resp *common.InterceptorResponse) {
 	if resp == nil {
 		return
@@ -978,6 +986,12 @@ func (fe *flowEngine) updateFlowStepWithInterceptorResponse(flowStep *FlowStep, 
 	}
 	if resp.ChallengeToken != "" {
 		flowStep.ChallengeToken = resp.ChallengeToken
+	}
+	if len(resp.AdditionalData) > 0 {
+		if flowStep.Data.AdditionalData == nil {
+			flowStep.Data.AdditionalData = make(map[string]string)
+		}
+		maps.Copy(flowStep.Data.AdditionalData, resp.AdditionalData)
 	}
 }
 
