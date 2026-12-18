@@ -1,7 +1,7 @@
 # Machine-to-Machine Access Across Organization Units Specification
 
 - **Status:** Draft
-- **Version:** 0.10
+- **Version:** 0.11
 - **Related documents:** [Discussion #5461: Machine-to-Machine (M2M) service working across OUs](https://github.com/thunder-id/thunderid/discussions/5461), [Issue #4037: Allow trusted machine clients to obtain an access token scoped to a chosen Organization Unit (without a per-OU application)](https://github.com/thunder-id/thunderid/issues/4037)
 
 ## Summary
@@ -52,7 +52,7 @@ flowchart TD
 | Resource service | Answers whether an organization unit may use a resource server (`IsResourceServerAvailableInOU`) and validates permissions in a named unit (`ValidatePermissionsInOU`), both taking the unit as a parameter. The resource indicator helpers read the accessing unit from the request context, ask it, and drop or refuse what that unit may not use while downscoping requested scopes to the target resource server's permissions |
 | Sharing framework | Owns policies, sections, exclusions, and visibility. |
 | Resource server sharing declaration | Registers resource servers as a sharing resource type. Declares one field, `permissions`, a hierarchy of the server's permission strings whose default rule is `editable: false` with no value, so a reached organization unit gets the whole server: every resource, sub-resource and action. Refuses a rule that names a `value` or `excludedValues` until a policy can grant or withhold part of the server, and refuses taking the server from a unit whose roles use it (`OverlayCleaner`) |
-| Token builder | Emits `ouId`, `ouName` and `ouHandle` for the accessing organization unit rather than the application's owner, where the application opted into those claims |
+| Token builder | In a client credentials token, emits `ouId`, `ouName` and `ouHandle` for the accessing organization unit rather than the application's owner, where the application opted into those claims |
 
 ## Detailed design
 
@@ -64,7 +64,7 @@ Both routes are public paths, because the caller authenticates with its own clie
 
 The accessing organization unit sits in the path rather than in a header or a request parameter. Organization-specific branded URLs are a requirement in their own right, and a path segment is what makes organization partitioning and per-organization deployment scaling possible. Every API that needs branding follows the same convention in future.
 
-The OU qualified route is registered only where the deployment turned it on. For the ThunderID server the setting defaults to on, because the actor provider enforces the association anyway. An engine embedder that implements no organization-unit-bound sharing leaves it off, so the route does not exist at all.
+The OU qualified routes are registered only where the deployment turned them on. For the ThunderID server the setting defaults to on, because the actor provider enforces the association anyway. An engine embedder that implements no organization-unit-bound sharing leaves it off, so the routes do not exist at all.
 
 ### Middleware ordering
 
@@ -90,7 +90,7 @@ The check is fused into the request path rather than offered as a separate endpo
 
 ### What a sharing policy may say about an application
 
-- A policy naming an organization unit lets that unit be given as the accessing organization unit. Nothing more.
+- A policy naming an organization unit lets that unit be given as the accessing organization unit, and lets the application's sign-ins land in that unit (OU-bounded sign-in specification). Nothing more.
 
 A policy states up to three sections, and each one covers one group of organization units. A section either reaches a whole group or names the units it reaches:
 
@@ -162,7 +162,7 @@ Importing the document replays the policies against the stored ones:
 - An organization unit that issued a sharing policy cannot be deleted until the policy is withdrawn.
 - An application that has sharing policies cannot be moved to another organization unit, because its policies were issued against the unit that owns it. The update is refused until the policies are deleted.
 - A policy naming an organization unit that was deleted stays editable and deletable.
-- Taking the application away from an organization unit, by narrowing or deleting a policy or through an import, revokes the tokens issued to it, or through its OAuth client, in that unit. A token states its unit only when the application lists `ouId` in its client token attributes. See the token revocation guide's Unsharing section.
+- Taking the application away from an organization unit, by narrowing or deleting a policy or through an import, revokes the tokens issued to it, or through its OAuth client, in that unit. A client credentials token states its unit only when the application lists `ouId` in `clientConfig.attributes`, and a user's token only when `userConfig.attributes` lists it. See the token revocation guide's Unsharing section.
 
 ### Resource server sharing
 
@@ -185,13 +185,13 @@ The overlay rules of a unit the server reaches, its owner included, answer `perm
 
 Where an application opted into the organization claims, the token names the organization unit it was issued for rather than the application's owner.
 
-The claims are resolved apart from the subject attributes and handed to the token builder in a field of their own, so the accessing unit takes precedence without the two sources racing. A request with no accessing organization unit falls back to the application's own, unchanged, which is what keeps the other grant types working: only the client credentials grant carries an accessing organization unit today.
+The claims are resolved apart from the subject attributes and handed to the token builder in a field of their own, so the accessing unit takes precedence without the two sources racing. A request with no accessing organization unit falls back to the application's own, unchanged. Only the client credentials grant resolves its claims this way. The qualified route also serves an authorization code issued for the organization unit and token exchange of a device secret; their organization claims come from the sign-in, which lands in the named unit, and the [OU-bounded sign-in specification](../ou-bounded-sign-in/spec.md) owns their rules.
 
-The claims stay gated by the application's own `clientConfig.attributes` allow-list. An application that did not ask for `ouId`, `ouName` or `ouHandle` gets a token without them, qualified endpoint or not.
+For client credentials, the claims stay gated by the application's own `clientConfig.attributes` allow-list: an application that did not list `ouId`, `ouName` or `ouHandle` there gets a token without them, qualified endpoint or not. A user grant's access token carries them only when `userConfig.attributes` lists them (OU-bounded sign-in specification).
 
 An application with no organization unit of its own still answers for one a request named, which is why the guard checks the application and the accessing unit separately rather than together.
 
-The `groups` and `roles` claims follow the entitlement rule below: `groups` names only the groups the application's own organization unit owns, and `roles` names only the roles assigned to the application in that unit, directly or through those groups.
+In a client credentials token, the `groups` and `roles` claims follow the entitlement rule below: `groups` names only the groups the application's own organization unit owns, and `roles` names only the roles assigned to the application in that unit, directly or through those groups. In a token for a signed-in user they are the user's, and the OU-bounded sign-in specification states which unit they come from.
 
 ### Scopes available to the accessing organization unit
 
@@ -201,7 +201,7 @@ The public engine's `ResourceServerProvider` is unchanged. The resource indicato
 
 1. Resolving the target resource server, from `resource=` or the configured default, treats a resource server the accessing unit may not use as one that does not exist, and answers `invalid_target`.
 2. Downscoping drops every scope of a resource server the accessing unit may not use, as a second line of defence.
-3. The application's own entitlement is evaluated afterwards, from the role assignments made in the application's own organization unit, directly or through the groups that unit owns. Roles an organization unit the application is shared with assigned it, directly or through that unit's groups, are that unit's and do not count, at either endpoint.
+3. For client credentials, the application's own entitlement is evaluated afterwards, from the role assignments made in the application's own organization unit, directly or through the groups that unit owns. Roles an organization unit the application is shared with assigned it, directly or through that unit's groups, are that unit's and do not count, at either endpoint.
 
 A failure to answer refuses the request with `server_error` rather than letting the unit through. The same resolution runs at `/ou/{ouId}/oauth2/authorize`, where a resource server the accessing unit may not use is answered with `invalid_target` as an authorization error on the redirect to the client.
 
@@ -224,11 +224,13 @@ Every refusal on this path is in the vocabulary of the OAuth 2.0 token endpoint.
 | Client credentials are wrong or missing | 401 | `invalid_client` | the client authentication failure |
 | Organization unit id resolves to nothing | 400 | `unauthorized_client` | `Client is not authorized for the requested organization unit` |
 | Client is not shared to the organization unit | 400 | `unauthorized_client` | `Client is not authorized for the requested organization unit` |
-| Grant other than `client_credentials` on the qualified route | 400 | `invalid_request` | `The grant type is not supported on the organization unit scoped token endpoint` |
+| Grant other than `client_credentials`, `authorization_code` or token exchange on the qualified route, or a token exchange there that passes the token endpoint's own checks (below) and whose subject token is not a device secret | 400 | `invalid_request` | `The grant type is not supported on the organization unit scoped token endpoint` |
 | Organization unit lookup failed | 500 | `server_error` | `Failed to resolve the organization unit` |
 | Sharing lookup failed | 500 | `server_error` | `Failed to resolve the organization unit access` |
 | The resource server the request binds to is not available in the organization unit | 400 | `invalid_target` | the same description as for a resource server that does not exist |
 | Resource server availability lookup failed | 500 | `server_error` | `Failed to resolve resource server` |
+
+Token exchange passes the token endpoint's own checks first, as on `/oauth2/token`: a client not allowed that grant gets `unauthorized_client`, and a request with `authorization_details` gets `invalid_authorization_details`.
 
 The second and third rows are byte-identical on purpose, naming no organization unit at all. An authenticated client that could tell "does not exist" from "you may not act for it" could enumerate the deployment's organization units one request at a time.
 
@@ -322,7 +324,7 @@ The application page has an **Organization Access** tab, just before Advanced. I
 
 | Key | Level | Default | Effect |
 |---|---|---|---|
-| `server.enable_ou_qualified_endpoints` | Deployment | `true` on the ThunderID server; `false` for an engine embedder | Registers `POST /ou/{ouId}/oauth2/token`. When off, the route does not exist and the bare endpoint is unaffected |
+| `server.enable_ou_qualified_endpoints` | Deployment | `true` on the ThunderID server; `false` for an engine embedder | Registers `POST /ou/{ouId}/oauth2/token` and `GET /ou/{ouId}/oauth2/authorize`. When off, neither route exists and the bare endpoints are unaffected |
 | `resource_sharing.allow_child_ou_cross_tree_sharing` | Deployment | `false` | Lets an application owned below a root reach outside its own tree, which `allUnits` and `otherTreeRoots` both require |
 
 The qualified-endpoint setting is a server setting rather than an OAuth setting, and is resolved once at configuration load. The route either exists for the process or it does not; deciding per request would mean a config read on the token path for an answer that cannot change.
@@ -351,7 +353,7 @@ inboundAuthConfig:
 - **AC1.2:** Given the same application, when the client requests a token at `/oauth2/token`, then a token is issued with no policy consulted.
 - **AC1.3:** Given an application with no policy at all, when its owner requests a token at `/ou/{owner}/oauth2/token`, then a token is issued, because an organization unit needs no policy to act for itself.
 - **AC1.4:** Given a deployment where `server.enable_ou_qualified_endpoints` is off, when any client requests `/ou/{ouId}/oauth2/token`, then the route is not registered and the bare endpoint still works.
-- **AC1.5:** Given an application with a policy reaching B, when the client sends a grant other than client credentials to `/ou/B/oauth2/token`, then the request is refused with `invalid_request` and no token is issued.
+- **AC1.5:** Given an application with a policy reaching B, when the client sends to `/ou/B/oauth2/token` a grant other than client credentials, an authorization code or token exchange, or a token exchange that passes the token endpoint's own checks and whose subject token is not a device secret, then the request is refused with `invalid_request` and no token is issued.
 
 ### R2. The grant is visibility only
 
@@ -392,28 +394,28 @@ inboundAuthConfig:
 
 **Acceptance criteria:**
 
-- **AC5.1:** Given an application that opted into the organization claims, when it requests a token at `/ou/B/oauth2/token`, then `ouId`, `ouName` and `ouHandle` name B rather than the application's owner.
-- **AC5.2:** Given the same application, when it requests a token at `/oauth2/token`, then those claims name the application's own organization unit.
-- **AC5.3:** Given an application that did not opt into the organization claims, when it requests a token at `/ou/B/oauth2/token`, then the token carries none of them.
-- **AC5.4:** Given a grant other than client credentials at `/oauth2/token`, when the organization claims are requested, then the subject's organization unit is returned and the grant is unaffected.
+- **AC5.1:** Given an application that opted into the organization claims, when it requests a client credentials token at `/ou/B/oauth2/token`, then `ouId`, `ouName` and `ouHandle` name B rather than the application's owner.
+- **AC5.2:** Given the same application, when it requests a client credentials token at `/oauth2/token`, then those claims name the application's own organization unit.
+- **AC5.3:** Given an application that did not opt into the organization claims, when it requests a client credentials token at `/ou/B/oauth2/token`, then the token carries none of them.
+- **AC5.4:** Given a grant other than client credentials at `/oauth2/token`, when the organization claims are requested, then they name the subject's organization unit, or for a sign-in the unit it landed in (OU-bounded sign-in specification), and the grant is unaffected.
 
 ### R6. A token carries no more than the accessing organization unit may reach
 
-**Requirement:** The scopes on a token issued for an organization unit are bounded by what that organization unit may use on the target resource server, as well as by the application's own entitlement.
+**Requirement:** The scopes on a token issued for an organization unit are bounded by what that organization unit may use on the target resource server, as well as, for client credentials, by the application's own entitlement.
 
 **Acceptance criteria:**
 
 - **AC6.2:** Given a resource server carrying at least one sharing policy and an accessing organization unit it never reached, when a token is requested for that unit, then the token carries none of that resource server's permissions.
 - **AC6.3:** Given a resource server carrying no sharing policy at all, when a token is requested for an organization unit other than its owner, then the resource server answers as one that does not exist, and the token carries none of its permissions.
-- **AC6.4:** Given the resource server's own owner as the accessing organization unit, when a token is requested, then every permission the application is entitled to is carried.
-- **AC6.5:** Given a permission the application is not entitled to, when any organization unit is named, then the permission is absent, so the accessing unit never widens.
+- **AC6.4:** Given the resource server's own owner as the accessing organization unit, when a client credentials token is requested, then every permission the application is entitled to is carried.
+- **AC6.5:** Given a permission the application is not entitled to, when a client credentials token is requested and any organization unit is named, then the permission is absent, so the accessing unit never widens.
 - **AC6.6:** Given a permission an organization unit may not use, when a role is created in that unit naming it, then the request is refused, so the bound is not specific to tokens.
 - **AC6.7:** Given a request to the bare endpoint, when a token is issued, then the scopes are unchanged from before this feature.
-- **AC6.8:** Given an application assigned a role in an organization unit it is shared with, directly or through a group of that unit, when a token is requested at either endpoint, then the role's permissions are absent, and the `roles` and `groups` claims name only the roles assigned in, and the groups owned by, the application's own organization unit.
+- **AC6.8:** Given an application assigned a role in an organization unit it is shared with, directly or through a group of that unit, when a client credentials token is requested at either endpoint, then the role's permissions are absent, and the `roles` and `groups` claims name only the roles assigned in, and the groups owned by, the application's own organization unit.
 
 ### R7. The deployment decides whether the qualified endpoint exists
 
-**Requirement:** An engine embedder that has no organization-unit-bound sharing does not serve the route at all.
+**Requirement:** An engine embedder that has no organization-unit-bound sharing does not serve the qualified routes at all.
 
 **Acceptance criteria:**
 
@@ -435,3 +437,4 @@ inboundAuthConfig:
 | 0.8 | 2026-11-26 | Taking an application away from an organization unit revokes its tokens there, a policy delete can be refused with `409` when the sharing changes during the revocation, and Change scope revokes in every unit the deleted policy reached. |
 | 0.9 | 2026-11-26 | Resource servers are shared as a whole through the API, resource files, imports and a control plane deploy, and a shared resource server cannot be moved (`RES-1037`). The resource server page gains the Organization Access tab. The accessing unit's bound on scopes and role permissions (AC6.1, AC6.2, AC6.6) is not enforced yet. A resource server declares a `permissions` field whose default shares every permission, fixed; a rule naming a value or excluded values is refused (`RES-1038`), and the overlay rules list every permission. |
 | 0.10 | 2026-11-27 | A resource server's availability is enforced for tokens: the target resource server must be available in the accessing organization unit (`invalid_target`, also at `/ou/{ouId}/oauth2/authorize`), and its scopes are dropped otherwise. Availability is strict, so AC6.3 now leaves out a resource server no policy names, and the bootstrap shares neither the System nor the Control Plane resource server. The public `ResourceServerProvider` is unchanged: the server's own provider implements an internal `IsResourceServerAvailableInOU`, and a provider without it is not bound. The bound on roles, confined reads and delegated administration moves to the resource server sharing specification. AC6.1, which needs a policy to share part of a resource server, moves to a future specification. |
+| 0.11 | 2026-12-07 | The qualified token route also serves an authorization code issued for the organization unit and token exchange of a device secret (#6303, merged to main through #6453), whose rules the OU-bounded sign-in specification (#7211) owns; AC1.5 and AC5.4 changed, AC5.1 to AC5.3, AC6.4, AC6.5 and AC6.8 are stated for client credentials, and the setting registers the qualified authorize route as well. |
