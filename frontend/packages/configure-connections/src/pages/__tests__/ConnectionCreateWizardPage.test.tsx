@@ -723,12 +723,14 @@ describe('ConnectionCreateWizardPage', () => {
     expect(screen.getByRole('progressbar', {name: 'Loading...'})).toBeInTheDocument();
   });
 
-  it('shows eight type cards including trusted-idp, policy decision point, email-smtp, http and vc-issuer', () => {
+  it('shows ten type cards including trusted-idp, policy decision point, email-smtp, http, vc-issuer, authentication-endpoint and custom-identity-provider', () => {
     render(<ConnectionCreateWizardPage />);
 
-    expect(screen.getAllByTestId(/^connection-type-option-/)).toHaveLength(8);
+    expect(screen.getAllByTestId(/^connection-type-option-/)).toHaveLength(10);
     expect(screen.getByTestId('connection-type-option-vc-issuer')).toBeInTheDocument();
     expect(screen.getByTestId('connection-type-option-http')).toBeInTheDocument();
+    expect(screen.getByTestId('connection-type-option-authentication-endpoint')).toBeInTheDocument();
+    expect(screen.getByTestId('connection-type-option-custom-identity-provider')).toBeInTheDocument();
     expect(screen.getByTestId('connection-type-option-trusted-idp')).toBeInTheDocument();
     expect(screen.getByTestId('connection-type-option-policy-decision-point')).toBeInTheDocument();
     expect(screen.getByTestId('connection-type-option-email-smtp')).toBeInTheDocument();

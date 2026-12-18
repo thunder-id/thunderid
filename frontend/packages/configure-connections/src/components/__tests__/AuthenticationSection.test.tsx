@@ -167,6 +167,16 @@ describe('AuthenticationSection', () => {
     ]);
   });
 
+  it('shows the validation error a field carries', () => {
+    renderSection({
+      values: {[AUTH_TYPE_FIELD]: 'basic', [authPropertyField('username')]: 'svc:admin'},
+      errors: {[authPropertyField('username')]: 'connections:validation.basicUsernameColon'},
+    });
+
+    expect(screen.getByText(/cannot contain a colon|basicUsernameColon/)).toBeInTheDocument();
+    expect(field(authPropertyField('username'))).toHaveAttribute('aria-invalid', 'true');
+  });
+
   // Each field is stored under its own key, so editing one must leave its siblings untouched.
   it('keeps each field value under its own key', () => {
     const {onFieldChange} = renderSection({values: {[AUTH_TYPE_FIELD]: 'basic'}});

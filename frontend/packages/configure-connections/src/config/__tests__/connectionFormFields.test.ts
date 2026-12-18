@@ -180,4 +180,41 @@ describe('fieldsForMode', () => {
       expect(timeout?.pattern?.test(invalid)).toBe(false);
     }
   });
+
+  it('asks only for the name and URL when creating an authentication endpoint, and edits the rest', () => {
+    expect(fieldNames(ConnectionTypes.AUTHENTICATION_ENDPOINT, 'create')).toEqual(['name', 'url']);
+    expect(fieldNames(ConnectionTypes.AUTHENTICATION_ENDPOINT, 'edit')).toEqual([
+      'name',
+      'description',
+      'url',
+      'timeoutMs',
+    ]);
+    const fields = fieldsForMode(ConnectionTypes.AUTHENTICATION_ENDPOINT, 'edit');
+    expect(fields.find((field) => field.name === 'url')).toMatchObject({
+      requiresHttpsWhenAuthenticated: true,
+      rejectsLoopbackHttp: true,
+      rejectsUserInfo: true,
+    });
+  });
+
+  it('asks for the name and both URLs when creating an Identity Provider (Custom), and edits the rest', () => {
+    expect(fieldNames(ConnectionTypes.CUSTOM_IDENTITY_PROVIDER, 'create')).toEqual(['name', 'initiateUrl', 'url']);
+    expect(fieldNames(ConnectionTypes.CUSTOM_IDENTITY_PROVIDER, 'edit')).toEqual([
+      'name',
+      'description',
+      'initiateUrl',
+      'url',
+      'timeoutMs',
+    ]);
+    const fields = fieldsForMode(ConnectionTypes.CUSTOM_IDENTITY_PROVIDER, 'edit');
+    for (const name of ['initiateUrl', 'url']) {
+      expect(fields.find((field) => field.name === name)).toMatchObject({
+        required: true,
+        requiresHttpsWhenAuthenticated: true,
+        rejectsLoopbackHttp: true,
+        rejectsUserInfo: true,
+      });
+    }
+    expect(fields.find((field) => field.name === 'url')).toMatchObject({sameOriginAs: 'initiateUrl'});
+  });
 });

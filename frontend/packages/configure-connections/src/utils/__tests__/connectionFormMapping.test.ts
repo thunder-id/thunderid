@@ -9,6 +9,7 @@ import {
   AUTH_ADDITIONAL_PROPERTIES_FIELD,
   AUTH_TYPE_FIELD,
   authenticationAdditionalPropertiesError,
+  BASIC_USERNAME_COLON_ERROR,
   authPropertyField,
   emptyFormValues,
   formValuesToRequest,
@@ -17,7 +18,9 @@ import {
   HTTPS_REQUIRED_WITH_AUTHENTICATION_ERROR,
   responseToFormValues,
   smtpServerChanged,
+  urlFieldOriginsChanged,
   urlOriginChanged,
+  URLS_SAME_ORIGIN_ERROR,
   validateConnectionForm,
 } from '../connectionFormMapping';
 
@@ -30,6 +33,8 @@ const SMS_GENERAL_FIELDS = SMS_GATEWAY_FIELDS.filter((field) => !AUTHENTICATION_
 const AUTHZEN_PDP_FIELDS = CONNECTION_FORM_FIELDS['authzen-pdp'];
 const SMTP_FIELDS = CONNECTION_FORM_FIELDS['email-smtp'];
 const HTTP_FIELDS = CONNECTION_FORM_FIELDS.http;
+const AUTH_ENDPOINT_FIELDS = CONNECTION_FORM_FIELDS['authentication-endpoint'];
+const CUSTOM_IDP_FIELDS = CONNECTION_FORM_FIELDS['custom-identity-provider'];
 const REDIRECT = 'https://id.acme.io/oauth/callback/google';
 const VALID_ACCOUNT_SID = `AC${'a1b2c3d4e5f6'.repeat(2)}01234567`;
 
@@ -425,6 +430,42 @@ describe('formValuesToRequest', () => {
 });
 
 describe('validateConnectionForm', () => {
+  it.each([
+    ['an authentication endpoint', AUTH_ENDPOINT_FIELDS, {url: 'https://pin.example.com/authenticate'}],
+    [
+      'a custom identity provider',
+      CUSTOM_IDP_FIELDS,
+      {initiateUrl: 'https://idp.example.com/start', url: 'https://idp.example.com/authenticate'},
+    ],
+    ['an HTTP endpoint', HTTP_FIELDS, {url: 'https://api.example.com/hook'}],
+  ])('refuses a Basic username with a colon on %s', (_vendor, fields, urls) => {
+    const values = {
+      ...emptyFormValues(fields),
+      name: 'Service',
+      ...urls,
+      [AUTH_TYPE_FIELD]: 'basic',
+      [authPropertyField('username')]: 'svc:admin',
+      [authPropertyField('password')]: 'secret',
+    };
+
+    expect(validateConnectionForm(values, fields, 'create')).toMatchObject({
+      [authPropertyField('username')]: BASIC_USERNAME_COLON_ERROR,
+    });
+    expect(
+      validateConnectionForm({...values, [authPropertyField('username')]: 'svc'}, fields, 'create'),
+    ).not.toHaveProperty(authPropertyField('username'));
+  });
+
+  it('leaves a colon in an SMTP username to the mail server', () => {
+    const values = {
+      ...emptyFormValues(SMTP_FIELDS),
+      [AUTH_TYPE_FIELD]: 'basic',
+      [authPropertyField('username')]: 'svc:admin',
+    };
+
+    expect(validateConnectionForm(values, SMTP_FIELDS, 'create')).not.toHaveProperty(authPropertyField('username'));
+  });
+
   it('flags required fields on create', () => {
     const errors = validateConnectionForm(emptyFormValues(GOOGLE_FIELDS, REDIRECT), GOOGLE_FIELDS, 'create');
     expect(errors['name']).toBe('connections:validation.required');
@@ -1194,5 +1235,242 @@ describe('credential issuer mapping', () => {
     expect(validateConnectionForm({...valid, subjectClaim: ''}, VC_FIELDS, 'edit')).toEqual({
       subjectClaim: 'connections:validation.required',
     });
+  });
+});
+describe('authentication endpoint', () => {
+  const basicMethods: OutboundAuthMethod[] = [
+    {type: 'none', displayName: 'None'},
+    {
+      type: 'basic',
+      displayName: 'Username and Password',
+      fields: [
+        {key: 'username', type: 'string', required: true, displayName: 'Username'},
+        {key: 'password', type: 'string', required: true, credential: true, displayName: 'Password'},
+      ],
+    },
+  ];
+  const values = {
+    name: 'Partner login',
+    description: '',
+    url: 'https://login.example.com/verify',
+    timeoutMs: '5000',
+    [AUTH_TYPE_FIELD]: 'basic',
+    [authPropertyField('username')]: 'svc',
+    [authPropertyField('password')]: 'pw',
+  };
+
+  it('sends the timeout as a number and omits empty optional fields', () => {
+    expect(
+      formValuesToRequest({...values, [AUTH_TYPE_FIELD]: 'none', description: ''}, AUTH_ENDPOINT_FIELDS, {
+        mode: 'create',
+        authenticationMethods: basicMethods,
+      }),
+    ).toEqual({
+      name: 'Partner login',
+      url: 'https://login.example.com/verify',
+      timeoutMs: 5000,
+      authentication: {type: 'none'},
+    });
+  });
+
+  it('sends the credentials under authentication and never as top-level username or password', () => {
+    const request = formValuesToRequest(values, AUTH_ENDPOINT_FIELDS, {
+      mode: 'create',
+      authenticationMethods: basicMethods,
+    });
+
+    expect(request).toMatchObject({authentication: {type: 'basic', properties: {username: 'svc', password: 'pw'}}});
+    expect(request).not.toHaveProperty('username');
+    expect(request).not.toHaveProperty('password');
+  });
+
+  it('reads the connection back with the password left blank', () => {
+    const response = {
+      id: 'a1',
+      type: 'authentication-endpoint',
+      name: 'Partner login',
+      ouId: 'ou-1',
+      url: 'https://login.example.com/verify',
+      timeoutMs: 5000,
+      authentication: {type: 'basic', properties: {username: 'svc', password: MASKED_SECRET}},
+    } as unknown as ConnectionResponse;
+
+    const read = responseToFormValues(response, AUTH_ENDPOINT_FIELDS, REDIRECT, basicMethods);
+    expect(read).toMatchObject({url: 'https://login.example.com/verify', timeoutMs: '5000'});
+    expect(read[AUTH_TYPE_FIELD]).toBe('basic');
+    expect(read[authPropertyField('username')]).toBe('svc');
+    expect(read[authPropertyField('password')]).toBe('');
+    expect(read).not.toHaveProperty('username');
+    expect(read).not.toHaveProperty('password');
+  });
+
+  it('requires https once a method is set, and refuses loopback http and embedded credentials', () => {
+    expect(validateConnectionForm({...values, url: 'http://login.example.com'}, AUTH_ENDPOINT_FIELDS, 'edit')).toEqual({
+      url: HTTPS_REQUIRED_WITH_AUTHENTICATION_ERROR,
+    });
+    expect(validateConnectionForm({...values, url: 'http://localhost:9000'}, AUTH_ENDPOINT_FIELDS, 'edit')).toEqual({
+      url: HTTPS_REQUIRED_WITH_AUTHENTICATION_ERROR,
+    });
+    expect(
+      validateConnectionForm(
+        {...values, [AUTH_TYPE_FIELD]: 'none', url: 'http://login.example.com'},
+        AUTH_ENDPOINT_FIELDS,
+        'edit',
+      ),
+    ).toEqual({});
+    expect(
+      validateConnectionForm({...values, url: 'https://u:p@login.example.com'}, AUTH_ENDPOINT_FIELDS, 'edit'),
+    ).toEqual({url: 'connections:validation.httpEndpointUrlUserInfo'});
+  });
+
+  it('bounds the timeout', () => {
+    expect(validateConnectionForm({...values, timeoutMs: '20001'}, AUTH_ENDPOINT_FIELDS, 'edit')).toEqual({
+      timeoutMs: 'connections:validation.httpEndpointTimeoutRange',
+    });
+  });
+});
+
+describe('urlFieldOriginsChanged', () => {
+  it('is true when the origin of any URL field differs, and false for a path change or no change', () => {
+    const before = {initiateUrl: 'https://idp.example.com/initiate', url: 'https://idp.example.com/authenticate'};
+
+    expect(urlFieldOriginsChanged(before, before, CUSTOM_IDP_FIELDS)).toBe(false);
+    expect(
+      urlFieldOriginsChanged(
+        before,
+        {...before, initiateUrl: 'https://idp.example.com/v2/initiate'},
+        CUSTOM_IDP_FIELDS,
+      ),
+    ).toBe(false);
+    expect(
+      urlFieldOriginsChanged(before, {...before, initiateUrl: 'https://other.example.com/initiate'}, CUSTOM_IDP_FIELDS),
+    ).toBe(true);
+    expect(
+      urlFieldOriginsChanged(before, {...before, url: 'https://idp.example.com:8443/verify'}, CUSTOM_IDP_FIELDS),
+    ).toBe(true);
+  });
+});
+
+describe('Identity Provider (Custom)', () => {
+  const basicMethods: OutboundAuthMethod[] = [
+    {type: 'none', displayName: 'None'},
+    {
+      type: 'basic',
+      displayName: 'Username and Password',
+      fields: [
+        {key: 'username', type: 'string', required: true, displayName: 'Username'},
+        {key: 'password', type: 'string', required: true, credential: true, displayName: 'Password'},
+      ],
+    },
+  ];
+  const values = {
+    name: 'Partner IdP',
+    description: '',
+    initiateUrl: 'https://idp.example.com/initiate',
+    url: 'https://idp.example.com/authenticate',
+    timeoutMs: '5000',
+    [AUTH_TYPE_FIELD]: 'basic',
+    [authPropertyField('username')]: 'svc',
+    [authPropertyField('password')]: 'pw',
+  };
+
+  it('sends both URLs and the credentials under authentication', () => {
+    expect(
+      formValuesToRequest(values, CUSTOM_IDP_FIELDS, {mode: 'create', authenticationMethods: basicMethods}),
+    ).toEqual({
+      name: 'Partner IdP',
+      initiateUrl: 'https://idp.example.com/initiate',
+      url: 'https://idp.example.com/authenticate',
+      timeoutMs: 5000,
+      authentication: {type: 'basic', properties: {username: 'svc', password: 'pw'}},
+    });
+  });
+
+  it('reads both URLs back with the password left blank', () => {
+    const response = {
+      id: 'c1',
+      type: 'custom-identity-provider',
+      name: 'Partner IdP',
+      ouId: 'ou-1',
+      initiateUrl: 'https://idp.example.com/initiate',
+      url: 'https://idp.example.com/authenticate',
+      timeoutMs: 5000,
+      authentication: {type: 'basic', properties: {username: 'svc', password: MASKED_SECRET}},
+    } as unknown as ConnectionResponse;
+
+    const read = responseToFormValues(response, CUSTOM_IDP_FIELDS, REDIRECT, basicMethods);
+
+    expect(read).toMatchObject({
+      initiateUrl: 'https://idp.example.com/initiate',
+      url: 'https://idp.example.com/authenticate',
+      timeoutMs: '5000',
+    });
+    expect(read[authPropertyField('password')]).toBe('');
+  });
+
+  it('requires both URLs and rejects ones that are not http or https, or carry user info', () => {
+    expect(validateConnectionForm({...values, initiateUrl: '', url: ''}, CUSTOM_IDP_FIELDS, 'create')).toMatchObject({
+      initiateUrl: 'connections:validation.required',
+      url: 'connections:validation.required',
+    });
+    expect(
+      validateConnectionForm({...values, initiateUrl: 'ftp://idp.example.com'}, CUSTOM_IDP_FIELDS, 'edit'),
+    ).toMatchObject({initiateUrl: 'connections:validation.url'});
+    expect(
+      validateConnectionForm(
+        {...values, url: 'https://user:pw@idp.example.com/authenticate'},
+        CUSTOM_IDP_FIELDS,
+        'edit',
+      ),
+    ).toMatchObject({url: 'connections:validation.httpEndpointUrlUserInfo'});
+  });
+
+  it('requires the two URLs to share an origin', () => {
+    expect(validateConnectionForm(values, CUSTOM_IDP_FIELDS, 'edit')).toEqual({});
+    expect(
+      validateConnectionForm({...values, url: 'https://other.example.com/verify'}, CUSTOM_IDP_FIELDS, 'edit'),
+    ).toEqual({url: URLS_SAME_ORIGIN_ERROR});
+    expect(
+      validateConnectionForm({...values, url: 'https://idp.example.com:8443/verify'}, CUSTOM_IDP_FIELDS, 'edit'),
+    ).toEqual({url: URLS_SAME_ORIGIN_ERROR});
+    expect(
+      validateConnectionForm(
+        {...values, url: 'http://idp.example.com/authenticate', [AUTH_TYPE_FIELD]: 'none'},
+        CUSTOM_IDP_FIELDS,
+        'edit',
+      ),
+    ).toEqual({url: URLS_SAME_ORIGIN_ERROR});
+  });
+
+  it('requires https on both URLs once a method is set, and refuses loopback http', () => {
+    const http = 'http://idp.example.com';
+    expect(
+      validateConnectionForm(
+        {...values, initiateUrl: `${http}/initiate`, url: `${http}/authenticate`},
+        CUSTOM_IDP_FIELDS,
+        'edit',
+      ),
+    ).toEqual({
+      initiateUrl: HTTPS_REQUIRED_WITH_AUTHENTICATION_ERROR,
+      url: HTTPS_REQUIRED_WITH_AUTHENTICATION_ERROR,
+    });
+    const loopback = 'http://localhost:9000';
+    expect(
+      validateConnectionForm(
+        {...values, initiateUrl: `${loopback}/initiate`, url: `${loopback}/authenticate`},
+        CUSTOM_IDP_FIELDS,
+        'edit',
+      ),
+    ).toEqual({
+      initiateUrl: HTTPS_REQUIRED_WITH_AUTHENTICATION_ERROR,
+      url: HTTPS_REQUIRED_WITH_AUTHENTICATION_ERROR,
+    });
+    expect(
+      validateConnectionForm(
+        {...values, [AUTH_TYPE_FIELD]: 'none', initiateUrl: `${http}/initiate`, url: `${http}/authenticate`},
+        CUSTOM_IDP_FIELDS,
+        'edit',
+      ),
+    ).toEqual({});
   });
 });

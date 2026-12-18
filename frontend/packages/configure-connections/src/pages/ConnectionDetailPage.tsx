@@ -71,6 +71,7 @@ import {
   HTTPS_REQUIRED_WITH_AUTHENTICATION_ERROR,
   responseToFormValues,
   smtpServerChanged,
+  urlFieldOriginsChanged,
   urlOriginChanged,
   validateConnectionForm,
 } from '../utils/connectionFormMapping';
@@ -306,17 +307,25 @@ export default function ConnectionDetailPage(): JSX.Element | null {
   const selectedOutboundFields: OutboundAuthField[] = selectedOutboundMethod?.fields ?? [];
   const outboundAdditionalProperties = decodeKeyValuePairs(values[AUTH_ADDITIONAL_PROPERTIES_FIELD] ?? '', 'pairs');
   const outboundFieldValue = (field: OutboundAuthField): string => (values[authPropertyField(field.key)] ?? '').trim();
-  const smtpUsernameChanged: boolean = selectedOutboundFields.some(
+  const outboundIdentityChanged: boolean = selectedOutboundFields.some(
     (field) => !field.credential && outboundFieldValue(field) !== (baseline[authPropertyField(field.key)] ?? '').trim(),
   );
+  const isCustomServiceVendor: boolean =
+    connectionType === ConnectionTypes.AUTHENTICATION_ENDPOINT ||
+    connectionType === ConnectionTypes.CUSTOM_IDENTITY_PROVIDER;
+  let credentialsTargetChanged: boolean;
+  if (connectionType === ConnectionTypes.SMTP) {
+    credentialsTargetChanged = smtpServerChanged(baseline, values) || outboundIdentityChanged;
+  } else if (isCustomServiceVendor) {
+    credentialsTargetChanged = outboundIdentityChanged || urlFieldOriginsChanged(baseline, values, fields);
+  } else {
+    credentialsTargetChanged = urlOriginChanged(baseline['url'] ?? '', values['url'] ?? '');
+  }
   // The stored credentials must not follow the URL to another origin, or an SMTP password to another
-  // server or username, so they are entered again.
+  // server or username, so they are entered again. A custom vendor also re-enters them when the
+  // username or the origin of either URL changes.
   const credentialsMustBeReentered: boolean =
-    reentersCredentialsOnOriginChange &&
-    hasStoredOutboundCredential &&
-    (connectionType === ConnectionTypes.SMTP
-      ? smtpServerChanged(baseline, values) || smtpUsernameChanged
-      : urlOriginChanged(baseline['url'] ?? '', values['url'] ?? ''));
+    reentersCredentialsOnOriginChange && hasStoredOutboundCredential && credentialsTargetChanged;
   // A credential typed while the origin gate was engaged stays visible if the URL is changed back.
   const outboundSecretReplacing: boolean =
     secretReplacing ||
@@ -689,10 +698,15 @@ export default function ConnectionDetailPage(): JSX.Element | null {
                           'detail.authentication.smtpServerChanged',
                           'The SMTP host, port, or username changed. Enter the password again under Authentication before saving.',
                         )
-                      : t(
-                          'detail.authentication.originChanged',
-                          'The URL origin changed. Enter the credentials again under Authentication before saving.',
-                        )}
+                      : isCustomServiceVendor
+                        ? t(
+                            'detail.authentication.originOrUsernameChanged',
+                            'The URL origin or username changed. Enter the credentials again under Authentication before saving.',
+                          )
+                        : t(
+                            'detail.authentication.originChanged',
+                            'The URL origin changed. Enter the credentials again under Authentication before saving.',
+                          )}
                   </Alert>
                 )}
               </SettingsCard>
@@ -711,6 +725,7 @@ export default function ConnectionDetailPage(): JSX.Element | null {
                     <AuthenticationSection
                       methods={authenticationMethods}
                       values={values}
+                      errors={fieldErrors}
                       mode="edit"
                       secretReplacing={outboundSecretReplacing}
                       hasStoredSecret={hasStoredOutboundCredential && !credentialsMustBeReentered}
@@ -719,7 +734,9 @@ export default function ConnectionDetailPage(): JSX.Element | null {
                       onSecretReplacingChange={setSecretReplacing}
                     />
                   </ReadOnlyFieldset>
-                  {fieldErrors['url'] === HTTPS_REQUIRED_WITH_AUTHENTICATION_ERROR && (
+                  {[fieldErrors['url'], fieldErrors['initiateUrl']].includes(
+                    HTTPS_REQUIRED_WITH_AUTHENTICATION_ERROR,
+                  ) && (
                     <Alert severity="error" sx={{mt: 2}}>
                       {t(
                         HTTPS_REQUIRED_WITH_AUTHENTICATION_ERROR,
@@ -792,6 +809,14 @@ export default function ConnectionDetailPage(): JSX.Element | null {
           {supportsAttributes && (
             <TabPanel value={activeTab} index={attributeMappingTabIndex}>
               <Stack direction="column" spacing={4}>
+                {isCustomServiceVendor && (
+                  <Alert severity="info" data-testid="connection-custom-service-attributes-note">
+                    {t(
+                      'attributeMapping.customServiceNote',
+                      'Nothing is preset for a custom service. Attributes it returns keep their names unless you map them, and without account linking a user is matched by the username attribute, or named directly by a userID attribute.',
+                    )}
+                  </Alert>
+                )}
                 <ReadOnlyFieldset readOnly={!canUpdate}>
                   <AttributeMappingSection
                     key={`attrs-${resolvedId}-${attrsKey}`}

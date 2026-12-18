@@ -221,8 +221,12 @@ describe('steps models', () => {
       expect(ExecutionTypes.AttributeVerification).toBe('AttributeVerificationExecutor');
     });
 
-    it('should have exactly 38 execution types', () => {
-      expect(Object.keys(ExecutionTypes)).toHaveLength(38);
+    it('should have ExtensionFederationExecutor type', () => {
+      expect(ExecutionTypes.ExtensionFederationExecutor).toBe('ExtensionFederationExecutor');
+    });
+
+    it('should have exactly 40 execution types', () => {
+      expect(Object.keys(ExecutionTypes)).toHaveLength(40);
     });
   });
 

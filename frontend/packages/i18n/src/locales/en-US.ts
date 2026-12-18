@@ -2456,6 +2456,10 @@ const translations = {
     'vendor.vc-issuer.description':
       'Trust an issuer of verifiable credentials that wallet holders present, and map their claims to users.',
     'vendor.http.description': 'Call an HTTP service from a flow, such as a risk engine or a custom check.',
+    'vendor.authentication-endpoint.description':
+      'Let your own service authenticate users in a flow, with attribute mapping and account linking.',
+    'vendor.custom-identity-provider.description':
+      'Let your own identity provider sign users in during a flow, with attribute mapping and account linking.',
     'vendor.trustedIdp.description': 'Trusted token issuer for token exchange and ID-JAG.',
 
     // Add custom connection wizard
@@ -2490,12 +2494,20 @@ const translations = {
     'wizard.type.smtp.label': 'Email provider (SMTP)',
     'wizard.type.smtp.description': 'Deliver email through your own SMTP server.',
     'wizard.type.smtp.tag': 'Message sender · Email',
-    'wizard.type.http.label': 'Service endpoint',
+    'wizard.type.http.label': 'General service endpoint',
     'wizard.type.http.description': 'Call an HTTP service from a flow, such as a risk engine or a custom check.',
     'wizard.type.http.tag': 'Extension · HTTP',
     'wizard.type.vcIssuer.label': 'Credential issuer',
     'wizard.type.vcIssuer.description': 'Trust an issuer of verifiable credentials that wallet holders present.',
     'wizard.type.vcIssuer.tag': 'Verifiable credentials · Wallet',
+    'wizard.type.authenticationEndpoint.label': 'Authentication endpoint (Custom)',
+    'wizard.type.authenticationEndpoint.description':
+      'Let your own service authenticate users in a flow, with mapping and account linking.',
+    'wizard.type.authenticationEndpoint.tag': 'Login provider · Extension',
+    'wizard.type.customIdentityProvider.label': 'Identity Provider (Custom)',
+    'wizard.type.customIdentityProvider.description':
+      'Send users to your own identity provider to sign in, with attribute mapping and account linking.',
+    'wizard.type.customIdentityProvider.tag': 'Login provider · Extension',
     'wizard.type.trustedIdp.label': 'Trusted token issuer',
     'wizard.type.trustedIdp.description':
       "Trust an external IdP's identity assertions and exchange them for access tokens.",
@@ -2551,6 +2563,8 @@ const translations = {
       'Configure how {{productName}} authenticates requests sent to this SMS gateway.',
     'detail.authentication.originChanged':
       'The URL origin changed. Enter the credentials again under Authentication before saving.',
+    'detail.authentication.originOrUsernameChanged':
+      'The URL origin or username changed. Enter the credentials again under Authentication before saving.',
     'detail.authentication.smtpServerChanged':
       'The SMTP host, port, or username changed. Enter the password again under Authentication before saving.',
     'detail.authentication.method.label': 'Authentication method',
@@ -2584,6 +2598,10 @@ const translations = {
     'detail.subjectClaim.changeWarning':
       'Changing the subject claim makes returning wallet holders sign in as new users, because their links record the old claim.',
     'detail.subjectClaim.affected': 'Presentation definitions that use this issuer:',
+    'detail.dangerZone.delete.authenticationEndpointDescription':
+      'Permanently delete this authentication endpoint and all associated data. It cannot be deleted while a flow uses it. This action cannot be undone.',
+    'detail.dangerZone.delete.customIdentityProviderDescription':
+      'Permanently delete this identity provider and all associated data. It cannot be deleted while a flow uses it. This action cannot be undone.',
     'detail.saveBar.unsaved': 'You have unsaved changes',
     'detail.saveBar.save': 'Save changes',
     'detail.saveBar.saving': 'Saving...',
@@ -2689,6 +2707,18 @@ const translations = {
     'form.fields.httpEndpointHeaders.hint':
       'Headers sent with every request. Set credentials under Authentication instead.',
     'form.fields.httpEndpointHeaders.add': 'Add header',
+    'form.fields.authEndpointDescription.hint':
+      'Optional note about what this endpoint authenticates, up to 500 characters.',
+    'form.fields.authEndpointUrl.hint':
+      'The http or https URL {{productName}} sends requests to. Setting an authentication method requires https.',
+    'form.fields.customIdentityProviderDescription.hint':
+      'Optional note about this identity provider, up to 500 characters.',
+    'form.fields.customIdentityProviderInitiateUrl.label': 'Initiate URL',
+    'form.fields.customIdentityProviderInitiateUrl.hint':
+      'The http or https URL {{productName}} calls to start a sign-in. Setting an authentication method requires https.',
+    'form.fields.customIdentityProviderUrl.label': 'Authenticate URL',
+    'form.fields.customIdentityProviderUrl.hint':
+      'The http or https URL {{productName}} calls to authenticate the user after the sign-in. It must share the origin of the initiate URL.',
     'form.fields.retryCount.label': 'Retry count',
     'form.fields.retryCount.hint': 'Number of retries for transient PDP or network failures.',
     'subjectMapping.attributes.title': 'Subject attribute mapping',
@@ -2789,6 +2819,8 @@ const translations = {
     'attributeMapping.resolution.addValue': 'Add value',
     'attributeMapping.resolution.default.helperFallback':
       "Used when the attribute is missing or its value isn't mapped.",
+    'attributeMapping.customServiceNote':
+      'Nothing is preset for a custom service. Attributes it returns keep their names unless you map them, and without account linking a user is matched by the username attribute, or named directly by a userID attribute.',
     // Section 2 — attribute mappings by user type
     'attributeMapping.mappings.title': 'Attribute mappings',
     'attributeMapping.mappings.description':
@@ -2945,6 +2977,8 @@ const translations = {
     'validation.httpEndpointHeaderDuplicate': 'Use each header name only once. Names are not case-sensitive.',
     'validation.httpsRequiredWithAuthentication':
       'Use an https URL when an authentication method is set, or set the method to None.',
+    'validation.urlsSameOrigin': 'The authenticate URL must share the origin of the initiate URL.',
+    'validation.basicUsernameColon': 'The username cannot contain a colon.',
     'validation.accountSid': 'Enter a valid Account SID: “AC” followed by 32 hexadecimal characters.',
     'validation.emailAddress': 'Enter a valid email address.',
     'validation.tlsRequiredForAuthentication':
@@ -5261,12 +5295,38 @@ const translations = {
     'core.executions.extension.responseKeys.label': 'Stored response fields',
     'core.executions.extension.responseKeys.placeholder': 'riskScore',
     'core.executions.extension.responseKeys.hint':
-      'Top-level response fields to store for later steps, stored under {{prefix}}. Later steps refer to a field by its full key, such as {{prefix}}riskScore. When empty, every top-level field except actionStatus, failureReason, failureDescription, redirectUrl and null values is stored.',
+      'Top-level response fields to store for later steps, stored with the {{prefix}} prefix. Later steps refer to a field by its full key, such as {{prefix}}riskScore. When empty, every top-level field except actionStatus, failureReason, failureDescription, redirectUrl and null values is stored.',
     'core.executions.extension.maxAttempts.label': 'Max attempts',
     'core.executions.extension.maxAttempts.hint':
       'How many FAILED or INCOMPLETE answers this step accepts in one flow execution. After that, the step fails without calling the service, and the flow continues at onFailure, or ends if none is set.',
     'core.executions.extension.contract.hint':
       'The service must answer with actionStatus SUCCESS, FAILED, INCOMPLETE or ERROR.',
+
+    // Extension authentication executor
+    'core.executions.extensionAuthentication.description':
+      'Calls your service through an authentication endpoint connection. When the service verifies a user, the user is signed in the way a federated sign-in is.',
+    'core.executions.extensionAuthentication.connection.placeholder': 'Select an authentication endpoint connection',
+    'core.executions.extensionAuthentication.connection.hint':
+      'The URL, timeout and credential come from the connection, which also holds the attribute mapping and account linking.',
+    'core.executions.extensionAuthentication.connection.loadError':
+      'Failed to load authentication endpoint connections.',
+    'core.executions.extensionAuthentication.connection.noConnections':
+      'No authentication endpoint connections exist. Create one under Connections, then select it here.',
+    'core.executions.extensionAuthentication.responseKeys.hint':
+      'Top-level response fields to store for later steps, stored with the {{prefix}} prefix. Later steps refer to a field by its full key, such as {{prefix}}riskScore. When empty, every top-level field except actionStatus, failureReason, failureDescription, redirectUrl, authenticatedUser and null values is stored. authenticatedUser signs the user in and is never stored.',
+    'core.executions.extensionAuthentication.contract.hint':
+      'To sign a user in, the service answers SUCCESS with authenticatedUser holding a subject and optional attributes. It can also answer FAILED, INCOMPLETE or ERROR.',
+
+    // Identity Provider (Custom) executor
+    'core.executions.extensionFederation.description':
+      'Sends the user to your identity provider through an Identity Provider (Custom) connection. When the provider verifies the user, the user is signed in the way a federated sign-in is.',
+    'core.executions.extensionFederation.connection.placeholder': 'Select an Identity Provider (Custom) connection',
+    'core.executions.extensionFederation.connection.hint':
+      'The initiate and authenticate URLs and the credential come from the connection, which also holds the attribute mapping and account linking.',
+    'core.executions.extensionFederation.connection.loadError':
+      'Failed to load Identity Provider (Custom) connections.',
+    'core.executions.extensionFederation.connection.noConnections':
+      'No Identity Provider (Custom) connections exist. Create one under Connections, then select it here.',
 
     // Executor input configuration
     'core.executions.inputs.title': 'Executor inputs',
