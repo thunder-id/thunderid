@@ -36,7 +36,7 @@ func BuildFilterQuery(
 	sqliteQuery := baseQuery
 	for i, key := range keys {
 		postgresQuery += BuildPostgresJSONCondition(columnName, key, i+1)
-		sqliteQuery += BuildSQLiteJSONCondition(columnName, key)
+		sqliteQuery += BuildSQLiteJSONCondition(columnName, key, i+1)
 		args = append(args, filters[key])
 	}
 
@@ -54,21 +54,36 @@ func BuildFilterQuery(
 func AppendDeploymentIDToFilterQuery(
 	query model.DBQuery, args []interface{}, deploymentID string,
 ) (model.DBQuery, []interface{}) {
-	postgresQuery := fmt.Sprintf("%s AND DEPLOYMENT_ID = $%d", query.PostgresQuery, len(args)+1)
-	sqliteQuery := fmt.Sprintf("%s AND DEPLOYMENT_ID = ?", query.SQLiteQuery)
+	clause := fmt.Sprintf(" AND DEPLOYMENT_ID = $%d", len(args)+1)
+	postgresQuery := query.GetQuery("postgres") + clause
+	sqliteQuery := query.GetQuery("sqlite") + clause
 
 	argsWithDeploymentID := make([]interface{}, 0, len(args)+1)
 	argsWithDeploymentID = append(argsWithDeploymentID, args...)
 	argsWithDeploymentID = append(argsWithDeploymentID, deploymentID)
 
-	updatedQuery := &model.DBQuery{
-		ID:            query.ID,
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
+	updatedQuery := model.DBQuery{
+		ID:    query.ID,
+		Query: postgresQuery,
+	}
+	if postgresQuery != sqliteQuery {
+		updatedQuery.PostgresQuery = postgresQuery
+		updatedQuery.SQLiteQuery = sqliteQuery
 	}
 
-	return *updatedQuery, argsWithDeploymentID
+	return updatedQuery, argsWithDeploymentID
+}
+
+// BuildPlaceholders returns count positional placeholders numbered from first, separated by ", ".
+func BuildPlaceholders(first, count int) string {
+	if count <= 0 {
+		return ""
+	}
+	placeholders := make([]string, count)
+	for i := range placeholders {
+		placeholders[i] = fmt.Sprintf("$%d", first+i)
+	}
+	return strings.Join(placeholders, ", ")
 }
 
 // BuildPostgresJSONCondition builds a PostgreSQL JSON filter condition.
@@ -87,8 +102,8 @@ func BuildPostgresJSONCondition(columnName, key string, paramIndex int) string {
 
 // BuildSQLiteJSONCondition builds a SQLite JSON filter condition.
 // For both nested and simple paths, it uses json_extract with dot notation.
-func BuildSQLiteJSONCondition(columnName, key string) string {
-	return fmt.Sprintf(" AND json_extract(%s, '$.%s') = ?", columnName, key)
+func BuildSQLiteJSONCondition(columnName, key string, paramIndex int) string {
+	return fmt.Sprintf(" AND json_extract(%s, '$.%s') = $%d", columnName, key, paramIndex)
 }
 
 // ValidateKey ensures that the provided key contains only safe characters (alphanumeric, underscores, and dots).

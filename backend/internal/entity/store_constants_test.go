@@ -73,8 +73,8 @@ func (s *StoreConstantsTestSuite) TestBuildEntityCountQueryBySystemAttributes() 
 	s.Equal("ASQ-ENTITY_MGT-32", q.ID)
 	s.Equal(`SELECT COUNT(*) as total FROM "ENTITY" WHERE CATEGORY = $1 `+
 		`AND SYSTEM_ATTRIBUTES->>'owner' = $2 AND DEPLOYMENT_ID = $3`, q.PostgresQuery)
-	s.Equal(`SELECT COUNT(*) as total FROM "ENTITY" WHERE CATEGORY = ? `+
-		`AND json_extract(SYSTEM_ATTRIBUTES, '$.owner') = ? AND DEPLOYMENT_ID = ?`, q.SQLiteQuery)
+	s.Equal(`SELECT COUNT(*) as total FROM "ENTITY" WHERE CATEGORY = $1 `+
+		`AND json_extract(SYSTEM_ATTRIBUTES, '$.owner') = $2 AND DEPLOYMENT_ID = $3`, q.SQLiteQuery)
 	s.Equal(q.PostgresQuery, q.Query)
 	s.Equal([]interface{}{"agent", "u1", testDeploymentID}, args)
 }
@@ -90,15 +90,15 @@ func (s *StoreConstantsTestSuite) TestBuildEntityListQueryBySystemAttributes_All
 	s.Equal("ASQ-ENTITY_MGT-33", q.ID)
 	s.Equal(`SELECT ID, OU_ID, PROJECT_ID, CATEGORY, TYPE, ATTRIBUTES, SYSTEM_ATTRIBUTES FROM "ENTITY" `+
 		`WHERE CATEGORY = $1 `+
-		`AND (ATTRIBUTES->>'name' = $2 OR `+fmt.Sprintf(identifierExistsCondition, "name", "$3")+`) `+
+		`AND (ATTRIBUTES->>'name' = $2 OR `+fmt.Sprintf(identifierExistsCondition, "name", 3)+`) `+
 		`AND SYSTEM_ATTRIBUTES->>'agentCategory' = $4 AND SYSTEM_ATTRIBUTES->>'owner' = $5 `+
 		`AND DEPLOYMENT_ID = $6 ORDER BY ID LIMIT $7 OFFSET $8`, q.PostgresQuery)
 	s.Equal(`SELECT ID, OU_ID, PROJECT_ID, CATEGORY, TYPE, ATTRIBUTES, SYSTEM_ATTRIBUTES FROM "ENTITY" `+
-		`WHERE CATEGORY = ? `+
-		`AND (json_extract(ATTRIBUTES, '$.name') = ? OR `+fmt.Sprintf(identifierExistsCondition, "name", "?")+`) `+
-		`AND json_extract(SYSTEM_ATTRIBUTES, '$.agentCategory') = ? `+
-		`AND json_extract(SYSTEM_ATTRIBUTES, '$.owner') = ? `+
-		`AND DEPLOYMENT_ID = ? ORDER BY ID LIMIT ? OFFSET ?`, q.SQLiteQuery)
+		`WHERE CATEGORY = $1 `+
+		`AND (json_extract(ATTRIBUTES, '$.name') = $2 OR `+fmt.Sprintf(identifierExistsCondition, "name", 3)+`) `+
+		`AND json_extract(SYSTEM_ATTRIBUTES, '$.agentCategory') = $4 `+
+		`AND json_extract(SYSTEM_ATTRIBUTES, '$.owner') = $5 `+
+		`AND DEPLOYMENT_ID = $6 ORDER BY ID LIMIT $7 OFFSET $8`, q.SQLiteQuery)
 	s.Equal([]interface{}{"agent", "Assistant", "Assistant", "personal-assistant", "u1",
 		testDeploymentID, 10, 20}, args)
 }
@@ -113,8 +113,8 @@ func (s *StoreConstantsTestSuite) TestBuildEntityQueryBySystemAttributesAndOUIDs
 	s.Equal("ASQ-ENTITY_MGT-34", q.ID)
 	s.Equal(`SELECT COUNT(*) as total FROM "ENTITY" WHERE CATEGORY = $1 `+
 		`AND SYSTEM_ATTRIBUTES->>'owner' = $2 AND OU_ID IN ($3, $4) AND DEPLOYMENT_ID = $5`, q.PostgresQuery)
-	s.Equal(`SELECT COUNT(*) as total FROM "ENTITY" WHERE CATEGORY = ? `+
-		`AND json_extract(SYSTEM_ATTRIBUTES, '$.owner') = ? AND OU_ID IN (?, ?) AND DEPLOYMENT_ID = ?`,
+	s.Equal(`SELECT COUNT(*) as total FROM "ENTITY" WHERE CATEGORY = $1 `+
+		`AND json_extract(SYSTEM_ATTRIBUTES, '$.owner') = $2 AND OU_ID IN ($3, $4) AND DEPLOYMENT_ID = $5`,
 		q.SQLiteQuery)
 	s.Equal([]interface{}{"agent", "u1", "ou1", "ou2", testDeploymentID}, args)
 
@@ -278,8 +278,20 @@ func (s *StoreConstantsTestSuite) TestBuildIdentifyQueryHybrid_MultipleIndexed()
 	nonIndexed := map[string]interface{}{"username": "user1"}
 	q, args, err := buildIdentifyQueryHybrid(indexed, nonIndexed, testDeploymentID)
 	s.NoError(err)
-	s.NotEmpty(q.Query)
-	s.NotEmpty(args)
+	s.Equal(`SELECT DISTINCT e.ID FROM "ENTITY" e `+
+		`INNER JOIN "ENTITY_IDENTIFIER" ia1 ON e.ID = ia1.ENTITY_ID AND e.DEPLOYMENT_ID = ia1.DEPLOYMENT_ID `+
+		`INNER JOIN "ENTITY_IDENTIFIER" ia2 ON e.ID = ia2.ENTITY_ID AND e.DEPLOYMENT_ID = ia2.DEPLOYMENT_ID `+
+		`WHERE ia1.NAME = $1 AND ia1.VALUE = $2 AND ia2.NAME = $3 AND ia2.VALUE = $4 `+
+		`AND COALESCE(e.SYSTEM_ATTRIBUTES->>'username', e.ATTRIBUTES->>'username') = $5 `+
+		`AND e.DEPLOYMENT_ID = $6`, q.PostgresQuery)
+	s.Equal(`SELECT DISTINCT e.ID FROM "ENTITY" e `+
+		`INNER JOIN "ENTITY_IDENTIFIER" ia1 ON e.ID = ia1.ENTITY_ID AND e.DEPLOYMENT_ID = ia1.DEPLOYMENT_ID `+
+		`INNER JOIN "ENTITY_IDENTIFIER" ia2 ON e.ID = ia2.ENTITY_ID AND e.DEPLOYMENT_ID = ia2.DEPLOYMENT_ID `+
+		`WHERE ia1.NAME = $1 AND ia1.VALUE = $2 AND ia2.NAME = $3 AND ia2.VALUE = $4 `+
+		`AND COALESCE(json_extract(e.SYSTEM_ATTRIBUTES, '$.username'), `+
+		`json_extract(e.ATTRIBUTES, '$.username')) = $5 `+
+		`AND e.DEPLOYMENT_ID = $6`, q.SQLiteQuery)
+	s.Equal([]interface{}{"email", "a@b.com", "phone", "123", "user1", testDeploymentID}, args)
 }
 
 func (s *StoreConstantsTestSuite) TestBuildGetEntitiesByIDsQuery_Success() {
@@ -291,10 +303,8 @@ func (s *StoreConstantsTestSuite) TestBuildGetEntitiesByIDsQuery_Success() {
 
 func (s *StoreConstantsTestSuite) TestBuildPaginatedQuery_Success() {
 	base := `SELECT * FROM "ENTITY" WHERE DEPLOYMENT_ID = $1`
-	result, err := buildPaginatedQuery(base, 1, "$")
-	s.NoError(err)
-	s.Contains(result, "LIMIT")
-	s.Contains(result, "OFFSET")
+	result := buildPaginatedQuery(base, 1)
+	s.Equal(base+" ORDER BY ID LIMIT $2 OFFSET $3", result)
 }
 
 const testFilterBaseQuery = `SELECT * FROM "ENTITY" WHERE CATEGORY = $1`
@@ -326,11 +336,11 @@ func (s *StoreConstantsTestSuite) TestBuildFilterQueryWithOffset_IndexedKeyMatch
 		`WHERE ei.ENTITY_ID = "ENTITY".ID AND ei.DEPLOYMENT_ID = "ENTITY".DEPLOYMENT_ID `+
 		`AND ei.SOURCE = 'attribute' AND ei.NAME = 'email' AND ei.VALUE = $3))`+
 		` AND ATTRIBUTES->>'nickname' = $4`, q.PostgresQuery)
-	s.Equal(`SELECT * FROM "ENTITY" WHERE CATEGORY = ?`+
-		` AND (json_extract(ATTRIBUTES, '$.email') = ? OR EXISTS (SELECT 1 FROM "ENTITY_IDENTIFIER" ei `+
+	s.Equal(`SELECT * FROM "ENTITY" WHERE CATEGORY = $1`+
+		` AND (json_extract(ATTRIBUTES, '$.email') = $2 OR EXISTS (SELECT 1 FROM "ENTITY_IDENTIFIER" ei `+
 		`WHERE ei.ENTITY_ID = "ENTITY".ID AND ei.DEPLOYMENT_ID = "ENTITY".DEPLOYMENT_ID `+
-		`AND ei.SOURCE = 'attribute' AND ei.NAME = 'email' AND ei.VALUE = ?))`+
-		` AND json_extract(ATTRIBUTES, '$.nickname') = ?`, q.SQLiteQuery)
+		`AND ei.SOURCE = 'attribute' AND ei.NAME = 'email' AND ei.VALUE = $3))`+
+		` AND json_extract(ATTRIBUTES, '$.nickname') = $4`, q.SQLiteQuery)
 	s.Equal([]interface{}{"a@b.com", "a@b.com", "ab"}, args)
 }
 
@@ -353,10 +363,11 @@ func (s *StoreConstantsTestSuite) TestBuildIdentifyQuery_COALESCE_PostgresQuery(
 func (s *StoreConstantsTestSuite) TestBuildIdentifyQuery_COALESCE_SQLiteQuery() {
 	q, args, err := buildIdentifyQuery(map[string]interface{}{"clientId": "app123"}, testDeploymentID)
 	s.NoError(err)
-	s.Contains(q.SQLiteQuery, "COALESCE")
-	s.Contains(q.SQLiteQuery, "json_extract(ATTRIBUTES, '$.clientId')")
-	s.Contains(q.SQLiteQuery, "json_extract(SYSTEM_ATTRIBUTES, '$.clientId')")
-	_ = args
+	s.Equal(`SELECT ID FROM "ENTITY" WHERE 1=1 `+
+		`AND COALESCE(json_extract(SYSTEM_ATTRIBUTES, '$.clientId'), `+
+		`json_extract(ATTRIBUTES, '$.clientId')) = $1 `+
+		`AND DEPLOYMENT_ID = $2`, q.SQLiteQuery)
+	s.Equal([]interface{}{"app123", testDeploymentID}, args)
 }
 
 func (s *StoreConstantsTestSuite) TestBuildIdentifyQuery_MultipleFilters_CorrectParamIndexes() {
@@ -364,33 +375,49 @@ func (s *StoreConstantsTestSuite) TestBuildIdentifyQuery_MultipleFilters_Correct
 	filters := map[string]interface{}{"clientId": "app123", "name": "myapp"}
 	q, args, err := buildIdentifyQuery(filters, testDeploymentID)
 	s.NoError(err)
-	s.Contains(q.PostgresQuery, "$1")
-	s.Contains(q.PostgresQuery, "$2")
-	s.Contains(q.PostgresQuery, "$3")
-	s.Len(args, 3)
-	s.Equal(testDeploymentID, args[2])
+	s.Equal(`SELECT ID FROM "ENTITY" WHERE 1=1 `+
+		`AND COALESCE(SYSTEM_ATTRIBUTES->>'clientId', ATTRIBUTES->>'clientId') = $1 `+
+		`AND COALESCE(SYSTEM_ATTRIBUTES->>'name', ATTRIBUTES->>'name') = $2 `+
+		`AND DEPLOYMENT_ID = $3`, q.PostgresQuery)
+	s.Equal(`SELECT ID FROM "ENTITY" WHERE 1=1 `+
+		`AND COALESCE(json_extract(SYSTEM_ATTRIBUTES, '$.clientId'), `+
+		`json_extract(ATTRIBUTES, '$.clientId')) = $1 `+
+		`AND COALESCE(json_extract(SYSTEM_ATTRIBUTES, '$.name'), `+
+		`json_extract(ATTRIBUTES, '$.name')) = $2 `+
+		`AND DEPLOYMENT_ID = $3`, q.SQLiteQuery)
+	s.Equal([]interface{}{"app123", "myapp", testDeploymentID}, args)
 }
 
 func (s *StoreConstantsTestSuite) TestBuildIdentifyQuery_NestedKey_UsesPathSyntax() {
-	q, _, err := buildIdentifyQuery(map[string]interface{}{"address.city": "NYC"}, testDeploymentID)
+	q, args, err := buildIdentifyQuery(map[string]interface{}{"address.city": "NYC"}, testDeploymentID)
 	s.NoError(err)
-	s.Contains(q.PostgresQuery, "#>>")
-	s.Contains(q.PostgresQuery, "{address,city}")
-	s.Contains(q.SQLiteQuery, "json_extract")
-	s.Contains(q.SQLiteQuery, "$.address.city")
+	s.Equal(`SELECT ID FROM "ENTITY" WHERE 1=1 `+
+		`AND COALESCE(SYSTEM_ATTRIBUTES#>>'{address,city}', ATTRIBUTES#>>'{address,city}') = $1 `+
+		`AND DEPLOYMENT_ID = $2`, q.PostgresQuery)
+	s.Equal(`SELECT ID FROM "ENTITY" WHERE 1=1 `+
+		`AND COALESCE(json_extract(SYSTEM_ATTRIBUTES, '$.address.city'), `+
+		`json_extract(ATTRIBUTES, '$.address.city')) = $1 `+
+		`AND DEPLOYMENT_ID = $2`, q.SQLiteQuery)
+	s.Equal([]interface{}{"NYC", testDeploymentID}, args)
 }
 
 func (s *StoreConstantsTestSuite) TestBuildIdentifyQueryHybrid_NonIndexed_UsesCOALESCE() {
 	indexed := map[string]interface{}{"email": "a@b.com"}
 	nonIndexed := map[string]interface{}{"clientId": "app123"}
-	q, _, err := buildIdentifyQueryHybrid(indexed, nonIndexed, testDeploymentID)
+	q, args, err := buildIdentifyQueryHybrid(indexed, nonIndexed, testDeploymentID)
 	s.NoError(err)
-	s.Contains(q.PostgresQuery, "COALESCE")
-	s.Contains(q.PostgresQuery, "e.ATTRIBUTES->>'clientId'")
-	s.Contains(q.PostgresQuery, "e.SYSTEM_ATTRIBUTES->>'clientId'")
-	s.Contains(q.SQLiteQuery, "COALESCE")
-	s.Contains(q.SQLiteQuery, "json_extract(e.ATTRIBUTES, '$.clientId')")
-	s.Contains(q.SQLiteQuery, "json_extract(e.SYSTEM_ATTRIBUTES, '$.clientId')")
+	s.Equal(`SELECT DISTINCT e.ID FROM "ENTITY" e `+
+		`INNER JOIN "ENTITY_IDENTIFIER" ia1 ON e.ID = ia1.ENTITY_ID AND e.DEPLOYMENT_ID = ia1.DEPLOYMENT_ID `+
+		`WHERE ia1.NAME = $1 AND ia1.VALUE = $2 `+
+		`AND COALESCE(e.SYSTEM_ATTRIBUTES->>'clientId', e.ATTRIBUTES->>'clientId') = $3 `+
+		`AND e.DEPLOYMENT_ID = $4`, q.PostgresQuery)
+	s.Equal(`SELECT DISTINCT e.ID FROM "ENTITY" e `+
+		`INNER JOIN "ENTITY_IDENTIFIER" ia1 ON e.ID = ia1.ENTITY_ID AND e.DEPLOYMENT_ID = ia1.DEPLOYMENT_ID `+
+		`WHERE ia1.NAME = $1 AND ia1.VALUE = $2 `+
+		`AND COALESCE(json_extract(e.SYSTEM_ATTRIBUTES, '$.clientId'), `+
+		`json_extract(e.ATTRIBUTES, '$.clientId')) = $3 `+
+		`AND e.DEPLOYMENT_ID = $4`, q.SQLiteQuery)
+	s.Equal([]interface{}{"email", "a@b.com", "app123", testDeploymentID}, args)
 }
 
 // The stores resolve their deployment from the loaded server runtime rather than holding one, so
@@ -411,24 +438,28 @@ func (s *StoreConstantsTestSuite) TestBuildProjectQueries() {
 	s.Run("whole project", func() {
 		q, args := buildEntityCountQueryByProject("app", "project-1", nil, "dep")
 		s.Equal("ASQ-ENTITY_MGT-36", q.ID)
-		s.Equal(`SELECT COUNT(*) as total FROM "ENTITY" WHERE CATEGORY = $1 AND PROJECT_ID = $2 `+
-			`AND DEPLOYMENT_ID = $3`, q.PostgresQuery)
-		s.Equal(`SELECT COUNT(*) as total FROM "ENTITY" WHERE CATEGORY = ? AND PROJECT_ID = ? `+
-			`AND DEPLOYMENT_ID = ?`, q.SQLiteQuery)
+		expected := `SELECT COUNT(*) as total FROM "ENTITY" WHERE CATEGORY = $1 AND PROJECT_ID = $2 ` +
+			`AND DEPLOYMENT_ID = $3`
+		s.Equal(expected, q.Query)
+		s.Empty(q.PostgresQuery)
+		s.Empty(q.SQLiteQuery)
 		s.Equal([]interface{}{"app", "project-1", "dep"}, args)
 	})
 	s.Run("some organization units", func() {
-		q, args, err := buildEntityListQueryByProject("app", "project-1", []string{"ou-1", "ou-2"}, 10, 5, "dep")
-		s.NoError(err)
+		q, args := buildEntityListQueryByProject("app", "project-1", []string{"ou-1", "ou-2"}, 10, 5, "dep")
 		s.Equal("ASQ-ENTITY_MGT-37", q.ID)
 		s.Equal(`SELECT ID, OU_ID, PROJECT_ID, CATEGORY, TYPE, ATTRIBUTES, SYSTEM_ATTRIBUTES FROM "ENTITY" `+
 			`WHERE CATEGORY = $1 AND PROJECT_ID = $2 AND OU_ID IN ($3, $4) AND DEPLOYMENT_ID = $5 `+
-			`ORDER BY ID LIMIT $6 OFFSET $7`, q.PostgresQuery)
+			`ORDER BY ID LIMIT $6 OFFSET $7`, q.Query)
+		s.Empty(q.PostgresQuery)
+		s.Empty(q.SQLiteQuery)
 		s.Equal([]interface{}{"app", "project-1", "ou-1", "ou-2", "dep", 10, 5}, args)
 	})
 	s.Run("no accessible organization unit lists nothing", func() {
 		q, _ := buildEntityCountQueryByProject("app", "project-1", []string{}, "dep")
-		s.Contains(q.PostgresQuery, "AND 1=0")
+		s.Contains(q.Query, "AND 1=0")
+		s.Empty(q.PostgresQuery)
+		s.Empty(q.SQLiteQuery)
 	})
 }
 
@@ -438,9 +469,9 @@ func (s *StoreConstantsTestSuite) TestBuildOutsideProjectsQueries() {
 		s.NoError(err)
 		s.Equal("ASQ-ENTITY_MGT-42", q.ID)
 		s.Equal(`SELECT COUNT(*) as total FROM "ENTITY" WHERE CATEGORY = $1 AND PROJECT_ID IS NULL `+
-			`AND DEPLOYMENT_ID = $2`, q.PostgresQuery)
-		s.Equal(`SELECT COUNT(*) as total FROM "ENTITY" WHERE CATEGORY = ? AND PROJECT_ID IS NULL `+
-			`AND DEPLOYMENT_ID = ?`, q.SQLiteQuery)
+			`AND DEPLOYMENT_ID = $2`, q.Query)
+		s.Empty(q.PostgresQuery)
+		s.Empty(q.SQLiteQuery)
 		s.Equal([]interface{}{"user", "dep"}, args)
 	})
 	s.Run("page", func() {
@@ -449,10 +480,9 @@ func (s *StoreConstantsTestSuite) TestBuildOutsideProjectsQueries() {
 		s.Equal("ASQ-ENTITY_MGT-43", q.ID)
 		s.Equal(`SELECT ID, OU_ID, PROJECT_ID, CATEGORY, TYPE, ATTRIBUTES, SYSTEM_ATTRIBUTES FROM "ENTITY" `+
 			`WHERE CATEGORY = $1 AND PROJECT_ID IS NULL AND DEPLOYMENT_ID = $2 `+
-			`ORDER BY ID LIMIT $3 OFFSET $4`, q.PostgresQuery)
-		s.Equal(`SELECT ID, OU_ID, PROJECT_ID, CATEGORY, TYPE, ATTRIBUTES, SYSTEM_ATTRIBUTES FROM "ENTITY" `+
-			`WHERE CATEGORY = ? AND PROJECT_ID IS NULL AND DEPLOYMENT_ID = ? `+
-			`ORDER BY ID LIMIT ? OFFSET ?`, q.SQLiteQuery)
+			`ORDER BY ID LIMIT $3 OFFSET $4`, q.Query)
+		s.Empty(q.PostgresQuery)
+		s.Empty(q.SQLiteQuery)
 		s.Equal([]interface{}{"user", "dep", 10, 5}, args)
 	})
 	s.Run("filters", func() {
@@ -462,7 +492,7 @@ func (s *StoreConstantsTestSuite) TestBuildOutsideProjectsQueries() {
 		s.Contains(q.PostgresQuery, "WHERE CATEGORY = $1 AND PROJECT_ID IS NULL AND ")
 		s.Contains(q.PostgresQuery, "$2")
 		s.Contains(q.PostgresQuery, "AND DEPLOYMENT_ID = $3 ORDER BY ID LIMIT $4 OFFSET $5")
-		s.Contains(q.SQLiteQuery, "WHERE CATEGORY = ? AND PROJECT_ID IS NULL AND ")
+		s.Contains(q.SQLiteQuery, "WHERE CATEGORY = $1 AND PROJECT_ID IS NULL AND ")
 		s.Equal([]interface{}{"user", "a@b.com", "dep", 10, 0}, args)
 	})
 	s.Run("invalid filter key", func() {
