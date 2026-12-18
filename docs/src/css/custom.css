@@ -418,6 +418,16 @@ h5 {
   color: var(--ifm-color-primary-light, var(--ifm-color-primary));
 }
 
+/* Docusaurus Markdown outside DocItem/Content does not inherit its sx styles. */
+.markdown code:not([class*='language-']):not(pre code):where(:not(.theme-doc-markdown code)) {
+  display: inline-block;
+  max-width: 100%;
+  line-height: 1.35;
+  vertical-align: baseline;
+  overflow-wrap: anywhere;
+  font-variant-ligatures: none;
+}
+
 /* ------------------------------ Code blocks ----------------------------- */
 
 /* Strip the outer container of any competing background / shadow / border */
