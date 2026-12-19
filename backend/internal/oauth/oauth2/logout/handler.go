@@ -45,7 +45,8 @@ func newLogoutHandler(service LogoutServiceInterface, gateConfig oauthconfig.Con
 // HandleLogout handles GET and POST requests to the end_session_endpoint.
 func (h *logoutHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "invalid request", http.StatusBadRequest)
+		sysutils.WriteJSONError(r.Context(), w, constants.ErrorInvalidRequest, "invalid request",
+			http.StatusBadRequest, nil)
 		return
 	}
 
@@ -64,24 +65,24 @@ func (h *logoutHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 	// client's registered list) and never trusted from the browser again.
 	resolution, err := h.service.Resolve(r.Context(), req)
 	if err != nil {
-		h.logger.Debug(r.Context(), "Rejected logout request", log.Error(err))
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		sysutils.WriteJSONError(r.Context(), w, constants.ErrorInvalidRequest, err.Error(),
+			http.StatusBadRequest, nil)
 		return
 	}
 
 	initiation, svcErr := h.service.InitiateSignOutFlow(r.Context(), resolution)
 	if svcErr != nil {
-		status := http.StatusInternalServerError
 		if svcErr.Type == tidcommon.ClientErrorType {
 			// Client errors are the caller's fault; log at debug, not error.
-			status = http.StatusBadRequest
 			h.logger.Debug(r.Context(), "Rejected sign-out flow initiation",
 				log.String("appID", resolution.AppID), log.String("error", svcErr.Error.DefaultValue))
-		} else {
-			h.logger.Error(r.Context(), "Failed to initiate sign-out flow",
-				log.String("appID", resolution.AppID), log.String("error", svcErr.Error.DefaultValue))
+			sysutils.WriteJSONError(r.Context(), w, constants.ErrorInvalidRequest, "logout failed",
+				http.StatusBadRequest, nil)
+			return
 		}
-		http.Error(w, "logout failed", status)
+		h.logger.Error(r.Context(), "Failed to initiate sign-out flow",
+			log.String("appID", resolution.AppID), log.String("error", svcErr.Error.DefaultValue))
+		http.Error(w, "logout failed", http.StatusInternalServerError)
 		return
 	}
 
@@ -107,7 +108,8 @@ func (h *logoutHandler) HandleLogoutCallback(w http.ResponseWriter, r *http.Requ
 		LogoutID string `json:"logoutId"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.LogoutID == "" {
-		http.Error(w, "invalid request", http.StatusBadRequest)
+		sysutils.WriteJSONError(r.Context(), w, constants.ErrorInvalidRequest, "invalid request",
+			http.StatusBadRequest, nil)
 		return
 	}
 
