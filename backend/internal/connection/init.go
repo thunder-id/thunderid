@@ -64,6 +64,7 @@ func Initialize(mux *http.ServeMux, mcpServer *mcp.Server, idpService idp.IDPSer
 
 	if mcpServer != nil {
 		registerMCPTools(mcpServer, svc)
+		registerIDPConnectionMCPTools(mcpServer, svc)
 	}
 
 	if err := loadDeclarativeResources(idpService, notificationService, authZENPDPService, httpService); err != nil {

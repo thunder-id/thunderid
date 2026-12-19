@@ -940,6 +940,10 @@ func activatePermissions(p *SystemPermissions) {
 		"get_http_connection_by_id": p.ConnectionView,
 		"create_http_connection":    p.ConnectionCreate,
 		"update_http_connection":    p.ConnectionUpdate,
+		"list_idp_connections":      p.ConnectionView,
+		"get_idp_connection":        p.ConnectionView,
+		"create_idp_connection":     p.ConnectionCreate,
+		"update_idp_connection":     p.ConnectionUpdate,
 		// Design tools.
 		"list_themes":     p.DesignView,
 		"get_theme_by_id": p.DesignView,

@@ -407,7 +407,8 @@ func (s *service) create(ctx context.Context, dto *providers.IDPDTO) (*providers
 }
 
 // update verifies the instance is of the expected type, preserves any secret the request
-// omits (keeping the stored value), then delegates the update.
+// omits (keeping the stored value, unless the token endpoint moved to another origin), then
+// delegates the update.
 func (s *service) update(ctx context.Context, idpType providers.IDPType, id string,
 	dto *providers.IDPDTO) (*providers.IDPDTO, *tidcommon.ServiceError) {
 	existing, svcErr := s.findByType(ctx, idpType, id)
@@ -420,7 +421,14 @@ func (s *service) update(ctx context.Context, idpType providers.IDPType, id stri
 	if svcErr := s.refuseManaged(ctx, id); svcErr != nil {
 		return nil, svcErr
 	}
-	dto.Properties = mergeStoredSecrets(dto.Properties, existing.Properties)
+	stored := existing.Properties
+	if tokenEndpointMoved(dto.Properties, existing.Properties) {
+		if !hasProperty(dto.Properties, idp.PropClientSecret) {
+			return nil, &ErrorClientSecretRequiredForNewTokenEndpoint
+		}
+		stored = withoutProperty(stored, idp.PropClientSecret)
+	}
+	dto.Properties = mergeStoredSecrets(dto.Properties, stored)
 	updated, svcErr := s.idpService.UpdateIdentityProvider(ctx, id, dto)
 	if svcErr == nil {
 		s.captureIDPValues(ctx, updated)

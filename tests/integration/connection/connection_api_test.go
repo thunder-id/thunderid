@@ -470,6 +470,71 @@ func (s *ConnectionAPITestSuite) TestOIDCCreateAndGet() {
 	s.Equal("oidc", created.Type)
 }
 
+// A client secret sent as the mask a read returns is refused on create and update, so it can't replace the
+// stored secret.
+func (s *ConnectionAPITestSuite) TestClientSecretSentAsTheMaskIsRefused() {
+	res, err := doRequest(http.MethodPost, "/connections/oidc", ownedBy(s.T(), s.ouID, oidcConnectionRequest{
+		Name: "Test Masked OIDC", ClientID: "oidc-client", ClientSecret: maskedSecretValue,
+		RedirectURI:           "https://localhost:3000/oidc/callback",
+		AuthorizationEndpoint: "https://issuer.example.com/authorize",
+		TokenEndpoint:         "https://issuer.example.com/token",
+	}))
+	s.Require().NoError(err)
+	s.Equal(http.StatusBadRequest, res.status, string(res.body))
+	s.Equal("CON-1042", res.errorCode())
+
+	created := s.createConnection("oidc", oidcConnectionRequest{
+		Name: "Test Masked Update OIDC", ClientID: "oidc-client", ClientSecret: "oidc-secret",
+		RedirectURI:           "https://localhost:3000/oidc/callback",
+		AuthorizationEndpoint: "https://issuer.example.com/authorize",
+		TokenEndpoint:         "https://issuer.example.com/token",
+	})
+	defer s.deleteConnection("oidc", created.ID)
+
+	res, err = doRequest(http.MethodPut, "/connections/oidc/"+created.ID, oidcConnectionRequest{
+		Name: "Test Masked Update OIDC", ClientID: "oidc-client", ClientSecret: maskedSecretValue,
+		RedirectURI:           "https://localhost:3000/oidc/callback",
+		AuthorizationEndpoint: "https://issuer.example.com/authorize",
+		TokenEndpoint:         "https://issuer.example.com/token",
+	})
+	s.Require().NoError(err)
+	s.Equal(http.StatusBadRequest, res.status, string(res.body))
+	s.Equal("CON-1042", res.errorCode())
+}
+
+// The client secret goes to the token endpoint, so an update that points the token endpoint at another origin
+// has to send the secret again, while one that keeps the origin keeps the stored secret.
+func (s *ConnectionAPITestSuite) TestClientSecretIsNotCarriedToAnotherTokenEndpointOrigin() {
+	created := s.createConnection("oidc", oidcConnectionRequest{
+		Name: "Test Token Endpoint OIDC", ClientID: "oidc-client", ClientSecret: "oidc-secret",
+		RedirectURI:           "https://localhost:3000/oidc/callback",
+		AuthorizationEndpoint: "https://issuer.example.com/authorize",
+		TokenEndpoint:         "https://issuer.example.com/token",
+	})
+	defer s.deleteConnection("oidc", created.ID)
+
+	update := func(tokenEndpoint, clientSecret string) httpResult {
+		res, err := doRequest(http.MethodPut, "/connections/oidc/"+created.ID, oidcConnectionRequest{
+			Name: "Test Token Endpoint OIDC", ClientID: "oidc-client", ClientSecret: clientSecret,
+			RedirectURI:           "https://localhost:3000/oidc/callback",
+			AuthorizationEndpoint: "https://issuer.example.com/authorize",
+			TokenEndpoint:         tokenEndpoint,
+		})
+		s.Require().NoError(err)
+		return res
+	}
+
+	res := update("https://issuer.example.com/oauth2/token", "")
+	s.Equal(http.StatusOK, res.status, "the same origin keeps the stored secret: %s", string(res.body))
+
+	res = update("https://elsewhere.example.net/token", "")
+	s.Equal(http.StatusBadRequest, res.status, string(res.body))
+	s.Equal("CON-1043", res.errorCode())
+
+	res = update("https://elsewhere.example.net/token", "new-oidc-secret")
+	s.Equal(http.StatusOK, res.status, "a new origin with the secret is accepted: %s", string(res.body))
+}
+
 func (s *ConnectionAPITestSuite) TestOAuthCreateAndGet() {
 	created := s.createConnection("oauth", oauthConnectionRequest{
 		Name: "Test OAuth", ClientID: "oauth-client", ClientSecret: "oauth-secret",

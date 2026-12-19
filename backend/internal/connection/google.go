@@ -53,6 +53,9 @@ type googleConnectionResponse struct {
 }
 
 func googleToIDPDTO(req googleConnectionRequest) (*providers.IDPDTO, error) {
+	if err := refuseMaskedSecret(req.ClientSecret); err != nil {
+		return nil, err
+	}
 	var props []cmodels.Property
 	var err error
 	if props, err = appendProperty(props, idp.PropClientID, req.ClientID, false); err != nil {
