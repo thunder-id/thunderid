@@ -151,8 +151,14 @@ export default function OAuth2ConfigSection({
 
   // These errors all come from drafts, which are lost when the section unmounts, so an unmounted
   // section has no error to report.
+  // Each keystroke reaches the draft, so a malformed value reports invalid before its blur validation
+  // runs. The error text itself stays blur-only.
+  const hasMalformedRedirectUri = [...redirectUris, ...postLogoutRedirectUris].some(
+    (uri) => uri.trim() !== '' && !isValidRedirectUriFormat(uri),
+  );
   const hasRedirectUriErrors =
-    showRedirectUris && (Object.keys(uriErrors).length > 0 || Object.keys(postLogoutUriErrors).length > 0);
+    showRedirectUris &&
+    (hasMalformedRedirectUri || Object.keys(uriErrors).length > 0 || Object.keys(postLogoutUriErrors).length > 0);
   useValidationReport(onValidationChange, hasRedirectUriErrors || backchannelLogoutUriInvalid);
 
   if (!oauth2Config) return null;
@@ -237,12 +243,10 @@ export default function OAuth2ConfigSection({
   };
 
   const handleUriChange = (index: number, value: string) => {
-    setRedirectUris((prev) => {
-      const newUris = [...prev];
-      newUris[index] = value;
-
-      return newUris;
-    });
+    const newUris = [...redirectUris];
+    newUris[index] = value;
+    setRedirectUris(newUris);
+    onOAuth2ConfigChange?.({redirectUris: newUris.filter((uri) => uri.trim() !== '')});
 
     if (value.trim() !== '') {
       setUriErrors((prev) => {
@@ -255,10 +259,7 @@ export default function OAuth2ConfigSection({
   };
 
   const handleUriBlur = (index: number) => {
-    const uri = redirectUris[index];
-    if (validateUri(uri, index) && uri.trim() !== '') {
-      onOAuth2ConfigChange?.({redirectUris: redirectUris.filter((u) => u.trim() !== '')});
-    }
+    validateUri(redirectUris[index], index);
   };
 
   // See handleAddUri: appends relative to the displayed array so the click is never a no-op.
@@ -274,12 +275,10 @@ export default function OAuth2ConfigSection({
   };
 
   const handlePostLogoutUriChange = (index: number, value: string) => {
-    setPostLogoutRedirectUris((prev) => {
-      const newUris = [...prev];
-      newUris[index] = value;
-
-      return newUris;
-    });
+    const newUris = [...postLogoutRedirectUris];
+    newUris[index] = value;
+    setPostLogoutRedirectUris(newUris);
+    onOAuth2ConfigChange?.({postLogoutRedirectUris: newUris.filter((uri) => uri.trim() !== '')});
 
     if (value.trim() !== '') {
       setPostLogoutUriErrors((prev) => {
@@ -292,10 +291,7 @@ export default function OAuth2ConfigSection({
   };
 
   const handlePostLogoutUriBlur = (index: number) => {
-    const uri = postLogoutRedirectUris[index];
-    if (validatePostLogoutUri(uri, index) && uri.trim() !== '') {
-      onOAuth2ConfigChange?.({postLogoutRedirectUris: postLogoutRedirectUris.filter((u) => u.trim() !== '')});
-    }
+    validatePostLogoutUri(postLogoutRedirectUris[index], index);
   };
 
   // A client registered from a metadata document takes its authentication settings from the document,

@@ -4,6 +4,7 @@
 import {
   AccessStatusBanner,
   AccountStatusAction,
+  DiscardChangesDialog,
   DocumentTitle,
   PageLoadingAnimation,
   QueryErrorNotice,
@@ -34,7 +35,7 @@ import {
   DialogContent,
 } from '@wso2/oxygen-ui';
 import {ArrowLeft, Edit} from '@wso2/oxygen-ui-icons-react';
-import {useState, useCallback, useEffect, useMemo, useRef, type SyntheticEvent} from 'react';
+import {useState, useCallback, useEffect, useMemo, useRef, type MouseEvent, type SyntheticEvent} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Link, useLocation, useNavigate, useParams} from 'react-router';
 import useGetApplication from '../api/useGetApplication';
@@ -192,6 +193,17 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
   const [activeTabKey, setActiveTabKey] = useState('overview');
   const [editedApp, setEditedApp] = useState<Partial<Application>>({});
   const draftInboundAuthConfig = editedApp.inboundAuthConfig ?? application?.inboundAuthConfig;
+  const draftOAuth2Config = draftInboundAuthConfig?.find((auth) => auth.type === 'oauth2')?.config;
+  // Redirect URIs reach the draft as they are typed, so a malformed one must block every save path,
+  // whether or not the Advanced tab is mounted. Only judged where the tab lets the user fix them.
+  const hasInvalidRedirectUriDraft =
+    Boolean(draftOAuth2Config) &&
+    application?.template !== TemplateConstants.MCP_CLIENT_TEMPLATE_ID &&
+    draftOAuth2Config?.clientIdMetadataDocument !== true &&
+    hasUserAccess(draftOAuth2Config?.grantTypes) &&
+    [...(draftOAuth2Config?.redirectUris ?? []), ...(draftOAuth2Config?.postLogoutRedirectUris ?? [])].some(
+      (uri) => uri.trim() !== '' && !isValidRedirectUriFormat(uri),
+    );
   const deviceGrantEnabled = draftInboundAuthConfig?.some(
     ({type, config: authConfig}) => type === 'oauth2' && authConfig.grantTypes?.includes(OAuth2GrantTypes.DEVICE_CODE),
   );
@@ -219,6 +231,10 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
   const handleBack = async () => {
     await navigate(routes.applications.list());
   };
+
+  const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
+  // The draft a logo dialog save was refused for; the dialog shows the reason only while that draft stands.
+  const [refusedLogoSaveDraft, setRefusedLogoSaveDraft] = useState<Partial<Application>>();
 
   const createTabChangeHandler = (tabs: TabConfig[]) => (_event: SyntheticEvent, newValue: number) => {
     const tab = tabs[newValue];
@@ -303,6 +319,9 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
 
   const handleSave = useCallback(async () => {
     if (submittingRef.current || !application || !applicationId) return;
+    // Callers other than the save bar, such as the logo dialog, cannot see the bar's disabled state.
+    // Throwing keeps such a dialog open.
+    if (hasInvalidRedirectUriDraft) throw new Error('A redirect URI is not valid.');
 
     const {certificate, ...updatedData} = {
       ...application,
@@ -339,6 +358,7 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
     applicationId,
     editedApp,
     hasApplicationChanges,
+    hasInvalidRedirectUriDraft,
     updateApplication,
     organizationAccess,
     refetch,
@@ -446,6 +466,10 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
 
   // Each issue is a full, standalone sentence so the message needs no grammar assembly and stays
   // translatable; multiple issues read as consecutive sentences.
+  const invalidRedirectUriMessage = t(
+    'applications:edit.page.validation.invalidRedirectUri',
+    'A redirect URI is not valid.',
+  );
   const validationIssues: string[] = [];
   if (isMissingRedirectUri) {
     validationIssues.push(t('applications:edit.page.validation.missingRedirectUri', 'A redirect URI is required.'));
@@ -465,6 +489,9 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
             'Select a Device Grant flow in the Flows tab before saving.',
           ),
     );
+  }
+  if (hasInvalidRedirectUriDraft) {
+    validationIssues.push(invalidRedirectUriMessage);
   }
   if (isInvalidBackchannelLogoutUri) {
     validationIssues.push(
@@ -794,7 +821,21 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
       <ResourceDeployStatus resourceType="application" id={application.id} variant="notice" sx={{mb: 2}} />
       {/* Header */}
       <PageTitle>
-        <PageTitle.BackButton component={<Link to={routes.applications.list()} />}>
+        <PageTitle.BackButton
+          component={
+            <Link
+              to={routes.applications.list()}
+              onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+                // A modified click opens the list in a new tab and leaves this page's draft in place.
+                const isModifiedClick = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+                if (hasChanges && !isModifiedClick && event.button === 0) {
+                  event.preventDefault();
+                  setDiscardDialogOpen(true);
+                }
+              }}
+            />
+          }
+        >
           {t('applications:edit.page.back')}
         </PageTitle.BackButton>
         <PageTitle.Avatar variant="rounded" sx={{overflow: 'visible'}}>
@@ -819,7 +860,13 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
                 return {...prev, logoUrl: newLogoUrl};
               });
             }}
-            onSave={handleSave}
+            onSave={async () => {
+              if (hasInvalidRedirectUriDraft) setRefusedLogoSaveDraft(editedApp);
+              await handleSave();
+            }}
+            saveError={
+              hasInvalidRedirectUriDraft && refusedLogoSaveDraft === editedApp ? invalidRedirectUriMessage : undefined
+            }
           />
         </PageTitle.Avatar>
         <PageTitle.Header>
@@ -980,6 +1027,15 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
         ))}
       </>
 
+      <DiscardChangesDialog
+        open={discardDialogOpen}
+        onClose={() => setDiscardDialogOpen(false)}
+        onConfirm={() => {
+          setDiscardDialogOpen(false);
+          handleBack().catch(() => null);
+        }}
+      />
+
       {/* Floating Action Bar */}
       {hasChanges && (
         <UnsavedChangesBar
@@ -991,6 +1047,7 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
           resetDisabled={isSubmitting || updateApplication.isPending || organizationAccess.isSaving}
           saveDisabled={
             hasValidationErrors ||
+            hasInvalidRedirectUriDraft ||
             mcpAccessInvalid ||
             customizationSettingsInvalid ||
             advancedSettingsInvalid ||
