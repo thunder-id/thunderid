@@ -3853,6 +3853,7 @@ const translations = {
     'edit.page.unsavedChanges': 'Unsaved changes',
     'edit.page.validation.missingRedirectUri': 'A redirect URI is required.',
     'edit.page.validation.missingCertificate': 'A certificate is required.',
+    'edit.page.validation.invalidRedirectUri': 'A redirect URI is not valid.',
     'edit.page.validation.invalidBackchannelLogoutUri': 'The back-channel logout URI is not valid.',
     'edit.page.validation.publicClientWithClientCredentials':
       'A public client cannot use the client credentials grant. Remove the grant to save.',

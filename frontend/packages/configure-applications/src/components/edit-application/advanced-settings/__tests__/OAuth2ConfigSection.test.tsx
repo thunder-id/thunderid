@@ -1266,7 +1266,7 @@ describe('OAuth2ConfigSection', () => {
       expect(screen.getByDisplayValue('https://example.com/callback2')).toBeInTheDocument();
     });
 
-    it('should commit a valid redirect URI on blur', async () => {
+    it('should commit a redirect URI as it is typed, before the field is blurred', async () => {
       const user = userEvent.setup();
       const onOAuth2ConfigChange = vi.fn();
       render(
@@ -1276,31 +1276,53 @@ describe('OAuth2ConfigSection', () => {
         />,
       );
 
-      const uriInput = screen.getByDisplayValue('https://example.com/callback');
-      await user.click(uriInput);
-      await user.tab();
+      await user.click(screen.getByRole('button', {name: /applications:edit.general.redirectUris.addUri/i}));
+      const uriInputs = screen.getAllByPlaceholderText('https://example.com/callback');
+      await user.type(uriInputs[uriInputs.length - 1], 'https://example.com/new');
 
-      expect(onOAuth2ConfigChange).toHaveBeenCalledWith({redirectUris: ['https://example.com/callback']});
+      expect(onOAuth2ConfigChange).toHaveBeenLastCalledWith({
+        redirectUris: ['https://example.com/callback', 'https://example.com/new'],
+      });
     });
 
-    it('should not commit and should show an error when an invalid redirect URI is blurred', async () => {
+    it('should report invalid while typing a malformed redirect URI and show the error on blur', async () => {
       const user = userEvent.setup();
-      const onOAuth2ConfigChange = vi.fn();
+      const onValidationChange = vi.fn();
       render(
         <OAuth2ConfigSection
           oauth2Config={{...baseConfig, redirectUris: ['https://example.com/callback']}}
-          onOAuth2ConfigChange={onOAuth2ConfigChange}
+          onOAuth2ConfigChange={vi.fn()}
+          onValidationChange={onValidationChange}
         />,
       );
 
       const uriInput = screen.getByDisplayValue('https://example.com/callback');
       await user.clear(uriInput);
       await user.type(uriInput, 'not-a-valid-url');
+
+      expect(onValidationChange).toHaveBeenLastCalledWith(true);
+      expect(screen.queryByText('applications:edit.general.redirectUris.error.invalid')).not.toBeInTheDocument();
+
       await user.tab();
 
-      expect(onOAuth2ConfigChange).not.toHaveBeenCalledWith(
-        expect.objectContaining({redirectUris: expect.anything() as unknown}),
+      expect(screen.getByText('applications:edit.general.redirectUris.error.invalid')).toBeInTheDocument();
+      expect(onValidationChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('should report invalid while typing a malformed post-logout redirect URI', async () => {
+      const user = userEvent.setup();
+      const onValidationChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{...baseConfig, redirectUris: ['https://example.com/callback']}}
+          onOAuth2ConfigChange={vi.fn()}
+          onValidationChange={onValidationChange}
+        />,
       );
+
+      await user.type(screen.getByPlaceholderText('https://example.com/logged-out'), 'not-a-valid-url');
+
+      expect(onValidationChange).toHaveBeenLastCalledWith(true);
     });
 
     it('should not render redirect URI fields when showRedirectUris is false', () => {
@@ -1395,7 +1417,7 @@ describe('OAuth2ConfigSection', () => {
       expect(screen.getByPlaceholderText('https://example.com/logged-out')).toBeInTheDocument();
     });
 
-    it('should commit postLogoutRedirectUris independently of redirectUris on blur', async () => {
+    it('should commit postLogoutRedirectUris independently of redirectUris as it is typed', async () => {
       const user = userEvent.setup();
       const onOAuth2ConfigChange = vi.fn();
       render(
@@ -1407,9 +1429,8 @@ describe('OAuth2ConfigSection', () => {
 
       const input = screen.getByPlaceholderText('https://example.com/logged-out');
       await user.type(input, 'https://example.com/after-signout');
-      await user.tab();
 
-      expect(onOAuth2ConfigChange).toHaveBeenCalledWith({
+      expect(onOAuth2ConfigChange).toHaveBeenLastCalledWith({
         postLogoutRedirectUris: ['https://example.com/after-signout'],
       });
     });

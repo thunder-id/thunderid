@@ -156,16 +156,42 @@ vi.mock('../../components/edit-application/token-settings/EditTokenSettingsTabs'
 }));
 
 vi.mock('../../components/edit-application/advanced-settings/EditAdvancedSettings', () => ({
-  default: vi.fn(({onDeleteSuccess}: {onDeleteSuccess?: () => void}) => (
-    <div data-testid="edit-advanced-settings">
-      Advanced
-      {onDeleteSuccess && (
-        <button type="button" data-testid="trigger-delete-success" onClick={onDeleteSuccess}>
-          Delete Success
+  default: vi.fn(
+    ({
+      onDeleteSuccess,
+      onFieldChange,
+    }: {
+      onDeleteSuccess?: () => void;
+      onFieldChange?: (field: string, value: unknown) => void;
+    }) => (
+      <div data-testid="edit-advanced-settings">
+        Advanced
+        <button
+          type="button"
+          data-testid="type-malformed-redirect-uri"
+          onClick={() =>
+            onFieldChange?.('inboundAuthConfig', [
+              {
+                type: 'oauth2',
+                config: {
+                  grantTypes: ['authorization_code'],
+                  redirectUris: ['https://example.com/callback', 'ht'],
+                  pkceRequired: false,
+                },
+              },
+            ])
+          }
+        >
+          Malformed URI
         </button>
-      )}
-    </div>
-  )),
+        {onDeleteSuccess && (
+          <button type="button" data-testid="trigger-delete-success" onClick={onDeleteSuccess}>
+            Delete Success
+          </button>
+        )}
+      </div>
+    ),
+  ),
 }));
 
 vi.mock('../../components/edit-application/cimd/CimdDocumentSection', () => ({
@@ -274,10 +300,14 @@ vi.mock('@thunderid/components', async (importOriginal) => {
     ResourceAvatar: vi.fn(function MockResourceAvatar({
       value,
       onSelect,
+      onSave,
+      saveError,
       editAriaLabel,
     }: {
       value?: string;
       onSelect?: (v: string) => void;
+      onSave?: () => void | Promise<void>;
+      saveError?: string;
       editAriaLabel?: string;
     }) {
       const [open, setOpen] = React.useState(false);
@@ -297,6 +327,7 @@ vi.mock('@thunderid/components', async (importOriginal) => {
             <button type="button" aria-label={editAriaLabel} onClick={() => setOpen(true)} />
           )}
           <div data-testid="emoji-picker" style={{display: open ? 'block' : 'none'}}>
+            {saveError && <div role="alert">{saveError}</div>}
             <button
               type="button"
               onClick={() => {
@@ -305,6 +336,16 @@ vi.mock('@thunderid/components', async (importOriginal) => {
               }}
             >
               Select Icon
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                Promise.resolve(onSave?.())
+                  .then(() => setOpen(false))
+                  .catch(() => null);
+              }}
+            >
+              Save Logo
             </button>
             <button type="button" onClick={() => setOpen(false)}>
               Close
@@ -865,7 +906,7 @@ describe('ApplicationEditPage', () => {
 
       renderComponent();
 
-      expect(screen.getByRole('tab', {name: /overview/i})).toBeInTheDocument();
+      expect(screen.getByRole('tab', {name: 'Overview'})).toBeInTheDocument();
     });
 
     it('should display the overview tab by default even when there are no integration guides', () => {
@@ -873,7 +914,7 @@ describe('ApplicationEditPage', () => {
       // since it also surfaces application identifiers and endpoints regardless of guides.
       renderComponent();
 
-      const overviewTab = screen.getByRole('tab', {name: /overview/i});
+      const overviewTab = screen.getByRole('tab', {name: 'Overview'});
       expect(overviewTab).toHaveAttribute('aria-selected', 'true');
     });
 
@@ -1214,6 +1255,117 @@ describe('ApplicationEditPage', () => {
         const modal = screen.getByTestId('emoji-picker');
         expect(modal).toHaveStyle({display: 'block'});
       });
+    });
+
+    it('should ask for confirmation before leaving through the back link when there are unsaved changes', async () => {
+      const mockNavigate = vi.fn();
+      vi.mocked(useNavigate).mockReturnValue(mockNavigate);
+      const user = userEvent.setup();
+      renderComponent();
+
+      await user.click(screen.getByRole('img'));
+      await user.click(within(screen.getByTestId('emoji-picker')).getByRole('button', {name: /select icon/i}));
+      await waitFor(() => {
+        expect(screen.getByText('You have unsaved changes')).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('link', {name: /Back to Applications/i}));
+
+      expect(await screen.findByTestId('discard-changes-dialog')).toBeInTheDocument();
+      expect(mockNavigate).not.toHaveBeenCalled();
+
+      await user.click(screen.getByTestId('discard-changes-confirm-button'));
+
+      await waitFor(() => {
+        expect(mockNavigate).toHaveBeenCalledWith('/applications');
+      });
+    });
+
+    it('should let a modified click on the back link through without the discard dialog', async () => {
+      const user = userEvent.setup();
+      renderComponent();
+
+      await user.click(screen.getByRole('img'));
+      await user.click(within(screen.getByTestId('emoji-picker')).getByRole('button', {name: /select icon/i}));
+      await waitFor(() => {
+        expect(screen.getByText('You have unsaved changes')).toBeInTheDocument();
+      });
+
+      const link = screen.getByRole('link', {name: /Back to Applications/i});
+      link.addEventListener('click', (event) => event.preventDefault());
+      fireEvent.click(link, {ctrlKey: true});
+
+      expect(screen.queryByTestId('discard-changes-dialog')).not.toBeInTheDocument();
+    });
+
+    it('should keep Save disabled for a malformed redirect URI after leaving the Advanced tab', async () => {
+      const user = userEvent.setup();
+      renderComponent();
+
+      await user.click(screen.getByRole('tab', {name: /advanced/i}));
+      await user.click(await screen.findByTestId('type-malformed-redirect-uri'));
+      expect(screen.getByRole('button', {name: 'Save Changes'})).toBeDisabled();
+
+      await user.click(screen.getByRole('tab', {name: 'Overview'}));
+      await waitFor(() => {
+        expect(screen.queryByTestId('edit-advanced-settings')).not.toBeInTheDocument();
+      });
+
+      expect(screen.getByRole('button', {name: 'Save Changes'})).toBeDisabled();
+    });
+
+    it('should not save a malformed redirect URI draft from the logo dialog', async () => {
+      const user = userEvent.setup();
+      renderComponent();
+
+      await user.click(screen.getByRole('tab', {name: /advanced/i}));
+      await user.click(await screen.findByTestId('type-malformed-redirect-uri'));
+      fireEvent.click(
+        within(screen.getByTestId('emoji-picker')).getByRole('button', {name: /save logo/i, hidden: true}),
+      );
+
+      expect(mockUpdateApplicationMutateAsync).not.toHaveBeenCalled();
+      expect(within(screen.getByTestId('emoji-picker')).getByRole('alert', {hidden: true})).toHaveTextContent(
+        'A redirect URI is not valid.',
+      );
+    });
+
+    it('should clear the logo dialog error once the redirect URI draft changes', async () => {
+      const user = userEvent.setup();
+      renderComponent();
+
+      await user.click(screen.getByRole('tab', {name: /advanced/i}));
+      await user.click(await screen.findByTestId('type-malformed-redirect-uri'));
+      fireEvent.click(
+        within(screen.getByTestId('emoji-picker')).getByRole('button', {name: /save logo/i, hidden: true}),
+      );
+      expect(within(screen.getByTestId('emoji-picker')).getByRole('alert', {hidden: true})).toBeInTheDocument();
+
+      await user.click(screen.getByTestId('type-malformed-redirect-uri'));
+
+      expect(within(screen.getByTestId('emoji-picker')).queryByRole('alert', {hidden: true})).not.toBeInTheDocument();
+    });
+
+    it('should name the malformed redirect URI in the save bar after leaving the Advanced tab', async () => {
+      const user = userEvent.setup();
+      renderComponent();
+
+      await user.click(screen.getByRole('tab', {name: /advanced/i}));
+      await user.click(await screen.findByTestId('type-malformed-redirect-uri'));
+      await user.click(screen.getByRole('tab', {name: 'Overview'}));
+
+      expect(
+        within(screen.getByTestId('unsaved-changes-bar')).getByText('A redirect URI is not valid.'),
+      ).toBeInTheDocument();
+    });
+
+    it('should not show the discard dialog on the back link when there are no unsaved changes', async () => {
+      const user = userEvent.setup();
+      renderComponent();
+
+      await user.click(screen.getByRole('link', {name: /Back to Applications/i}));
+
+      expect(screen.queryByTestId('discard-changes-dialog')).not.toBeInTheDocument();
     });
 
     it('should update logo and close modal when logo is updated', async () => {

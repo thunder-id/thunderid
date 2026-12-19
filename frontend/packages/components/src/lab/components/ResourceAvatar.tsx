@@ -3,6 +3,7 @@
 
 import type {AvatarShape} from '@thunderid/react';
 import {
+  Alert,
   Avatar,
   Box,
   Button,
@@ -67,6 +68,12 @@ export interface ResourceAvatarProps extends Omit<AvatarProps, 'onSelect'> {
    * simply closes the dialog and keeps the locally-applied value.
    */
   onSave?: () => void | Promise<void>;
+
+  /**
+   * Message shown in the logo dialog when {@link onSave} refused to save, so the reason is visible
+   * where the user pressed Save. The caller clears it when the cause changes.
+   */
+  saveError?: string;
 
   /**
    * Accessible label for the edit button (only relevant when `onSelect` is set).
@@ -137,6 +144,7 @@ export default function ResourceAvatar({
   sx,
   onSelect = undefined,
   onSave = undefined,
+  saveError = undefined,
   editAriaLabel = 'Change logo',
   onClick = undefined,
   seedText = '',
@@ -320,6 +328,11 @@ export default function ResourceAvatar({
             seedText={seedText}
             supportedShapes={supportedShapes}
           />
+          {saveError && (
+            <Alert severity="error" sx={{mt: 2}}>
+              {saveError}
+            </Alert>
+          )}
         </DialogContent>
         <DialogActions>
           <Button onClick={handleCancel} variant="outlined" disabled={isSaving}>
