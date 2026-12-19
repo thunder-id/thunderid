@@ -171,7 +171,7 @@ func New(mux *http.ServeMux, opts ...Option) *Engine {
 		CaptchaService: engineCtx.captchaValidationProvider,
 	}
 
-	engineCtx.execRegistry, err = executor.Initialize(execDeps, flowConfig.Flow)
+	engineCtx.execRegistry, err = executor.Initialize(execDeps, flowConfig.Flow, engineCtx.extendedExecutors)
 	if err != nil {
 		logger.Fatal(ctx, "Failed to register flow executors", log.Error(err))
 	}
@@ -306,6 +306,11 @@ func (e *engineContext) applyCustomExecutors() error {
 	if e.execRegistry == nil {
 		return errors.New("thunderidengine: executor registry is nil")
 	}
+	for _, extended := range e.extendedExecutors {
+		if _, ok := e.customExecutors[extended.Name]; ok {
+			return fmt.Errorf("thunderidengine: custom executor %q uses an extended executor name", extended.Name)
+		}
+	}
 	for name, ex := range e.customExecutors {
 		e.execRegistry.RegisterExecutor(name, ex)
 	}
@@ -438,6 +443,7 @@ type engineContext struct {
 	idpProvider                  providers.IDPProvider
 	consentProvider              providers.ConsentProvider
 	customExecutors              map[string]providers.Executor
+	extendedExecutors            []providers.ExtendedExecutor
 	observabilitySvc             providers.ObservabilityProvider
 	authzProvider                providers.AuthorizationProvider
 	attestationProvider          providers.AttestationProvider
@@ -591,6 +597,14 @@ func WithCustomExecutors(executors map[string]providers.Executor) Option {
 		for name, ex := range executors {
 			c.customExecutors[name] = ex
 		}
+	}
+}
+
+// WithExtendedExecutors supplies executor instances, each built from an extensible base executor with
+// a fixed configuration and registered under its own name. Flow definitions cannot override that configuration.
+func WithExtendedExecutors(executors []providers.ExtendedExecutor) Option {
+	return func(c *engineContext) {
+		c.extendedExecutors = append(c.extendedExecutors, executors...)
 	}
 }
 

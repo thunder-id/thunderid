@@ -242,6 +242,23 @@ func (suite *EngineTestSuite) TestApplyCustomExecutors() {
 		}
 		require.NoError(t, ctx.applyCustomExecutors())
 	})
+
+	suite.T().Run("custom executor with an extended executor name returns error", func(t *testing.T) {
+		reg := executormock.NewExecutorRegistryInterfaceMock(t)
+		ctx := &engineContext{
+			execRegistry: reg,
+			customExecutors: map[string]providers.Executor{
+				"OTPCredentialsAuthExecutor": newTestExecutor(t, "OTPCredentialsAuthExecutor"),
+			},
+			extendedExecutors: []providers.ExtendedExecutor{{
+				Name:    "OTPCredentialsAuthExecutor",
+				Extends: "CredentialsAuthExecutor",
+				Config:  providers.ExecutorInstanceConfig{CredentialType: "otp"},
+			}},
+		}
+		assert.ErrorContains(t, ctx.applyCustomExecutors(),
+			`custom executor "OTPCredentialsAuthExecutor" uses an extended executor name`)
+	})
 }
 
 func (suite *EngineTestSuite) TestInitOpenID4VP_SkippedWithoutVerifierClientConfigProvider() {
@@ -472,6 +489,19 @@ func (suite *EngineTestSuite) TestWithCustomExecutors_MergesIntoExistingMap() {
 	assert.Equal(suite.T(), "new", ctx.customExecutors["new"].GetName())
 }
 
+func (suite *EngineTestSuite) TestWithExtendedExecutors_Accumulates() {
+	var ctx engineContext
+	first := providers.ExtendedExecutor{Name: "FooExecutor", Extends: "CredentialsAuthExecutor",
+		Config: providers.ExecutorInstanceConfig{CredentialType: "foo"}}
+	second := providers.ExtendedExecutor{Name: "BarExecutor", Extends: "CredentialsAuthExecutor",
+		Config: providers.ExecutorInstanceConfig{CredentialType: "bar"}}
+
+	WithExtendedExecutors([]providers.ExtendedExecutor{first})(&ctx)
+	WithExtendedExecutors([]providers.ExtendedExecutor{second})(&ctx)
+
+	assert.Equal(suite.T(), []providers.ExtendedExecutor{first, second}, ctx.extendedExecutors)
+}
+
 // generateSelfSignedCertFiles writes a throwaway self-signed cert/key pair to dir and returns
 // their PEM-encoded certificate contents, so callers can also seed it as a trust anchor
 // (e.g. the Apple App Attest root) without needing a real one.
@@ -565,6 +595,11 @@ func (suite *EngineTestSuite) TestNew_HappyPath() {
 		// non-nil typed provider dependencies (e.g. the GitHub/Google/OIDC auth executors) that
 		// this minimal test setup does not wire up.
 		WithFlowConfig(engineconfig.FlowConfig{Executors: []string{"InviteExecutor", "PermissionValidator"}}),
+		WithExtendedExecutors([]providers.ExtendedExecutor{{
+			Name:    "OTPCredentialsAuthExecutor",
+			Extends: "CredentialsAuthExecutor",
+			Config:  providers.ExecutorInstanceConfig{CredentialType: "otp"},
+		}}),
 	)
 
 	require.NotNil(t, eng)
@@ -573,7 +608,8 @@ func (suite *EngineTestSuite) TestNew_HappyPath() {
 	assert.NotNil(t, eng.engineCtx.jwtService)
 	assert.NotNil(t, eng.engineCtx.jweService)
 	assert.NotNil(t, eng.engineCtx.flowFactory)
-	assert.NotNil(t, eng.engineCtx.execRegistry)
+	require.NotNil(t, eng.engineCtx.execRegistry)
+	assert.True(t, eng.engineCtx.execRegistry.IsRegistered("OTPCredentialsAuthExecutor"))
 	assert.NotNil(t, eng.engineCtx.interceptorRegistry)
 	assert.NotNil(t, eng.engineCtx.graphBuilder)
 	assert.NotNil(t, eng.engineCtx.flowExecService)

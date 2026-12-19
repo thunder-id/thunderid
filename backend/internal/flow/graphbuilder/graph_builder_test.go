@@ -2017,7 +2017,7 @@ func (s *GraphBuilderTestSuite) TestSSOFlowDefinitionBuilds() {
 			executor.ExecutorNameCredentialsAuth,
 			executor.ExecutorNameAuthorization,
 			executor.ExecutorNameAuthAssert,
-		}})
+		}}, nil)
 	s.Require().NoError(err)
 
 	interceptorRegistry, err := interceptor.Initialize(
