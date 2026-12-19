@@ -1973,6 +1973,321 @@
   {
     "resourceType": "WIDGET",
     "category": "FLOW",
+    "type": "TOTP_AUTHENTICATION",
+    "display": {
+      "label": "TOTP",
+      "description": "Second factor with a code from an authenticator app",
+      "image": "assets/images/icons/transaction-password-otp-verification-code-security.svg",
+      "showOnResourcePanel": true
+    },
+    "config": {
+      "data": {
+        "__generationMeta__": {
+          "autoWire": {
+            "reuse": [
+              {
+                "stepRef": "AUTH_ASSERT_EXECUTOR_ID",
+                "matchBy": "executorName",
+                "match": ["AuthorizationExecutor", "AuthAssertExecutor"]
+              }
+            ]
+          },
+          "defaultPropertySelectorId": "{{TOTP_CHALLENGE_EXECUTOR_ID}}",
+          "replacers": [
+            {
+              "key": "TOTP_CHALLENGE_EXECUTOR_ID",
+              "type": "ID",
+              "prefix": "totp_challenge"
+            },
+            {
+              "key": "TOTP_VERIFY_EXECUTOR_ID",
+              "type": "ID",
+              "prefix": "totp_verify"
+            },
+            {
+              "key": "TOTP_CODE_VIEW_ID",
+              "type": "ID",
+              "prefix": "prompt_totp"
+            },
+            {
+              "key": "TOTP_REGISTER_EXECUTOR_ID",
+              "type": "ID",
+              "prefix": "totp_register"
+            },
+            {
+              "key": "TOTP_ENROLL_VIEW_ID",
+              "type": "ID",
+              "prefix": "prompt_totp_enroll"
+            },
+            {
+              "key": "AUTH_ASSERT_EXECUTOR_ID",
+              "type": "ID"
+            }
+          ]
+        },
+        "steps": [
+          {
+            "id": "{{TOTP_CHALLENGE_EXECUTOR_ID}}",
+            "type": "TASK_EXECUTION",
+            "size": {
+              "width": 200,
+              "height": 113
+            },
+            "position": {
+              "x": 650,
+              "y": 400
+            },
+            "data": {
+              "action": {
+                "type": "EXECUTOR",
+                "executor": {
+                  "name": "TOTPAuthExecutor",
+                  "mode": "challenge"
+                },
+                "onSuccess": "{{TOTP_CODE_VIEW_ID}}",
+                "onFailure": "",
+                "onIncomplete": "{{TOTP_ENROLL_VIEW_ID}}"
+              }
+            }
+          },
+          {
+            "id": "{{TOTP_VERIFY_EXECUTOR_ID}}",
+            "type": "TASK_EXECUTION",
+            "size": {
+              "width": 200,
+              "height": 113
+            },
+            "position": {
+              "x": 950,
+              "y": 400
+            },
+            "data": {
+              "action": {
+                "type": "EXECUTOR",
+                "executor": {
+                  "name": "TOTPAuthExecutor",
+                  "mode": "verify"
+                },
+                "onSuccess": "{{AUTH_ASSERT_EXECUTOR_ID}}",
+                "onFailure": "",
+                "onIncomplete": "{{TOTP_CODE_VIEW_ID}}"
+              }
+            }
+          },
+          {
+            "id": "{{TOTP_CODE_VIEW_ID}}",
+            "type": "VIEW",
+            "size": {
+              "width": 350,
+              "height": 343
+            },
+            "position": {
+              "x": 950,
+              "y": -50
+            },
+            "data": {
+              "components": [
+                {
+                  "id": "{{ID}}",
+                  "category": "DISPLAY",
+                  "type": "TEXT",
+                  "variant": "HEADING_3",
+                  "label": "{{ t(signin:forms.totp.title) }}"
+                },
+                {
+                  "id": "{{ID}}",
+                  "category": "DISPLAY",
+                  "type": "TEXT",
+                  "variant": "BODY_1",
+                  "label": "{{ t(signin:forms.totp.description) }}"
+                },
+                {
+                  "id": "{{ID}}",
+                  "category": "DISPLAY",
+                  "type": "KEY_VALUE_LIST",
+                  "source": "totpEntry"
+                },
+                {
+                  "id": "{{ID}}",
+                  "category": "BLOCK",
+                  "type": "BLOCK",
+                  "showErrorAbove": true,
+                  "components": [
+                    {
+                      "id": "{{ID}}",
+                      "category": "FIELD",
+                      "type": "OTP_INPUT",
+                      "hint": "",
+                      "label": "{{ t(signin:forms.totp.fields.totp.label) }}",
+                      "required": true,
+                      "placeholder": "{{ t(signin:forms.totp.fields.totp.placeholder) }}",
+                      "ref": "totp"
+                    },
+                    {
+                      "id": "{{ID}}",
+                      "category": "ACTION",
+                      "type": "ACTION",
+                      "variant": "PRIMARY",
+                      "eventType": "SUBMIT",
+                      "label": "{{ t(signin:forms.totp.actions.submit.label) }}",
+                      "action": {
+                        "type": "NEXT",
+                        "onSuccess": "{{TOTP_VERIFY_EXECUTOR_ID}}"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "{{TOTP_REGISTER_EXECUTOR_ID}}",
+            "type": "TASK_EXECUTION",
+            "size": {
+              "width": 200,
+              "height": 113
+            },
+            "position": {
+              "x": 950,
+              "y": 700
+            },
+            "data": {
+              "action": {
+                "type": "EXECUTOR",
+                "executor": {
+                  "name": "TOTPAuthExecutor",
+                  "mode": "register"
+                },
+                "onSuccess": "{{AUTH_ASSERT_EXECUTOR_ID}}",
+                "onFailure": "",
+                "onIncomplete": "{{TOTP_ENROLL_VIEW_ID}}"
+              }
+            }
+          },
+          {
+            "id": "{{TOTP_ENROLL_VIEW_ID}}",
+            "type": "VIEW",
+            "size": {
+              "width": 350,
+              "height": 600
+            },
+            "position": {
+              "x": 550,
+              "y": 650
+            },
+            "data": {
+              "components": [
+                {
+                  "id": "{{ID}}",
+                  "category": "DISPLAY",
+                  "type": "TEXT",
+                  "variant": "HEADING_3",
+                  "label": "{{ t(signin:forms.totp.enroll.title) }}"
+                },
+                {
+                  "id": "{{ID}}",
+                  "category": "DISPLAY",
+                  "type": "TEXT",
+                  "variant": "BODY_1",
+                  "label": "{{ t(signin:forms.totp.enroll.description) }}"
+                },
+                {
+                  "id": "{{ID}}",
+                  "category": "DISPLAY",
+                  "type": "QR_CODE",
+                  "label": "{{ t(signin:forms.totp.enroll.qr.label) }}",
+                  "source": "totpUri"
+                },
+                {
+                  "id": "{{ID}}",
+                  "category": "DISPLAY",
+                  "type": "COPYABLE_TEXT",
+                  "label": "{{ t(signin:forms.totp.enroll.manual_key.label) }}",
+                  "source": "totpSecret",
+                  "collapsed": true
+                },
+                {
+                  "id": "{{ID}}",
+                  "category": "DISPLAY",
+                  "type": "TIMER",
+                  "label": "{{ t(signin:forms.totp.enroll.expiry) }}",
+                  "source": "totpExpiresIn",
+                  "expiredLabel": "{{ t(signin:forms.totp.enroll.expired) }}",
+                  "components": [
+                    {
+                      "id": "{{ID}}",
+                      "category": "ACTION",
+                      "type": "RESEND",
+                      "eventType": "SUBMIT",
+                      "action": {
+                        "type": "NEXT",
+                        "onSuccess": "{{TOTP_REGISTER_EXECUTOR_ID}}"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "{{ID}}",
+                  "category": "BLOCK",
+                  "type": "BLOCK",
+                  "showErrorAbove": true,
+                  "components": [
+                    {
+                      "id": "{{ID}}",
+                      "category": "FIELD",
+                      "type": "OTP_INPUT",
+                      "hint": "",
+                      "label": "{{ t(signin:forms.totp.fields.totp.label) }}",
+                      "required": true,
+                      "placeholder": "{{ t(signin:forms.totp.fields.totp.placeholder) }}",
+                      "ref": "totp"
+                    },
+                    {
+                      "id": "{{ID}}",
+                      "category": "ACTION",
+                      "type": "ACTION",
+                      "variant": "PRIMARY",
+                      "eventType": "SUBMIT",
+                      "label": "{{ t(signin:forms.totp.enroll.actions.submit.label) }}",
+                      "action": {
+                        "type": "NEXT",
+                        "onSuccess": "{{TOTP_REGISTER_EXECUTOR_ID}}"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "{{AUTH_ASSERT_EXECUTOR_ID}}",
+            "type": "TASK_EXECUTION",
+            "size": {
+              "width": 200,
+              "height": 113
+            },
+            "position": {
+              "x": 1300,
+              "y": 400
+            },
+            "data": {
+              "action": {
+                "type": "EXECUTOR",
+                "executor": {
+                  "name": "AuthAssertExecutor"
+                },
+                "onSuccess": "END",
+                "onFailure": ""
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "resourceType": "WIDGET",
+    "category": "FLOW",
     "type": "PROVISIONING",
     "display": {
       "label": "Provisioning",

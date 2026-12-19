@@ -165,6 +165,19 @@ export interface ApplicationCreateContextType {
   setIsSmsOtpMfaEnabled: (enabled: boolean) => void;
 
   /**
+   * Whether a code from an authenticator app (TOTP) is required as a second factor after the primary sign-in
+   * method.
+   * @remark Needed for the Security Settings step.
+   */
+  isTotpMfaEnabled: boolean;
+
+  /**
+   * Sets whether authenticator app (TOTP) MFA is enabled.
+   * @remark Needed for the Security Settings step.
+   */
+  setIsTotpMfaEnabled: (enabled: boolean) => void;
+
+  /**
    * The SMS provider connection ID used to deliver SMS OTP MFA codes.
    * @remark Needed for the Security Settings step.
    */

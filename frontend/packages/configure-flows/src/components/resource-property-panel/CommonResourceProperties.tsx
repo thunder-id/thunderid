@@ -70,6 +70,8 @@ const TOP_LEVEL_EDITABLE_PROPS = [
   'src',
   'alt',
   'source',
+  // What a timer says once it runs out.
+  'expiredLabel',
   'width',
   'height',
   'startIcon',

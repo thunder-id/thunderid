@@ -32,6 +32,7 @@ import SessionSignOutProperties from './execution-properties/SessionSignOutPrope
 import SharingExecutorProperties from './execution-properties/SharingExecutorProperties';
 import SmsProperties from './execution-properties/SmsProperties';
 import SsoCheckProperties from './execution-properties/SsoCheckProperties';
+import TotpProperties from './execution-properties/TotpProperties';
 import UserTypeResolverProperties from './execution-properties/UserTypeResolverProperties';
 import useResourceFieldError from '../../../hooks/useResourceFieldError';
 import type {FlowNodeInput} from '../../../models/responses';
@@ -158,6 +159,9 @@ function ExecutionExtendedProperties({resource, onChange}: ExecutionExtendedProp
       break;
     case ExecutionTypes.CredentialSetter:
       executorSpecificProperties = <CredentialSetterProperties resource={resource} onChange={onChange} />;
+      break;
+    case ExecutionTypes.TOTPAuth:
+      executorSpecificProperties = <TotpProperties />;
       break;
     case ExecutionTypes.AttributeUniquenessValidator:
     case ExecutionTypes.PreSuspend:

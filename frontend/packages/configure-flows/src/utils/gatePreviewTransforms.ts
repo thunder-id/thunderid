@@ -174,3 +174,59 @@ export function withRichTextActionRefs(
     return next;
   });
 }
+
+/**
+ * Sample values the preview shows for elements that read their content from the step's data at runtime.
+ */
+export interface PreviewSampleValues {
+  /** Shown by a copyable text, and as the value of a key-value list's single row. */
+  value: string;
+  /** The label of a key-value list's single row. */
+  label: string;
+}
+
+/** The seconds a timer bound to step data counts down from in the preview. */
+const PREVIEW_TIMER_SECONDS = '300';
+
+/**
+ * What a QR code encodes in the preview. Scanning it opens nothing, and its button links to the preview itself,
+ * so a click keeps the screen in place.
+ */
+const PREVIEW_QR_CODE_VALUE = '#';
+
+/**
+ * Builds sample step data for the elements of a step that read their content from it at runtime, keyed by
+ * each element's `source`: a QR code, a copyable text, a key-value list and a timer. Without it those elements
+ * render nothing in the preview, as they do at runtime before the step publishes its data.
+ */
+export function previewStepData(list: PreviewComponent[], samples: PreviewSampleValues): Record<string, string> {
+  const data: Record<string, string> = {};
+  const collect = (components: PreviewComponent[]): void => {
+    components.forEach((component: PreviewComponent) => {
+      const source = (component as {source?: string}).source;
+      if (source) {
+        switch (component.type) {
+          case ElementTypes.QrCode:
+            data[source] = PREVIEW_QR_CODE_VALUE;
+            break;
+          case ElementTypes.CopyableText:
+            data[source] = samples.value;
+            break;
+          case ElementTypes.KeyValueList:
+            data[source] = JSON.stringify([{label: samples.label, value: samples.value}]);
+            break;
+          case ElementTypes.Timer:
+            data[source] = PREVIEW_TIMER_SECONDS;
+            break;
+          default:
+            break;
+        }
+      }
+      if (component.components?.length) {
+        collect(component.components as PreviewComponent[]);
+      }
+    });
+  };
+  collect(list);
+  return data;
+}

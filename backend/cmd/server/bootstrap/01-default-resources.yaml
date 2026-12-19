@@ -6350,7 +6350,13 @@ translations:
     forms.totp.enroll.description: Scan this QR code with your authenticator app, then enter the 6-digit code it shows
     forms.totp.enroll.qr.label: Open in authenticator app
     forms.totp.enroll.manual_key.label: Can't scan it? Enter this key instead
+    forms.totp.enroll.expiry: This QR code expires in {time}
+    forms.totp.enroll.expired: This QR code has expired. Getting a new one
     forms.totp.enroll.actions.submit.label: Continue
+    forms.mfa_choose.title: Verify your identity
+    forms.mfa_choose.actions.totp.label: Use authenticator app
+    forms.mfa_choose.actions.email.label: Email me a code
+    forms.mfa_choose.actions.sms.label: Text me a code
     forms.email.title: Sign In with Email
     forms.email.description: Enter your email address to receive a verification code
     forms.email.fields.email.label: Email

@@ -4,7 +4,14 @@
 import type {Node, Edge} from '@xyflow/react';
 import {describe, it, expect, vi} from 'vitest';
 import VisualFlowConstants from '../../constants/VisualFlowConstants';
-import {ElementTypes, ElementCategories, ActionEventTypes, ButtonTypes, type Element} from '../../models/elements';
+import {
+  BlockTypes,
+  ElementTypes,
+  ElementCategories,
+  ActionEventTypes,
+  ButtonTypes,
+  type Element,
+} from '../../models/elements';
 import {StepTypes, StaticStepTypes, type StepData} from '../../models/steps';
 import {
   transformReactFlow,
@@ -653,6 +660,35 @@ describe('reactFlowTransformer', () => {
 
         expect(result.nodes[0].prompts?.[0].action?.ref).toBe('resend-1');
         expect(result.nodes[0].prompts?.[0].action?.nextNode).toBe('resend-target');
+      });
+
+      // A timer offers its nested action once it runs out, such as a new authenticator app QR code. The action
+      // never submits the form beside it, so it carries none of the form's inputs.
+      it('should save a RESEND nested in a TIMER as an action without inputs', () => {
+        const components: Element[] = [
+          {
+            id: 'block-1',
+            type: BlockTypes.Form,
+            category: ElementCategories.Block,
+            components: [{id: 'otp-1', type: ElementTypes.OtpInput, ref: 'totp', required: true} as unknown as Element],
+          } as Element,
+          {
+            id: 'timer-1',
+            type: ElementTypes.Timer,
+            category: ElementCategories.Display,
+            source: 'totpExpiresIn',
+            components: [{id: 'new-qr-1', type: ElementTypes.Resend, category: ElementCategories.Action} as Element],
+          } as unknown as Element,
+        ];
+
+        const canvasData: ReactFlowCanvasData = {
+          nodes: [createNode('view-1', StepTypes.View, {x: 0, y: 0}, {components})],
+          edges: [createEdge('edge-1', 'view-1', 'register-1', 'new-qr-1_NEXT')],
+        };
+
+        const result = transformReactFlow(canvasData);
+
+        expect(result.nodes[0].prompts).toEqual([{action: {ref: 'new-qr-1', nextNode: 'register-1'}}]);
       });
     });
 

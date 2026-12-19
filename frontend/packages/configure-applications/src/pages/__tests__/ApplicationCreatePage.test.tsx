@@ -446,11 +446,22 @@ vi.mock('@thunderid/configure-design', async (importOriginal) => ({
   GatePreview: ({
     showToolbar = undefined,
     viewport = undefined,
+    mock = [],
+    footer = undefined,
   }: {
     showToolbar?: boolean;
     viewport?: {width: string; height: string};
+    mock?: {id?: string}[];
+    footer?: React.ReactNode;
   }) => (
-    <div data-testid="preview" data-show-toolbar={String(showToolbar)} data-viewport-width={viewport?.width ?? ''} />
+    <div
+      data-testid="preview"
+      data-show-toolbar={String(showToolbar)}
+      data-viewport-width={viewport?.width ?? ''}
+      data-components={mock.map((component) => component.id).join(',')}
+    >
+      {footer}
+    </div>
   ),
 }));
 
@@ -2115,6 +2126,65 @@ describe('ApplicationCreatePage', () => {
       await user.click(toggleButton);
 
       expect(screen.getByTestId('application-configure-sign-in')).toBeInTheDocument();
+    });
+  });
+
+  describe('Preview screens', () => {
+    afterEach(async () => {
+      const ConfigureSignInOptionsModule = await import(
+        '../../components/create-application/configure-signin-options/ConfigureSignInOptions'
+      );
+      vi.mocked(ConfigureSignInOptionsModule.default).mockImplementation(DefaultConfigureSignInOptionsImpl);
+      mockGenerateFlowGraph.mockReset();
+    });
+
+    // A second factor adds a screen after the sign-in screen, so turning it off while its screen is shown would
+    // leave the preview past the last screen.
+    it('goes back to the first screen when a second factor is turned off', async () => {
+      mockGenerateFlowGraph.mockImplementation(({hasTotpMfa}: {hasTotpMfa?: boolean}) => ({
+        nodes: [
+          {id: 'start', type: 'START', onSuccess: 'sign_in'},
+          {
+            id: 'sign_in',
+            type: 'PROMPT',
+            meta: {components: [{id: 'sign_in_form', type: 'BLOCK'}]},
+            ...(hasTotpMfa ? {next: 'totp_code'} : {}),
+          },
+          ...(hasTotpMfa
+            ? [{id: 'totp_code', type: 'PROMPT', meta: {components: [{id: 'totp_form', type: 'BLOCK'}]}}]
+            : []),
+        ],
+      }));
+      const ConfigureSignInOptionsModule = await import(
+        '../../components/create-application/configure-signin-options/ConfigureSignInOptions'
+      );
+      vi.mocked(ConfigureSignInOptionsModule.default).mockImplementation(
+        ({onReadyChange = undefined}: {onReadyChange?: (ready: boolean) => void}) => {
+          const {setIntegrations, isTotpMfaEnabled, setIsTotpMfaEnabled} = useApplicationCreateContext();
+          useEffect(() => {
+            setIntegrations({credentials_auth: true});
+            onReadyChange?.(true);
+            // eslint-disable-next-line react-hooks/exhaustive-deps
+          }, []);
+          return (
+            <button type="button" data-testid="toggle-totp" onClick={() => setIsTotpMfaEnabled(!isTotpMfaEnabled)}>
+              Toggle TOTP
+            </button>
+          );
+        },
+      );
+      renderWithProviders();
+
+      await user.type(screen.getByTestId('app-name-input'), 'My App');
+      // DETAILS → SECURITY
+      await user.click(screen.getByRole('button', {name: /continue/i}));
+      await user.click(await screen.findByTestId('toggle-totp'));
+      await user.click(screen.getByRole('button', {name: /next/i}));
+      expect(screen.getByTestId('preview')).toHaveAttribute('data-components', 'totp_form');
+
+      await user.click(screen.getByTestId('toggle-totp'));
+
+      expect(screen.getByTestId('preview')).toHaveAttribute('data-components', 'sign_in_form');
     });
   });
 
