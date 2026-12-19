@@ -47,8 +47,8 @@ const (
 	// the issued id_token expire almost immediately.
 	expiredHintIDTokenValidity = 1
 
-	// Error bodies written by the logout endpoint. Every rejection is text/plain, never a JSON
-	// OAuth error and never a redirect back to the RP.
+	// error_description values written by the logout endpoint. Every rejection is a JSON
+	// invalid_request OAuth error and never a redirect back to the RP.
 	errInvalidIDTokenHint     = "invalid id_token_hint"
 	errClientMismatch         = "client_id does not match id_token_hint"
 	errClientRequired         = "id_token_hint or client_id is required"
@@ -117,7 +117,7 @@ func (ts *SSOLogoutTestSuite) TestLogoutRejectsMalformedIDTokenHint() {
 
 	status, _, body := ts.rawLogout(ts.newSessionClient(), http.MethodPost, params)
 	ts.Equal(http.StatusBadRequest, status, "a non-JWT id_token_hint must be rejected")
-	ts.Equal(errInvalidIDTokenHint, strings.TrimSpace(body))
+	ts.requireInvalidRequest(body, errInvalidIDTokenHint)
 }
 
 // TestLogoutRejectsForeignSignedIDTokenHint forges an ID token that is well formed and carries the
@@ -142,7 +142,7 @@ func (ts *SSOLogoutTestSuite) TestLogoutRejectsForeignSignedIDTokenHint() {
 
 	status, _, body := ts.rawLogout(ts.newSessionClient(), http.MethodPost, params)
 	ts.Equal(http.StatusBadRequest, status, "an id_token_hint signed by a foreign key must be rejected")
-	ts.Equal(errInvalidIDTokenHint, strings.TrimSpace(body))
+	ts.requireInvalidRequest(body, errInvalidIDTokenHint)
 }
 
 // TestLogoutRejectsIDTokenHintWithForeignIssuer isolates the issuer check. Both hints used here are
@@ -180,7 +180,7 @@ func (ts *SSOLogoutTestSuite) TestLogoutRejectsIDTokenHintWithForeignIssuer() {
 
 	status, _, body := ts.rawLogout(ts.newSessionClient(), http.MethodPost, foreignParams)
 	ts.Equal(http.StatusBadRequest, status, "an id_token_hint issued by another issuer must be rejected")
-	ts.Equal(errInvalidIDTokenHint, strings.TrimSpace(body))
+	ts.requireInvalidRequest(body, errInvalidIDTokenHint)
 }
 
 // TestLogoutRejectsRequestWithoutHintOrClientID checks the endpoint refuses a request that names no
@@ -191,7 +191,7 @@ func (ts *SSOLogoutTestSuite) TestLogoutRejectsRequestWithoutHintOrClientID() {
 
 	status, _, body := ts.rawLogout(ts.newSessionClient(), http.MethodPost, params)
 	ts.Equal(http.StatusBadRequest, status, "a logout request naming no client must be rejected")
-	ts.Equal(errClientRequired, strings.TrimSpace(body))
+	ts.requireInvalidRequest(body, errClientRequired)
 }
 
 // TestLogoutWithClientIDOnlyIsAccepted covers the prompt-required path: with no id_token_hint the
@@ -223,7 +223,7 @@ func (ts *SSOLogoutTestSuite) TestLogoutRejectsClientIDNotMatchingHint() {
 
 	status, _, body := ts.rawLogout(client, http.MethodPost, params)
 	ts.Equal(http.StatusBadRequest, status, "a client_id contradicting the hint must be rejected")
-	ts.Equal(errClientMismatch, strings.TrimSpace(body))
+	ts.requireInvalidRequest(body, errClientMismatch)
 }
 
 // TestLogoutRejectsUnknownClientID checks that an unresolvable client_id is refused.
@@ -233,7 +233,7 @@ func (ts *SSOLogoutTestSuite) TestLogoutRejectsUnknownClientID() {
 
 	status, _, body := ts.rawLogout(ts.newSessionClient(), http.MethodPost, params)
 	ts.Equal(http.StatusBadRequest, status, "an unknown client_id must be rejected")
-	ts.Equal(errInvalidClient, strings.TrimSpace(body))
+	ts.requireInvalidRequest(body, errInvalidClient)
 }
 
 // TestLogoutRejectsUnregisteredPostLogoutRedirectURI is the open-redirect guard: even with a valid
@@ -250,7 +250,7 @@ func (ts *SSOLogoutTestSuite) TestLogoutRejectsUnregisteredPostLogoutRedirectURI
 
 	status, location, body := ts.rawLogout(client, http.MethodPost, params)
 	ts.Equal(http.StatusBadRequest, status, "an unregistered post_logout_redirect_uri must be rejected")
-	ts.Equal(errInvalidPostLogoutRedir, strings.TrimSpace(body))
+	ts.requireInvalidRequest(body, errInvalidPostLogoutRedir)
 	ts.Empty(location, "a rejected logout must not redirect the browser anywhere")
 	ts.NotContains(body, unregisteredPostLogoutRedirectURI,
 		"the rejection must not echo the attacker-supplied URI back to the browser")
@@ -296,7 +296,7 @@ func (ts *SSOLogoutTestSuite) TestLogoutRejectsUnregisteredPostLogoutRedirectURI
 	status, location, body := ts.rawLogout(ts.newSessionClient(), http.MethodPost, params)
 	ts.Equal(http.StatusBadRequest, status,
 		"an unregistered post_logout_redirect_uri must be rejected without an id_token_hint too")
-	ts.Equal(errInvalidPostLogoutRedir, strings.TrimSpace(body))
+	ts.requireInvalidRequest(body, errInvalidPostLogoutRedir)
 	ts.Empty(location, "a rejected logout must not redirect the browser anywhere")
 }
 
@@ -362,7 +362,7 @@ func (ts *SSOLogoutTestSuite) TestLogoutCallbackRejectsInvalidBody() {
 	for name, payload := range cases {
 		status, body := ts.rawLogoutCallback(ts.newSessionClient(), payload)
 		ts.Equal(http.StatusBadRequest, status, "%s should be rejected by the logout callback", name)
-		ts.Equal(errInvalidRequest, strings.TrimSpace(body), "%s should be rejected as an invalid request", name)
+		ts.requireInvalidRequest(body, errInvalidRequest, "%s should be rejected as an invalid request", name)
 	}
 }
 
@@ -385,6 +385,17 @@ func (ts *SSOLogoutTestSuite) TestLogoutEndpointsAnswerPreflight() {
 		ts.Equal(http.StatusNoContent, resp.StatusCode,
 			"preflight on %s should return 204: %s", endpoint, string(body))
 	}
+}
+
+// requireInvalidRequest asserts the body is the JSON invalid_request error with the given description.
+func (ts *SSOLogoutTestSuite) requireInvalidRequest(body, description string, msgAndArgs ...interface{}) {
+	var out struct {
+		Error            string `json:"error"`
+		ErrorDescription string `json:"error_description"`
+	}
+	ts.Require().NoError(json.Unmarshal([]byte(body), &out), "the rejection body should be JSON: %s", body)
+	ts.Equal("invalid_request", out.Error, msgAndArgs...)
+	ts.Equal(description, out.ErrorDescription, msgAndArgs...)
 }
 
 // rawLogout issues an RP-initiated logout request over the given HTTP method and returns the raw

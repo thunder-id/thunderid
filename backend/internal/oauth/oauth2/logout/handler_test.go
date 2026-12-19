@@ -112,6 +112,8 @@ func (suite *LogoutHandlerTestSuite) TestHandleLogout_InvalidRequestRejected() {
 	handler.HandleLogout(rec, req)
 
 	suite.Equal(http.StatusBadRequest, rec.Code)
+	suite.Equal("application/json", rec.Header().Get("Content-Type"))
+	suite.Contains(rec.Body.String(), `"error":"invalid_request"`)
 }
 
 // A sign-out flow initiation failure maps to the HTTP status implied by the service error type
@@ -268,4 +270,6 @@ func (suite *LogoutHandlerTestSuite) TestHandleLogoutCallback_InvalidRequest() {
 	handler.HandleLogoutCallback(rec, req)
 
 	suite.Equal(http.StatusBadRequest, rec.Code)
+	suite.Equal("application/json", rec.Header().Get("Content-Type"))
+	suite.Contains(rec.Body.String(), `"error":"invalid_request"`)
 }
