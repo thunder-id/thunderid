@@ -446,6 +446,11 @@ func (w *passkeyService) FinishAuthentication(ctx context.Context, req *PasskeyA
 		return nil, &ErrorNoCredentialsFound
 	}
 
+	// Judge only this assertion's counter, not a clone warning saved by an earlier sign-in.
+	for i := range credentials {
+		credentials[i].Authenticator.CloneWarning = false
+	}
+
 	// Create WebAuthn user from entity
 	webAuthnUser := newWebAuthnUserFromEntity(coreEntity, credentials)
 
@@ -486,6 +491,14 @@ func (w *passkeyService) FinishAuthentication(ctx context.Context, req *PasskeyA
 			logger.Debug(ctx, "Failed to validate WebAuthn assertion", log.String("error", err.Error()))
 			return nil, &ErrorInvalidSignature
 		}
+	}
+
+	// Refuse an assertion whose signature counter did not increase, since the authenticator may be cloned.
+	if credential.Authenticator.CloneWarning {
+		logger.Warn(ctx, "Refused passkey assertion with a signature counter that did not increase",
+			log.MaskedString("userID", userID),
+			log.String("credentialID", base64.StdEncoding.EncodeToString(credential.ID)))
+		return nil, &ErrorInvalidSignature
 	}
 
 	logger.Debug(ctx, "Passkey authentication verified successfully",
