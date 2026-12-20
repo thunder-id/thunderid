@@ -103,11 +103,13 @@ Configure the issuer engine under the `openid4vci:` key in `deployment.yaml`. Al
       "proof_types_supported": {
         "jwt": { "proof_signing_alg_values_supported": ["ES256"] }
       },
-      "display": [{ "name": "Example PID" }],
-      "claims": [
-        { "path": ["given_name"], "display": [{ "name": "First Name" }] },
-        { "path": ["birthdate"] }
-      ]
+      "credential_metadata": {
+        "display": [{ "name": "Example PID" }],
+        "claims": [
+          { "path": ["given_name"], "display": [{ "name": "First Name" }] },
+          { "path": ["birthdate"] }
+        ]
+      }
     }
   }
 }

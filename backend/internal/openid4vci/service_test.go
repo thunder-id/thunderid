@@ -183,8 +183,13 @@ func (s *MetadataTestSuite) TestBuildMetadataFull() {
 	s.Equal(credential.DefaultCredentialFormat, entry["format"])
 	s.Equal("eudi-pid", entry["scope"])
 	s.Equal("urn:eudi:pid:1", entry["vct"])
-	s.NotNil(entry["display"])
-	s.NotNil(entry["claims"])
+	// The wallet-facing description is in credential_metadata (OID4VCI 1.0 Final 12.2.4), not at the top
+	// level of the entry as in earlier drafts.
+	s.NotContains(entry, "display")
+	s.NotContains(entry, "claims")
+	credentialMetadata := entry["credential_metadata"].(map[string]interface{})
+	s.NotNil(credentialMetadata["display"])
+	s.NotNil(credentialMetadata["claims"])
 }
 
 func (s *MetadataTestSuite) TestBuildMetadataMinimal() {
@@ -200,10 +205,9 @@ func (s *MetadataTestSuite) TestBuildMetadataMinimal() {
 
 	configs := md["credential_configurations_supported"].(map[string]interface{})
 	entry := configs["h"].(map[string]interface{})
-	_, hasDisplay := entry["display"]
-	s.False(hasDisplay)
-	_, hasClaims := entry["claims"]
-	s.False(hasClaims)
+	// With neither display nor claims the credential_metadata object is left out.
+	_, hasMetadata := entry["credential_metadata"]
+	s.False(hasMetadata)
 }
 
 func (s *MetadataTestSuite) TestCredentialClaims() {

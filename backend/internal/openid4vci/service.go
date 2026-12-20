@@ -289,12 +289,7 @@ func buildMetadata(cfg serviceConfig, creds []credential.CredentialConfiguration
 				},
 			},
 		}
-		if d := credentialDisplay(c.Name, c.Description, c.Display); d != nil {
-			entry["display"] = d
-		}
-		if cl := credentialClaims(c.Claims); cl != nil {
-			entry["claims"] = cl
-		}
+		addCredentialMetadata(entry, c)
 		configs[c.Handle] = entry
 	}
 
@@ -311,6 +306,24 @@ func buildMetadata(cfg serviceConfig, creds []credential.CredentialConfiguration
 		metadata["batch_credential_issuance"] = map[string]interface{}{"batch_size": cfg.BatchSize}
 	}
 	return metadata
+}
+
+// addCredentialMetadata adds the wallet-facing display and claims description of a credential
+// configuration to its metadata entry, in the credential_metadata object of OID4VCI 1.0 Final section
+// 12.2.4. Wallets read what they show the user before accepting an offer, the credential's name and the
+// attributes it carries, from there; earlier drafts put both at the top level of the entry. The object
+// is left out when the configuration has neither.
+func addCredentialMetadata(entry map[string]interface{}, c credential.CredentialConfigurationDTO) {
+	credentialMetadata := map[string]interface{}{}
+	if d := credentialDisplay(c.Name, c.Description, c.Display); d != nil {
+		credentialMetadata["display"] = d
+	}
+	if cl := credentialClaims(c.Claims); cl != nil {
+		credentialMetadata["claims"] = cl
+	}
+	if len(credentialMetadata) > 0 {
+		entry["credential_metadata"] = credentialMetadata
+	}
 }
 
 // credentialClaims builds the claims description array for the metadata document.
