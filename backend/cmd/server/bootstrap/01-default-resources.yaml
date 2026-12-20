@@ -2247,6 +2247,7 @@ nodes:
     name: ProvisioningExecutor
   onSuccess: admin_registration_complete
   onIncomplete: prompt_create_user_details
+  onFailure: prompt_create_user_details
   layout:
     size:
       width: 200
@@ -2559,6 +2560,7 @@ nodes:
     name: ProvisioningExecutor
   onSuccess: registration_complete
   onIncomplete: prompt_user_details
+  onFailure: prompt_user_details
   layout:
     size:
       width: 200

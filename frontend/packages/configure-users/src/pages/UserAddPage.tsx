@@ -550,6 +550,7 @@ function InviteUserStepContent({
   const {
     control,
     formState: {errors, isValid},
+    getValues,
     reset,
     setValue,
   } = useForm({
@@ -563,6 +564,24 @@ function InviteUserStepContent({
       reset({});
     }
   }, [components, values, reset]);
+
+  // The SDK clears its values after every response, but a step that comes back with an error still shows
+  // what the user entered. Hand those values back so the retry submits every field on screen.
+  useEffect(() => {
+    if (!error || !components?.length) return;
+
+    const restoreValues = (comps: EmbeddedFlowComponent[]): void => {
+      comps.forEach((comp) => {
+        if (comp.ref && values?.[comp.ref] === undefined) {
+          const shown = getValues(comp.ref) as string | undefined;
+          if (shown) handleInputChange(comp.ref, shown);
+        }
+        if (comp.components) restoreValues(comp.components);
+      });
+    };
+
+    restoreValues(components as EmbeddedFlowComponent[]);
+  }, [components, error, values, getValues, handleInputChange]);
 
   // Seed boolean fields with their unchecked value. A boolean answer is meaningful even when the
   // user never touches the field, and without a seeded value a required boolean attribute is
@@ -581,11 +600,12 @@ function InviteUserStepContent({
 
     findBooleanRefs(components as EmbeddedFlowComponent[]).forEach((booleanRef) => {
       if (values?.[booleanRef] === undefined) {
-        setValue(booleanRef, 'false', {shouldValidate: true});
-        handleInputChange(booleanRef, 'false');
+        const answer = (getValues(booleanRef) as string | undefined) ?? 'false';
+        setValue(booleanRef, answer, {shouldValidate: true});
+        handleInputChange(booleanRef, answer);
       }
     });
-  }, [components, values, setValue, handleInputChange]);
+  }, [components, values, getValues, setValue, handleInputChange]);
 
   // Pre-select the root OU (user type's OU) when the OU_SELECT step renders.
   useEffect(() => {
