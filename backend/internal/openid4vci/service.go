@@ -318,7 +318,11 @@ func addCredentialMetadata(entry map[string]interface{}, c credential.Credential
 	if d := credentialDisplay(c.Name, c.Description, c.Display); d != nil {
 		credentialMetadata["display"] = d
 	}
-	if cl := credentialClaims(c.Claims); cl != nil {
+	locale := ""
+	if c.Display != nil {
+		locale = c.Display.Locale
+	}
+	if cl := credentialClaims(c.Claims, locale); cl != nil {
 		credentialMetadata["claims"] = cl
 	}
 	if len(credentialMetadata) > 0 {
@@ -333,9 +337,13 @@ func addCredentialMetadata(entry map[string]interface{}, c credential.Credential
 // keyed on the claim name. Earlier drafts used a name-keyed object, which the final
 // specification replaced.
 //
+// A claim's display name is tagged with the credential's default locale when one is set, as the display of
+// the credential itself is. Some wallets, Lissi among them, wait forever on an offer whose claim names
+// carry no locale.
+//
 // Returns nil when there are no claims, since the field is optional and the specification
 // requires a non-empty array when it is present.
-func credentialClaims(claims []credential.ClaimMapping) []interface{} {
+func credentialClaims(claims []credential.ClaimMapping, defaultLocale string) []interface{} {
 	out := make([]interface{}, 0, len(claims))
 	for _, c := range claims {
 		if c.Name == "" {
@@ -347,9 +355,11 @@ func credentialClaims(claims []credential.ClaimMapping) []interface{} {
 			"path": []interface{}{c.Name},
 		}
 		if c.DisplayName != "" {
-			entry["display"] = []interface{}{
-				map[string]interface{}{"name": c.DisplayName},
+			name := map[string]interface{}{"name": c.DisplayName}
+			if defaultLocale != "" {
+				name["locale"] = defaultLocale
 			}
+			entry["display"] = []interface{}{name}
 		}
 		out = append(out, entry)
 	}

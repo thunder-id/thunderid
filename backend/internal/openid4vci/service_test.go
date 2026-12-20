@@ -214,7 +214,7 @@ func (s *MetadataTestSuite) TestCredentialClaims() {
 	out := credentialClaims([]credential.ClaimMapping{
 		{Name: "given_name", DisplayName: "Given Name"},
 		{Name: "no_display"},
-	})
+	}, "")
 	s.Require().Len(out, 2)
 
 	// Each entry identifies its claim with a Claims Path Pointer, not by being keyed on the
@@ -228,8 +228,16 @@ func (s *MetadataTestSuite) TestCredentialClaims() {
 	s.NotContains(second, "display")
 
 	// A claim with no name cannot be pointed at, so it is dropped.
-	s.Nil(credentialClaims([]credential.ClaimMapping{{DisplayName: "orphan"}}))
-	s.Nil(credentialClaims(nil))
+	s.Nil(credentialClaims([]credential.ClaimMapping{{DisplayName: "orphan"}}, ""))
+	s.Nil(credentialClaims(nil, ""))
+}
+
+// A claim's display name carries the credential's default locale when one is set.
+func (s *MetadataTestSuite) TestCredentialClaimsTagTheDefaultLocale() {
+	out := credentialClaims([]credential.ClaimMapping{{Name: "given_name", DisplayName: "Given Name"}}, "en-US")
+	s.Require().Len(out, 1)
+	first := out[0].(map[string]interface{})
+	s.Equal([]interface{}{map[string]interface{}{"name": "Given Name", "locale": "en-US"}}, first["display"])
 }
 
 func (s *MetadataTestSuite) TestCredentialDisplay() {
