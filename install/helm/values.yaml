@@ -609,6 +609,9 @@ configuration:
     # Storage mode for flows: "mutable", "declarative", or "composite".
     # Leave empty to inherit the global declarativeResources.enabled setting.
     store: ""
+    # How the issuer is named to the user, one entry per locale (name, locale, logoUri, logoAltText).
+    # Wallets show it in place of the issuer's address. Empty publishes no display.
+    display: []
 
   # Session configuration. Set tracking.enabled to false to record no session for a login through a flow
   # without a Session node; a flow with a Session node still records its SSO session. The SSO session

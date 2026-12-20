@@ -10,6 +10,8 @@ package openid4vci
 import (
 	"errors"
 	"time"
+
+	"github.com/thunder-id/thunderid/internal/system/config"
 )
 
 // proofType is the required "typ" header of an OpenID4VCI holder proof JWT.
@@ -47,6 +49,8 @@ type serviceConfig struct {
 	CredentialValidity   time.Duration
 	BatchSize            int
 	EnforceScope         bool
+	// Display names the issuer to the user, one entry per locale. Empty leaves it out of the metadata.
+	Display []config.OpenID4VCIIssuerDisplay
 }
 
 // credentialConfig is a resolved credential configuration the issuer can serve.

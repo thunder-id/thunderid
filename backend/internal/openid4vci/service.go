@@ -18,6 +18,7 @@ import (
 
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/tokenservice"
+	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/jose/jws"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/internal/system/jose/sdjwt"
@@ -302,10 +303,41 @@ func buildMetadata(cfg serviceConfig, creds []credential.CredentialConfiguration
 	if len(cfg.AuthorizationServers) > 0 {
 		metadata["authorization_servers"] = cfg.AuthorizationServers
 	}
+	if d := issuerDisplay(cfg.Display); d != nil {
+		metadata["display"] = d
+	}
 	if cfg.BatchSize > 1 {
 		metadata["batch_credential_issuance"] = map[string]interface{}{"batch_size": cfg.BatchSize}
 	}
 	return metadata
+}
+
+// issuerDisplay builds the display array of the issuer metadata (OID4VCI 1.0 Final, section 12.2.4): how
+// the issuer is named to the user, which wallets show in place of the issuer's address. An entry with no
+// name says nothing, so it is dropped. Returns nil when no entry is left, since the field is optional.
+func issuerDisplay(entries []config.OpenID4VCIIssuerDisplay) []interface{} {
+	out := make([]interface{}, 0, len(entries))
+	for _, e := range entries {
+		if e.Name == "" {
+			continue
+		}
+		entry := map[string]interface{}{"name": e.Name}
+		if e.Locale != "" {
+			entry["locale"] = e.Locale
+		}
+		if e.LogoURI != "" {
+			logo := map[string]interface{}{"uri": e.LogoURI}
+			if e.LogoAltText != "" {
+				logo["alt_text"] = e.LogoAltText
+			}
+			entry["logo"] = logo
+		}
+		out = append(out, entry)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // addCredentialMetadata adds the wallet-facing display and claims description of a credential

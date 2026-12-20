@@ -82,6 +82,7 @@ Configure the issuer engine under the `openid4vci:` key in `deployment.yaml`. Al
 | `credential_validity_seconds` | `2592000` | Lifetime of issued SD-JWT VCs (seconds; default is 30 days). |
 | `batch_size` | `5` | Maximum number of proofs per credential request. Values above `1` enable batch issuance. |
 | `enforce_scope` | `false` | When `true`, the access token must carry a scope matching the `credential_configuration_id`. |
+| `display` | `[]` | How the issuer is named to the user, one entry per locale: `name`, `locale`, `logo_uri` and `logo_alt_text`. Wallets show it in place of the issuer's address. Entries without a name are ignored. |
 
 ## Issuer Metadata
 
@@ -92,6 +93,7 @@ Configure the issuer engine under the `openid4vci:` key in `deployment.yaml`. Al
   "credential_issuer": "https://auth.example.com",
   "credential_endpoint": "https://auth.example.com/openid4vci/credential",
   "nonce_endpoint": "https://auth.example.com/openid4vci/nonce",
+  "display": [{ "name": "Example Issuer", "locale": "en-US" }],
   "authorization_servers": ["https://auth.example.com"],
   "credential_configurations_supported": {
     "example-pid": {

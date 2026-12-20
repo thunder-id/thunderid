@@ -354,6 +354,19 @@ type OpenID4VCIConfig struct {
 	// One of: "mutable", "declarative", "composite". Empty inherits the global
 	// declarative_resources setting.
 	Store string `yaml:"store" json:"store"`
+	// Display names the issuer to the user, in the languages the deployment supports. Wallets show it
+	// in place of the issuer's address. Left empty, the issuer metadata carries no display.
+	Display []OpenID4VCIIssuerDisplay `yaml:"display" json:"display"`
+}
+
+// OpenID4VCIIssuerDisplay is how the credential issuer presents itself in one locale: the name, with an
+// optional logo. It becomes an entry of the display array of the issuer metadata (OID4VCI 1.0 Final,
+// section 12.2.4).
+type OpenID4VCIIssuerDisplay struct {
+	Name        string `yaml:"name" json:"name"`
+	Locale      string `yaml:"locale" json:"locale"`
+	LogoURI     string `yaml:"logo_uri" json:"logo_uri"`
+	LogoAltText string `yaml:"logo_alt_text" json:"logo_alt_text"`
 }
 
 // AuthnProviderConfig holds the authentication provider configuration details.

@@ -22,6 +22,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/tokenservice"
+	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/cryptolib"
 	"github.com/thunder-id/thunderid/internal/system/kmprovider/defaultkm"
 	"github.com/thunder-id/thunderid/internal/system/security"
@@ -190,6 +191,30 @@ func (s *MetadataTestSuite) TestBuildMetadataFull() {
 	credentialMetadata := entry["credential_metadata"].(map[string]interface{})
 	s.NotNil(credentialMetadata["display"])
 	s.NotNil(credentialMetadata["claims"])
+}
+
+func (s *MetadataTestSuite) TestBuildMetadataIssuerDisplay() {
+	cfg := serviceConfig{
+		CredentialIssuer: testIssuer, BaseURL: "https://i", BatchSize: 1,
+		Display: []config.OpenID4VCIIssuerDisplay{
+			{Name: "Government of Asgard", Locale: "en-US", LogoURI: "https://i/logo.png", LogoAltText: "Crest"},
+			{Name: "Gouvernement d'Asgard", Locale: "fr-FR"},
+			{Locale: "de-DE"}, // no name: dropped
+		},
+	}
+	md := buildMetadata(cfg, nil)
+
+	s.Equal([]interface{}{
+		map[string]interface{}{
+			"name": "Government of Asgard", "locale": "en-US",
+			"logo": map[string]interface{}{"uri": "https://i/logo.png", "alt_text": "Crest"},
+		},
+		map[string]interface{}{"name": "Gouvernement d'Asgard", "locale": "fr-FR"},
+	}, md["display"])
+
+	// With nothing configured the metadata carries no display.
+	_, hasDisplay := buildMetadata(serviceConfig{CredentialIssuer: testIssuer, BaseURL: "https://i"}, nil)["display"]
+	s.False(hasDisplay)
 }
 
 func (s *MetadataTestSuite) TestBuildMetadataMinimal() {

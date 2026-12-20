@@ -504,7 +504,8 @@
     "credential_validity_seconds": 2592000,
     "batch_size": 5,
     "enforce_scope": false,
-    "store": "composite"
+    "store": "composite",
+    "display": []
   },
   "attestation": {
     "apple": {
