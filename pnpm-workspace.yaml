@@ -315,7 +315,7 @@ auditConfig:
     # JUSTIFICATION: http-cache-semantics max-stale handling can disclose a cached response to
     # another user of a shared cache. Transitive via docs -> @docusaurus/core -> update-notifier ->
     # latest-version -> package-json -> got -> cacheable-request. No patched release exists on npm
-    # yet (the advisory lists "Patched: None"; 4.2.0 is the latest), and the latest Docusaurus
+    # yet (the advisory lists "Patched: None"; 4.3.0 is the latest), and the latest Docusaurus
     # (3.10.2) still depends on update-notifier, so neither an upgrade nor an override can fix it.
     # Not exploitable here: the only use is the Docusaurus CLI's own update check on a developer
     # machine or CI runner, never a cache shared between users. Revisit once http-cache-semantics
