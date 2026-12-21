@@ -316,6 +316,7 @@ export default function ConnectionForm({
         <AuthenticationSection
           methods={authenticationMethods}
           values={values}
+          errors={errors}
           mode={mode}
           secretReplacing={secretReplacing}
           hasStoredSecret={hasStoredSecret}

@@ -144,6 +144,14 @@ function ExecutionExtendedProperties({resource, onChange}: ExecutionExtendedProp
     case ExecutionTypes.ExtensionExecutor:
       executorSpecificProperties = <ExtensionProperties resource={resource} onChange={onChange} />;
       break;
+    case ExecutionTypes.ExtensionAuthenticationExecutor:
+      executorSpecificProperties = (
+        <ExtensionProperties variant="authentication" resource={resource} onChange={onChange} />
+      );
+      break;
+    case ExecutionTypes.ExtensionFederationExecutor:
+      executorSpecificProperties = <ExtensionProperties variant="federation" resource={resource} onChange={onChange} />;
+      break;
     case ExecutionTypes.MagicLinkExecutor:
       executorSpecificProperties = <MagicLinkProperties resource={resource} onChange={onChange} />;
       break;

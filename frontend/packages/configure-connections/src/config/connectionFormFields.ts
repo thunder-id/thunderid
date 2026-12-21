@@ -70,6 +70,8 @@ export interface ConnectionFieldDef {
   rejectsLoopbackHttp?: boolean;
   /** Rejects a 'url' field carrying a user name or password. */
   rejectsUserInfo?: boolean;
+  /** Name of the 'url' field whose origin this one must share. */
+  sameOriginAs?: string;
   /** Shows validation errors before the user interacts with the field. */
   showErrorImmediately?: boolean;
   /** Rendered read-only on edit: the value is set at creation and cannot change. */
@@ -605,6 +607,97 @@ export const CONNECTION_FORM_FIELDS: Record<ConnectionType, ConnectionFieldDef[]
       hintKey: 'connections:form.fields.trustedCertificates.hint',
       kind: 'certificates',
       required: true,
+    },
+  ],
+  [ConnectionTypes.AUTHENTICATION_ENDPOINT]: [
+    {
+      ...NAME_FIELD('Partner sign-in service'),
+      pattern: /^[\s\S]{1,255}$/u,
+      patternErrorKey: 'connections:validation.httpEndpointNameLength',
+    },
+    {
+      name: 'description',
+      labelKey: 'connections:form.fields.httpEndpointDescription.label',
+      hintKey: 'connections:form.fields.authEndpointDescription.hint',
+      kind: 'text',
+      visibility: 'edit',
+      pattern: /^[\s\S]{0,500}$/u,
+      patternErrorKey: 'connections:validation.httpEndpointDescriptionLength',
+    },
+    {
+      name: 'url',
+      labelKey: 'connections:form.fields.httpEndpointUrl.label',
+      hintKey: 'connections:form.fields.authEndpointUrl.hint',
+      kind: 'url',
+      required: true,
+      placeholder: 'https://login.example.com/verify',
+      requiresHttpsWhenAuthenticated: true,
+      rejectsLoopbackHttp: true,
+      rejectsUserInfo: true,
+      showErrorImmediately: true,
+    },
+    {
+      name: 'timeoutMs',
+      labelKey: 'connections:form.fields.httpEndpointTimeoutMs.label',
+      hintKey: 'connections:form.fields.httpEndpointTimeoutMs.hint',
+      kind: 'number',
+      visibility: 'edit',
+      defaultValue: '10000',
+      placeholder: '10000',
+      pattern: /^([1-9]\d{0,3}|1\d{4}|20000)$/,
+      patternErrorKey: 'connections:validation.httpEndpointTimeoutRange',
+    },
+  ],
+  [ConnectionTypes.CUSTOM_IDENTITY_PROVIDER]: [
+    {
+      ...NAME_FIELD('Partner identity provider'),
+      pattern: /^[\s\S]{1,255}$/u,
+      patternErrorKey: 'connections:validation.httpEndpointNameLength',
+    },
+    {
+      name: 'description',
+      labelKey: 'connections:form.fields.httpEndpointDescription.label',
+      hintKey: 'connections:form.fields.customIdentityProviderDescription.hint',
+      kind: 'text',
+      visibility: 'edit',
+      pattern: /^[\s\S]{0,500}$/u,
+      patternErrorKey: 'connections:validation.httpEndpointDescriptionLength',
+    },
+    {
+      name: 'initiateUrl',
+      labelKey: 'connections:form.fields.customIdentityProviderInitiateUrl.label',
+      hintKey: 'connections:form.fields.customIdentityProviderInitiateUrl.hint',
+      kind: 'url',
+      required: true,
+      placeholder: 'https://idp.example.com/initiate',
+      requiresHttpsWhenAuthenticated: true,
+      rejectsLoopbackHttp: true,
+      rejectsUserInfo: true,
+      showErrorImmediately: true,
+    },
+    {
+      name: 'url',
+      labelKey: 'connections:form.fields.customIdentityProviderUrl.label',
+      hintKey: 'connections:form.fields.customIdentityProviderUrl.hint',
+      kind: 'url',
+      required: true,
+      placeholder: 'https://idp.example.com/authenticate',
+      requiresHttpsWhenAuthenticated: true,
+      rejectsLoopbackHttp: true,
+      rejectsUserInfo: true,
+      sameOriginAs: 'initiateUrl',
+      showErrorImmediately: true,
+    },
+    {
+      name: 'timeoutMs',
+      labelKey: 'connections:form.fields.httpEndpointTimeoutMs.label',
+      hintKey: 'connections:form.fields.httpEndpointTimeoutMs.hint',
+      kind: 'number',
+      visibility: 'edit',
+      defaultValue: '10000',
+      placeholder: '10000',
+      pattern: /^([1-9]\d{0,3}|1\d{4}|20000)$/,
+      patternErrorKey: 'connections:validation.httpEndpointTimeoutRange',
     },
   ],
   [ConnectionTypes.SMTP]: [

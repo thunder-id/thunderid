@@ -1,7 +1,7 @@
 // Copyright 2025 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {render, screen, fireEvent} from '@thunderid/test-utils';
+import {render, screen, fireEvent, within} from '@thunderid/test-utils';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {POLICY_DECISION_POINT_TYPE} from '../../../constants/connection-wizard';
 import SelectConnectionType from '../SelectConnectionType';
@@ -47,11 +47,23 @@ describe('SelectConnectionType', () => {
     expect(onSelect).toHaveBeenCalledWith('email-smtp');
   });
 
-  it('selects the Service endpoint type when clicked', () => {
+  it('selects the General service endpoint type when clicked', () => {
     render(<SelectConnectionType selectedType={null} onSelect={onSelect} />);
-    expect(screen.getByText('Service endpoint')).toBeInTheDocument();
+    expect(screen.getByText('General service endpoint')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('connection-type-option-http'));
     expect(onSelect).toHaveBeenCalledWith('http');
+  });
+
+  it('offers the authentication endpoint and Identity Provider (Custom) types, marked as extensions', () => {
+    render(<SelectConnectionType selectedType={null} onSelect={onSelect} />);
+
+    expect(screen.getByText('Authentication endpoint (Custom)')).toBeInTheDocument();
+    expect(screen.getByText('Identity Provider (Custom)')).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('connection-type-option-custom-identity-provider')).getByText('#extension'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('connection-type-option-custom-identity-provider'));
+    expect(onSelect).toHaveBeenCalledWith('custom-identity-provider');
   });
 
   it('selects the Trusted Token Issuer type when clicked', () => {

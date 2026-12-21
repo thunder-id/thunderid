@@ -324,6 +324,19 @@ export function urlOriginChanged(previous: string, next: string): boolean {
 }
 
 /**
+ * Whether the origin of any of the given URL fields differs between two sets of form values.
+ */
+export function urlFieldOriginsChanged(
+  previous: ConnectionFormValues,
+  next: ConnectionFormValues,
+  fields: ConnectionFieldDef[],
+): boolean {
+  return fields
+    .filter((field) => field.kind === 'url')
+    .some((field) => urlOriginChanged(previous[field.name] ?? '', next[field.name] ?? ''));
+}
+
+/**
  * Whether an SMTP connection's host or port differs, which is where its credentials are sent.
  */
 export function smtpServerChanged(previous: ConnectionFormValues, next: ConnectionFormValues): boolean {
@@ -484,8 +497,20 @@ function isSecureAuthenticatedEndpoint(value: string, allowLoopbackHttp: boolean
   }
 }
 
+/** Error key for two URLs of one connection that do not share an origin. */
+export const URLS_SAME_ORIGIN_ERROR = 'connections:validation.urlsSameOrigin';
+
 /** Error key for a URL that must be https because authentication is set. */
 export const HTTPS_REQUIRED_WITH_AUTHENTICATION_ERROR = 'connections:validation.httpsRequiredWithAuthentication';
+
+/** Error key for a Basic user name that contains a colon. */
+export const BASIC_USERNAME_COLON_ERROR = 'connections:validation.basicUsernameColon';
+
+/** The outbound authentication method that sends HTTP Basic. */
+const AUTH_TYPE_BASIC = 'basic';
+
+/** The Basic method's user name field. */
+const BASIC_USERNAME_KEY = 'username';
 
 function hasUserInfo(value: string): boolean {
   try {
@@ -582,6 +607,14 @@ export function validateConnectionForm(
       }
     }
 
+    if (field.sameOriginAs && raw !== '') {
+      const other: string = (values[field.sameOriginAs] ?? '').trim();
+      if (other !== '' && isValidHttpUrl(other) && urlOriginChanged(other, raw)) {
+        errors[field.name] = URLS_SAME_ORIGIN_ERROR;
+        continue;
+      }
+    }
+
     const authenticationConfigured =
       (values['authenticationScheme'] !== undefined && values['authenticationScheme'] !== AuthenticationMethods.NONE) ||
       ((values[AUTH_TYPE_FIELD] ?? '') !== '' && values[AUTH_TYPE_FIELD] !== AUTH_TYPE_NONE);
@@ -600,6 +633,17 @@ export function validateConnectionForm(
     if (field.pattern && raw !== '' && !field.pattern.test(raw)) {
       errors[field.name] = field.patternErrorKey ?? 'connections:validation.required';
     }
+  }
+
+  // HTTP Basic joins the user name and password with a colon (RFC 7617), so the server refuses a user name that
+  // holds one on the connections it checks as HTTP endpoints: the vendors whose URL rejects user info.
+  const basicUsername: string = authPropertyField(BASIC_USERNAME_KEY);
+  if (
+    fields.some((field) => field.rejectsUserInfo) &&
+    values[AUTH_TYPE_FIELD] === AUTH_TYPE_BASIC &&
+    (values[basicUsername] ?? '').includes(':')
+  ) {
+    errors[basicUsername] = BASIC_USERNAME_COLON_ERROR;
   }
 
   // Transport policy mirrored from the backend: credentials must not travel in the clear. The

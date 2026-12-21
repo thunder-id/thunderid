@@ -1665,6 +1665,52 @@ describe('ExecutionExtendedProperties', () => {
     });
   });
 
+  describe('Extension Authentication Executor', () => {
+    const extensionAuthResource = {
+      id: 'extension-authentication-1',
+      data: {
+        action: {executor: {name: ExecutionTypes.ExtensionAuthenticationExecutor}},
+        properties: {connectionId: 'conn-1'},
+      },
+    } as unknown as Resource;
+
+    it('should render the extension authentication panel and hide the inputs editor', () => {
+      render(<ExecutionExtendedProperties resource={extensionAuthResource} onChange={mockOnChange} />);
+
+      expect(screen.getByText('flows:core.executions.extensionAuthentication.description')).toBeInTheDocument();
+      expect(screen.getByText('flows:core.executions.extension.inputKeys.label')).toBeInTheDocument();
+      expect(screen.queryByText('flows:core.executions.inputs.title')).not.toBeInTheDocument();
+    });
+
+    it('should not offer runtime data to send', () => {
+      render(<ExecutionExtendedProperties resource={extensionAuthResource} onChange={mockOnChange} />);
+
+      expect(screen.queryByText('flows:core.executions.extension.runtimeDataKeys.label')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Extension Federation Executor', () => {
+    const extensionFederationResource = {
+      id: 'extension-federation-1',
+      data: {
+        action: {executor: {name: ExecutionTypes.ExtensionFederationExecutor}},
+        properties: {connectionId: 'conn-1'},
+      },
+    } as unknown as Resource;
+
+    it('should render the Identity Provider (Custom) panel with only the connection and the sign-in toggles', () => {
+      render(<ExecutionExtendedProperties resource={extensionFederationResource} onChange={mockOnChange} />);
+
+      expect(screen.getByText('flows:core.executions.extensionFederation.description')).toBeInTheDocument();
+      expect(screen.getByText('flows:core.executions.extension.connection.label')).toBeInTheDocument();
+      expect(screen.queryByText('flows:core.executions.extension.inputKeys.label')).not.toBeInTheDocument();
+      expect(screen.queryByText('flows:core.executions.extension.runtimeDataKeys.label')).not.toBeInTheDocument();
+      expect(screen.queryByText('flows:core.executions.extension.responseKeys.label')).not.toBeInTheDocument();
+      expect(screen.queryByText('flows:core.executions.extension.maxAttempts.label')).not.toBeInTheDocument();
+      expect(screen.queryByText('flows:core.executions.inputs.title')).not.toBeInTheDocument();
+    });
+  });
+
   describe('HTTP Request Executor', () => {
     const httpResource = {
       id: 'http-executor-1',

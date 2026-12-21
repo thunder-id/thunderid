@@ -2,7 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {GithubIcon, GoogleIcon, ResourceAvatar} from '@thunderid/components';
-import {BadgeCheck, Mail, MessageSquare, Send, ServerCog, Webhook} from '@wso2/oxygen-ui-icons-react';
+import {
+  BadgeCheck,
+  Fingerprint,
+  Mail,
+  MessageSquare,
+  Send,
+  ServerCog,
+  UserRoundCheck,
+  Webhook,
+} from '@wso2/oxygen-ui-icons-react';
 import {CONNECTION_CATEGORIES} from '../constants/connection-categories';
 import ConnectionConstants from '../constants/connection-constants';
 import {
@@ -147,7 +156,7 @@ export const CONNECTION_VENDOR_META: ConnectionVendorMeta[] = [
   {
     key: 'http',
     backendType: ConnectionTypes.HTTP,
-    displayName: 'Service endpoint',
+    displayName: 'General service endpoint',
     descriptionKey: 'connections:vendor.http.description',
     logo: <ResourceAvatar transparent variant="rounded" size={AVATAR_SIZE} fallback={<Webhook size={28} />} />,
     categories: ['custom'],
@@ -170,6 +179,34 @@ export const CONNECTION_VENDOR_META: ConnectionVendorMeta[] = [
     generalSettingsCardCopy: 'configuration',
     hasNoAuthentication: true,
     deleteDescriptionKey: 'connections:detail.dangerZone.delete.vcIssuerDescription',
+  },
+  {
+    key: 'authentication-endpoint',
+    backendType: ConnectionTypes.AUTHENTICATION_ENDPOINT,
+    displayName: 'Authentication endpoint (Custom)',
+    descriptionKey: 'connections:vendor.authentication-endpoint.description',
+    logo: <ResourceAvatar transparent variant="rounded" size={AVATAR_SIZE} fallback={<Fingerprint size={28} />} />,
+    categories: ['custom'],
+    presentation: 'custom',
+    supportsAttributeMapping: true,
+    reentersCredentialsOnOriginChange: true,
+    showsUsages: true,
+    generalSettingsCardCopy: 'configuration',
+    deleteDescriptionKey: 'connections:detail.dangerZone.delete.authenticationEndpointDescription',
+  },
+  {
+    key: 'custom-identity-provider',
+    backendType: ConnectionTypes.CUSTOM_IDENTITY_PROVIDER,
+    displayName: 'Identity Provider (Custom)',
+    descriptionKey: 'connections:vendor.custom-identity-provider.description',
+    logo: <ResourceAvatar transparent variant="rounded" size={AVATAR_SIZE} fallback={<UserRoundCheck size={28} />} />,
+    categories: ['custom'],
+    presentation: 'custom',
+    supportsAttributeMapping: true,
+    reentersCredentialsOnOriginChange: true,
+    showsUsages: true,
+    generalSettingsCardCopy: 'configuration',
+    deleteDescriptionKey: 'connections:detail.dangerZone.delete.customIdentityProviderDescription',
   },
 ];
 

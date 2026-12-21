@@ -36,7 +36,7 @@ vi.mock('../../../../../hooks/useResourceFieldError', () => ({
 
 const mockConnections = vi.fn<() => ConnectionsState>();
 const mockUseConnectionInstances = vi.fn((type: string) => {
-  expect(type).toBe('http');
+  expect(['http', 'authentication-endpoint', 'custom-identity-provider']).toContain(type);
   return mockConnections();
 });
 vi.mock('@thunderid/configure-connections', async (importOriginal) => ({
@@ -306,7 +306,7 @@ describe('ExtensionProperties', () => {
     it('names the namespace of this step in the stored fields hint', () => {
       render(<ExtensionProperties resource={createResource()} onChange={mockOnChange} />);
 
-      expect(screen.getByText(/stored under extension\.extension-1\./)).toBeInTheDocument();
+      expect(screen.getByText(/stored with the extension\.extension-1\. prefix\. /)).toBeInTheDocument();
       expect(screen.getByText(/extension\.extension-1\.riskScore/)).toBeInTheDocument();
       expect(
         screen.getByText(
@@ -392,6 +392,176 @@ describe('ExtensionProperties', () => {
     expect(template?.data?.properties).toBeDefined();
     Object.values(template?.data?.properties ?? {}).forEach((value) => {
       expect(Array.isArray(value) && value.length === 0).toBe(false);
+    });
+  });
+});
+
+describe('ExtensionProperties as the extension authentication step', () => {
+  const mockOnChange = vi.fn();
+  const authResource = (properties: Record<string, unknown> = {}): Resource =>
+    ({
+      id: 'ext-auth-1',
+      data: {action: {executor: {name: 'ExtensionAuthenticationExecutor'}}, properties},
+    }) as unknown as Resource;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFieldError.mockReturnValue('');
+    mockConnections.mockReturnValue(loaded([{id: 'auth-1', name: 'Org Login'}]));
+  });
+
+  it('says the authentication step never stores authenticatedUser', () => {
+    render(<ExtensionProperties variant="authentication" resource={authResource()} onChange={mockOnChange} />);
+
+    expect(
+      screen.getByText(
+        /redirectUrl, authenticatedUser and null values is stored\. authenticatedUser signs the user in/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('lists only authentication endpoint connections', () => {
+    render(
+      <ExtensionProperties
+        variant="authentication"
+        resource={authResource({connectionId: 'auth-1'})}
+        onChange={mockOnChange}
+      />,
+    );
+
+    expect(mockUseConnectionInstances).toHaveBeenCalledWith('authentication-endpoint');
+    expect(mockUseConnectionInstances).not.toHaveBeenCalledWith('http');
+    expect(screen.getByText('Org Login')).toBeInTheDocument();
+  });
+
+  it('does not offer runtime data to send, which the server refuses on this step', () => {
+    render(<ExtensionProperties variant="authentication" resource={authResource()} onChange={mockOnChange} />);
+
+    expect(screen.queryByText('Runtime data to send')).not.toBeInTheDocument();
+    expect(screen.getByText('Inputs to send')).toBeInTheDocument();
+  });
+
+  it('offers the two federated sign-in toggles that the extension step does not', () => {
+    const {unmount} = render(
+      <ExtensionProperties variant="authentication" resource={authResource()} onChange={mockOnChange} />,
+    );
+
+    expect(screen.getByText('Allow authentication without local user')).toBeInTheDocument();
+    expect(screen.getByText('Allow registration with existing user')).toBeInTheDocument();
+    unmount();
+
+    render(<ExtensionProperties resource={createResource()} onChange={mockOnChange} />);
+    expect(screen.queryByText('Allow authentication without local user')).not.toBeInTheDocument();
+  });
+
+  it('stores a toggle as a boolean property', async () => {
+    const user = userEvent.setup();
+    render(<ExtensionProperties variant="authentication" resource={authResource()} onChange={mockOnChange} />);
+
+    await user.click(screen.getByRole('checkbox', {name: /allow authentication without local user/i}));
+
+    expect(mockOnChange).toHaveBeenCalledWith(
+      'data.properties.allowAuthenticationWithoutLocalUser',
+      true,
+      expect.anything(),
+    );
+  });
+
+  it('tells the administrator to create an authentication endpoint connection when none exist', () => {
+    mockConnections.mockReturnValue(loaded([]));
+
+    render(<ExtensionProperties variant="authentication" resource={authResource()} onChange={mockOnChange} />);
+
+    expect(screen.getByText(/No authentication endpoint connections exist/)).toBeInTheDocument();
+  });
+
+  it('adds the extension authentication step from the resource panel with only a connection id', () => {
+    const template = (
+      executors as {
+        display?: {showOnResourcePanel?: boolean};
+        data?: {action?: {executor?: {name?: string}}; properties?: object};
+      }[]
+    ).find((entry) => entry.data?.action?.executor?.name === 'ExtensionAuthenticationExecutor');
+
+    expect(template?.display).toMatchObject({label: 'Authentication endpoint (Custom)', showOnResourcePanel: true});
+    expect(template?.data?.properties).toEqual({connectionId: ''});
+  });
+});
+
+describe('ExtensionProperties as the Identity Provider (Custom) step', () => {
+  const mockOnChange = vi.fn();
+  const federationResource = (properties: Record<string, unknown> = {}): Resource =>
+    ({
+      id: 'ext-fed-1',
+      data: {action: {executor: {name: 'ExtensionFederationExecutor'}}, properties},
+    }) as unknown as Resource;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFieldError.mockReturnValue('');
+    mockConnections.mockReturnValue(loaded([{id: 'idp-1', name: 'Partner IdP'}]));
+  });
+
+  it('lists only Identity Provider (Custom) connections', () => {
+    render(
+      <ExtensionProperties
+        variant="federation"
+        resource={federationResource({connectionId: 'idp-1'})}
+        onChange={mockOnChange}
+      />,
+    );
+
+    expect(mockUseConnectionInstances).toHaveBeenCalledWith('custom-identity-provider');
+    expect(mockUseConnectionInstances).not.toHaveBeenCalledWith('http');
+    expect(mockUseConnectionInstances).not.toHaveBeenCalledWith('authentication-endpoint');
+    expect(screen.getByText('Partner IdP')).toBeInTheDocument();
+  });
+
+  it('offers the connection and the two sign-in toggles, and nothing for the call', () => {
+    render(<ExtensionProperties variant="federation" resource={federationResource()} onChange={mockOnChange} />);
+
+    expect(screen.getByText('Allow authentication without local user')).toBeInTheDocument();
+    expect(screen.getByText('Allow registration with existing user')).toBeInTheDocument();
+    expect(screen.queryByText('Inputs to send')).not.toBeInTheDocument();
+    expect(screen.queryByText('Runtime data to send')).not.toBeInTheDocument();
+    expect(screen.queryByText('Stored response fields')).not.toBeInTheDocument();
+    expect(screen.queryByText('Max attempts')).not.toBeInTheDocument();
+  });
+
+  it('stores a toggle as a boolean property', async () => {
+    const user = userEvent.setup();
+    render(<ExtensionProperties variant="federation" resource={federationResource()} onChange={mockOnChange} />);
+
+    await user.click(screen.getByRole('checkbox', {name: /allow registration with existing user/i}));
+
+    expect(mockOnChange).toHaveBeenCalledWith(
+      'data.properties.allowRegistrationWithExistingUser',
+      true,
+      expect.anything(),
+    );
+  });
+
+  it('tells the administrator to create an Identity Provider (Custom) connection when none exist', () => {
+    mockConnections.mockReturnValue(loaded([]));
+
+    render(<ExtensionProperties variant="federation" resource={federationResource()} onChange={mockOnChange} />);
+
+    expect(screen.getByText(/No Identity Provider \(Custom\) connections exist/)).toBeInTheDocument();
+  });
+
+  it('adds the step from the resource panel with a connection id and both toggles off', () => {
+    const template = (
+      executors as {
+        display?: {label?: string; showOnResourcePanel?: boolean};
+        data?: {action?: {executor?: {name?: string}}; properties?: object};
+      }[]
+    ).find((entry) => entry.data?.action?.executor?.name === 'ExtensionFederationExecutor');
+
+    expect(template?.display).toMatchObject({label: 'Identity Provider (Custom)', showOnResourcePanel: true});
+    expect(template?.data?.properties).toEqual({
+      connectionId: '',
+      allowAuthenticationWithoutLocalUser: false,
+      allowRegistrationWithExistingUser: false,
     });
   });
 });

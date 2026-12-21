@@ -20,6 +20,8 @@ export const ConnectionTypes = {
   SMTP: 'email-smtp',
   HTTP: 'http',
   VC_ISSUER: 'vc-issuer',
+  AUTHENTICATION_ENDPOINT: 'authentication-endpoint',
+  CUSTOM_IDENTITY_PROVIDER: 'custom-identity-provider',
 } as const;
 
 export type ConnectionType = (typeof ConnectionTypes)[keyof typeof ConnectionTypes];
@@ -441,6 +443,40 @@ export interface VCIssuerConnectionRequest {
   attributeConfiguration?: AttributeConfiguration;
 }
 
+/**
+ * Request payload for an authentication endpoint connection: an organization's own service that
+ * authenticates the user, with the mapping and account linking of a federated connection.
+ */
+export interface AuthenticationEndpointConnectionRequest {
+  name: string;
+  description?: string;
+  /** Must be https when authentication is set. */
+  url: string;
+  /** 1 to 20000. Omit for the 10000 default. */
+  timeoutMs?: number;
+  /** Omit to send no credentials. A method other than `none` requires an https URL. */
+  authentication?: OutboundAuthConfig;
+  attributeConfiguration?: AttributeConfiguration;
+}
+
+/**
+ * Request payload for an Identity Provider (Custom) connection: an organization's own service that starts a
+ * sign-in at one URL and confirms the result at another. Both URLs share one origin.
+ */
+export interface CustomIdentityProviderConnectionRequest {
+  name: string;
+  description?: string;
+  /** Where the sign-in starts. Must be https when authentication is set. */
+  initiateUrl: string;
+  /** Where the result is confirmed. Must share the origin of the initiate URL. */
+  url: string;
+  /** 1 to 20000. Omit for the 10000 default. */
+  timeoutMs?: number;
+  /** Omit to send no credentials. A method other than `none` requires an https URL. */
+  authentication?: OutboundAuthConfig;
+  attributeConfiguration?: AttributeConfiguration;
+}
+
 export interface HTTPHeader {
   name: string;
   value: string;
@@ -470,7 +506,9 @@ export type ConnectionRequest =
   | AuthZENPDPConnectionRequest
   | SMTPConnectionRequest
   | HTTPConnectionRequest
-  | VCIssuerConnectionRequest;
+  | VCIssuerConnectionRequest
+  | AuthenticationEndpointConnectionRequest
+  | CustomIdentityProviderConnectionRequest;
 
 /**
  * Request payload for creating a connection of any type. Every connection is owned by an organization unit,
@@ -503,6 +541,8 @@ export interface ConnectionResponse extends Partial<OIDCConnectionRequest> {
   senderId?: string;
   /** SMS gateway fields. */
   url?: string;
+  /** Identity Provider (Custom) sign-in start URL. */
+  initiateUrl?: string;
   httpMethod?: string;
   httpHeaders?: string;
   contentType?: string;
@@ -556,7 +596,10 @@ export interface ConnectionVendorMeta {
   supportsAttributeMapping?: boolean;
   /** Whether this connection exposes outbound service authentication settings. */
   supportsAuthentication?: boolean;
-  /** Changing the `url` origin, or an SMTP host or port, requires the stored credentials to be entered again. */
+  /**
+   * Changing the origin of the `url` or `initiateUrl`, or an SMTP host or port, requires the stored
+   * credentials to be entered again.
+   */
   reentersCredentialsOnOriginChange?: boolean;
   /** Whether the detail page lists the resources that use this connection. */
   showsUsages?: boolean;

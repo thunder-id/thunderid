@@ -32,6 +32,8 @@ interface AuthenticationSectionProps {
   methods: OutboundAuthMethod[];
   /** Flat form values, including the namespaced authentication entries. */
   values: Record<string, string>;
+  /** Validation error keys by form field name, as validateConnectionForm returns them. */
+  errors?: Record<string, string>;
   mode: 'create' | 'edit';
   /** Whether the user has chosen to replace the stored secret. */
   secretReplacing: boolean;
@@ -54,6 +56,7 @@ interface AuthenticationSectionProps {
 export default function AuthenticationSection({
   methods,
   values,
+  errors = {},
   mode,
   secretReplacing,
   hasStoredSecret,
@@ -150,6 +153,7 @@ export default function AuthenticationSection({
       return null;
     }
 
+    const error: string | undefined = errors[name];
     return (
       <TextField
         labelPlacement="top"
@@ -158,6 +162,8 @@ export default function AuthenticationSection({
         id={`connection-field-${name}`}
         value={value}
         onChange={(e) => onFieldChange(name, e.target.value)}
+        error={Boolean(error)}
+        helperText={error ? t(error) : undefined}
         fullWidth
       />
     );

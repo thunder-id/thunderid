@@ -89,3 +89,13 @@ export const toOptions = (resources: {id: string; name: string; ouHandle?: strin
     name: (nameCounts.get(name) ?? 0) > 1 && ouHandle ? `${name} (${ouHandle})` : name,
   }));
 };
+
+/**
+ * Returns the node properties without the given property.
+ *
+ * @param properties - The node's properties.
+ * @param property - The property to drop.
+ * @returns A copy of the properties without it.
+ */
+export const omitProperty = (properties: Record<string, unknown>, property: string): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(properties).filter(([key]) => key !== property));

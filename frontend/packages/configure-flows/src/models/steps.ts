@@ -110,6 +110,8 @@ export const ExecutionTypes = {
   OwnerResolver: 'OwnerResolver',
   HTTPRequestExecutor: 'HTTPRequestExecutor',
   ExtensionExecutor: 'ExtensionExecutor',
+  ExtensionAuthenticationExecutor: 'ExtensionAuthenticationExecutor',
+  ExtensionFederationExecutor: 'ExtensionFederationExecutor',
   OUExecutor: 'OUExecutor',
   UserTypeResolver: 'UserTypeResolver',
   AgentTypeResolver: 'AgentTypeResolver',
