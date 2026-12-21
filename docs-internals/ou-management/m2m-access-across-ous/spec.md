@@ -1,7 +1,7 @@
 # Machine-to-Machine Access Across Organization Units Specification
 
 - **Status:** Draft
-- **Version:** 0.10
+- **Version:** 0.12
 - **Related documents:** [Discussion #5461: Machine-to-Machine (M2M) service working across OUs](https://github.com/thunder-id/thunderid/discussions/5461), [Issue #4037: Allow trusted machine clients to obtain an access token scoped to a chosen Organization Unit (without a per-OU application)](https://github.com/thunder-id/thunderid/issues/4037)
 
 ## Summary
@@ -175,11 +175,11 @@ The declaration has one field, `permissions`. Its members are the server's permi
 
 The overlay rules of a unit the server reaches, its owner included, answer `permissions` with `editable: false` and a `value` listing every permission the server defines: its own actions, its resources at every level, and their actions.
 
-- The management API mounts the same six operations under `/resource-servers/{id}`: `sharing-policies`, `sharing-policies/{policyId}`, and `overlay-rules?ouId={id}`. Creating, editing and deleting a policy needs the resource server update permission in the issuing organization unit. Reading one needs the read permission in the owning or the issuing organization unit. A create that reaches every organization unit, or the roots of every other tree, is refused with `RES-1036`; it comes from a resource file or an import.
+- The management API mounts the same six operations under `/resource-servers/{id}`: `sharing-policies`, `sharing-policies/{policyId}`, and `overlay-rules?ouId={id}`. Creating, editing and deleting a policy needs the resource server sharing manage permission in the issuing organization unit: `system:rs:sharing:manage` on a Control Plane, and `org` on a Data Plane. Reading one needs `system:rs:sharing:view`, or `org` on a Data Plane, in the owning or the issuing organization unit. A create that reaches every organization unit, or the roots of every other tree, is refused with `RES-1036`; it comes from a resource file or an import.
 - A resource server file carries its owner's policies under `sharingPolicies`, and they load at startup as read-only. The owner's policy of a declared resource server, or of one a control plane deployed, is refused through the API (`RES-1018`, `RES-1028`); an organization unit it reaches can still reshare it. When resource servers load from files only, every API write is refused.
 - An export writes the policies into the resource server's document, and an import replays them once the resource server, its resources and its actions are written. A refused policy fails the item, and a resource server the import created is removed. The control plane lists `resource_server` among the types whose dropped policies it sends a data plane to remove.
 - Deleting a resource server deletes its policies in the same transaction. A resource server that has sharing policies cannot be moved to another organization unit or project; the update is refused with `RES-1037` until the policies are deleted.
-- The resource server page has the same **Organization Access** tab as the application page, just before Advanced, saved through the page's Save. It is read-only for a read-only resource server, and it offers no `permissions` rule.
+- The resource server page has the same **Organization Access** tab as the application page, just before Advanced, saved through the page's Save. It shows only when the capabilities report `rs` `sharing:view`. It is read-only for a read-only resource server or without `sharing:manage`, and it offers no `permissions` rule.
 
 ### Claims naming the accessing organization unit
 
@@ -300,7 +300,7 @@ A declared policy is visible through `GET` and refused by `PUT` and `DELETE`, be
 
 ### UI
 
-The application page has an **Organization Access** tab, just before Advanced. It shows for every application, whatever its grants, because a policy decides both the organization units a token request can name and the ones whose users can sign in to the application. Changes are kept until the page's Save, and Reset discards them.
+The application page has an **Organization Access** tab, just before Advanced. It shows for every application, whatever its grants, to a caller whose capabilities report `app` `sharing:view`, and it is read-only without `sharing:manage`. The grants do not matter because a policy decides both the organization units a token request can name and the ones whose users can sign in to the application. Changes are kept until the page's Save, and Reset discards them.
 
 **Chosen organization units.** The option named after the owning organization unit means the application has no policy. "Chosen organization units" splits the policy into its two sections: child units of the owner, all of them or selected ones with a reach each, and other trees, picked one by one. Both sections can't be None at once. "Every tree" is shown but can only be set through a resource file or an import.
 
@@ -435,3 +435,5 @@ inboundAuthConfig:
 | 0.8 | 2026-11-26 | Taking an application away from an organization unit revokes its tokens there, a policy delete can be refused with `409` when the sharing changes during the revocation, and Change scope revokes in every unit the deleted policy reached. |
 | 0.9 | 2026-11-26 | Resource servers are shared as a whole through the API, resource files, imports and a control plane deploy, and a shared resource server cannot be moved (`RES-1037`). The resource server page gains the Organization Access tab. The accessing unit's bound on scopes and role permissions (AC6.1, AC6.2, AC6.6) is not enforced yet. A resource server declares a `permissions` field whose default shares every permission, fixed; a rule naming a value or excluded values is refused (`RES-1038`), and the overlay rules list every permission. |
 | 0.10 | 2026-11-27 | A resource server's availability is enforced for tokens: the target resource server must be available in the accessing organization unit (`invalid_target`, also at `/ou/{ouId}/oauth2/authorize`), and its scopes are dropped otherwise. Availability is strict, so AC6.3 now leaves out a resource server no policy names, and the bootstrap shares neither the System nor the Control Plane resource server. The public `ResourceServerProvider` is unchanged: the server's own provider implements an internal `IsResourceServerAvailableInOU`, and a provider without it is not bound. The bound on roles, confined reads and delegated administration moves to the resource server sharing specification. AC6.1, which needs a policy to share part of a resource server, moves to a future specification. |
+| 0.11 | 2026-12-21 | Creating, editing and deleting a resource server sharing policy needs `system:rs:sharing:manage`, and reading one needs `system:rs:sharing:view`, on a Control Plane, in place of the resource server update and read permissions (#6585). A Data Plane needs `org`. |
+| 0.12 | 2026-12-22 | The Organization Access tab of applications and resource servers shows only with `sharing:view`, and is read-only without `sharing:manage`. |

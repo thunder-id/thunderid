@@ -305,6 +305,77 @@ func (ts *UserSharingAPITestSuite) TestSharingPolicyLifecycle() {
 	ts.Equal(http.StatusNoContent, status, "deleting an absent policy succeeds")
 }
 
+func (ts *UserSharingAPITestSuite) TestSharingPoliciesRequireTheSharingPermissions() {
+	const identifier = "https://user-sharing-test.example.com/sharing-permission"
+	rsID, err := testutils.CreateResourceServerWithActions(testutils.ResourceServer{
+		Name: "User Sharing Permission RS", Identifier: identifier, OUID: ts.parentOUID,
+	}, nil)
+	ts.Require().NoError(err)
+	ts.rsIDs = append(ts.rsIDs, rsID)
+	addResource := func(parentID, handle string, actions ...string) string {
+		id, err := testutils.CreateResource(rsID, handle, handle, parentID)
+		ts.Require().NoError(err, "create the %s resource", handle)
+		for _, action := range actions {
+			_, err := testutils.CreateResourceAction(rsID, id, testutils.Action{Name: action, Handle: action})
+			ts.Require().NoError(err, "create the %s action on %s", action, handle)
+		}
+		return id
+	}
+	userResourceID := addResource(addResource("", "org"), "user", "view", "update")
+	addResource(userResourceID, "sharing", "view", "manage")
+
+	// clientWith returns a client whose token carries exactly permission.
+	clientWith := func(permission string) *http.Client {
+		username := "user-sharing-" + strings.ReplaceAll(permission, ":", "-")
+		userID := ts.createUser(ts.parentOUID, username)
+		ts.adminUserIDs = append(ts.adminUserIDs, userID)
+		roleID, err := testutils.CreateRole(testutils.Role{
+			Name: "User Sharing " + permission, OUID: ts.parentOUID,
+			Permissions: []testutils.ResourcePermissions{
+				{ResourceServerID: rsID, Permissions: []string{permission}},
+			},
+			Assignments: []testutils.Assignment{{ID: userID, Type: "user"}},
+		})
+		ts.Require().NoError(err)
+		ts.roleIDs = append(ts.roleIDs, roleID)
+		token, err := ts.signIn.ObtainAccessToken(ts.parentOUID, permission, username, sharingTestPassword,
+			identifier)
+		ts.Require().NoError(err)
+		ts.Require().Equal(permission, token.Scope)
+		return testutils.GetHTTPClientWithToken(token.AccessToken)
+	}
+	viewUsers, updateUsers := clientWith("org:user:view"), clientWith("org:user:update")
+	viewSharing, manageSharing := clientWith("org:user:sharing:view"), clientWith("org:user:sharing:manage")
+
+	path := "/users/" + ts.sharedUserID + "/sharing-policies"
+	body := namedChild(ts.childOUID, "unit")
+	for _, client := range []*http.Client{updateUsers, viewSharing} {
+		status, raw := ts.do(client, http.MethodPost, path, body)
+		ts.expectError(status, raw, http.StatusForbidden, "AUTH-4030")
+	}
+	policy := ts.share(manageSharing, ts.sharedUserID, body)
+	defer ts.do(ts.rootClient, http.MethodDelete, policyPath(ts.sharedUserID, policy.ID), nil)
+
+	for _, readPath := range []string{path, policyPath(ts.sharedUserID, policy.ID)} {
+		status, raw := ts.do(viewUsers, http.MethodGet, readPath, nil)
+		ts.expectError(status, raw, http.StatusForbidden, "AUTH-4030")
+		status, raw = ts.do(viewSharing, http.MethodGet, readPath, nil)
+		ts.Require().Equal(http.StatusOK, status, string(raw))
+		ts.Contains(string(raw), policy.ID)
+	}
+
+	body["version"] = policy.Version
+	status, raw := ts.do(updateUsers, http.MethodPut, policyPath(ts.sharedUserID, policy.ID), body)
+	ts.expectError(status, raw, http.StatusForbidden, "AUTH-4030")
+	status, raw = ts.do(manageSharing, http.MethodPut, policyPath(ts.sharedUserID, policy.ID), body)
+	ts.Require().Equal(http.StatusOK, status, string(raw))
+
+	status, raw = ts.do(updateUsers, http.MethodDelete, policyPath(ts.sharedUserID, policy.ID), nil)
+	ts.expectError(status, raw, http.StatusForbidden, "AUTH-4030")
+	status, raw = ts.do(manageSharing, http.MethodDelete, policyPath(ts.sharedUserID, policy.ID), nil)
+	ts.Require().Equal(http.StatusNoContent, status, string(raw))
+}
+
 func (ts *UserSharingAPITestSuite) TestSharingPolicyRefusals() {
 	path := "/users/" + ts.sharedUserID + "/sharing-policies"
 

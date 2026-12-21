@@ -8,7 +8,7 @@ import {
   ResourceDeployStatus,
 } from '@thunderid/components';
 import {useEmailProviders, useIdentityProviders, useSMSProviders} from '@thunderid/configure-connections';
-import {useOrganizationAccess} from '@thunderid/configure-resource-sharing';
+import {useOrganizationAccess, useSharingAccess} from '@thunderid/configure-resource-sharing';
 import {useProjectScope} from '@thunderid/configure-projects';
 import {isRecordLocked, useCapabilitiesContext} from '@thunderid/contexts';
 import {getErrorMessage} from '@thunderid/utils';
@@ -378,18 +378,20 @@ function FlowBuilder() {
     };
   }, []);
 
-  // Only a flow that is saved, and so has an owner, can be shared.
+  // Only a flow that is saved, and so has an owner, can be shared, and only an admin who may read its sharing
+  // policies sees how it is shared.
+  const flowSharingAccess = useSharingAccess('flow', existingFlowData);
   const sharedFlow = useMemo(
     () =>
-      flowId && existingFlowData?.ouId
+      flowId && existingFlowData?.ouId && flowSharingAccess.canView
         ? {
             id: flowId,
-            isReadOnly: isReadOnlyFlow,
+            isReadOnly: flowSharingAccess.readOnly,
             name: existingFlowData.name,
             ouId: existingFlowData.ouId,
           }
         : undefined,
-    [flowId, isReadOnlyFlow, existingFlowData?.name, existingFlowData?.ouId],
+    [flowId, flowSharingAccess.canView, flowSharingAccess.readOnly, existingFlowData?.name, existingFlowData?.ouId],
   );
 
   // The flow's organization access is held here, not in the Share view, so the flow's own Save saves it too, after the
@@ -505,15 +507,16 @@ function FlowBuilder() {
         return;
       }
 
-      // Only how the flow is shared changed, so there is nothing of the flow itself to save.
-      if (!isDirty && sharingAccess.hasChanges) {
+      // Only how the flow is shared changed, or the admin may change only how it is shared, so there is nothing of
+      // the flow itself to save.
+      if (isReadOnlyFlow || (!isDirty && sharingAccess.hasChanges)) {
         saveSharing();
         return;
       }
 
       handleSave(canvasData);
     },
-    [handleSave, isDirty, saveBlockedReason, saveSharing, sharingAccess.hasChanges, showError],
+    [handleSave, isDirty, isReadOnlyFlow, saveBlockedReason, saveSharing, sharingAccess.hasChanges, showError],
   );
   // Kept the same while the flow is, so the resource panel is not drawn again on every edit.
   const flowStatus = useMemo(
@@ -874,7 +877,8 @@ function FlowBuilder() {
             onWidgetLoad={handleWidgetLoad}
             onStepLoad={handleStepLoad}
             onResourceAdd={handleResourceAdd}
-            onSave={isReadOnlyFlow ? undefined : saveFlow}
+            onSave={isReadOnlyFlow && !sharingAccess.hasChanges ? undefined : saveFlow}
+            isReadOnly={isReadOnlyFlow}
             nodes={displayNodes}
             sourceNodes={nodes}
             sourceEdges={edges}
@@ -895,7 +899,7 @@ function FlowBuilder() {
             onRedo={redo}
             canUndo={canUndo}
             canRedo={canRedo}
-            isDirty={isDirty || sharingAccess.hasChanges}
+            isDirty={(isDirty && !isReadOnlyFlow) || sharingAccess.hasChanges}
             sharing={sharedFlow}
             sharingAccess={sharingAccess}
             saveBlockedReason={saveBlockedReason}

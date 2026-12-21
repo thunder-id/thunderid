@@ -8,6 +8,12 @@ import "github.com/thunder-id/thunderid/internal/system/security"
 // viewAction is the catalog action every other action of a resource builds on.
 const viewAction = "view"
 
+// The actions of a shareable resource's sharing child resource, reported on the resource itself.
+const (
+	sharingViewAction   = "sharing:view"
+	sharingManageAction = "sharing:manage"
+)
+
 // The catalog resources that no system action covers, answered from the API routes in requiredRoutes.
 const (
 	resourceImport          security.ResourceType = "import"
@@ -24,7 +30,9 @@ const (
 // resource's read. The rest are what its Console page can't work without: a create wizard that places
 // the record in an organization unit lists them, and the application wizard lists flows and
 // connections to offer sign-in options and creates a sign-in flow. Every action other than view also
-// needs what the resource's view needs, since the Console reaches it from the resource's pages.
+// needs what the resource's view needs, since the Console reaches it from the resource's pages. The
+// Console reads a resource's sharing policies before it changes one, and lists organization units to
+// pick the ones a policy reaches.
 var requiredActions = map[security.ResourceType]map[string][]security.Action{
 	security.ResourceTypeOU: {
 		"view":   {security.ActionReadOU},
@@ -33,10 +41,13 @@ var requiredActions = map[security.ResourceType]map[string][]security.Action{
 		"delete": {security.ActionDeleteOU},
 	},
 	security.ResourceTypeUser: {
-		"view":   {security.ActionReadUser, security.ActionReadUserType},
-		"create": {security.ActionCreateUser, security.ActionReadOU},
-		"update": {security.ActionUpdateUser},
-		"delete": {security.ActionDeleteUser},
+		"view":            {security.ActionReadUser, security.ActionReadUserType},
+		"create":          {security.ActionCreateUser, security.ActionReadOU},
+		"update":          {security.ActionUpdateUser},
+		"delete":          {security.ActionDeleteUser},
+		sharingViewAction: {security.ActionReadUserSharing, security.ActionReadOU},
+		sharingManageAction: {security.ActionManageUserSharing, security.ActionReadUserSharing,
+			security.ActionReadOU},
 	},
 	security.ResourceTypeGroup: {
 		"view":   {security.ActionReadGroup},
@@ -74,32 +85,47 @@ var requiredActions = map[security.ResourceType]map[string][]security.Action{
 			security.ActionCreateApplication, security.ActionReadOU, security.ActionReadFlow,
 			security.ActionCreateFlow, security.ActionReadConnection,
 		},
-		"update": {security.ActionUpdateApplication},
-		"delete": {security.ActionDeleteApplication},
+		"update":          {security.ActionUpdateApplication},
+		"delete":          {security.ActionDeleteApplication},
+		sharingViewAction: {security.ActionReadApplicationSharing, security.ActionReadOU},
+		sharingManageAction: {security.ActionManageApplicationSharing, security.ActionReadApplicationSharing,
+			security.ActionReadOU},
 	},
 	security.ResourceTypeRole: {
-		"view":   {security.ActionReadRole},
-		"create": {security.ActionCreateRole, security.ActionReadOU},
-		"update": {security.ActionUpdateRole},
-		"delete": {security.ActionDeleteRole},
+		"view":            {security.ActionReadRole},
+		"create":          {security.ActionCreateRole, security.ActionReadOU},
+		"update":          {security.ActionUpdateRole},
+		"delete":          {security.ActionDeleteRole},
+		sharingViewAction: {security.ActionReadRoleSharing, security.ActionReadOU},
+		sharingManageAction: {security.ActionManageRoleSharing, security.ActionReadRoleSharing,
+			security.ActionReadOU},
 	},
 	security.ResourceTypeResourceServer: {
-		"view":   {security.ActionReadResourceServer},
-		"create": {security.ActionCreateResourceServer, security.ActionReadOU},
-		"update": {security.ActionUpdateResourceServer},
-		"delete": {security.ActionDeleteResourceServer},
+		"view":            {security.ActionReadResourceServer},
+		"create":          {security.ActionCreateResourceServer, security.ActionReadOU},
+		"update":          {security.ActionUpdateResourceServer},
+		"delete":          {security.ActionDeleteResourceServer},
+		sharingViewAction: {security.ActionReadResourceServerSharing, security.ActionReadOU},
+		sharingManageAction: {security.ActionManageResourceServerSharing, security.ActionReadResourceServerSharing,
+			security.ActionReadOU},
 	},
 	security.ResourceTypeConnection: {
-		"view":   {security.ActionReadConnection},
-		"create": {security.ActionCreateConnection, security.ActionReadOU},
-		"update": {security.ActionUpdateConnection},
-		"delete": {security.ActionDeleteConnection},
+		"view":            {security.ActionReadConnection},
+		"create":          {security.ActionCreateConnection, security.ActionReadOU},
+		"update":          {security.ActionUpdateConnection},
+		"delete":          {security.ActionDeleteConnection},
+		sharingViewAction: {security.ActionReadConnectionSharing, security.ActionReadOU},
+		sharingManageAction: {security.ActionManageConnectionSharing, security.ActionReadConnectionSharing,
+			security.ActionReadOU},
 	},
 	security.ResourceTypeFlow: {
-		"view":   {security.ActionReadFlow},
-		"create": {security.ActionCreateFlow, security.ActionReadOU},
-		"update": {security.ActionUpdateFlow},
-		"delete": {security.ActionDeleteFlow},
+		"view":            {security.ActionReadFlow},
+		"create":          {security.ActionCreateFlow, security.ActionReadOU},
+		"update":          {security.ActionUpdateFlow},
+		"delete":          {security.ActionDeleteFlow},
+		sharingViewAction: {security.ActionReadFlowSharing, security.ActionReadOU},
+		sharingManageAction: {security.ActionManageFlowSharing, security.ActionReadFlowSharing,
+			security.ActionReadOU},
 	},
 	security.ResourceTypeVerifiableCredential: {
 		"view":   {security.ActionReadVC},

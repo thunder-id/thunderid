@@ -3228,7 +3228,8 @@ func (as *applicationService) createSharingPolicy(
 	if initiatingOUID == "" {
 		initiatingOUID = owningOUID
 	}
-	if svcErr := as.checkApplicationAccess(ctx, security.ActionUpdateApplication, initiatingOUID); svcErr != nil {
+	svcErr = as.checkApplicationAccess(ctx, security.ActionManageApplicationSharing, initiatingOUID)
+	if svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
 	// Applications that load from resource files only have all their sharing declared there.
@@ -3256,7 +3257,7 @@ func (as *applicationService) GetSharingPolicy(
 	if svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
-	if svcErr := sysauthz.CheckActionInAnyOU(ctx, as.authzService, as.logger, security.ActionReadApplication,
+	if svcErr := sysauthz.CheckActionInAnyOU(ctx, as.authzService, as.logger, security.ActionReadApplicationSharing,
 		security.ResourceTypeApplication, owningOUID, policy.InitiatingOUID); svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
@@ -3264,8 +3265,8 @@ func (as *applicationService) GetSharingPolicy(
 }
 
 // ListSharingPolicies returns one page of the application's sharing policies. A caller who may read
-// applications in the owning organization unit sees them all; any other caller sees the ones its own
-// organization units made.
+// application sharing policies in the owning organization unit sees them all; any other caller sees the
+// ones its own organization units made.
 func (as *applicationService) ListSharingPolicies(
 	ctx context.Context, appID string, limit, offset int,
 ) (sharing.PolicyList, *tidcommon.ServiceError) {
@@ -3275,7 +3276,7 @@ func (as *applicationService) ListSharingPolicies(
 	}
 	return sharing.ListReadablePolicies(ctx, as.sharingService, ApplicationSharingType, appID, owningOUID, limit,
 		offset, func(ouID string) *tidcommon.ServiceError {
-			return as.checkApplicationAccess(ctx, security.ActionReadApplication, ouID)
+			return as.checkApplicationAccess(ctx, security.ActionReadApplicationSharing, ouID)
 		}, translateSharingError)
 }
 
@@ -3298,7 +3299,7 @@ func (as *applicationService) updateSharingPolicy(
 	if svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
-	if svcErr := as.checkApplicationAccess(ctx, security.ActionUpdateApplication,
+	if svcErr := as.checkApplicationAccess(ctx, security.ActionManageApplicationSharing,
 		policy.InitiatingOUID); svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
@@ -3341,7 +3342,7 @@ func (as *applicationService) deleteSharingPolicy(
 		}
 		return svcErr
 	}
-	if svcErr := as.checkApplicationAccess(ctx, security.ActionUpdateApplication,
+	if svcErr := as.checkApplicationAccess(ctx, security.ActionManageApplicationSharing,
 		policy.InitiatingOUID); svcErr != nil {
 		return svcErr
 	}

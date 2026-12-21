@@ -54,6 +54,8 @@ func (s *DataPlanePermissionsTestSuite) TestOrgChildrenForOUConfinedResources() 
 	s.Equal("org:agent:view", p.AgentView)
 	s.Equal("org:usertype:delete", p.UserTypeDelete)
 	s.Equal("org:agenttype:delete", p.AgentTypeDelete)
+	s.Equal("org:user:sharing:view", p.UserSharingView)
+	s.Equal("org:user:sharing:manage", p.UserSharingManage)
 }
 
 func (s *DataPlanePermissionsTestSuite) TestOtherOUOwnedResourcesRequireOrgRoot() {
@@ -67,6 +69,11 @@ func (s *DataPlanePermissionsTestSuite) TestOtherOUOwnedResourcesRequireOrgRoot(
 		p.NotificationTemplate, p.NotificationTemplateView, p.NotificationTemplateCreate,
 		p.NotificationTemplateUpdate, p.NotificationTemplateDelete,
 		p.VCView, p.VCCreate, p.VCUpdate, p.VCDelete,
+		p.AppSharingView, p.AppSharingManage,
+		p.RoleSharingView, p.RoleSharingManage,
+		p.ResourceServerSharingView, p.ResourceServerSharingManage,
+		p.ConnectionSharingView, p.ConnectionSharingManage,
+		p.FlowSharingView, p.FlowSharingManage,
 	} {
 		s.Equal("org", perm)
 	}
@@ -161,6 +168,7 @@ func (s *DataPlanePermissionsTestSuite) TestCatalogIsTheOrgTree() {
 		"org",
 		"org:ou", "org:ou:view", "org:ou:create", "org:ou:update", "org:ou:delete",
 		"org:user", "org:user:view", "org:user:create", "org:user:update", "org:user:delete",
+		"org:user:sharing", "org:user:sharing:view", "org:user:sharing:manage",
 		"org:group", "org:group:view", "org:group:create", "org:group:update", "org:group:delete",
 		"org:agent", "org:agent:view", "org:agent:create", "org:agent:update", "org:agent:delete",
 		"org:usertype", "org:usertype:view", "org:usertype:create", "org:usertype:update",
@@ -183,6 +191,12 @@ func (s *DataPlanePermissionsTestSuite) TestRouteTable() {
 		{http.MethodGet, "/users", "org:user:view"},
 		{http.MethodPost, "/organization-units", "org:ou:create"},
 		{http.MethodGet, "/users/user-1/ous", "system"},
+		{http.MethodGet, "/users/user-1/sharing-policies", "org:user:sharing:view"},
+		{http.MethodPost, "/users/user-1/sharing-policies", "org:user:sharing:manage"},
+		{http.MethodPut, "/users/user-1/sharing-policies/p-1", "org:user:sharing:manage"},
+		{http.MethodDelete, "/users/user-1/sharing-policies/p-1", "org:user:sharing:manage"},
+		{http.MethodGet, "/users/user-1/overlay-rules", "org:user:view"},
+		{http.MethodPost, "/applications/app-1/sharing-policies", "org"},
 		{http.MethodPost, "/applications", "org"},
 		{http.MethodPut, "/roles/role-1", "org"},
 		{http.MethodGet, "/design/themes", "org"},

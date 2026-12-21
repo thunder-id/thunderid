@@ -27,7 +27,10 @@ tags:
   - name: Connection Metadata
     description: Describe the configurable options of each connection vendor.
   - name: Connection Sharing
-    description: Record which organization units may use a connection, and resolve what one organization unit may do with it.
+    description: |
+      Record which organization units may use a connection, and resolve what one organization unit may do with it.
+
+      Reading sharing policies needs `system:connection:sharing:view` on a Control Plane, and creating, replacing or deleting one needs `system:connection:sharing:manage`. A Data Plane needs `org` for both.
 security:
   - OAuth2: [system]
 

@@ -8,7 +8,11 @@ import {
   SettingsCard,
   UnsavedChangesBar,
 } from '@thunderid/components';
-import {OrganizationAccessSettings, useOrganizationAccess} from '@thunderid/configure-resource-sharing';
+import {
+  OrganizationAccessSettings,
+  useOrganizationAccess,
+  useSharingAccess,
+} from '@thunderid/configure-resource-sharing';
 import {useProjectScope} from '@thunderid/configure-projects';
 import {useCapabilitiesContext, useHiddenResources, useRecordAccess, useToast} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
@@ -121,10 +125,11 @@ function ResourceServerEdit({resourceServerId}: {resourceServerId: string | unde
   const [activeTab, setActiveTab] = useState(initialTab);
   // The sharing policies load once the Organization Access tab is first opened, then stay loaded for the visit.
   const [accessTabOpened, setAccessTabOpened] = useState(false);
+  const sharingAccess = useSharingAccess('rs', resourceServer);
   // Held here rather than in its tab, because inactive tabs unmount and the draft must survive them.
   const organizationAccess = useOrganizationAccess({
     resourcePath: `resource-servers/${resourceServerId}`,
-    enabled: Boolean(resourceServerId) && accessTabOpened,
+    enabled: Boolean(resourceServerId) && accessTabOpened && sharingAccess.canView,
     wordingNamespace: 'resourceServers',
     // Unsharing a resource server revokes the tokens issued for it in the units that lose it.
     revokesOnUnshare: true,
@@ -164,10 +169,11 @@ function ResourceServerEdit({resourceServerId}: {resourceServerId: string | unde
       authorizationEngine: resourceServer?.authorizationEngine?.type ?? AuthorizationEngines.RBAC,
       pdpConnectionId: resourceServer?.authorizationEngine?.properties?.pdpConnectionId,
     };
-    return Object.entries(editedFields).some(
-      ([key, value]) => !isEqualIgnoringEmpty(norm(value), norm(originalOf[key])),
+    return (
+      !isReadOnly &&
+      Object.entries(editedFields).some(([key, value]) => !isEqualIgnoringEmpty(norm(value), norm(originalOf[key])))
     );
-  }, [editedFields, resourceServer]);
+  }, [editedFields, isReadOnly, resourceServer]);
   const hasChanges = hasFieldChanges || organizationAccess.hasChanges;
 
   // An MCP identifier must be an http or https URL. Like the backend, only check a value the user changed,
@@ -485,16 +491,20 @@ function ResourceServerEdit({resourceServerId}: {resourceServerId: string | unde
           aria-controls="resource-server-tabpanel-0"
           sx={{textTransform: 'none'}}
         />
-        <Tab
-          label={t('resourceServers:edit.tab.organizationAccess', 'Organization Access')}
-          id="resource-server-tab-1"
-          aria-controls="resource-server-tabpanel-1"
-          sx={{textTransform: 'none'}}
-        />
+        {sharingAccess.canView && (
+          <Tab
+            label={t('resourceServers:edit.tab.organizationAccess', 'Organization Access')}
+            id="resource-server-tab-1"
+            aria-controls="resource-server-tabpanel-1"
+            value={TAB_ORGANIZATION_ACCESS}
+            sx={{textTransform: 'none'}}
+          />
+        )}
         <Tab
           label={t('resourceServers:edit.tab.advanced', 'Advanced')}
           id="resource-server-tab-2"
           aria-controls="resource-server-tabpanel-2"
+          value={TAB_ADVANCED}
           sx={{textTransform: 'none'}}
         />
       </Tabs>
@@ -510,15 +520,17 @@ function ResourceServerEdit({resourceServerId}: {resourceServerId: string | unde
         </Box>
       </TabPanel>
 
-      <TabPanel value={activeTab} index={TAB_ORGANIZATION_ACCESS}>
-        <OrganizationAccessSettings
-          access={organizationAccess}
-          ownerOuId={resourceServer.ouId}
-          resourceName={resourceServer.name}
-          readOnly={isReadOnly || isSubmitting}
-          errorNamespace="resourceServers"
-        />
-      </TabPanel>
+      {sharingAccess.canView && (
+        <TabPanel value={activeTab} index={TAB_ORGANIZATION_ACCESS}>
+          <OrganizationAccessSettings
+            access={organizationAccess}
+            ownerOuId={resourceServer.ouId}
+            resourceName={resourceServer.name}
+            readOnly={sharingAccess.readOnly || isSubmitting}
+            errorNamespace="resourceServers"
+          />
+        </TabPanel>
+      )}
 
       <TabPanel value={activeTab} index={TAB_ADVANCED}>
         <AdvancedTab
@@ -593,7 +605,7 @@ function ResourceServerEdit({resourceServerId}: {resourceServerId: string | unde
           savingLabel={t('common:saving', 'Saving…')}
           isSaving={isSubmitting || updateRs.isPending || organizationAccess.isSaving}
           resetDisabled={isSubmitting || updateRs.isPending || organizationAccess.isSaving}
-          saveDisabled={isReadOnly || isIdentifierInvalid}
+          saveDisabled={isIdentifierInvalid}
           error={
             (updateRs.error
               ? getErrorMessage(updateRs.error, tForErrors, 'edit.saveError', 'Failed to save changes.')

@@ -239,6 +239,8 @@ Create a sharing policy in one of three places:
 - **Management API**, through the [Resource Server Sharing API](../apis.mdx#tag/resource-server-sharing).
 - **Console**, on the resource server's **Organization Access** tab.
 
+Reading the sharing policies of a resource server requires `system:rs:sharing:view` on the Control Plane, and changing them requires `system:rs:sharing:manage`. On the Data Plane, both require `org`. See [Permission Requirements](./users/manage-roles.mdx#permission-requirements).
+
 To share a resource server from the Console:
 
 1. Open the resource server from the **Resource servers** list.

@@ -102,8 +102,8 @@ func TestSharingAuditTestSuite(t *testing.T) {
 	suite.Run(t, new(SharingAuditTestSuite))
 }
 
-// SetupTest wires an HTTP connection owned by ou-owner, and a caller who may change connections of
-// ou-owner only.
+// SetupTest wires an HTTP connection owned by ou-owner, and a caller who may change sharing
+// policies of connections in ou-owner only.
 func (s *SharingAuditTestSuite) SetupTest() {
 	initConfigWithTestCryptoKey(s.T())
 	s.mockHTTP = httpconnectionmock.NewHTTPConnectionServiceInterfaceMock(s.T())

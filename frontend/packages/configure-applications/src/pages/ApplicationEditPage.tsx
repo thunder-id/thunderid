@@ -12,7 +12,7 @@ import {
   UnsavedChangesBar,
 } from '@thunderid/components';
 import {FlowType, useGetFlows} from '@thunderid/configure-flows';
-import {useOrganizationAccess} from '@thunderid/configure-resource-sharing';
+import {useOrganizationAccess, useSharingAccess} from '@thunderid/configure-resource-sharing';
 import {useProjectScope} from '@thunderid/configure-projects';
 import {useConfig, useHiddenResources, useRecordAccess} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
@@ -159,9 +159,10 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
     void refetch();
   }, [refetch]);
   // Held here rather than in its tab, because inactive tabs unmount and the draft must survive them.
+  const sharingAccess = useSharingAccess('app', application);
   const organizationAccess = useOrganizationAccess({
     resourcePath: `applications/${applicationId}`,
-    enabled: Boolean(applicationId),
+    enabled: Boolean(applicationId) && sharingAccess.canView,
     // The tab's sentences say what access means for an application: `applications:organizationAccess.*`.
     wordingNamespace: 'applications',
     // Unsharing an application revokes its tokens in the units that lose it.
@@ -287,12 +288,14 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
     [handleFieldChange],
   );
 
+  // The token settings form stages its values even when read-only, so a refetched application can differ from them.
   const hasApplicationChanges = useMemo(
     () =>
+      !isReadOnly &&
       Object.entries(editedApp).some(
         ([key, value]) => !isEqualIgnoringEmpty(value, application?.[key as keyof Application]),
       ),
-    [editedApp, application],
+    [editedApp, isReadOnly, application],
   );
   const hasChanges = hasApplicationChanges || organizationAccess.hasChanges;
 
@@ -473,8 +476,21 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
   }
   oauth2Issues.forEach((issue) => validationIssues.push(t(...OAUTH2_ISSUE_MESSAGES[issue])));
 
+  // A read-only application is never sent, so its own issues don't hold back saving how it is shared.
+  const isApplicationInvalid =
+    !isReadOnly &&
+    (hasValidationErrors ||
+      mcpAccessInvalid ||
+      customizationSettingsInvalid ||
+      advancedSettingsInvalid ||
+      accessSettingsInvalid ||
+      credentialsSettingsInvalid ||
+      validationIssues.length > 0);
+
   const unsavedChangesMessage =
-    validationIssues.length > 0 ? validationIssues.join(' ') : t('applications:edit.page.unsavedChanges');
+    !isReadOnly && validationIssues.length > 0
+      ? validationIssues.join(' ')
+      : t('applications:edit.page.unsavedChanges');
 
   const baseMcpTabs: TabConfig[] = isMcpClient
     ? (
@@ -566,10 +582,11 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
             panel: (
               <EditOrganizationAccessSettings
                 application={application}
-                readOnly={isReadOnly}
+                readOnly={sharingAccess.readOnly}
                 access={organizationAccess}
               />
             ),
+            hidden: !sharingAccess.canView,
           },
           {
             key: 'advanced',
@@ -741,17 +758,21 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
               },
             ]
           : []),
-        {
-          key: 'organizationAccess',
-          label: t('applications:edit.page.tabs.organizationAccess', 'Organization Access'),
-          panel: (
-            <EditOrganizationAccessSettings
-              application={application}
-              readOnly={isReadOnly}
-              access={organizationAccess}
-            />
-          ),
-        },
+        ...(sharingAccess.canView
+          ? [
+              {
+                key: 'organizationAccess',
+                label: t('applications:edit.page.tabs.organizationAccess', 'Organization Access'),
+                panel: (
+                  <EditOrganizationAccessSettings
+                    application={application}
+                    readOnly={sharingAccess.readOnly}
+                    access={organizationAccess}
+                  />
+                ),
+              },
+            ]
+          : []),
         {
           key: 'advanced',
           label: t('applications:edit.page.tabs.advanced'),
@@ -989,20 +1010,7 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
           savingLabel={t('applications:edit.page.saving')}
           isSaving={isSubmitting || updateApplication.isPending || organizationAccess.isSaving}
           resetDisabled={isSubmitting || updateApplication.isPending || organizationAccess.isSaving}
-          saveDisabled={
-            hasValidationErrors ||
-            mcpAccessInvalid ||
-            customizationSettingsInvalid ||
-            advancedSettingsInvalid ||
-            accessSettingsInvalid ||
-            credentialsSettingsInvalid ||
-            isMissingRedirectUri ||
-            isMissingDeviceGrantFlow ||
-            isInvalidBackchannelLogoutUri ||
-            isMissingCertificate ||
-            oauth2Issues.length > 0 ||
-            isReadOnly
-          }
+          saveDisabled={isApplicationInvalid}
           error={
             (updateApplication.error
               ? getApplicationErrorMessage(

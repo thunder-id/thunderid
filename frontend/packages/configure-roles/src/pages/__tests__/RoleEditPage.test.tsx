@@ -657,6 +657,86 @@ describe('RoleEditPage', () => {
       );
     });
 
+    it('hides the tab from an admin who may not read sharing policies, keeping Advanced reachable', async () => {
+      const user = userEvent.setup();
+      render(
+        <CapabilitiesProvider
+          capabilities={{can: (_resource: string, action = 'view') => !action.startsWith('sharing:'), isLoading: false}}
+        >
+          <RoleEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      expect(screen.queryByRole('tab', {name: 'Organization Access'})).not.toBeInTheDocument();
+      await user.click(screen.getByRole('tab', {name: 'Advanced'}));
+      expect(screen.getByRole('tab', {name: 'Advanced'})).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('shows the access read-only to an admin who may update the role but not change its sharing', async () => {
+      const user = userEvent.setup();
+      render(
+        <CapabilitiesProvider
+          capabilities={{
+            can: (_resource: string, action = 'view') => !action.startsWith('sharing:') || action === 'sharing:view',
+            isLoading: false,
+          }}
+        >
+          <RoleEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      await user.click(screen.getByRole('tab', {name: 'Organization Access'}));
+
+      expect(vi.mocked(EditOrganizationAccessSettings).mock.calls.at(-1)?.[0]).toEqual(
+        expect.objectContaining({readOnly: true}),
+      );
+    });
+
+    const sharingOnly = {
+      can: (_resource: string, action = 'view') => action === 'view' || action.startsWith('sharing:'),
+      isLoading: false,
+    };
+
+    it('lets an admin who may only change the sharing save it', async () => {
+      const user = userEvent.setup();
+      mockOrganizationAccess.hasChanges = true;
+      render(
+        <CapabilitiesProvider capabilities={sharingOnly}>
+          <RoleEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      await user.click(screen.getByRole('tab', {name: 'Organization Access'}));
+      expect(vi.mocked(EditOrganizationAccessSettings).mock.calls.at(-1)?.[0]).toEqual(
+        expect.objectContaining({readOnly: false}),
+      );
+      await user.click(screen.getByRole('button', {name: 'Save changes'}));
+
+      await waitFor(() => expect(mockOrganizationAccess.save).toHaveBeenCalled());
+    });
+
+    it('saves the access without the role when a read-only section staged a change', async () => {
+      const user = userEvent.setup();
+      const mutateAsync = vi.fn();
+      vi.mocked(useUpdateRole).mockReturnValue({
+        ...vi.mocked(useUpdateRole)(),
+        mutateAsync,
+      } as unknown as ReturnType<typeof useUpdateRole>);
+      mockOrganizationAccess.hasChanges = true;
+      render(
+        <CapabilitiesProvider capabilities={sharingOnly}>
+          <RoleEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      await user.click(screen.getByRole('tab', {name: 'Permissions'}));
+      fireEvent.click(screen.getByTestId('permissions-change'));
+      await user.click(screen.getByRole('button', {name: 'Save changes'}));
+
+      await waitFor(() => expect(mockOrganizationAccess.save).toHaveBeenCalled());
+      expect(mutateAsync).not.toHaveBeenCalled();
+    });
+
     it('saves only the access when only the access changed', async () => {
       const user = userEvent.setup();
       const mutateAsync = vi.fn();

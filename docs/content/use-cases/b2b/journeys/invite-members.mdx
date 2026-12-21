@@ -53,6 +53,10 @@ sequenceDiagram
 
 On acceptance, the flow assigns the roles as the caller that started the invitation, so it assigns only roles that caller may still grant. Declining writes nothing. See [Invitations and User Onboarding](../../../guides/flows/advanced-configurations.mdx#invitations-and-user-onboarding) for each step.
 
+The share is written to the sharing policy of the OU that owns the account, here Wayfinder Enterprise, which gains Northstar Labs as a child unit. The **Validate Share** step checks that the caller may create users in the target organization, and the **Share** step then writes the policy on the server's own authority. Neither step checks the user sharing permissions that `POST /users/<user-id>/sharing-policies` requires.
+
+The template's **Validate Permission** step is what limits who can invite. It refuses a caller who holds neither `system` nor `org`. Keep that step, or an equivalent check, in a custom invitation flow. See [Permissions for Administration Flows](../../../guides/users/manage-roles.mdx#permissions-for-administration-flows).
+
 ## Build the Invitation Flow
 
 <Stepper stepNode="h3" as="h3">
@@ -77,7 +81,7 @@ An invitation runs for the organization in the caller's token, and that organiza
 
 ## Start an Invitation
 
-Start the flow by its ID on `POST /flow/execute` on the Data Plane. It cannot be started by flow type. The caller's access token must carry the root `system` permission and name an organization in its `ouId` claim, and the invitation acts for that organization. An `ouId` sent as an input does not change it.
+Start the flow by its ID on `POST /flow/execute` on the Data Plane. It cannot be started by flow type. The caller's access token must carry the `system` or `org` permission and name an organization in its `ouId` claim, and the invitation acts for that organization. An `ouId` sent as an input does not change it.
 
 ### Start It From Your Backend
 
@@ -136,7 +140,12 @@ The SDK's `InviteUser` component starts a `USER_ONBOARDING` flow, the flow an ad
 
 To give a person access to an organization without an email or an acceptance step, share their account. In the Console, open the user and select the **Affiliations** tab, or call `POST /users/<user-id>/sharing-policies`. The target organization must sit beneath the OU that owns the account, here Wayfinder Enterprise.
 
-A share can also **mandate roles**: it assigns the person the roles you list in the organization the share names, and that organization cannot remove them. Mandating roles needs `org:user:update`, `org:user`, or `system` on the Data Plane, or `system:user:update` or `system:user` on the Control Plane, not the permission to manage roles, but the caller must also hold every permission each mandated role grants, or the call fails with `403` and `SAZ-4030`. `$TOKEN` is an access token that holds `org:user` in Wayfinder Enterprise, the OU that owns the account:
+A share can also **mandate roles**: it assigns the person the roles you list in the organization the share names, and that organization cannot remove them. Mandating roles needs the permission to manage the user's sharing policies, not the permission to manage roles:
+
+- On the Data Plane, `org:user:sharing:manage`, `org:user`, `org`, or `system`.
+- On the Control Plane, `system:user:sharing:manage`, `system:user`, or `system`.
+
+The caller must also hold every permission each mandated role grants, or the call fails with `403` and `SAZ-4030`. `$TOKEN` is an access token that holds `org:user` in Wayfinder Enterprise, the OU that owns the account:
 
 ```bash
 curl -X POST https://localhost:8090/users/<user-id>/sharing-policies \

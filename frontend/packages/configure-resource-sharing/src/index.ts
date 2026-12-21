@@ -32,6 +32,8 @@ export {default as ResourceSharingQueryKeys} from './constants/resource-sharing-
 // Hooks
 export {default as useOrganizationAccess} from './hooks/useOrganizationAccess';
 export type {OrganizationAccessState, UseOrganizationAccessOptions} from './hooks/useOrganizationAccess';
+export {default as useSharingAccess} from './hooks/useSharingAccess';
+export type {SharingAccess} from './hooks/useSharingAccess';
 
 // Models
 export type {MandatableRole, MandatableRoles} from './models/mandatable-role';

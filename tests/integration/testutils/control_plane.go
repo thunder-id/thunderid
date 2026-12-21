@@ -69,8 +69,19 @@ const (
 
 // ControlPlaneChildScopes are the child permissions of system the trusted issuer signs a management token for,
 // each in the environment variable ControlPlaneScopedTokenEnv names.
-var ControlPlaneChildScopes = []string{"system:user", "system:app", "system:role", "system:flow", "system:connection",
-	"system:flow:update"}
+var ControlPlaneChildScopes = controlPlaneChildScopes()
+
+// controlPlaneChildScopes lists, for each resource that can be shared, its own permission and the ones that view,
+// update and share it.
+func controlPlaneChildScopes() []string {
+	var scopes []string
+	for _, resource := range []string{"user", "app", "role", "rs", "connection", "flow"} {
+		for _, action := range []string{"", ":view", ":update", ":sharing:view", ":sharing:manage"} {
+			scopes = append(scopes, "system:"+resource+action)
+		}
+	}
+	return scopes
+}
 
 // ControlPlaneScopedTokenEnv returns the environment variable that carries the trusted issuer's management token
 // with exactly scope.

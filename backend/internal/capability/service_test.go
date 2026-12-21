@@ -51,8 +51,10 @@ func (s *ServiceTestSuite) TestReportsWhatTheBoundaryAllows() {
 
 	s.Require().Nil(svcErr)
 	s.Equal(capabilityScope{Type: sysauthz.BoundaryTypeOU, OUID: "ou-1"}, resp.Scope)
-	s.Equal(map[string]bool{"view": true, "create": false, "update": true, "delete": false},
-		resp.Resources[security.ResourceTypeApplication])
+	s.Equal(map[string]bool{
+		"view": true, "create": false, "update": true, "delete": false,
+		"sharing:view": false, "sharing:manage": false,
+	}, resp.Resources[security.ResourceTypeApplication])
 	s.True(resp.Resources[security.ResourceTypeProject]["view"])
 	s.Equal(map[string]bool{"view": false, "update": false}, resp.Resources[security.ResourceTypeServerConfig])
 	s.Equal(map[string]bool{"create": false, "delete": false}, resp.Resources[resourceImport])
@@ -94,6 +96,50 @@ func (s *ServiceTestSuite) TestAnActionNeedsWhatItsResourceViewNeeds() {
 	s.Require().Nil(svcErr)
 	s.False(resp.Resources[security.ResourceTypeUser]["update"], "user types can't be read")
 	s.False(resp.Resources[security.ResourceTypeGroup]["create"], "groups can't be read")
+}
+
+func (s *ServiceTestSuite) TestSharingActions() {
+	for _, tc := range []struct {
+		name         string
+		resource     security.ResourceType
+		allowed      []security.Action
+		view, manage bool
+	}{
+		{"updating the resource reaches neither", security.ResourceTypeApplication,
+			[]security.Action{security.ActionReadApplication, security.ActionUpdateApplication,
+				security.ActionReadOU}, false, false},
+		{"view needs only its own action beside the reads", security.ResourceTypeFlow,
+			[]security.Action{security.ActionReadFlow, security.ActionReadOU, security.ActionReadFlowSharing},
+			true, false},
+		{"manage needs the sharing read", security.ResourceTypeRole,
+			[]security.Action{security.ActionReadRole, security.ActionReadOU, security.ActionManageRoleSharing},
+			false, false},
+		{"manage with the sharing read", security.ResourceTypeFlow,
+			[]security.Action{security.ActionReadFlow, security.ActionReadOU, security.ActionReadFlowSharing,
+				security.ActionManageFlowSharing}, true, true},
+		{"both need the organization unit read", security.ResourceTypeFlow,
+			[]security.Action{security.ActionReadFlow, security.ActionReadFlowSharing,
+				security.ActionManageFlowSharing}, false, false},
+		{"both need the resource read", security.ResourceTypeConnection,
+			[]security.Action{security.ActionReadOU, security.ActionReadConnectionSharing,
+				security.ActionManageConnectionSharing}, false, false},
+	} {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			s.allow(tc.allowed...)
+			s.authz.On("GetBoundary", mock.Anything).
+				Return(sysauthz.Boundary{Type: sysauthz.BoundaryTypeDeployment})
+
+			resp, svcErr := newCapabilityService(s.authz, false).GetCapabilities(context.Background())
+
+			s.Require().Nil(svcErr)
+			actions := resp.Resources[tc.resource]
+			s.Require().Contains(actions, sharingViewAction)
+			s.Require().Contains(actions, sharingManageAction)
+			s.Equal(tc.view, actions[sharingViewAction])
+			s.Equal(tc.manage, actions[sharingManageAction])
+		})
+	}
 }
 
 func (s *ServiceTestSuite) TestEvaluatesEachActionOnce() {

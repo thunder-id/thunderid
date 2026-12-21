@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/thunder-id/thunderid/internal/sharing"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
@@ -78,6 +79,13 @@ func (s *ResourceAuthzTestSuite) storedResourceServer(ouID string) {
 	s.store.On("GetResourceServer", mock.Anything, authzRSID).
 		Return(providers.ResourceServer{ID: authzRSID, Name: "Orders", Identifier: "https://orders.example.com",
 			OUID: ouID, Delimiter: ":"}, nil).Maybe()
+}
+
+// storedPolicy makes the sharing policy readable as one of the stored resource server's, made by the given
+// organization unit.
+func (s *ResourceAuthzTestSuite) storedPolicy(initiatingOUID string) {
+	s.sharing.On("GetPolicy", mock.Anything, "p1").Return(sharing.Policy{ID: "p1",
+		ResourceType: ResourceServerSharingType, ResourceID: authzRSID, InitiatingOUID: initiatingOUID}, nil)
 }
 
 func (s *ResourceAuthzTestSuite) TestGetResourceServer_OtherOU() {
@@ -383,4 +391,63 @@ func (s *ResourceAuthzTestSuite) TestGetResourceServerForChange_NotFoundAndMissi
 	_, svcErr = s.service.GetResourceServerForChange(context.Background(), "", security.ActionUpdateResourceServer)
 	s.Require().NotNil(svcErr)
 	s.Equal(ErrorMissingID.Code, svcErr.Code)
+}
+
+func (s *ResourceAuthzTestSuite) TestCreateSharingPolicy_InitiatedByOtherOU() {
+	expectOwnOUOnly(s.authz, security.ActionManageResourceServerSharing)
+	s.storedResourceServer(authzOwnOU)
+
+	_, svcErr := s.service.CreateSharingPolicy(context.Background(), authzRSID,
+		sharing.PolicyRequest{InitiatingOUID: authzOtherOU})
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+	s.sharing.AssertNotCalled(s.T(), "CreatePolicy", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything)
+}
+
+func (s *ResourceAuthzTestSuite) TestListSharingPolicies_OnlyOwnInitiated() {
+	expectOwnOUOnly(s.authz, security.ActionReadResourceServerSharing)
+	s.storedResourceServer(authzOtherOU)
+	s.sharing.On("ListPolicies", mock.Anything, ResourceServerSharingType, authzRSID).Return([]sharing.Policy{
+		{ID: "p-other", InitiatingOUID: authzOtherOU},
+		{ID: "p-own", InitiatingOUID: authzOwnOU},
+	}, nil)
+
+	list, svcErr := s.service.ListSharingPolicies(context.Background(), authzRSID, 10, 0)
+	s.Require().Nil(svcErr)
+	s.Equal(1, list.TotalResults)
+	s.Require().Len(list.Policies, 1)
+	s.Equal("p-own", list.Policies[0].ID)
+}
+
+func (s *ResourceAuthzTestSuite) TestGetSharingPolicy_InitiatedByOwnOU() {
+	expectOwnOUOnly(s.authz, security.ActionReadResourceServerSharing)
+	s.storedResourceServer(authzOtherOU)
+	s.storedPolicy(authzOwnOU)
+
+	policy, svcErr := s.service.GetSharingPolicy(context.Background(), authzRSID, "p1")
+	s.Require().Nil(svcErr)
+	s.Equal("p1", policy.ID)
+}
+
+func (s *ResourceAuthzTestSuite) TestUpdateSharingPolicy_InitiatedByOtherOU() {
+	expectOwnOUOnly(s.authz, security.ActionManageResourceServerSharing)
+	s.storedResourceServer(authzOwnOU)
+	s.storedPolicy(authzOtherOU)
+
+	_, svcErr := s.service.UpdateSharingPolicy(context.Background(), authzRSID, "p1", sharing.PolicyRequest{})
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+	s.sharing.AssertNotCalled(s.T(), "UpdatePolicy", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (s *ResourceAuthzTestSuite) TestDeleteSharingPolicy_InitiatedByOtherOU() {
+	expectOwnOUOnly(s.authz, security.ActionManageResourceServerSharing)
+	s.storedResourceServer(authzOwnOU)
+	s.storedPolicy(authzOtherOU)
+
+	svcErr := s.service.DeleteSharingPolicy(context.Background(), authzRSID, "p1")
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+	s.sharing.AssertNotCalled(s.T(), "DeletePolicy", mock.Anything, mock.Anything)
 }

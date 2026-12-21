@@ -36,6 +36,8 @@ tags:
       withhold part of it, so its only overlay rule is `permissions` with `editable: false`, the same as
       stating no rule.
 
+      Reading sharing policies needs `system:rs:sharing:view` on a Control Plane, and creating, replacing or deleting one needs `system:rs:sharing:manage`. A Data Plane needs `org` for both.
+
 security:
   - OAuth2: [system]
 
@@ -669,9 +671,10 @@ paths:
       summary: List sharing policies
       description: |
         Returns the resource server's sharing policies, declared ones included. A policy a resource file
-        declares is listed with `isReadOnly` set to true and cannot be edited or deleted here. A caller who
-        may read resource servers in the owning organization unit sees every policy; any other caller sees
-        the ones its own organization units issued.
+        declares is listed with `isReadOnly` set to true and cannot be edited or deleted here. A caller
+        holding `system:rs:sharing:view` on a Control Plane, or `org` on a Data Plane, in the owning
+        organization unit sees every policy. A caller holding it in another organization unit sees only the
+        policies that unit issued, and is refused when there are none.
       parameters:
         - $ref: '#/components/parameters/limitQueryParam'
         - $ref: '#/components/parameters/offsetQueryParam'

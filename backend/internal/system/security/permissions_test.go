@@ -545,12 +545,37 @@ func TestGetRequiredPermissionForAPI(t *testing.T) {
 			method: http.MethodPost, path: "/users/u-1/update-credentials", wantPerm: p.UserUpdate,
 		},
 		{
-			name:   "POST user sharing policy updates the user",
-			method: http.MethodPost, path: "/users/u-1/sharing-policies", wantPerm: p.UserUpdate,
+			name:   "GET user sharing policies needs sharing view",
+			method: http.MethodGet, path: "/users/u-1/sharing-policies",
+			wantPerm: p.UserSharingView,
 		},
 		{
-			name:   "DELETE user sharing policy updates the user",
-			method: http.MethodDelete, path: "/users/u-1/sharing-policies/p-1", wantPerm: p.UserUpdate,
+			name:   "GET user sharing policy needs sharing view",
+			method: http.MethodGet, path: "/users/u-1/sharing-policies/p-1",
+			wantPerm: p.UserSharingView,
+		},
+		{
+			name:   "POST user sharing policy needs sharing manage",
+			method: http.MethodPost, path: "/users/u-1/sharing-policies",
+			wantPerm: p.UserSharingManage,
+		},
+		{
+			name:   "PUT user sharing policy needs sharing manage",
+			method: http.MethodPut, path: "/users/u-1/sharing-policies/p-1",
+			wantPerm: p.UserSharingManage,
+		},
+		{
+			name:   "DELETE user sharing policy needs sharing manage",
+			method: http.MethodDelete, path: "/users/u-1/sharing-policies/p-1",
+			wantPerm: p.UserSharingManage,
+		},
+		{
+			name:   "GET users of an OU named sharing-policies reads users",
+			method: http.MethodGet, path: "/users/tree/sharing-policies", wantPerm: p.UserView,
+		},
+		{
+			name:   "GET users of an OU named ous reads users",
+			method: http.MethodGet, path: "/users/tree/ous", wantPerm: p.UserView,
 		},
 		{
 			name:   "POST group by OU path creates",
@@ -580,8 +605,29 @@ func TestGetRequiredPermissionForAPI(t *testing.T) {
 			method: http.MethodPost, path: "/roles/r-1/assignments/remove", wantPerm: p.RoleUpdate,
 		},
 		{
-			name:   "DELETE role sharing policy updates the role",
-			method: http.MethodDelete, path: "/roles/r-1/sharing-policies/p-1", wantPerm: p.RoleUpdate,
+			name:   "GET role sharing policies needs sharing view",
+			method: http.MethodGet, path: "/roles/r-1/sharing-policies",
+			wantPerm: p.RoleSharingView,
+		},
+		{
+			name:   "GET role sharing policy needs sharing view",
+			method: http.MethodGet, path: "/roles/r-1/sharing-policies/p-1",
+			wantPerm: p.RoleSharingView,
+		},
+		{
+			name:   "POST role sharing policy needs sharing manage",
+			method: http.MethodPost, path: "/roles/r-1/sharing-policies",
+			wantPerm: p.RoleSharingManage,
+		},
+		{
+			name:   "PUT role sharing policy needs sharing manage",
+			method: http.MethodPut, path: "/roles/r-1/sharing-policies/p-1",
+			wantPerm: p.RoleSharingManage,
+		},
+		{
+			name:   "DELETE role sharing policy needs sharing manage",
+			method: http.MethodDelete, path: "/roles/r-1/sharing-policies/p-1",
+			wantPerm: p.RoleSharingManage,
 		},
 
 		// ---- Resource server APIs ----
@@ -624,18 +670,29 @@ func TestGetRequiredPermissionForAPI(t *testing.T) {
 			method: http.MethodDelete, path: "/resource-servers/rs-1/actions/a-1", wantPerm: p.ResourceServerUpdate,
 		},
 		{
-			name:   "POST resource server sharing policy updates the resource server",
-			method: http.MethodPost, path: "/resource-servers/rs-1/sharing-policies", wantPerm: p.ResourceServerUpdate,
+			name:   "GET resource server sharing policies needs sharing view",
+			method: http.MethodGet, path: "/resource-servers/rs-1/sharing-policies",
+			wantPerm: p.ResourceServerSharingView,
 		},
 		{
-			name:   "PUT resource server sharing policy updates the resource server",
+			name:   "GET resource server sharing policy needs sharing view",
+			method: http.MethodGet, path: "/resource-servers/rs-1/sharing-policies/p-1",
+			wantPerm: p.ResourceServerSharingView,
+		},
+		{
+			name:   "POST resource server sharing policy needs sharing manage",
+			method: http.MethodPost, path: "/resource-servers/rs-1/sharing-policies",
+			wantPerm: p.ResourceServerSharingManage,
+		},
+		{
+			name:   "PUT resource server sharing policy needs sharing manage",
 			method: http.MethodPut, path: "/resource-servers/rs-1/sharing-policies/p-1",
-			wantPerm: p.ResourceServerUpdate,
+			wantPerm: p.ResourceServerSharingManage,
 		},
 		{
-			name:   "DELETE resource server sharing policy updates the resource server",
+			name:   "DELETE resource server sharing policy needs sharing manage",
 			method: http.MethodDelete, path: "/resource-servers/rs-1/sharing-policies/p-1",
-			wantPerm: p.ResourceServerUpdate,
+			wantPerm: p.ResourceServerSharingManage,
 		},
 		{
 			name:   "GET resource server overlay rules reads the resource server",
@@ -657,17 +714,29 @@ func TestGetRequiredPermissionForAPI(t *testing.T) {
 			method: http.MethodDelete, path: "/connections/google/c-1", wantPerm: p.ConnectionDelete,
 		},
 		{
-			name:   "POST connection sharing policy updates the connection",
-			method: http.MethodPost, path: "/connections/http/c-1/sharing-policies", wantPerm: p.ConnectionUpdate,
+			name:   "GET connection sharing policies needs sharing view",
+			method: http.MethodGet, path: "/connections/http/c-1/sharing-policies",
+			wantPerm: p.ConnectionSharingView,
 		},
 		{
-			name:   "PUT connection sharing policy updates the connection",
-			method: http.MethodPut, path: "/connections/http/c-1/sharing-policies/p-1", wantPerm: p.ConnectionUpdate,
+			name:   "GET connection sharing policy needs sharing view",
+			method: http.MethodGet, path: "/connections/http/c-1/sharing-policies/p-1",
+			wantPerm: p.ConnectionSharingView,
 		},
 		{
-			name:   "DELETE connection sharing policy updates the connection",
+			name:   "POST connection sharing policy needs sharing manage",
+			method: http.MethodPost, path: "/connections/http/c-1/sharing-policies",
+			wantPerm: p.ConnectionSharingManage,
+		},
+		{
+			name:   "PUT connection sharing policy needs sharing manage",
+			method: http.MethodPut, path: "/connections/http/c-1/sharing-policies/p-1",
+			wantPerm: p.ConnectionSharingManage,
+		},
+		{
+			name:   "DELETE connection sharing policy needs sharing manage",
 			method: http.MethodDelete, path: "/connections/http/c-1/sharing-policies/p-1",
-			wantPerm: p.ConnectionUpdate,
+			wantPerm: p.ConnectionSharingManage,
 		},
 
 		// ---- Verifiable credential APIs ----
@@ -820,12 +889,29 @@ func TestGetRequiredPermissionForAPI(t *testing.T) {
 			method: http.MethodPost, path: "/flows/f-1/restore", wantPerm: p.FlowUpdate,
 		},
 		{
-			name:   "POST flow sharing policy updates the flow",
-			method: http.MethodPost, path: "/flows/f-1/sharing-policies", wantPerm: p.FlowUpdate,
+			name:   "GET flow sharing policies needs sharing view",
+			method: http.MethodGet, path: "/flows/f-1/sharing-policies",
+			wantPerm: p.FlowSharingView,
 		},
 		{
-			name:   "DELETE flow sharing policy updates the flow",
-			method: http.MethodDelete, path: "/flows/f-1/sharing-policies/p-1", wantPerm: p.FlowUpdate,
+			name:   "GET flow sharing policy needs sharing view",
+			method: http.MethodGet, path: "/flows/f-1/sharing-policies/p-1",
+			wantPerm: p.FlowSharingView,
+		},
+		{
+			name:   "POST flow sharing policy needs sharing manage",
+			method: http.MethodPost, path: "/flows/f-1/sharing-policies",
+			wantPerm: p.FlowSharingManage,
+		},
+		{
+			name:   "PUT flow sharing policy needs sharing manage",
+			method: http.MethodPut, path: "/flows/f-1/sharing-policies/p-1",
+			wantPerm: p.FlowSharingManage,
+		},
+		{
+			name:   "DELETE flow sharing policy needs sharing manage",
+			method: http.MethodDelete, path: "/flows/f-1/sharing-policies/p-1",
+			wantPerm: p.FlowSharingManage,
 		},
 
 		// ---- Application APIs ----
@@ -838,20 +924,29 @@ func TestGetRequiredPermissionForAPI(t *testing.T) {
 			method: http.MethodDelete, path: "/applications/app-1", wantPerm: p.AppDelete,
 		},
 		{
-			name:   "GET application sharing policies",
-			method: http.MethodGet, path: "/applications/app-1/sharing-policies", wantPerm: p.AppView,
+			name:   "GET application sharing policies needs sharing view",
+			method: http.MethodGet, path: "/applications/app-1/sharing-policies",
+			wantPerm: p.AppSharingView,
 		},
 		{
-			name:   "POST application sharing policy updates the application",
-			method: http.MethodPost, path: "/applications/app-1/sharing-policies", wantPerm: p.AppUpdate,
+			name:   "GET application sharing policy needs sharing view",
+			method: http.MethodGet, path: "/applications/app-1/sharing-policies/p-1",
+			wantPerm: p.AppSharingView,
 		},
 		{
-			name:   "PUT application sharing policy updates the application",
-			method: http.MethodPut, path: "/applications/app-1/sharing-policies/p-1", wantPerm: p.AppUpdate,
+			name:   "POST application sharing policy needs sharing manage",
+			method: http.MethodPost, path: "/applications/app-1/sharing-policies",
+			wantPerm: p.AppSharingManage,
 		},
 		{
-			name:   "DELETE application sharing policy updates the application",
-			method: http.MethodDelete, path: "/applications/app-1/sharing-policies/p-1", wantPerm: p.AppUpdate,
+			name:   "PUT application sharing policy needs sharing manage",
+			method: http.MethodPut, path: "/applications/app-1/sharing-policies/p-1",
+			wantPerm: p.AppSharingManage,
+		},
+		{
+			name:   "DELETE application sharing policy needs sharing manage",
+			method: http.MethodDelete, path: "/applications/app-1/sharing-policies/p-1",
+			wantPerm: p.AppSharingManage,
 		},
 		{
 			name:   "GET application overlay rules",
@@ -1269,8 +1364,8 @@ const (
 
 // declaredPermissions returns the delimiter of the resource server with the given ID in the bundle at
 // path, and every permission it declares other than the system root. The first resource must be the
-// system root. Every other resource either is one of roots, with no parent, or sits directly under the
-// system root or one of roots.
+// system root. Every other resource either is one of roots, with no parent, or sits under the system
+// root, one of roots, or a resource declared before it, named by its full path.
 func declaredPermissions(t *testing.T, path, id string, roots ...string) (string, []string) {
 	t.Helper()
 	content, err := os.ReadFile(path) // #nosec G304 -- test reads a fixed bundle in the repository.
@@ -1310,8 +1405,9 @@ func declaredPermissions(t *testing.T, path, id string, roots ...string) (string
 			continue
 		}
 		require.Contains(t, parents, res.Parent,
-			"resource %q must sit directly under one of %v", res.Handle, parents)
+			"resource %q must sit under one of %v", res.Handle, parents)
 		resourcePath := res.Parent + server.Delimiter + res.Handle
+		parents = append(parents, resourcePath)
 		permissions = append(permissions, resourcePath)
 		for _, a := range res.Actions {
 			permissions = append(permissions, resourcePath+server.Delimiter+a.Handle)

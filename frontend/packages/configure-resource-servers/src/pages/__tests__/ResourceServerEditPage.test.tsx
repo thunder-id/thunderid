@@ -454,7 +454,7 @@ describe('ResourceServerEditPage', () => {
     expect(screen.getByRole('button', {name: /Delete resource server/i})).toBeInTheDocument();
   });
 
-  it('omits the Danger Zone and disables Save when the admin may only view resource servers', async () => {
+  it('omits the Danger Zone and offers no Save when the admin may only view resource servers', () => {
     renderWithProviders(
       <CapabilitiesProvider capabilities={viewOnly}>
         <ResourceServerEditPage />
@@ -467,9 +467,7 @@ describe('ResourceServerEditPage', () => {
 
     fireEvent.change(screen.getByLabelText('Identifier'), {target: {value: 'https://new-api.example.com'}});
 
-    await waitFor(() => {
-      expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
-    });
+    expect(screen.queryByRole('button', {name: 'Save'})).not.toBeInTheDocument();
   });
 
   it('does not render the Danger Zone for a read-only server', () => {
@@ -947,6 +945,84 @@ describe('ResourceServerEditPage', () => {
     const openAccessTab = (): void => {
       fireEvent.click(screen.getByRole('tab', {name: 'Organization Access'}));
     };
+
+    it('hides the tab from an admin who may not read sharing policies, keeping Advanced reachable', () => {
+      renderWithProviders(
+        <CapabilitiesProvider
+          capabilities={{can: (_resource: string, action = 'view') => !action.startsWith('sharing:'), isLoading: false}}
+        >
+          <ResourceServerEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      expect(screen.queryByRole('tab', {name: 'Organization Access'})).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', {name: 'Advanced'}));
+      expect(screen.getByRole('tab', {name: 'Advanced'})).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('shows the access read-only to an admin who may update the server but not change its sharing', () => {
+      renderWithProviders(
+        <CapabilitiesProvider
+          capabilities={{
+            can: (_resource: string, action = 'view') => !action.startsWith('sharing:') || action === 'sharing:view',
+            isLoading: false,
+          }}
+        >
+          <ResourceServerEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      openAccessTab();
+
+      expect(vi.mocked(OrganizationAccessSettings).mock.calls.at(-1)?.[0].readOnly).toBe(true);
+    });
+
+    const sharingOnly = {
+      can: (_resource: string, action = 'view') => action === 'view' || action.startsWith('sharing:'),
+      isLoading: false,
+    };
+
+    it('lets an admin who may only change the sharing edit it', () => {
+      renderWithProviders(
+        <CapabilitiesProvider capabilities={sharingOnly}>
+          <ResourceServerEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      openAccessTab();
+
+      expect(vi.mocked(OrganizationAccessSettings).mock.calls.at(-1)?.[0].readOnly).toBe(false);
+    });
+
+    it('lets an admin who may only change the sharing save it', async () => {
+      mockOrganizationAccess.hasChanges = true;
+      renderWithProviders(
+        <CapabilitiesProvider capabilities={sharingOnly}>
+          <ResourceServerEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+      await waitFor(() => expect(mockOrganizationAccess.save).toHaveBeenCalled());
+      expect(mockUpdateMutate).not.toHaveBeenCalled();
+    });
+
+    it('saves the access without the server when a read-only section staged a change', async () => {
+      mockOrganizationAccess.hasChanges = true;
+      renderWithProviders(
+        <CapabilitiesProvider capabilities={sharingOnly}>
+          <ResourceServerEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('tab', {name: 'Advanced'}));
+      fireEvent.change(await screen.findByLabelText('Identifier'), {target: {value: 'my-api'}});
+      fireEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+      await waitFor(() => expect(mockOrganizationAccess.save).toHaveBeenCalled());
+      expect(mockUpdateMutate).not.toHaveBeenCalled();
+    });
 
     const renameServer = async (name: string): Promise<void> => {
       const nameEditButton = screen

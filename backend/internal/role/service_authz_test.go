@@ -86,6 +86,12 @@ func (s *RoleAuthzTestSuite) storedRole(ouID string) {
 		Return(RoleWithPermissions{ID: authzRoleID, Name: "role", OUID: ouID}, nil).Maybe()
 }
 
+// storedPolicy makes the sharing policy readable as one of the stored role's, made by the given organization unit.
+func (s *RoleAuthzTestSuite) storedPolicy(initiatingOUID string) {
+	s.sharing.On("GetPolicy", mock.Anything, "p1").Return(sharing.Policy{ID: "p1",
+		ResourceType: RoleSharingType, ResourceID: authzRoleID, InitiatingOUID: initiatingOUID}, nil)
+}
+
 func (s *RoleAuthzTestSuite) TestGetRoleInOU_OtherOU() {
 	s.boundary(sysauthz.Boundary{Type: sysauthz.BoundaryTypeDeployment})
 	expectOwnOUOnly(s.authz, security.ActionReadRole)
@@ -130,13 +136,60 @@ func (s *RoleAuthzTestSuite) TestDeleteRole_OtherOU() {
 }
 
 func (s *RoleAuthzTestSuite) TestCreateSharingPolicy_InitiatedByOtherOU() {
-	expectOwnOUOnly(s.authz, security.ActionUpdateRole)
+	expectOwnOUOnly(s.authz, security.ActionManageRoleSharing)
 	s.storedRole(authzOwnOU)
 
 	_, svcErr := s.service.CreateSharingPolicy(context.Background(), authzRoleID,
 		sharing.PolicyRequest{InitiatingOUID: authzOtherOU})
 	s.Require().NotNil(svcErr)
 	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+}
+
+func (s *RoleAuthzTestSuite) TestGetSharingPolicy_InitiatedByOwnOU() {
+	expectOwnOUOnly(s.authz, security.ActionReadRoleSharing)
+	s.storedRole(authzOtherOU)
+	s.storedPolicy(authzOwnOU)
+
+	policy, svcErr := s.service.GetSharingPolicy(context.Background(), authzRoleID, "p1")
+	s.Require().Nil(svcErr)
+	s.Equal("p1", policy.ID)
+}
+
+func (s *RoleAuthzTestSuite) TestListSharingPolicies_OnlyOwnInitiated() {
+	expectOwnOUOnly(s.authz, security.ActionReadRoleSharing)
+	s.storedRole(authzOtherOU)
+	s.sharing.On("ListPolicies", mock.Anything, RoleSharingType, authzRoleID).Return([]sharing.Policy{
+		{ID: "p-other", InitiatingOUID: authzOtherOU},
+		{ID: "p-own", InitiatingOUID: authzOwnOU},
+	}, nil)
+
+	list, svcErr := s.service.ListSharingPolicies(context.Background(), authzRoleID, 10, 0)
+	s.Require().Nil(svcErr)
+	s.Equal(1, list.TotalResults)
+	s.Require().Len(list.Policies, 1)
+	s.Equal("p-own", list.Policies[0].ID)
+}
+
+func (s *RoleAuthzTestSuite) TestUpdateSharingPolicy_InitiatedByOtherOU() {
+	expectOwnOUOnly(s.authz, security.ActionManageRoleSharing)
+	s.storedRole(authzOwnOU)
+	s.storedPolicy(authzOtherOU)
+
+	_, svcErr := s.service.UpdateSharingPolicy(context.Background(), authzRoleID, "p1", sharing.PolicyRequest{})
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+	s.sharing.AssertNotCalled(s.T(), "UpdatePolicy", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (s *RoleAuthzTestSuite) TestDeleteSharingPolicy_InitiatedByOtherOU() {
+	expectOwnOUOnly(s.authz, security.ActionManageRoleSharing)
+	s.storedRole(authzOwnOU)
+	s.storedPolicy(authzOtherOU)
+
+	svcErr := s.service.DeleteSharingPolicy(context.Background(), authzRoleID, "p1")
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+	s.sharing.AssertNotCalled(s.T(), "DeletePolicy", mock.Anything, mock.Anything)
 }
 
 func (s *RoleAuthzTestSuite) TestGetRoleAssignments_OtherOU() {

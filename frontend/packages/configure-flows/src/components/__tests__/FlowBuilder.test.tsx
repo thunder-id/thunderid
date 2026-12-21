@@ -188,7 +188,9 @@ vi.mock('../FlowCanvas', () => ({
     triggerAutoLayoutOnLoad,
     mutateComponents,
     isDirty,
+    isReadOnly,
     saveBlockedReason,
+    sharing,
   }: {
     flowTitle: string;
     flowHandle: string;
@@ -205,7 +207,9 @@ vi.mock('../FlowCanvas', () => ({
     triggerAutoLayoutOnLoad?: boolean;
     mutateComponents: (components: Element[]) => Element[];
     isDirty?: boolean;
+    isReadOnly?: boolean;
     saveBlockedReason?: string;
+    sharing?: {isReadOnly?: boolean};
   }) => {
     onNodesChangeCapture.current = onNodesChange;
     setEdgesCapture.current = setEdges;
@@ -215,8 +219,10 @@ vi.mock('../FlowCanvas', () => ({
         <div data-testid="flow-handle">{flowHandle}</div>
         <div data-testid="auto-layout">{String(triggerAutoLayoutOnLoad)}</div>
         <div data-testid="is-dirty">{String(Boolean(isDirty))}</div>
+        <div data-testid="is-read-only">{String(Boolean(isReadOnly))}</div>
         <div data-testid="save-blocked">{saveBlockedReason ?? ''}</div>
         <div data-testid="can-save">{String(Boolean(onSave))}</div>
+        <div data-testid="sharing">{sharing ? `readOnly=${String(Boolean(sharing.isReadOnly))}` : 'none'}</div>
         <div data-testid="nodes-count">{nodes.length}</div>
         <div data-testid="edges-count">{edges.length}</div>
         <button data-testid="change-title-btn" onClick={() => onFlowTitleChange('New Flow Name')} type="button">
@@ -592,10 +598,13 @@ const mockSharingAccess = vi.hoisted(() => ({
   save: vi.fn(),
   savedPolicy: undefined as unknown,
 }));
+const mockUseOrganizationAccess = vi.hoisted(() =>
+  vi.fn<(options: unknown) => typeof mockSharingAccess>(() => mockSharingAccess),
+);
 
 vi.mock('@thunderid/configure-resource-sharing', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/configure-resource-sharing')>()),
-  useOrganizationAccess: () => mockSharingAccess,
+  useOrganizationAccess: mockUseOrganizationAccess,
 }));
 
 vi.mock('@thunderid/configure-connections', async (importOriginal) => ({
@@ -1049,6 +1058,114 @@ describe('Sharing saved with the flow', () => {
 
     await waitFor(() => expect(mockSharingAccess.save).toHaveBeenCalledTimes(1));
     expect(mockUpdateFlowMutate).not.toHaveBeenCalled();
+  });
+
+  it('should not offer sharing to an admin who may not read sharing policies', () => {
+    render(
+      <CapabilitiesProvider
+        capabilities={{can: (_resource: string, action = 'view') => !action.startsWith('sharing:'), isLoading: false}}
+      >
+        <FlowBuilder />
+      </CapabilitiesProvider>,
+    );
+
+    expect(screen.getByTestId('sharing')).toHaveTextContent('none');
+    expect(mockUseOrganizationAccess).toHaveBeenLastCalledWith(expect.objectContaining({enabled: false}));
+  });
+
+  it('should show the sharing read-only to an admin who may update the flow but not change its sharing', () => {
+    render(
+      <CapabilitiesProvider
+        capabilities={{
+          can: (_resource: string, action = 'view') => !action.startsWith('sharing:') || action === 'sharing:view',
+          isLoading: false,
+        }}
+      >
+        <FlowBuilder />
+      </CapabilitiesProvider>,
+    );
+
+    expect(screen.getByTestId('sharing')).toHaveTextContent('readOnly=true');
+  });
+
+  describe('for an admin who may change the sharing but not the flow', () => {
+    const sharingOnly = {
+      can: (_resource: string, action = 'view') => action === 'view' || action.startsWith('sharing:'),
+      isLoading: false,
+    };
+
+    it('should offer the sharing for editing and enable Save once it changed', () => {
+      mockSharingAccess.hasChanges = true;
+      render(
+        <CapabilitiesProvider capabilities={sharingOnly}>
+          <FlowBuilder />
+        </CapabilitiesProvider>,
+      );
+
+      expect(screen.getByTestId('sharing')).toHaveTextContent('readOnly=false');
+      expect(screen.getByTestId('can-save')).toHaveTextContent('true');
+      expect(screen.getByTestId('is-read-only')).toHaveTextContent('true');
+    });
+
+    it('should not count canvas edits as unsaved, nor offer Save for them', async () => {
+      const nodes: Node[] = [{id: 'view-1', type: 'VIEW', position: {x: 0, y: 0}, data: {}}];
+      const builder = () => (
+        <CapabilitiesProvider capabilities={sharingOnly}>
+          <FlowBuilder />
+        </CapabilitiesProvider>
+      );
+      mockUseNodesState.mockReturnValue([nodes, mockSetNodes, vi.fn()]);
+      const {rerender} = render(builder());
+      fireEvent.pointerDown(window);
+      await new Promise((resolve) => setTimeout(resolve, 700));
+
+      mockUseNodesState.mockReturnValue([[{...nodes[0], position: {x: 40, y: 25}}], mockSetNodes, vi.fn()]);
+      rerender(builder());
+      await new Promise((resolve) => setTimeout(resolve, 700));
+
+      expect(screen.getByTestId('is-dirty')).toHaveTextContent('false');
+      expect(screen.getByTestId('can-save')).toHaveTextContent('false');
+    });
+
+    it('should withhold Save on a new flow, which cannot be shared yet', () => {
+      mockUseParams.mockReturnValue({});
+      mockExistingFlowData.value = null;
+
+      render(
+        <CapabilitiesProvider capabilities={sharingOnly}>
+          <FlowBuilder />
+        </CapabilitiesProvider>,
+      );
+
+      expect(screen.getByTestId('can-save')).toHaveTextContent('false');
+    });
+
+    it('should save only the sharing', async () => {
+      mockSharingAccess.hasChanges = true;
+      render(
+        <CapabilitiesProvider capabilities={sharingOnly}>
+          <FlowBuilder />
+        </CapabilitiesProvider>,
+      );
+
+      fireEvent.click(screen.getByTestId('save-btn'));
+
+      await waitFor(() => expect(mockSharingAccess.save).toHaveBeenCalledTimes(1));
+      expect(mockUpdateFlowMutate).not.toHaveBeenCalled();
+    });
+
+    it('should save nothing when the sharing did not change', () => {
+      render(
+        <CapabilitiesProvider capabilities={sharingOnly}>
+          <FlowBuilder />
+        </CapabilitiesProvider>,
+      );
+
+      fireEvent.click(screen.getByTestId('save-btn'));
+
+      expect(mockSharingAccess.save).not.toHaveBeenCalled();
+      expect(mockUpdateFlowMutate).not.toHaveBeenCalled();
+    });
   });
 
   describe('with a default a unit would start with that its variable refuses', () => {

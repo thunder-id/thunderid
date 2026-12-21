@@ -13,7 +13,6 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/sharing"
 	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
-	"github.com/thunder-id/thunderid/internal/system/security"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/tests/mocks/eventbusmock"
 )
@@ -28,9 +27,9 @@ func TestServiceSharingAuditTestSuite(t *testing.T) {
 	suite.Run(t, new(ServiceSharingAuditTestSuite))
 }
 
-// SetupSubTest wires a fixture whose caller may change users of the owning unit only.
+// SetupSubTest wires a fixture whose caller may write sharing policies of users in the owning unit only.
 func (s *ServiceSharingAuditTestSuite) SetupSubTest() {
-	s.fixture = newSharingFixture(s.T(), map[security.Action][]string{security.ActionUpdateUser: {shareOwnerOU}})
+	s.fixture = newSharingFixture(s.T(), sharingWrites(shareOwnerOU))
 }
 
 // requireOnlyEvent checks that exactly one event was published, named name, for an attempt by the admin on

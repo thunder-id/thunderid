@@ -253,7 +253,7 @@ func (s *SharingTestSuite) TestCreateSharingPolicy() {
 
 		s.Equal(ErrorResourceServerNotFound.Code, svcErr.Code)
 	})
-	s.Run("a caller who may not update resource servers in the initiating unit", func() {
+	s.Run("a caller who may not manage sharing in the initiating unit", func() {
 		s.denyAll()
 		s.serverExists()
 
@@ -521,7 +521,7 @@ func (s *SharingTestSuite) TestGetSharingPolicy() {
 
 		s.Equal(ErrorSharingPolicyNotFound.Code, svcErr.Code)
 	})
-	s.Run("a caller who may read resource servers in neither the owning nor the initiating unit", func() {
+	s.Run("a caller who may read sharing policies in neither the owning nor the initiating unit", func() {
 		s.denyAll()
 		s.serverExists()
 		s.sharing.On("GetPolicy", mock.Anything, testSharingPolicyID).
@@ -562,7 +562,7 @@ func (s *SharingTestSuite) TestListSharingPolicies() {
 		s.Nil(svcErr)
 		s.Equal([]sharing.Policy{reshare}, list.Policies)
 	})
-	s.Run("a caller who may read resource servers in no unit", func() {
+	s.Run("a caller who may read sharing policies in no unit", func() {
 		s.denyAll()
 		s.serverExists()
 		s.sharing.On("ListPolicies", mock.Anything, ResourceServerSharingType, testSharingServerID).
@@ -628,7 +628,7 @@ type sharingWriteRefusal struct {
 func (s *SharingTestSuite) writeRefusals() []sharingWriteRefusal {
 	return []sharingWriteRefusal{
 		{
-			name:           "a caller who may not update resource servers in the initiating unit",
+			name:           "a caller who may not manage sharing in the initiating unit",
 			initiatingOUID: testSharingOwnerOU,
 			arrange:        func() { s.denyAll(); s.serverExists() }, code: tidcommon.ErrorUnauthorized.Code,
 		},

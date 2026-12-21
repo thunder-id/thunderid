@@ -145,6 +145,15 @@ resources:
         handle: update
       - name: Delete
         handle: delete
+  - name: User Sharing
+    handle: sharing
+    parent: org:user
+    description: User sharing policy management
+    actions:
+      - name: View
+        handle: view
+      - name: Manage
+        handle: manage
   - name: Groups
     handle: group
     parent: org

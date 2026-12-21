@@ -71,6 +71,12 @@ func (s *FlowAuthzTestSuite) storedFlow(ouID string) {
 		Return(&providers.CompleteFlowDefinition{ID: authzFlowID, OUID: ouID}, nil).Maybe()
 }
 
+// storedPolicy makes the sharing policy readable as one of the stored flow's, made by the given organization unit.
+func (s *FlowAuthzTestSuite) storedPolicy(initiatingOUID string) {
+	s.sharing.EXPECT().GetPolicy(mock.Anything, "p1").Return(sharing.Policy{ID: "p1",
+		ResourceType: FlowSharingType, ResourceID: authzFlowID, InitiatingOUID: initiatingOUID}, nil)
+}
+
 func (s *FlowAuthzTestSuite) TestGetFlow_OtherOU() {
 	expectOwnOUOnly(s.authz, security.ActionReadFlow)
 	s.storedFlow(authzOtherOU)
@@ -275,11 +281,58 @@ func (s *FlowAuthzTestSuite) TestSetVariables_ForOtherOU() {
 }
 
 func (s *FlowAuthzTestSuite) TestCreateSharingPolicy_InitiatedByOtherOU() {
-	expectOwnOUOnly(s.authz, security.ActionUpdateFlow)
+	expectOwnOUOnly(s.authz, security.ActionManageFlowSharing)
 	s.storedFlow(authzOwnOU)
 
 	_, svcErr := s.service.CreateSharingPolicy(context.Background(), authzFlowID,
 		sharing.PolicyRequest{InitiatingOUID: authzOtherOU})
 	s.Require().NotNil(svcErr)
 	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+}
+
+func (s *FlowAuthzTestSuite) TestGetSharingPolicy_InitiatedByOwnOU() {
+	expectOwnOUOnly(s.authz, security.ActionReadFlowSharing)
+	s.storedFlow(authzOtherOU)
+	s.storedPolicy(authzOwnOU)
+
+	policy, svcErr := s.service.GetSharingPolicy(context.Background(), authzFlowID, "p1")
+	s.Require().Nil(svcErr)
+	s.Equal("p1", policy.ID)
+}
+
+func (s *FlowAuthzTestSuite) TestListSharingPolicies_OnlyOwnInitiated() {
+	expectOwnOUOnly(s.authz, security.ActionReadFlowSharing)
+	s.storedFlow(authzOtherOU)
+	s.sharing.EXPECT().ListPolicies(mock.Anything, FlowSharingType, authzFlowID).Return([]sharing.Policy{
+		{ID: "p-other", InitiatingOUID: authzOtherOU},
+		{ID: "p-own", InitiatingOUID: authzOwnOU},
+	}, nil)
+
+	list, svcErr := s.service.ListSharingPolicies(context.Background(), authzFlowID, 10, 0)
+	s.Require().Nil(svcErr)
+	s.Equal(1, list.TotalResults)
+	s.Require().Len(list.Policies, 1)
+	s.Equal("p-own", list.Policies[0].ID)
+}
+
+func (s *FlowAuthzTestSuite) TestUpdateSharingPolicy_InitiatedByOtherOU() {
+	expectOwnOUOnly(s.authz, security.ActionManageFlowSharing)
+	s.storedFlow(authzOwnOU)
+	s.storedPolicy(authzOtherOU)
+
+	_, svcErr := s.service.UpdateSharingPolicy(context.Background(), authzFlowID, "p1", sharing.PolicyRequest{})
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+	s.sharing.AssertNotCalled(s.T(), "UpdatePolicy", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (s *FlowAuthzTestSuite) TestDeleteSharingPolicy_InitiatedByOtherOU() {
+	expectOwnOUOnly(s.authz, security.ActionManageFlowSharing)
+	s.storedFlow(authzOwnOU)
+	s.storedPolicy(authzOtherOU)
+
+	svcErr := s.service.DeleteSharingPolicy(context.Background(), authzFlowID, "p1")
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+	s.sharing.AssertNotCalled(s.T(), "DeletePolicy", mock.Anything, mock.Anything)
 }

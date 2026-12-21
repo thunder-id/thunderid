@@ -13,7 +13,7 @@ import {
   UnsavedChangesBar,
   getInitials,
 } from '@thunderid/components';
-import {useOrganizationAccess} from '@thunderid/configure-resource-sharing';
+import {useOrganizationAccess, useSharingAccess} from '@thunderid/configure-resource-sharing';
 import {useProjectScope} from '@thunderid/configure-projects';
 import {useRecordAccess} from '@thunderid/contexts';
 import {useResolveDisplayName} from '@thunderid/hooks';
@@ -196,10 +196,11 @@ export default function UserEditPage({renderSessions = undefined}: UserEditPageP
     setActiveTab(newValue);
   };
 
+  const sharingAccess = useSharingAccess('user', user);
   // Held here rather than in its tab, because inactive tabs unmount and the draft must survive them.
   const organizationAccess = useOrganizationAccess({
     resourcePath: `users/${userId}`,
-    enabled: Boolean(userId),
+    enabled: Boolean(userId) && sharingAccess.canView,
     // The tab's sentences say what access means for a user (affiliation): `users:organizationAccess.*`.
     wordingNamespace: 'users',
     // Unsharing a user revokes the user's tokens in the units that lose it.
@@ -221,9 +222,12 @@ export default function UserEditPage({renderSessions = undefined}: UserEditPageP
     [isUpdateUserError, resetUpdateUser],
   );
 
+  // The attributes form stages its values even when read-only, so a refetched user can differ from them.
   const hasUserChanges = useMemo(
-    () => Object.entries(editedUser).some(([key, value]) => !isEqualIgnoringEmpty(value, user?.[key as keyof User])),
-    [editedUser, user],
+    () =>
+      !readOnly &&
+      Object.entries(editedUser).some(([key, value]) => !isEqualIgnoringEmpty(value, user?.[key as keyof User])),
+    [editedUser, readOnly, user],
   );
   const hasChanges = hasUserChanges || organizationAccess.hasChanges;
 
@@ -509,11 +513,15 @@ export default function UserEditPage({renderSessions = undefined}: UserEditPageP
     render: () => <OwnedAgentsSection userId={user.id} />,
   });
 
-  tabs.push({
-    key: 'affiliations',
-    label: t('users:manageUser.tabs.affiliations', 'Affiliations'),
-    render: () => <EditOrganizationAccessSettings user={user} readOnly={readOnly} access={organizationAccess} />,
-  });
+  if (sharingAccess.canView) {
+    tabs.push({
+      key: 'affiliations',
+      label: t('users:manageUser.tabs.affiliations', 'Affiliations'),
+      render: () => (
+        <EditOrganizationAccessSettings user={user} readOnly={sharingAccess.readOnly} access={organizationAccess} />
+      ),
+    });
+  }
 
   if (canDelete) {
     tabs.push({
@@ -628,7 +636,6 @@ export default function UserEditPage({renderSessions = undefined}: UserEditPageP
           savingLabel={t('users:manageUser.saving', 'Saving…')}
           isSaving={isSubmitting || updateUserMutation.isPending || organizationAccess.isSaving}
           resetDisabled={isSubmitting || updateUserMutation.isPending || organizationAccess.isSaving}
-          saveDisabled={readOnly}
           error={
             (updateUserMutation.error
               ? getUserErrorMessage(

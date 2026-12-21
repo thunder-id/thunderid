@@ -1092,7 +1092,8 @@ paths:
         units the policy reaches, and keeps living in its own. Exactly one policy exists per user per
         initiating organization unit; a second create is refused.
 
-        The caller must be allowed to update users in the initiating organization unit: the user's
+        The caller must hold `org:user:sharing:manage` in the initiating organization unit on a Data
+        Plane, or `system:user:sharing:manage` on a Control Plane. The initiating unit is the user's
         own unit for a share, or, for a reshare, a unit the user was already shared into. A user
         cannot share itself.
 
@@ -1193,9 +1194,10 @@ paths:
         - User Sharing
       summary: List sharing policies
       description: |
-        Returns the user's sharing policies. A caller allowed to read users in the user's own
-        organization unit sees every policy; any other caller sees only the policies its own
-        organization units issued.
+        Returns the user's sharing policies. A caller holding `org:user:sharing:view` on a Data Plane, or
+        `system:user:sharing:view` on a Control Plane, in the user's own organization unit sees every
+        policy. A caller holding it in another organization unit sees only the policies that unit
+        issued, and is refused when there are none.
       parameters:
         - $ref: '#/components/parameters/limitQueryParam'
         - $ref: '#/components/parameters/offsetQueryParam'
@@ -1256,6 +1258,9 @@ paths:
       tags:
         - User Sharing
       summary: Get a sharing policy
+      description: |
+        The caller must hold `org:user:sharing:view` on a Data Plane, or `system:user:sharing:view` on a
+        Control Plane, in the user's own organization unit or in the one that issued the policy.
       responses:
         "200":
           description: Sharing policy
@@ -1284,6 +1289,9 @@ paths:
         - User Sharing
       summary: Replace a sharing policy
       description: |
+        The caller must hold `org:user:sharing:manage` on a Data Plane, or `system:user:sharing:manage`
+        on a Control Plane, in the organization unit that issued the policy.
+
         Replaces the policy's sections. The request carries the `version` the caller believes it is
         editing; an edit against a stale version is refused rather than silently flattening another
         write.
@@ -1367,6 +1375,9 @@ paths:
         - User Sharing
       summary: Delete a sharing policy
       description: |
+        The caller must hold `org:user:sharing:manage` on a Data Plane, or `system:user:sharing:manage`
+        on a Control Plane, in the organization unit that issued the policy.
+
         Removes the policy and everything that depended on it: the policies its sharees issued, and
         the per-organization-unit state of every unit that loses sight of the user. The tokens issued
         to the user in each of those units are revoked. If revoking before the change fails, the policy is left as it was. If revoking after it fails, the change is

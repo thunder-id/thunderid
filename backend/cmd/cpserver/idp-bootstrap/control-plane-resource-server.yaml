@@ -43,6 +43,15 @@ resources:
         handle: update
       - name: Delete
         handle: delete
+  - name: User Sharing
+    handle: sharing
+    parent: system:user
+    description: User sharing policy management
+    actions:
+      - name: View
+        handle: view
+      - name: Manage
+        handle: manage
   - name: Groups
     handle: group
     parent: system
@@ -121,6 +130,15 @@ resources:
         handle: update
       - name: Delete
         handle: delete
+  - name: Application Sharing
+    handle: sharing
+    parent: system:app
+    description: Application sharing policy management
+    actions:
+      - name: View
+        handle: view
+      - name: Manage
+        handle: manage
   - name: Roles
     handle: role
     parent: system
@@ -134,6 +152,15 @@ resources:
         handle: update
       - name: Delete
         handle: delete
+  - name: Role Sharing
+    handle: sharing
+    parent: system:role
+    description: Role sharing policy management
+    actions:
+      - name: View
+        handle: view
+      - name: Manage
+        handle: manage
   - name: Resource Servers
     handle: rs
     parent: system
@@ -147,6 +174,15 @@ resources:
         handle: update
       - name: Delete
         handle: delete
+  - name: Resource Server Sharing
+    handle: sharing
+    parent: system:rs
+    description: Resource server sharing policy management
+    actions:
+      - name: View
+        handle: view
+      - name: Manage
+        handle: manage
   - name: Connections
     handle: connection
     parent: system
@@ -160,6 +196,15 @@ resources:
         handle: update
       - name: Delete
         handle: delete
+  - name: Connection Sharing
+    handle: sharing
+    parent: system:connection
+    description: Connection sharing policy management
+    actions:
+      - name: View
+        handle: view
+      - name: Manage
+        handle: manage
   - name: Flows
     handle: flow
     parent: system
@@ -173,6 +218,15 @@ resources:
         handle: update
       - name: Delete
         handle: delete
+  - name: Flow Sharing
+    handle: sharing
+    parent: system:flow
+    description: Flow sharing policy management
+    actions:
+      - name: View
+        handle: view
+      - name: Manage
+        handle: manage
   - name: Verifiable Credentials
     handle: vc
     parent: system

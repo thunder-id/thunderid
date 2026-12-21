@@ -84,6 +84,19 @@ func (s *ConnectionAuthzTestSuite) storedHTTP(id, ouID string) {
 		Return(&httpconnection.HTTPConnection{ID: id, OUID: ouID}, (*tidcommon.ServiceError)(nil)).Maybe()
 }
 
+// storedPolicy gives the service a sharing service holding policy p1 of the connection, made by the given
+// organization unit.
+func (s *ConnectionAuthzTestSuite) storedPolicy(
+	connectionID, initiatingOUID string,
+) *sharingmock.SharingServiceInterfaceMock {
+	sharingSvc := sharingmock.NewSharingServiceInterfaceMock(s.T())
+	sharingSvc.On("GetPolicy", mock.Anything, "p1").Return(sharing.Policy{ID: "p1",
+		ResourceType: ConnectionSharingType, ResourceID: connectionID, InitiatingOUID: initiatingOUID},
+		(*tidcommon.ServiceError)(nil))
+	s.svc.sharingService = sharingSvc
+	return sharingSvc
+}
+
 func (s *ConnectionAuthzTestSuite) TestGetHTTP_OtherOU() {
 	expectOwnOUOnly(s.authz, security.ActionReadConnection)
 	s.storedHTTP("http-other", authzOtherOU)
@@ -175,13 +188,63 @@ func (s *ConnectionAuthzTestSuite) TestUpdateIdentityProvider_OtherOU() {
 }
 
 func (s *ConnectionAuthzTestSuite) TestCreateSharingPolicy_InitiatedByOtherOU() {
-	expectOwnOUOnly(s.authz, security.ActionUpdateConnection)
+	expectOwnOUOnly(s.authz, security.ActionManageConnectionSharing)
 	s.storedHTTP("http-own", authzOwnOU)
 
 	_, svcErr := s.svc.createSharingPolicy(context.Background(), s.svc.httpOwner, "http-own",
 		sharing.PolicyRequest{InitiatingOUID: authzOtherOU})
 	s.Require().NotNil(svcErr)
 	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+}
+
+func (s *ConnectionAuthzTestSuite) TestGetSharingPolicy_InitiatedByOwnOU() {
+	expectOwnOUOnly(s.authz, security.ActionReadConnectionSharing)
+	s.storedHTTP("http-other", authzOtherOU)
+	s.storedPolicy("http-other", authzOwnOU)
+
+	policy, svcErr := s.svc.getSharingPolicy(context.Background(), s.svc.httpOwner, "http-other", "p1")
+	s.Require().Nil(svcErr)
+	s.Equal("p1", policy.ID)
+}
+
+func (s *ConnectionAuthzTestSuite) TestListSharingPolicies_OnlyOwnInitiated() {
+	expectOwnOUOnly(s.authz, security.ActionReadConnectionSharing)
+	s.storedHTTP("http-other", authzOtherOU)
+	sharingSvc := sharingmock.NewSharingServiceInterfaceMock(s.T())
+	sharingSvc.On("ListPolicies", mock.Anything, ConnectionSharingType, "http-other").Return([]sharing.Policy{
+		{ID: "p-other", InitiatingOUID: authzOtherOU},
+		{ID: "p-own", InitiatingOUID: authzOwnOU},
+	}, (*tidcommon.ServiceError)(nil))
+	s.svc.sharingService = sharingSvc
+
+	list, svcErr := s.svc.listSharingPolicies(context.Background(), s.svc.httpOwner, "http-other", 10, 0)
+	s.Require().Nil(svcErr)
+	s.Equal(1, list.TotalResults)
+	s.Require().Len(list.Policies, 1)
+	s.Equal("p-own", list.Policies[0].ID)
+}
+
+func (s *ConnectionAuthzTestSuite) TestUpdateSharingPolicy_InitiatedByOtherOU() {
+	expectOwnOUOnly(s.authz, security.ActionManageConnectionSharing)
+	s.storedHTTP("http-own", authzOwnOU)
+	sharingSvc := s.storedPolicy("http-own", authzOtherOU)
+
+	_, svcErr := s.svc.updateSharingPolicy(context.Background(), s.svc.httpOwner, "http-own", "p1",
+		sharing.PolicyRequest{})
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+	sharingSvc.AssertNotCalled(s.T(), "UpdatePolicy", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (s *ConnectionAuthzTestSuite) TestDeleteSharingPolicy_InitiatedByOtherOU() {
+	expectOwnOUOnly(s.authz, security.ActionManageConnectionSharing)
+	s.storedHTTP("http-own", authzOwnOU)
+	sharingSvc := s.storedPolicy("http-own", authzOtherOU)
+
+	svcErr := s.svc.deleteSharingPolicy(context.Background(), s.svc.httpOwner, "http-own", "p1")
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+	sharingSvc.AssertNotCalled(s.T(), "DeletePolicy", mock.Anything, mock.Anything)
 }
 
 // The kinds of connection the shared fixture holds, each the prefix of its connections' IDs.
