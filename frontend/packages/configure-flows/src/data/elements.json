@@ -501,7 +501,9 @@
       "image": "assets/images/icons/clock.svg",
       "showOnResourcePanel": true
     },
-    "label": "Time remaining: {time}"
+    "label": "Time remaining: {time}",
+    "source": "",
+    "expiredLabel": ""
   },
   {
     "resourceType": "ELEMENT",
@@ -513,6 +515,7 @@
       "image": "assets/images/icons/scan.svg",
       "showOnResourcePanel": true
     },
+    "label": "",
     "source": ""
   },
   {

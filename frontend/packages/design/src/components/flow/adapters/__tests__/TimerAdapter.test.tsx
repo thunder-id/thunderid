@@ -31,10 +31,31 @@ describe('TimerAdapter', () => {
     act(() => {
       vi.advanceTimersByTime(1000);
     });
-    expect(screen.getByText('Timed out')).toBeTruthy();
+    expect(screen.getByText('display.timer.timed_out')).toBeTruthy();
 
     rerender(<TimerAdapter expiresIn={0} textTemplate="Expires in {time}." />);
-    expect(screen.getByText('Timed out')).toBeTruthy();
+    expect(screen.getByText('display.timer.timed_out')).toBeTruthy();
+  });
+
+  it('shows the expired state and reports it once for a timer with an expiry action that starts at zero', () => {
+    const onExpired = vi.fn();
+    renderWithProviders(<TimerAdapter expiresIn={0} expiredText="This QR code has expired" onExpired={onExpired} />);
+
+    expect(screen.getByText('This QR code has expired')).toBeTruthy();
+    expect(onExpired).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds back the expiry report while a submission is in flight and sends it once the submission ends', () => {
+    const onExpired = vi.fn();
+    const {rerender} = renderWithProviders(
+      <TimerAdapter expiresIn={0} expiredText="Expired during a submission" onExpired={onExpired} isLoading />,
+    );
+
+    expect(screen.getByText('Expired during a submission')).toBeTruthy();
+    expect(onExpired).not.toHaveBeenCalled();
+
+    rerender(<TimerAdapter expiresIn={0} expiredText="Expired during a submission" onExpired={onExpired} />);
+    expect(onExpired).toHaveBeenCalledTimes(1);
   });
 
   it('starts a fresh countdown when a later step supplies a new duration', () => {

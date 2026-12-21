@@ -1,0 +1,403 @@
+[
+  {
+    "id": "start",
+    "type": "START",
+    "onSuccess": "choose_auth_method",
+    "layout": {
+      "size": {
+        "width": 101,
+        "height": 34
+      },
+      "position": {
+        "x": 62,
+        "y": 300
+      }
+    }
+  },
+  {
+    "id": "choose_auth_method",
+    "type": "PROMPT",
+    "meta": {
+      "components": [
+        {
+          "category": "DISPLAY",
+          "type": "IMAGE",
+          "id": "image",
+          "src": "{{meta(application.logoUrl)}}",
+          "alt": "{{t(signin:images.app_logo.alt)}}",
+          "height": "60",
+          "width": "",
+          "resourceType": "ELEMENT"
+        },
+        {
+          "type": "TEXT",
+          "id": "text_header",
+          "label": "Sign In",
+          "variant": "HEADING_1"
+        },
+        {
+          "type": "BLOCK",
+          "id": "block_basic",
+          "components": [
+            {
+              "id": "input_username",
+              "ref": "username",
+              "type": "TEXT_INPUT",
+              "label": "Username",
+              "required": true,
+              "placeholder": "Enter your Username"
+            },
+            {
+              "id": "input_password",
+              "ref": "password",
+              "type": "PASSWORD_INPUT",
+              "label": "Password",
+              "required": true,
+              "placeholder": "Enter your Password"
+            },
+            {
+              "type": "ACTION",
+              "id": "action_basic",
+              "label": "Sign In",
+              "variant": "PRIMARY",
+              "eventType": "SUBMIT"
+            }
+          ]
+        }
+      ]
+    },
+    "prompts": [
+      {
+        "inputs": [
+          {
+            "ref": "input_username",
+            "identifier": "username",
+            "type": "TEXT_INPUT",
+            "required": true
+          },
+          {
+            "ref": "input_password",
+            "identifier": "password",
+            "type": "PASSWORD_INPUT",
+            "required": true
+          }
+        ],
+        "action": {
+          "ref": "action_basic",
+          "nextNode": "credentials_auth"
+        }
+      }
+    ],
+    "layout": {
+      "size": {
+        "width": 350,
+        "height": 600
+      },
+      "position": {
+        "x": 562,
+        "y": 300
+      }
+    }
+  },
+  {
+    "id": "credentials_auth",
+    "type": "TASK_EXECUTION",
+    "executor": {
+      "name": "CredentialsAuthExecutor"
+    },
+    "onSuccess": "totp_challenge",
+    "onIncomplete": "choose_auth_method",
+    "layout": {
+      "size": {
+        "width": 200,
+        "height": 113
+      },
+      "position": {
+        "x": 1062,
+        "y": 300
+      }
+    }
+  },
+  {
+    "id": "totp_challenge",
+    "type": "TASK_EXECUTION",
+    "executor": {
+      "name": "TOTPAuthExecutor",
+      "mode": "challenge"
+    },
+    "onSuccess": "prompt_totp",
+    "onIncomplete": "prompt_totp_enroll",
+    "layout": {
+      "size": {
+        "width": 200,
+        "height": 113
+      },
+      "position": {
+        "x": 1562,
+        "y": 300
+      }
+    }
+  },
+  {
+    "id": "prompt_totp",
+    "type": "PROMPT",
+    "meta": {
+      "components": [
+        {
+          "type": "TEXT",
+          "id": "text_totp_heading",
+          "label": "{{t(signin:forms.totp.title)}}",
+          "variant": "HEADING_3"
+        },
+        {
+          "type": "TEXT",
+          "id": "text_totp_desc",
+          "label": "{{t(signin:forms.totp.description)}}",
+          "variant": "BODY"
+        },
+        {
+          "type": "KEY_VALUE_LIST",
+          "id": "list_totp_entry",
+          "source": "totpEntry"
+        },
+        {
+          "type": "BLOCK",
+          "id": "block_totp",
+          "showErrorAbove": true,
+          "components": [
+            {
+              "id": "otp_input_totp",
+              "ref": "totp",
+              "type": "OTP_INPUT",
+              "label": "{{t(signin:forms.totp.fields.totp.label)}}",
+              "required": true
+            },
+            {
+              "type": "ACTION",
+              "id": "action_totp",
+              "label": "{{t(signin:forms.totp.actions.submit.label)}}",
+              "variant": "PRIMARY",
+              "eventType": "SUBMIT"
+            }
+          ]
+        }
+      ]
+    },
+    "prompts": [
+      {
+        "inputs": [
+          {
+            "ref": "otp_input_totp",
+            "identifier": "totp",
+            "type": "OTP_INPUT",
+            "required": true
+          }
+        ],
+        "action": {
+          "ref": "action_totp",
+          "nextNode": "totp_verify"
+        }
+      }
+    ],
+    "layout": {
+      "size": {
+        "width": 350,
+        "height": 600
+      },
+      "position": {
+        "x": 2062,
+        "y": 300
+      }
+    }
+  },
+  {
+    "id": "totp_verify",
+    "type": "TASK_EXECUTION",
+    "executor": {
+      "name": "TOTPAuthExecutor",
+      "mode": "verify"
+    },
+    "onSuccess": "authorization_check",
+    "onIncomplete": "prompt_totp",
+    "layout": {
+      "size": {
+        "width": 200,
+        "height": 113
+      },
+      "position": {
+        "x": 2562,
+        "y": 300
+      }
+    }
+  },
+  {
+    "id": "prompt_totp_enroll",
+    "type": "PROMPT",
+    "meta": {
+      "components": [
+        {
+          "type": "TEXT",
+          "id": "text_totp_enroll_heading",
+          "label": "{{t(signin:forms.totp.enroll.title)}}",
+          "variant": "HEADING_3"
+        },
+        {
+          "type": "TEXT",
+          "id": "text_totp_enroll_desc",
+          "label": "{{t(signin:forms.totp.enroll.description)}}",
+          "variant": "BODY"
+        },
+        {
+          "type": "QR_CODE",
+          "id": "qr_totp",
+          "source": "totpUri",
+          "label": "{{t(signin:forms.totp.enroll.qr.label)}}"
+        },
+        {
+          "type": "COPYABLE_TEXT",
+          "id": "key_totp",
+          "source": "totpSecret",
+          "label": "{{t(signin:forms.totp.enroll.manual_key.label)}}",
+          "collapsed": true
+        },
+        {
+          "type": "TIMER",
+          "id": "timer_totp",
+          "source": "totpExpiresIn",
+          "label": "{{t(signin:forms.totp.enroll.expiry)}}",
+          "expiredLabel": "{{t(signin:forms.totp.enroll.expired)}}",
+          "components": [
+            {
+              "type": "RESEND",
+              "id": "action_totp_new_qr",
+              "eventType": "SUBMIT"
+            }
+          ]
+        },
+        {
+          "type": "BLOCK",
+          "id": "block_totp_enroll",
+          "showErrorAbove": true,
+          "components": [
+            {
+              "id": "otp_input_totp_enroll",
+              "ref": "totp",
+              "type": "OTP_INPUT",
+              "label": "{{t(signin:forms.totp.fields.totp.label)}}",
+              "required": true
+            },
+            {
+              "type": "ACTION",
+              "id": "action_totp_enroll",
+              "label": "{{t(signin:forms.totp.enroll.actions.submit.label)}}",
+              "variant": "PRIMARY",
+              "eventType": "SUBMIT"
+            }
+          ]
+        }
+      ]
+    },
+    "prompts": [
+      {
+        "inputs": [
+          {
+            "ref": "otp_input_totp_enroll",
+            "identifier": "totp",
+            "type": "OTP_INPUT",
+            "required": true
+          }
+        ],
+        "action": {
+          "ref": "action_totp_enroll",
+          "nextNode": "totp_register"
+        }
+      },
+      {
+        "action": {
+          "ref": "action_totp_new_qr",
+          "nextNode": "totp_register"
+        }
+      }
+    ],
+    "layout": {
+      "size": {
+        "width": 350,
+        "height": 600
+      },
+      "position": {
+        "x": 2062,
+        "y": 550
+      }
+    }
+  },
+  {
+    "id": "totp_register",
+    "type": "TASK_EXECUTION",
+    "executor": {
+      "name": "TOTPAuthExecutor",
+      "mode": "register"
+    },
+    "onSuccess": "authorization_check",
+    "onIncomplete": "prompt_totp_enroll",
+    "layout": {
+      "size": {
+        "width": 200,
+        "height": 113
+      },
+      "position": {
+        "x": 2562,
+        "y": 550
+      }
+    }
+  },
+  {
+    "id": "authorization_check",
+    "type": "TASK_EXECUTION",
+    "executor": {
+      "name": "AuthorizationExecutor"
+    },
+    "onSuccess": "auth_assert",
+    "layout": {
+      "size": {
+        "width": 200,
+        "height": 113
+      },
+      "position": {
+        "x": 3062,
+        "y": 300
+      }
+    }
+  },
+  {
+    "id": "auth_assert",
+    "type": "TASK_EXECUTION",
+    "executor": {
+      "name": "AuthAssertExecutor"
+    },
+    "onSuccess": "end",
+    "layout": {
+      "size": {
+        "width": 200,
+        "height": 113
+      },
+      "position": {
+        "x": 3562,
+        "y": 300
+      }
+    }
+  },
+  {
+    "id": "end",
+    "type": "END",
+    "layout": {
+      "size": {
+        "width": 85,
+        "height": 34
+      },
+      "position": {
+        "x": 4062,
+        "y": 300
+      }
+    }
+  }
+]

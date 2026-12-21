@@ -9,6 +9,7 @@ import {
   withDerivedEventTypes,
   withDynamicFieldStandIns,
   withRichTextActionRefs,
+  previewStepData,
   type PreviewComponent,
 } from '../gatePreviewTransforms';
 
@@ -185,5 +186,40 @@ describe('withRichTextActionRefs', () => {
     const [result] = withRichTextActionRefs([action], new Map([['action_001', 'action_001']]));
 
     expect((result as PreviewComponent & {action?: unknown}).action).toBeUndefined();
+  });
+});
+
+describe('previewStepData', () => {
+  const samples = {label: 'Sample', value: 'Sample value'};
+
+  // An authenticator app setup screen reads all of its content from the step, and nests some of it.
+  it('gives each element that reads step data a sample value under its source', () => {
+    const components = [
+      {id: 'qr', type: 'QR_CODE', source: 'totpUri'},
+      {id: 'key', type: 'COPYABLE_TEXT', source: 'totpSecret'},
+      {
+        id: 'block',
+        type: 'BLOCK',
+        components: [{id: 'entry', type: 'KEY_VALUE_LIST', source: 'totpEntry'}],
+      },
+      {id: 'timer', type: 'TIMER', source: 'totpExpiresIn'},
+    ] as unknown as PreviewComponent[];
+
+    expect(previewStepData(components, samples)).toEqual({
+      totpUri: '#',
+      totpSecret: 'Sample value',
+      totpEntry: JSON.stringify([{label: 'Sample', value: 'Sample value'}]),
+      totpExpiresIn: '300',
+    });
+  });
+
+  // A timer without a source counts down to the step's own expiry, and other elements read nothing.
+  it('leaves out elements that read no step data', () => {
+    const components = [
+      {id: 'timer', type: 'TIMER'},
+      {id: 'text', type: 'TEXT', label: 'Hello'},
+    ] as unknown as PreviewComponent[];
+
+    expect(previewStepData(components, samples)).toEqual({});
   });
 });

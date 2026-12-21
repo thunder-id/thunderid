@@ -271,6 +271,193 @@ describe('generateFlowGraph', () => {
       expect(request.nodes.find((n) => n.id === 'mfa_verify_otp_sms')?.onSuccess).toBe('authorization_check');
     });
 
+    // The same chain as the "Password + TOTP" template: a user with an app is asked for a code, one without
+    // sets an app up, and both reach the authorization check only through a checked code.
+    it('should chain the authenticator app steps after the first factor when TOTP MFA is enabled', () => {
+      const request = generateFlowGraph({
+        hasCredentialsAuth: true,
+        hasPasskey: false,
+        hasSmsOtp: false,
+        hasTotpMfa: true,
+      });
+      const node = (id: string) => request.nodes.find((n) => n.id === id);
+
+      expect(node('credentials_auth')?.onSuccess).toBe('totp_challenge');
+      expect(node('totp_challenge')).toMatchObject({
+        executor: {name: 'TOTPAuthExecutor', mode: 'challenge'},
+        onSuccess: 'prompt_totp',
+        onIncomplete: 'prompt_totp_enroll',
+      });
+      expect(node('totp_challenge')?.onFailure).toBeUndefined();
+      expect(node('prompt_totp')?.prompts).toEqual([
+        expect.objectContaining({
+          inputs: [expect.objectContaining({identifier: 'totp'})],
+          action: {ref: 'action_totp', nextNode: 'totp_verify'},
+        }),
+      ]);
+      expect(node('totp_verify')).toMatchObject({onSuccess: 'authorization_check', onIncomplete: 'prompt_totp'});
+      expect(node('totp_register')).toMatchObject({
+        onSuccess: 'authorization_check',
+        onIncomplete: 'prompt_totp_enroll',
+      });
+
+      // The setup prompt confirms the first code, and gets a new QR code by itself once the shown one expires.
+      expect(node('prompt_totp_enroll')?.prompts).toEqual([
+        expect.objectContaining({action: {ref: 'action_totp_enroll', nextNode: 'totp_register'}}),
+        {action: {ref: 'action_totp_new_qr', nextNode: 'totp_register'}},
+      ]);
+      const enrollComponents = (node('prompt_totp_enroll')?.meta?.components ?? []) as Component[];
+      expect(enrollComponents).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({type: 'QR_CODE', source: 'totpUri'}),
+          expect.objectContaining({type: 'COPYABLE_TEXT', source: 'totpSecret', collapsed: true}),
+          expect.objectContaining({
+            type: 'TIMER',
+            source: 'totpExpiresIn',
+            components: [expect.objectContaining({id: 'action_totp_new_qr', type: 'RESEND'})],
+          }),
+        ]),
+      );
+
+      // Both code forms show a wrong code's error above themselves, not at the top of the screen.
+      expect(enrollComponents).toContainEqual(
+        expect.objectContaining({type: 'BLOCK', id: 'block_totp_enroll', showErrorAbove: true}),
+      );
+      expect(node('prompt_totp')?.meta?.components).toContainEqual(
+        expect.objectContaining({type: 'BLOCK', id: 'block_totp', showErrorAbove: true}),
+      );
+    });
+
+    // Each enabled option has its own chain, and the authenticator app is offered first.
+    it('should offer the authenticator app beside the OTP channels when several MFA options are enabled', () => {
+      const request = generateFlowGraph({
+        hasCredentialsAuth: true,
+        hasPasskey: false,
+        hasSmsOtp: false,
+        hasTotpMfa: true,
+        hasEmailOtpMfa: true,
+      });
+
+      expect(request.nodes.find((n) => n.id === 'credentials_auth')?.onSuccess).toBe('mfa_choose_channel');
+      const chooseNode = request.nodes.find((n) => n.id === 'mfa_choose_channel');
+      expect(chooseNode?.prompts).toEqual([
+        {action: {ref: 'action_mfa_choose_totp', nextNode: 'totp_verify_totp'}},
+        {action: {ref: 'action_mfa_choose_email', nextNode: 'mfa_generate_otp_email'}},
+      ]);
+      const options = ((chooseNode?.meta?.components as Component[]) ?? []).find(
+        (c) => c.id === 'block_mfa_choose',
+      )?.components;
+      expect(options).toEqual([
+        expect.objectContaining({
+          id: 'action_mfa_choose_totp',
+          label: '{{t(signin:forms.mfa_choose.actions.totp.label)}}',
+          variant: 'PRIMARY',
+        }),
+        expect.objectContaining({
+          id: 'action_mfa_choose_email',
+          label: '{{t(signin:forms.mfa_choose.actions.email.label)}}',
+          variant: 'SECONDARY',
+        }),
+      ]);
+      expect(request.nodes.find((n) => n.id === 'totp_verify_totp')?.onSuccess).toBe('authorization_check');
+      expect(request.nodes.find((n) => n.id === 'mfa_verify_otp_email')?.onSuccess).toBe('authorization_check');
+    });
+
+    // Setting up an app on the first factor alone would let a user who picks the authenticator app skip the
+    // other factor, so in a choice a user without an app passes that factor before the setup.
+    it('should send a user without an app through the other factor before setting one up in a choice', () => {
+      const request = generateFlowGraph({
+        hasCredentialsAuth: true,
+        hasPasskey: false,
+        hasSmsOtp: false,
+        hasTotpMfa: true,
+        hasEmailOtpMfa: true,
+      });
+
+      expect(request.nodes.find((n) => n.id === 'totp_challenge_totp')).toBeUndefined();
+      expect(request.nodes.find((n) => n.id === 'totp_verify_totp')).toEqual(
+        expect.objectContaining({
+          executor: {name: 'TOTPAuthExecutor', mode: 'verify'},
+          onIncomplete: 'prompt_totp_totp',
+          onFailure: 'prompt_totp_setup_guard_totp',
+        }),
+      );
+      expect(request.nodes.find((n) => n.id === 'prompt_totp_setup_guard_totp')?.prompts).toEqual([
+        {action: {ref: 'action_totp_setup_guard_totp', nextNode: 'mfa_generate_otp_totp_setup'}},
+      ]);
+      expect(request.nodes.find((n) => n.id === 'mfa_send_otp_totp_setup')?.executor).toEqual({
+        name: 'EmailExecutor',
+        mode: 'send',
+      });
+      expect(request.nodes.find((n) => n.id === 'mfa_verify_otp_totp_setup')?.onSuccess).toBe('totp_register_totp');
+      expect(request.nodes.find((n) => n.id === 'totp_register_totp')).toEqual(
+        expect.objectContaining({
+          executor: {name: 'TOTPAuthExecutor', mode: 'register'},
+          onSuccess: 'authorization_check',
+          onIncomplete: 'prompt_totp_enroll_totp',
+        }),
+      );
+      // The chosen email channel keeps its own chain, which signs the user in.
+      expect(request.nodes.find((n) => n.id === 'mfa_verify_otp_email')?.onSuccess).toBe('authorization_check');
+    });
+
+    it('should guard the setup with SMS when SMS OTP is the other option in a choice', () => {
+      const request = generateFlowGraph({
+        hasCredentialsAuth: true,
+        hasPasskey: false,
+        hasSmsOtp: false,
+        hasTotpMfa: true,
+        hasSmsOtpMfa: true,
+        smsOtpSenderId: 'sender-1',
+      });
+
+      expect(request.nodes.find((n) => n.id === 'totp_verify_totp')?.onFailure).toBe('prompt_totp_setup_guard_totp');
+      expect(request.nodes.find((n) => n.id === 'mfa_send_otp_totp_setup')).toEqual(
+        expect.objectContaining({
+          executor: {name: 'SMSExecutor'},
+          properties: {senderId: 'sender-1', smsTemplate: 'otp'},
+        }),
+      );
+    });
+
+    it('should set up an app right after the first factor when the authenticator app is the only second factor', () => {
+      const request = generateFlowGraph({
+        hasCredentialsAuth: true,
+        hasPasskey: false,
+        hasSmsOtp: false,
+        hasTotpMfa: true,
+      });
+
+      expect(request.nodes.find((n) => n.id === 'credentials_auth')?.onSuccess).toBe('totp_challenge');
+      expect(request.nodes.find((n) => n.id === 'totp_verify')?.onFailure).toBeUndefined();
+      expect(request.nodes.some((n) => n.id.endsWith('_totp_setup'))).toBe(false);
+    });
+
+    // The Gate translates the choice screen into the user's language, so its text comes from sign-in translations.
+    it('should label the second factor choice with sign-in translation keys', () => {
+      const request = generateFlowGraph({
+        hasCredentialsAuth: true,
+        hasPasskey: false,
+        hasSmsOtp: false,
+        hasTotpMfa: true,
+        hasEmailOtpMfa: true,
+        hasSmsOtpMfa: true,
+        smsOtpSenderId: 'sender-1',
+      });
+
+      const components = (request.nodes.find((n) => n.id === 'mfa_choose_channel')?.meta?.components ??
+        []) as Component[];
+      const labels = [...components, ...(components.find((c) => c.id === 'block_mfa_choose')?.components ?? [])]
+        .map((c) => c.label)
+        .filter((label) => label !== undefined);
+      expect(labels).toEqual([
+        '{{t(signin:forms.mfa_choose.title)}}',
+        '{{t(signin:forms.mfa_choose.actions.totp.label)}}',
+        '{{t(signin:forms.mfa_choose.actions.email.label)}}',
+        '{{t(signin:forms.mfa_choose.actions.sms.label)}}',
+      ]);
+    });
+
     it('should leave the first factor routed straight to the authorization check when MFA is not enabled', () => {
       const request = generateFlowGraph({hasCredentialsAuth: true, hasPasskey: false, hasSmsOtp: false});
 
@@ -717,5 +904,19 @@ describe('generateFlowGraph', () => {
       });
       expect(request.nodes.find((n) => n.id === 'magic_link_prompt_email')).toBeDefined();
     });
+  });
+});
+
+// The integration tests sign in through these files on a real server, so the flows the wizard builds are run
+// end to end. After a deliberate change to a generated flow, update them with `vitest run -u`.
+describe('generateFlowGraph flows the integration tests run', () => {
+  const testdata = '../../../../../../tests/integration/flow/authentication/testdata';
+
+  it.each([
+    ['wizard-totp-flow.json', {hasTotpMfa: true}],
+    ['wizard-totp-email-choice-flow.json', {hasTotpMfa: true, hasEmailOtpMfa: true}],
+  ])('should match %s', async (file: string, options: {hasTotpMfa: boolean; hasEmailOtpMfa?: boolean}) => {
+    const {nodes} = generateFlowGraph({hasCredentialsAuth: true, hasPasskey: false, hasSmsOtp: false, ...options});
+    await expect(`${JSON.stringify(nodes, null, 2)}\n`).toMatchFileSnapshot(`${testdata}/${file}`);
   });
 });

@@ -15,6 +15,20 @@ export const UIMessages = {
   /** The gate sign-in page. */
   signIn: {
     returnToApplicationUnavailable: "Please return to the application and try again.",
+    /**
+     * The authenticator app screens of the "Password + TOTP" flow template. Their text is the signin
+     * translations in backend/cmd/server/bootstrap/01-default-resources.yaml, not the Console catalog.
+     */
+    totp: {
+      setupTitle: "Set up your authenticator app",
+      openInApp: "Open in authenticator app",
+      showSetupKey: "Can't scan it? Enter this key instead",
+      expiresIn: /This QR code expires in \d+:\d{2}/,
+      setupSubmit: "Continue",
+      codeTitle: "Enter your authenticator code",
+      entryLabel: "Entry",
+      codeSubmit: "Verify",
+    },
   },
   /** The lifecycle Actions menu, its dialogs, banners and toasts on the details pages. */
   accountStatus: {

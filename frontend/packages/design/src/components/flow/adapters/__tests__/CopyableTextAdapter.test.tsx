@@ -349,4 +349,59 @@ describe('CopyableTextAdapter', () => {
       });
     });
   });
+
+  describe('collapsed', () => {
+    const collapsedComponent: FlowComponent = {...baseComponent, label: "Can't scan it?", collapsed: true};
+
+    it('shows only the label, as a control, until it is clicked', () => {
+      renderWithProviders(
+        <CopyableTextAdapter component={collapsedComponent} resolve={(s) => s} additionalData={additionalData} />,
+      );
+
+      const toggle = screen.getByRole('button', {name: "Can't scan it?"});
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByText('https://example.com/invite/abc123')).toBeNull();
+      expect(screen.queryByRole('button', {name: 'actions.copy'})).toBeNull();
+    });
+
+    it('reveals the value and its copy button when the label is clicked, and hides them again', () => {
+      renderWithProviders(
+        <CopyableTextAdapter component={collapsedComponent} resolve={(s) => s} additionalData={additionalData} />,
+      );
+      const toggle = screen.getByRole('button', {name: "Can't scan it?"});
+
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(screen.getByText('https://example.com/invite/abc123')).toBeTruthy();
+      expect(screen.getByRole('button', {name: 'actions.copy'})).toBeTruthy();
+
+      fireEvent.click(toggle);
+      expect(screen.queryByText('https://example.com/invite/abc123')).toBeNull();
+    });
+
+    it('reveals a masked value as a hidden field', () => {
+      renderWithProviders(
+        <CopyableTextAdapter
+          component={{...collapsedComponent, masked: true}}
+          resolve={(s) => s}
+          additionalData={additionalData}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', {name: "Can't scan it?"}));
+      expect(screen.getByDisplayValue('https://example.com/invite/abc123')).toHaveAttribute('type', 'password');
+    });
+
+    it('shows the value when there is no label to click', () => {
+      renderWithProviders(
+        <CopyableTextAdapter
+          component={{...baseComponent, collapsed: true}}
+          resolve={(s) => s}
+          additionalData={additionalData}
+        />,
+      );
+
+      expect(screen.getByText('https://example.com/invite/abc123')).toBeTruthy();
+    });
+  });
 });

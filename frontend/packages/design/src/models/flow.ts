@@ -53,8 +53,17 @@ export type FlowComponent = EmbeddedFlowComponent & {
   image?: string;
   /** Data source key for dynamic components (e.g., COPYABLE_TEXT). References a key in additionalData. */
   source?: string;
+  /** What a TIMER says once it runs out. Without it the timer shows its own timed-out text. */
+  expiredLabel?: string;
   /** Hides the value behind a reveal control (e.g., COPYABLE_TEXT holding a secret). */
   masked?: boolean;
+  /**
+   * Shows only the label, as a control that reveals the value, until the End-User asks for it (e.g., COPYABLE_TEXT
+   * holding a fallback most users do not need). Ignored without a label.
+   */
+  collapsed?: boolean;
+  /** Shows the step's error right above this BLOCK instead of at the top of the step. */
+  showErrorAbove?: boolean;
 };
 
 /**

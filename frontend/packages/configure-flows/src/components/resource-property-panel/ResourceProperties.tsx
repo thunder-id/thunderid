@@ -275,6 +275,12 @@ function ResourceProperties({
             {renderElementId(true)}
             <TextPropertyField
               resource={resource}
+              propertyKey="label"
+              propertyValue={(resource as Element & {label?: string}).label ?? ''}
+              onChange={(_key, value, res) => handleChange('label', value, res, true)}
+            />
+            <TextPropertyField
+              resource={resource}
               propertyKey="source"
               propertyValue={(resource as Element & {source?: string}).source ?? ''}
               onChange={(_key, value, res) => handleChange('source', value, res, true)}

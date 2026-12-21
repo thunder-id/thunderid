@@ -132,7 +132,13 @@ export default function AuthenticationMethodItem({
       </Box>
 
       {isAvailable ? (
-        <Switch checked={isEnabled} disabled={disabled} onChange={handleToggle} color="primary" />
+        <Switch
+          checked={isEnabled}
+          disabled={disabled}
+          onChange={handleToggle}
+          color="primary"
+          slotProps={{input: {'aria-label': name}}}
+        />
       ) : (
         <Typography variant="body2" sx={{color: 'text.secondary', fontWeight: 600, whiteSpace: 'nowrap'}}>
           {t('applications:onboarding.configure.SignInOptions.notConfigured')}

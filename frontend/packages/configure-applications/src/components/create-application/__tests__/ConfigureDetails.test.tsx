@@ -108,6 +108,8 @@ const renderWithContext = (
     setIsEmailOtpMfaEnabled: vi.fn(),
     isSmsOtpMfaEnabled: false,
     setIsSmsOtpMfaEnabled: vi.fn(),
+    isTotpMfaEnabled: false,
+    setIsTotpMfaEnabled: vi.fn(),
     smsOtpSenderId: '',
     setSmsOtpSenderId: vi.fn(),
     selectedAuthFlow: null,

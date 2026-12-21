@@ -53,6 +53,9 @@ const BROWSERS = [
 const SERVER_STATE_SPECS = [
   "**/sample-app-authentication/sample-app-mfa-login.spec.ts",
   "**/sample-app-authentication/sample-app-social-login.spec.ts",
+  // Creates an authentication flow in beforeAll. Flows created from several browser projects at once can fail
+  // with a server error, so it runs once, which is the whole coverage of the Gate screens it checks.
+  "**/authentication/totp-sign-in.spec.ts",
 ];
 
 /**
