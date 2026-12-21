@@ -483,6 +483,40 @@ func (s *FileBasedStoreTestSuite) TestSearchEntities_MultipleMatches() {
 	s.Len(got, 2)
 }
 
+// Only entities of the same category and type, owned by the same organization unit, are found, and no more
+// than the limit.
+func (s *FileBasedStoreTestSuite) TestFindEntityIDsOfTypeInOU() {
+	attrs := json.RawMessage(`{"username":"alice"}`)
+	same := func(id string) providers.Entity {
+		e := makeTestEntity(id, "user", "ou1")
+		e.Attributes = attrs
+		return e
+	}
+	otherType := same("t1")
+	otherType.Type = "contractor"
+	otherOU := same("o1")
+	otherOU.OUID = "ou2"
+	otherCategory := same("c1")
+	otherCategory.Category = providers.EntityCategoryAgent
+	for _, e := range []providers.Entity{same("a1"), same("a2"), same("a3"), otherType, otherOU, otherCategory,
+		makeTestEntity("n1", "user", "ou1")} {
+		s.seedEntity(e)
+	}
+	filters := map[string]interface{}{"username": "alice"}
+
+	ids, err := s.store.FindEntityIDsOfTypeInOU(s.ctx, "user", "employee", "ou1", filters, 10)
+	s.NoError(err)
+	s.ElementsMatch([]string{"a1", "a2", "a3"}, ids)
+
+	ids, err = s.store.FindEntityIDsOfTypeInOU(s.ctx, "user", "employee", "ou1", filters, 2)
+	s.NoError(err)
+	s.Len(ids, 2)
+
+	ids, err = s.store.FindEntityIDsOfTypeInOU(s.ctx, "user", "contractor", "ou2", filters, 2)
+	s.NoError(err)
+	s.Empty(ids)
+}
+
 func (s *FileBasedStoreTestSuite) TestProjectListing() {
 	inProject := makeTestEntity("p1", "app", "ou1")
 	inProject.ProjectID = testProjectID

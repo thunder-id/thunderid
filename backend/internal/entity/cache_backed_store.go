@@ -208,6 +208,11 @@ func (s *cacheBackedEntityStore) SearchEntities(ctx context.Context,
 	return s.store.SearchEntities(ctx, filters)
 }
 
+func (s *cacheBackedEntityStore) FindEntityIDsOfTypeInOU(ctx context.Context, category, entityType, ouID string,
+	filters map[string]interface{}, limit int) ([]string, error) {
+	return s.store.FindEntityIDsOfTypeInOU(ctx, category, entityType, ouID, filters, limit)
+}
+
 func (s *cacheBackedEntityStore) GetEntityListCount(ctx context.Context,
 	category string, filters map[string]interface{}) (int, error) {
 	return s.store.GetEntityListCount(ctx, category, filters)

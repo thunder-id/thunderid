@@ -51,6 +51,8 @@ type entityStoreInterface interface {
 	IdentifyEntity(ctx context.Context, filters map[string]interface{}) (*string, error)
 	ResolveLinkedAccounts(ctx context.Context, idpID, sub string) ([]string, error)
 	SearchEntities(ctx context.Context, filters map[string]interface{}) ([]providers.Entity, error)
+	FindEntityIDsOfTypeInOU(ctx context.Context, category, entityType, ouID string,
+		filters map[string]interface{}, limit int) ([]string, error)
 	GetEntityListCount(ctx context.Context, category string,
 		filters map[string]interface{}) (int, error)
 	GetEntityList(ctx context.Context, category string,
@@ -654,6 +656,37 @@ func (es *entityDBStore) SearchEntities(ctx context.Context,
 	}
 
 	return buildEntitiesFromResults(results)
+}
+
+// FindEntityIDsOfTypeInOU returns the IDs of up to limit entities of the category and type, owned by the
+// organization unit, whose attributes match every filter.
+func (es *entityDBStore) FindEntityIDsOfTypeInOU(ctx context.Context, category, entityType, ouID string,
+	filters map[string]interface{}, limit int) ([]string, error) {
+	dbClient, err := es.dbProvider.GetEntityDBClient()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get database client: %w", err)
+	}
+
+	query, args, err := buildEntityIDsOfTypeInOUQuery(
+		category, entityType, ouID, filters, es.indexedAttributes, limit, es.scope(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("failed to build query: %w", err)
+	}
+
+	results, err := dbClient.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to execute query: %w", err)
+	}
+
+	ids := make([]string, 0, len(results))
+	for _, row := range results {
+		id, ok := row["id"].(string)
+		if !ok {
+			return nil, fmt.Errorf("failed to parse id as string")
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
 }
 
 // GetIndexedAttributes returns the set of configured indexed attributes.

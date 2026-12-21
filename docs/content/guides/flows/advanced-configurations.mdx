@@ -2823,7 +2823,7 @@ Generates the final authentication assertion, a signed JWT, that <ProductName />
 <details>
 <summary>Validate Attribute Uniqueness</summary>
 
-Checks submitted values for attributes marked unique in the selected user or agent schema. A conflict returns an incomplete result with the attribute named in the error, so the flow can ask for another value.
+Checks submitted values for attributes marked unique in the selected user or agent schema. A value conflicts only with a user or agent of the same type in the organization unit the new one is provisioned into: the unit an OU resolver recorded, else the default unit from the type resolver, else the type's own unit. A conflict returns an incomplete result with the attribute named in the error, so the flow can ask for another value.
 
 **When to use:** After type resolution and collection of unique attributes, before provisioning. The validator uses the resolved category and type to select the schema.
 

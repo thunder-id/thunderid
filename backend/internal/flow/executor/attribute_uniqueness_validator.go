@@ -94,7 +94,12 @@ func (e *attributeUniquenessValidator) Execute(ctx *providers.NodeContext) (*pro
 			category, entityType, svcErr.Error.DefaultValue)
 	}
 
-	// Uniqueness is deployment-wide: a holder outside the sign-in boundary must still be found.
+	ouID, err := e.targetOUID(svcCtx, ctx, category, entityType)
+	if err != nil {
+		return nil, err
+	}
+
+	// A holder outside the sign-in boundary must still be found.
 	identifyCtx := security.WithRuntimeContext(context.Background())
 	for _, attr := range uniqueAttrs {
 		value, exists := ctx.UserInputs[attr]
@@ -102,15 +107,13 @@ func (e *attributeUniquenessValidator) Execute(ctx *providers.NodeContext) (*pro
 			continue
 		}
 
-		userID, svcErr := e.entityProvider.IdentifyEntity(identifyCtx, map[string]interface{}{attr: value})
+		taken, svcErr := e.entityProvider.IsAttributeValueTaken(identifyCtx,
+			providers.EntityCategory(category), entityType, ouID, attr, value)
 		if svcErr != nil {
-			if svcErr.Code == entityprovider.ErrorCodeEntityNotFound {
-				continue
-			}
 			return nil, fmt.Errorf("failed to check uniqueness for attribute %s: %s", attr, svcErr.Message)
 		}
 
-		if userID != nil {
+		if taken {
 			logger.Debug(ctx.Context, "Unique attribute conflict detected", log.String("attribute", attr))
 			execResp.Status = providers.ExecUserInputRequired
 			execResp.Error = errAttributeNotUniqueFor(attr, category)
@@ -129,6 +132,23 @@ func (e *attributeUniquenessValidator) Execute(ctx *providers.NodeContext) (*pro
 
 // reaskInput builds the input that asks for a conflicting value again. It takes the display name, type
 // and choices from the schema attribute when the schema has it, and is a plain required text input otherwise.
+// targetOUID returns the organization unit the entity is provisioned into, which bounds uniqueness: the unit
+// a resolver recorded, else the entity type's own unit.
+func (e *attributeUniquenessValidator) targetOUID(svcCtx context.Context, ctx *providers.NodeContext,
+	category entitytype.TypeCategory, entityType string) (string, error) {
+	if ouID := ctx.RuntimeData[ouIDKey]; ouID != "" {
+		return ouID, nil
+	}
+	if ouID := ctx.RuntimeData[defaultOUIDKey]; ouID != "" {
+		return ouID, nil
+	}
+	typ, svcErr := e.entityTypeService.GetEntityTypeByHandle(svcCtx, category, entityType)
+	if svcErr != nil {
+		return "", fmt.Errorf("failed to retrieve %s type %s: %s", category, entityType, svcErr.Error.DefaultValue)
+	}
+	return typ.OUID, nil
+}
+
 func (e *attributeUniquenessValidator) reaskInput(ctx context.Context, category entitytype.TypeCategory,
 	entityType, attr string) providers.Input {
 	input := providers.Input{Identifier: attr, Type: providers.InputTypeText, Required: true}

@@ -11,7 +11,7 @@ description: Define user type schemas to control the attributes, validation rule
 Every user in <ProductName /> has a user type that represents a category of users in your organization. A user type has a **handle** and a **display name**. The handle is the unique, permanent identifier that others use to refer to the type. The display name is the human-readable label. The user type determines:
 
 - Which attributes the user has in their profile and the data types of those attributes.
-- Which attributes must be unique across all users of that type.
+- Which attributes must be unique among the users of that type in the same organization unit.
 - Which attributes are credentials (stored securely and never returned in responses).
 - Whether users of this type can self-register through an application's registration flow.
 

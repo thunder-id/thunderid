@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/suite"
+
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
 type DisabledEntityProviderTestSuite struct {
@@ -27,6 +29,13 @@ func TestDisabledEntityProviderTestSuite(t *testing.T) {
 func (suite *DisabledEntityProviderTestSuite) TestIdentifyEntity() {
 	id, err := suite.provider.IdentifyEntity(context.Background(), map[string]interface{}{})
 	suite.Nil(id)
+	suite.Equal(errNotImplemented, err)
+}
+
+func (suite *DisabledEntityProviderTestSuite) TestIsAttributeValueTaken() {
+	taken, err := suite.provider.IsAttributeValueTaken(context.Background(), providers.EntityCategoryUser,
+		"employee", "ou-1", "username", "alice")
+	suite.False(taken)
 	suite.Equal(errNotImplemented, err)
 }
 

@@ -178,6 +178,29 @@ func (c *entityCompositeStore) SearchEntities(ctx context.Context,
 	return mergeAndDeduplicateEntities(dbEntities, fileEntities), nil
 }
 
+// FindEntityIDsOfTypeInOU returns the IDs of up to limit entities of the category and type, owned by the
+// organization unit, whose attributes match every filter, from both stores.
+func (c *entityCompositeStore) FindEntityIDsOfTypeInOU(ctx context.Context, category, entityType, ouID string,
+	filters map[string]interface{}, limit int) ([]string, error) {
+	ids, err := c.dbStore.FindEntityIDsOfTypeInOU(ctx, category, entityType, ouID, filters, limit)
+	if err != nil {
+		return nil, err
+	}
+	fileIDs, err := c.fileStore.FindEntityIDsOfTypeInOU(ctx, category, entityType, ouID, filters, limit)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range fileIDs {
+		if len(ids) >= limit {
+			break
+		}
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
 // GetEntityListCount retrieves the total count of entities from both stores.
 func (c *entityCompositeStore) GetEntityListCount(ctx context.Context, category string,
 	filters map[string]interface{}) (int, error) {

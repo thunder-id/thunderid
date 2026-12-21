@@ -20,6 +20,7 @@ type UserUniquenessTestSuite struct {
 	client         *http.Client
 	createdSchemas []string // Track schemas for cleanup
 	createdUsers   []string // Track users for cleanup
+	createdOUs     []string // Track child organization units for cleanup
 	oUID           string
 }
 
@@ -55,6 +56,11 @@ func (ts *UserUniquenessTestSuite) TearDownSuite() {
 	// Then clean up created schemas
 	for _, schemaID := range ts.createdSchemas {
 		ts.deleteSchema(schemaID)
+	}
+	for _, ouID := range ts.createdOUs {
+		if err := testutils.DeleteOrganizationUnit(ouID); err != nil {
+			ts.T().Logf("Failed to delete child organization unit %s: %v", ouID, err)
+		}
 	}
 	// Finally clean up created organization unit
 	if ts.oUID != "" {
@@ -141,6 +147,63 @@ func (ts *UserUniquenessTestSuite) TestCreateUserWithUniqueConstraintViolation()
 
 	userID5 := ts.createUserAndExpectSuccess(createUserReq5)
 	ts.createdUsers = append(ts.createdUsers, userID5)
+}
+
+// A unique attribute is unique among users of the same type in the same organization unit, so another unit
+// can reuse the value, and moving a user into a unit where the value is taken is refused.
+func (ts *UserUniquenessTestSuite) TestSameUniqueValueInAnotherOrganizationUnit() {
+	ts.createdSchemas = append(ts.createdSchemas, ts.createSchema(CreateUserTypeRequest{
+		Handle:      "ou-scoped-employee",
+		DisplayName: "OU Scoped Employee",
+		OUID:        ts.oUID,
+		Schema:      json.RawMessage(`{"username": {"type": "string", "unique": true}}`),
+	}))
+	childID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
+		Handle: "test-user-uniqueness-child-ou",
+		Name:   "Child Organization Unit for User Uniqueness",
+		Parent: &ts.oUID,
+	})
+	ts.Require().NoError(err, "Failed to create child organization unit")
+	ts.createdOUs = append(ts.createdOUs, childID)
+	user := func(ouID string) CreateUserRequest {
+		return CreateUserRequest{OUID: ouID, Type: "ou-scoped-employee",
+			Attributes: json.RawMessage(`{"username": "ou_scoped_user"}`)}
+	}
+
+	inParent := ts.createUserAndExpectSuccess(user(ts.oUID))
+	ts.createdUsers = append(ts.createdUsers, inParent)
+	inChild := ts.createUserAndExpectSuccess(user(childID))
+	ts.createdUsers = append(ts.createdUsers, inChild)
+
+	ts.createUserAndExpectError(user(ts.oUID), "USR-1014")
+	ts.createUserAndExpectError(user(childID), "USR-1014")
+
+	status, code := ts.updateUser(inChild, UpdateUserRequest{OUID: ts.oUID, Type: "ou-scoped-employee",
+		Attributes: json.RawMessage(`{"username": "ou_scoped_user"}`)})
+	ts.Equal(http.StatusConflict, status, "Moving the user into a unit where the value is taken should fail")
+	ts.Equal("USR-1014", code)
+}
+
+// Two user types that both mark an attribute unique do not block each other.
+func (ts *UserUniquenessTestSuite) TestSameUniqueValueInAnotherUserType() {
+	for _, handle := range []string{"type-scoped-staff", "type-scoped-contractor"} {
+		ts.createdSchemas = append(ts.createdSchemas, ts.createSchema(CreateUserTypeRequest{
+			Handle:      handle,
+			DisplayName: handle,
+			OUID:        ts.oUID,
+			Schema:      json.RawMessage(`{"username": {"type": "string", "unique": true}}`),
+		}))
+	}
+	user := func(userType string) CreateUserRequest {
+		return CreateUserRequest{OUID: ts.oUID, Type: userType,
+			Attributes: json.RawMessage(`{"username": "type_scoped_user"}`)}
+	}
+
+	ts.createdUsers = append(ts.createdUsers, ts.createUserAndExpectSuccess(user("type-scoped-staff")))
+	ts.createdUsers = append(ts.createdUsers, ts.createUserAndExpectSuccess(user("type-scoped-contractor")))
+
+	ts.createUserAndExpectError(user("type-scoped-staff"), "USR-1014")
+	ts.createUserAndExpectError(user("type-scoped-contractor"), "USR-1014")
 }
 
 // Helper methods
@@ -236,6 +299,29 @@ func (ts *UserUniquenessTestSuite) createUserAndExpectError(createUserReq Create
 	err = json.Unmarshal(body, &errorResp)
 	ts.Require().NoError(err, "Failed to unmarshal error response")
 	ts.Require().Equal(expectedErrorCode, errorResp.Code, "Error code should match expected")
+}
+
+// updateUser updates a user and returns the response status and, for an error, its code.
+func (ts *UserUniquenessTestSuite) updateUser(userID string, updateUserReq UpdateUserRequest) (int, string) {
+	jsonData, err := json.Marshal(updateUserReq)
+	ts.Require().NoError(err, "Failed to marshal update user request")
+
+	req, err := http.NewRequest("PUT", testServerURL+"/users/"+userID, bytes.NewBuffer(jsonData))
+	ts.Require().NoError(err, "Failed to create update user request")
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := ts.client.Do(req)
+	ts.Require().NoError(err, "Failed to send update user request")
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	ts.Require().NoError(err, "Failed to read update user response body")
+	if resp.StatusCode == http.StatusOK {
+		return resp.StatusCode, ""
+	}
+	var errorResp ErrorResponse
+	ts.Require().NoError(json.Unmarshal(body, &errorResp), "Failed to unmarshal error response")
+	return resp.StatusCode, errorResp.Code
 }
 
 func (ts *UserUniquenessTestSuite) deleteUser(userID string) {

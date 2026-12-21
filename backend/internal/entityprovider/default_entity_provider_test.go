@@ -79,6 +79,25 @@ func (suite *DefaultEntityProviderTestSuite) TestIdentifyEntity() {
 	suite.Equal(ErrorCodeSystemError, err.Code)
 }
 
+func (suite *DefaultEntityProviderTestSuite) TestIsAttributeValueTaken() {
+	suite.mockService.On("IsAttributeValueTaken", mock.MatchedBy(security.IsRuntimeContext),
+		providers.EntityCategoryUser, "employee", "ou-1", "username", "alice").Return(true, nil).Once()
+
+	taken, err := suite.provider.IsAttributeValueTaken(context.Background(), providers.EntityCategoryUser,
+		"employee", "ou-1", "username", "alice")
+	suite.Nil(err)
+	suite.True(taken)
+
+	suite.mockService.On("IsAttributeValueTaken", mock.Anything, providers.EntityCategoryUser, "employee",
+		"ou-1", "username", "bob").Return(false, errors.New("db down")).Once()
+
+	taken, err = suite.provider.IsAttributeValueTaken(context.Background(), providers.EntityCategoryUser,
+		"employee", "ou-1", "username", "bob")
+	suite.False(taken)
+	suite.Require().NotNil(err)
+	suite.Equal(ErrorCodeSystemError, err.Code)
+}
+
 func (suite *DefaultEntityProviderTestSuite) TestGetLinkedEntities() {
 	holders := []providers.Entity{{ID: "e1", OUHandle: "sales"}, {ID: "e2", OUHandle: "support"}}
 	suite.mockService.On("GetLinkedEntities", mock.Anything, "idp-a", "sub-1").Return(holders, nil).Once()

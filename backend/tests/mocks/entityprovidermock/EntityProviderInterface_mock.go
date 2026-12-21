@@ -707,6 +707,98 @@ func (_c *EntityProviderInterfaceMock_IdentifyEntity_Call) RunAndReturn(run func
 	return _c
 }
 
+// IsAttributeValueTaken provides a mock function for the type EntityProviderInterfaceMock
+func (_mock *EntityProviderInterfaceMock) IsAttributeValueTaken(ctx context.Context, category providers.EntityCategory, entityType string, ouID string, attribute string, value interface{}) (bool, *entityprovider.EntityProviderError) {
+	ret := _mock.Called(ctx, category, entityType, ouID, attribute, value)
+
+	if len(ret) == 0 {
+		panic("no return value specified for IsAttributeValueTaken")
+	}
+
+	var r0 bool
+	var r1 *entityprovider.EntityProviderError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, providers.EntityCategory, string, string, string, interface{}) (bool, *entityprovider.EntityProviderError)); ok {
+		return returnFunc(ctx, category, entityType, ouID, attribute, value)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, providers.EntityCategory, string, string, string, interface{}) bool); ok {
+		r0 = returnFunc(ctx, category, entityType, ouID, attribute, value)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, providers.EntityCategory, string, string, string, interface{}) *entityprovider.EntityProviderError); ok {
+		r1 = returnFunc(ctx, category, entityType, ouID, attribute, value)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*entityprovider.EntityProviderError)
+		}
+	}
+	return r0, r1
+}
+
+// EntityProviderInterfaceMock_IsAttributeValueTaken_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'IsAttributeValueTaken'
+type EntityProviderInterfaceMock_IsAttributeValueTaken_Call struct {
+	*mock.Call
+}
+
+// IsAttributeValueTaken is a helper method to define mock.On call
+//   - ctx context.Context
+//   - category providers.EntityCategory
+//   - entityType string
+//   - ouID string
+//   - attribute string
+//   - value interface{}
+func (_e *EntityProviderInterfaceMock_Expecter) IsAttributeValueTaken(ctx any, category any, entityType any, ouID any, attribute any, value any) *EntityProviderInterfaceMock_IsAttributeValueTaken_Call {
+	return &EntityProviderInterfaceMock_IsAttributeValueTaken_Call{Call: _e.mock.On("IsAttributeValueTaken", ctx, category, entityType, ouID, attribute, value)}
+}
+
+func (_c *EntityProviderInterfaceMock_IsAttributeValueTaken_Call) Run(run func(ctx context.Context, category providers.EntityCategory, entityType string, ouID string, attribute string, value interface{})) *EntityProviderInterfaceMock_IsAttributeValueTaken_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 providers.EntityCategory
+		if args[1] != nil {
+			arg1 = args[1].(providers.EntityCategory)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
+		var arg5 interface{}
+		if args[5] != nil {
+			arg5 = args[5].(interface{})
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+		)
+	})
+	return _c
+}
+
+func (_c *EntityProviderInterfaceMock_IsAttributeValueTaken_Call) Return(b bool, entityProviderError *entityprovider.EntityProviderError) *EntityProviderInterfaceMock_IsAttributeValueTaken_Call {
+	_c.Call.Return(b, entityProviderError)
+	return _c
+}
+
+func (_c *EntityProviderInterfaceMock_IsAttributeValueTaken_Call) RunAndReturn(run func(ctx context.Context, category providers.EntityCategory, entityType string, ouID string, attribute string, value interface{}) (bool, *entityprovider.EntityProviderError)) *EntityProviderInterfaceMock_IsAttributeValueTaken_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SearchEntities provides a mock function for the type EntityProviderInterfaceMock
 func (_mock *EntityProviderInterfaceMock) SearchEntities(ctx context.Context, filters map[string]interface{}) ([]*providers.Entity, *entityprovider.EntityProviderError) {
 	ret := _mock.Called(ctx, filters)

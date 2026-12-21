@@ -93,6 +93,10 @@ type EntityServiceInterface interface {
 	GetLinkedEntities(ctx context.Context, idpID, sub string) ([]providers.Entity, error)
 	LinkAccount(ctx context.Context, entityID, idpID, sub string) error
 	SearchEntities(ctx context.Context, filters map[string]interface{}) ([]providers.Entity, error)
+	// IsAttributeValueTaken reports whether an entity of the category and type, owned by the organization
+	// unit, holds the value for the attribute. That is the scope in which a unique attribute is unique.
+	IsAttributeValueTaken(ctx context.Context, category providers.EntityCategory,
+		entityType, ouID, attribute string, value interface{}) (bool, error)
 	// EntityOUs returns the organization units an entity is in: its own first, then, when its category can be
 	// shared, the ones it is shared into. found is false when the store holds no entity with that ID.
 	EntityOUs(ctx context.Context, entityID string) (ouIDs []string, found bool, err error)
@@ -305,7 +309,8 @@ func (s *entityService) CreateEntity(ctx context.Context, entity *providers.Enti
 	}
 
 	// Validate entity attributes and uniqueness via schema.
-	if err := s.validateEntityType(ctx, entity.Category, entity.Type, entity.Attributes, "", false); err != nil {
+	if err := s.validateEntityType(ctx, entity.Category, entity.Type, entity.OUID, entity.Attributes,
+		"", false); err != nil {
 		return nil, err
 	}
 
@@ -509,7 +514,8 @@ func (s *entityService) UpdateEntity(
 	}
 
 	// Validate entity attributes and uniqueness via schema (excludes self for uniqueness).
-	if err := s.validateEntityType(ctx, entity.Category, entity.Type, entity.Attributes, entityID, true); err != nil {
+	if err := s.validateEntityType(ctx, entity.Category, entity.Type, entity.OUID, entity.Attributes,
+		entityID, true); err != nil {
 		return nil, err
 	}
 
@@ -1668,7 +1674,8 @@ func (s *entityService) checkAttributeUpdate(ctx context.Context, entityID strin
 	if err := s.validateIndexedValueLimit(attributes); err != nil {
 		return nil, err
 	}
-	if err := s.validateEntityType(ctx, existing.Category, existing.Type, attributes, entityID, true); err != nil {
+	if err := s.validateEntityType(ctx, existing.Category, existing.Type, existing.OUID, attributes,
+		entityID, true); err != nil {
 		return nil, err
 	}
 	return attributes, nil
@@ -2062,7 +2069,8 @@ func (s *entityService) validateIndexedValueLimit(attributes json.RawMessage) er
 	return nil
 }
 
-// validateEntityType validates entity attributes and uniqueness against the entity type.
+// validateEntityType validates entity attributes and uniqueness against the entity type. A unique
+// attribute is unique among the entities of the same type owned by the same organization unit, ouID.
 // excludeEntityID is used to exclude the entity itself from uniqueness
 // checks during updates (empty string for creates). skipCredentialRequired controls whether
 // credential fields are required (false for creates, true for updates).
@@ -2070,6 +2078,7 @@ func (s *entityService) validateEntityType(
 	ctx context.Context,
 	category providers.EntityCategory,
 	entityType string,
+	ouID string,
 	attributes json.RawMessage,
 	excludeEntityID string,
 	skipCredentialRequired bool,
@@ -2096,21 +2105,7 @@ func (s *entityService) validateEntityType(
 	// Validate attribute uniqueness. It reads the store, so a sign-in boundary does not narrow it.
 	isValid, svcErr = s.entityTypeService.ValidateEntityUniqueness(ctx, schemaCategory, entityType, attributes,
 		func(filters map[string]interface{}) (bool, error) {
-			id, err := s.store.IdentifyEntity(ctx, filters)
-			if err != nil {
-				if errors.Is(err, ErrEntityNotFound) {
-					return false, nil // Not found = unique
-				}
-				if errors.Is(err, ErrAmbiguousEntity) {
-					return true, nil // Multiple matches = definite conflict
-				}
-				return false, err
-			}
-			// Exclude self from uniqueness check during updates.
-			if excludeEntityID != "" && id != nil && *id == excludeEntityID {
-				return false, nil
-			}
-			return true, nil
+			return s.heldByAnotherOfTypeInOU(ctx, category, entityType, ouID, filters, excludeEntityID)
 		})
 	if svcErr != nil {
 		if svcErr.Type == tidcommon.ServerErrorType {
@@ -2123,6 +2118,30 @@ func (s *entityService) validateEntityType(
 	}
 
 	return nil
+}
+
+// IsAttributeValueTaken reports whether an entity of the category and type, owned by the organization unit,
+// holds the value for the attribute. It reads the store, so a sign-in boundary does not narrow it.
+func (s *entityService) IsAttributeValueTaken(ctx context.Context, category providers.EntityCategory,
+	entityType, ouID, attribute string, value interface{}) (bool, error) {
+	return s.heldByAnotherOfTypeInOU(ctx, category, entityType, ouID, map[string]interface{}{attribute: value}, "")
+}
+
+// heldByAnotherOfTypeInOU reports whether an entity other than excludeEntityID, of the category and type and
+// owned by the organization unit, matches every filter.
+func (s *entityService) heldByAnotherOfTypeInOU(ctx context.Context, category providers.EntityCategory,
+	entityType, ouID string, filters map[string]interface{}, excludeEntityID string) (bool, error) {
+	// Two IDs are enough: at most one of them is the entity itself.
+	ids, err := s.store.FindEntityIDsOfTypeInOU(ctx, string(category), entityType, ouID, filters, 2)
+	if err != nil {
+		return false, err
+	}
+	for _, id := range ids {
+		if id != excludeEntityID {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // checkIDNotDeclarative refuses a caller-supplied id that a declarative account holds. Creating it in

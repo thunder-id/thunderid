@@ -3256,6 +3256,96 @@ func (_c *EntityServiceInterfaceMock_IncrementFailure_Call) RunAndReturn(run fun
 	return _c
 }
 
+// IsAttributeValueTaken provides a mock function for the type EntityServiceInterfaceMock
+func (_mock *EntityServiceInterfaceMock) IsAttributeValueTaken(ctx context.Context, category providers.EntityCategory, entityType string, ouID string, attribute string, value interface{}) (bool, error) {
+	ret := _mock.Called(ctx, category, entityType, ouID, attribute, value)
+
+	if len(ret) == 0 {
+		panic("no return value specified for IsAttributeValueTaken")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, providers.EntityCategory, string, string, string, interface{}) (bool, error)); ok {
+		return returnFunc(ctx, category, entityType, ouID, attribute, value)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, providers.EntityCategory, string, string, string, interface{}) bool); ok {
+		r0 = returnFunc(ctx, category, entityType, ouID, attribute, value)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, providers.EntityCategory, string, string, string, interface{}) error); ok {
+		r1 = returnFunc(ctx, category, entityType, ouID, attribute, value)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// EntityServiceInterfaceMock_IsAttributeValueTaken_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'IsAttributeValueTaken'
+type EntityServiceInterfaceMock_IsAttributeValueTaken_Call struct {
+	*mock.Call
+}
+
+// IsAttributeValueTaken is a helper method to define mock.On call
+//   - ctx context.Context
+//   - category providers.EntityCategory
+//   - entityType string
+//   - ouID string
+//   - attribute string
+//   - value interface{}
+func (_e *EntityServiceInterfaceMock_Expecter) IsAttributeValueTaken(ctx any, category any, entityType any, ouID any, attribute any, value any) *EntityServiceInterfaceMock_IsAttributeValueTaken_Call {
+	return &EntityServiceInterfaceMock_IsAttributeValueTaken_Call{Call: _e.mock.On("IsAttributeValueTaken", ctx, category, entityType, ouID, attribute, value)}
+}
+
+func (_c *EntityServiceInterfaceMock_IsAttributeValueTaken_Call) Run(run func(ctx context.Context, category providers.EntityCategory, entityType string, ouID string, attribute string, value interface{})) *EntityServiceInterfaceMock_IsAttributeValueTaken_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 providers.EntityCategory
+		if args[1] != nil {
+			arg1 = args[1].(providers.EntityCategory)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
+		var arg5 interface{}
+		if args[5] != nil {
+			arg5 = args[5].(interface{})
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+		)
+	})
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_IsAttributeValueTaken_Call) Return(b bool, err error) *EntityServiceInterfaceMock_IsAttributeValueTaken_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_IsAttributeValueTaken_Call) RunAndReturn(run func(ctx context.Context, category providers.EntityCategory, entityType string, ouID string, attribute string, value interface{}) (bool, error)) *EntityServiceInterfaceMock_IsAttributeValueTaken_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // IsEntityDeclarative provides a mock function for the type EntityServiceInterfaceMock
 func (_mock *EntityServiceInterfaceMock) IsEntityDeclarative(ctx context.Context, entityID string) (bool, error) {
 	ret := _mock.Called(ctx, entityID)

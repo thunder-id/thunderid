@@ -35,6 +35,11 @@ func (p *disabledEntityProvider) SearchEntities(
 	return nil, errNotImplemented
 }
 
+func (p *disabledEntityProvider) IsAttributeValueTaken(_ context.Context, _ providers.EntityCategory,
+	_, _, _ string, _ interface{}) (bool, *EntityProviderError) {
+	return false, errNotImplemented
+}
+
 func (p *disabledEntityProvider) GetLinkedEntities(
 	_ context.Context, _, _ string) ([]*providers.Entity, *EntityProviderError) {
 	return nil, errNotImplemented

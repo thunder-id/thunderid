@@ -830,6 +830,16 @@ func (s *CacheBackedEntityStoreTestSuite) TestGetEntityListBySystemAttributesAnd
 	s.Len(list, 1)
 }
 
+func (s *CacheBackedEntityStoreTestSuite) TestFindEntityIDsOfTypeInOU_PassThrough() {
+	filters := map[string]interface{}{"username": "alice"}
+	s.mockStore.On("FindEntityIDsOfTypeInOU", mock.Anything, "user", "employee", "ou1", filters, 2).
+		Return([]string{"e1"}, nil)
+
+	ids, err := s.cachedStore.FindEntityIDsOfTypeInOU(context.Background(), "user", "employee", "ou1", filters, 2)
+	s.NoError(err)
+	s.Equal([]string{"e1"}, ids)
+}
+
 func (s *CacheBackedEntityStoreTestSuite) TestGetEntityListByType_PassThrough() {
 	s.mockStore.On("GetEntityListByType", mock.Anything, "agent", "tools", 10).
 		Return([]providers.Entity{{ID: "e1"}}, nil)

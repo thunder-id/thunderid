@@ -27,7 +27,7 @@ Each attribute in the schema has:
 - a **name** and a **display name**;
 - a **type**: string, email, mobile, number, boolean, or enum;
 - **required**: whether every agent must set a value;
-- **unique**: whether the value must be unique across agents;
+- **unique**: whether the value must be unique among the agents of the same agent type in the same organization unit;
 - **credential**: whether the value is stored hashed and hidden (string or number only);
 - for a string, an optional **regex pattern**; for email or mobile, a **regex pattern** prefilled by the Console; for an enum, the list of **allowed values**;
 - a **display order** (`display.order`): its position, lowest first, on the Console's **Add agent** form and the agent's **Attributes** tab, and among the fields a flow's **Provisioning** step asks for. Use the up and down arrows in the agent type's **Schema** tab to change it;

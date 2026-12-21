@@ -645,6 +645,52 @@ func (s *CompositeStoreTestSuite) TestSearchEntities_FileError() {
 	s.Error(err)
 }
 
+// The stores' IDs are merged without duplicates, up to the limit.
+func (s *CompositeStoreTestSuite) TestFindEntityIDsOfTypeInOU() {
+	filters := map[string]interface{}{"username": "alice"}
+	cases := []struct {
+		name    string
+		db      []string
+		file    []string
+		limit   int
+		want    []string
+		dbErr   error
+		fileErr error
+	}{
+		{name: "both stores", db: []string{"e1"}, file: []string{"f1"}, limit: 2, want: []string{"e1", "f1"}},
+		{name: "duplicate", db: []string{"e1"}, file: []string{"e1", "f1"}, limit: 2, want: []string{"e1", "f1"}},
+		{name: "db fills the limit", db: []string{"e1", "e2"}, file: []string{"f1"}, limit: 2,
+			want: []string{"e1", "e2"}},
+		{name: "none", limit: 2, want: []string{}},
+		{name: "db error", limit: 2, dbErr: s.testErr},
+		{name: "file error", db: []string{"e1"}, limit: 2, fileErr: s.testErr},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			db := tc.db
+			if db == nil && tc.dbErr == nil {
+				db = []string{}
+			}
+			s.dbStore.On("FindEntityIDsOfTypeInOU", mock.Anything, "user", "employee", "ou1", filters, tc.limit).
+				Return(db, tc.dbErr)
+			if tc.dbErr == nil {
+				s.fileStore.On("FindEntityIDsOfTypeInOU", mock.Anything, "user", "employee", "ou1", filters,
+					tc.limit).Return(tc.file, tc.fileErr)
+			}
+
+			got, err := s.store.FindEntityIDsOfTypeInOU(s.ctx, "user", "employee", "ou1", filters, tc.limit)
+
+			if tc.dbErr != nil || tc.fileErr != nil {
+				s.Error(err)
+				return
+			}
+			s.NoError(err)
+			s.Equal(tc.want, got)
+		})
+	}
+}
+
 func (s *CompositeStoreTestSuite) TestUpdateOwnership_Delegates() {
 	s.dbStore.On("UpdateOwnership", mock.Anything, "u1", "ou2", testProjectID).Return(nil)
 	s.NoError(s.store.UpdateOwnership(s.ctx, "u1", "ou2", testProjectID))

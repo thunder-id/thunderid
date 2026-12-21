@@ -925,6 +925,43 @@ func (s *DBStoreTestSuite) TestGetEntityListByOUIDs_Success() {
 	s.Len(list, 1)
 }
 
+func (s *DBStoreTestSuite) TestFindEntityIDsOfTypeInOU() {
+	filters := map[string]interface{}{"username": "alice"}
+	onQuery := func(ret []map[string]interface{}, err error) {
+		s.client.On("QueryContext", mock.Anything, mock.Anything, "user", "alice", "employee", "ou1",
+			mock.Anything, 2, 0).Return(ret, err).Once()
+	}
+
+	s.expectClientError()
+	_, err := s.store.FindEntityIDsOfTypeInOU(s.ctx, "user", "employee", "ou1", filters, 2)
+	s.Error(err, "provider error")
+
+	s.SetupTest()
+	s.expectClient()
+	_, err = s.store.FindEntityIDsOfTypeInOU(s.ctx, "user", "employee", "ou1",
+		map[string]interface{}{"bad key;": "x"}, 2)
+	s.Error(err, "build error")
+
+	s.SetupTest()
+	s.expectClient()
+	onQuery(nil, s.testErr)
+	_, err = s.store.FindEntityIDsOfTypeInOU(s.ctx, "user", "employee", "ou1", filters, 2)
+	s.Error(err, "query error")
+
+	s.SetupTest()
+	s.expectClient()
+	onQuery([]map[string]interface{}{{"id": 7}}, nil)
+	_, err = s.store.FindEntityIDsOfTypeInOU(s.ctx, "user", "employee", "ou1", filters, 2)
+	s.Error(err, "bad id")
+
+	s.SetupTest()
+	s.expectClient()
+	onQuery([]map[string]interface{}{{"id": "u1"}, {"id": "u2"}}, nil)
+	ids, err := s.store.FindEntityIDsOfTypeInOU(s.ctx, "user", "employee", "ou1", filters, 2)
+	s.NoError(err)
+	s.Equal([]string{"u1", "u2"}, ids)
+}
+
 func (s *DBStoreTestSuite) TestGetEntityListCountBySystemAttributes() {
 	sysQuery := SystemAttributeQuery{SystemAttributes: map[string]interface{}{"owner": "u1"}}
 
