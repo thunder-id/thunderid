@@ -5,6 +5,7 @@ package ou
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -244,6 +245,7 @@ func (suite *OrganizationUnitServiceTestSuite) newServiceWithResolvers(
 		userResolver:  userResolver,
 		groupResolver: groupResolver,
 		bus:           discardingBus{},
+		entityStore:   NewOUEntityStoreMock(suite.T()),
 	}
 }
 
@@ -260,6 +262,7 @@ func (suite *OrganizationUnitServiceTestSuite) newServiceWithRoleResolver(
 		transactioner: mtx,
 		roleResolver:  roleResolver,
 		bus:           discardingBus{},
+		entityStore:   NewOUEntityStoreMock(suite.T()),
 	}
 }
 
@@ -1550,10 +1553,11 @@ func emptyDeps() *resourcedependency.DependenciesResponse {
 
 func (suite *OrganizationUnitServiceTestSuite) TestOUService_DeleteOrganizationUnit() {
 	testCases := []struct {
-		name     string
-		setup    func(*organizationUnitStoreInterfaceMock)
-		registry resourcedependency.Registry
-		wantErr  *tidcommon.ServiceError
+		name          string
+		setup         func(*organizationUnitStoreInterfaceMock)
+		registry      resourcedependency.Registry
+		wantErr       *tidcommon.ServiceError
+		deletesEntity bool
 	}{
 		{
 			name: "existence check error",
@@ -1631,7 +1635,8 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_DeleteOrganizationU
 				store.On("DeleteOrganizationUnit", mock.Anything, "ou-1").
 					Return(nil).Once()
 			},
-			registry: &stubDependencyRegistry{resp: emptyDeps()},
+			registry:      &stubDependencyRegistry{resp: emptyDeps()},
+			deletesEntity: true,
 		},
 	}
 
@@ -1644,6 +1649,11 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_DeleteOrganizationU
 			service := suite.newService(store, newAllowAllAuthz(suite.T()))
 			if tc.registry != nil {
 				service.SetDependencyRegistry(tc.registry)
+			}
+			if tc.deletesEntity {
+				entityStore := NewOUEntityStoreMock(suite.T())
+				entityStore.On("DeleteOUEntity", mock.Anything, "ou-1").Return(nil).Once()
+				service.entityStore = entityStore
 			}
 			err := service.DeleteOrganizationUnit(context.Background(), "ou-1")
 
@@ -1858,8 +1868,12 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_DeleteOrganizationU
 		store.On("DeleteOrganizationUnit", mock.Anything, "ou-1").
 			Return(nil).Once()
 
+		entityStore := NewOUEntityStoreMock(suite.T())
+		entityStore.On("DeleteOUEntity", mock.Anything, "ou-1").Return(nil).Once()
+
 		service := suite.newService(store, newAllowAllAuthz(suite.T()))
 		service.SetDependencyRegistry(&stubDependencyRegistry{resp: emptyDeps()})
+		service.entityStore = entityStore
 		err := service.DeleteOrganizationUnitByPath(context.Background(), "root")
 
 		suite.Require().Nil(err)
@@ -4567,4 +4581,242 @@ func notFoundProject() *tidcommon.ServiceError {
 // typeNotManaged is the error the project service returns for a project that does not manage the type.
 func typeNotManaged() *tidcommon.ServiceError {
 	return &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.TypeNotManagedErrorCode}
+}
+
+// expectTypedOUCreateChecks sets the store calls a create under parent makes before the organization unit type
+// is checked.
+func expectTypedOUCreateChecks(store *organizationUnitStoreInterfaceMock, parent *string) {
+	if parent != nil {
+		store.On("IsOrganizationUnitExists", mock.Anything, *parent).Return(true, nil).Once()
+	}
+	store.On("CheckOrganizationUnitNameConflict", mock.Anything, "Partner A", parent).Return(false, nil).Once()
+	store.On("CheckOrganizationUnitHandleConflict", mock.Anything, "partner-a", parent).Return(false, nil).Once()
+}
+
+func (suite *OrganizationUnitServiceTestSuite) TestOUService_CreateOrganizationUnit_TypeChecks() {
+	parentID := testParentOUID
+	grandID := "grand-1"
+	attributes := json.RawMessage(`{"registrationNo":"REG-1"}`)
+	testCases := []struct {
+		name    string
+		parent  *string
+		ouType  string
+		attrs   json.RawMessage
+		setup   func(*organizationUnitStoreInterfaceMock, *OUEntityStoreMock)
+		wantErr *tidcommon.ServiceError
+	}{
+		{
+			name:    "attributes without a type",
+			parent:  &parentID,
+			attrs:   attributes,
+			wantErr: &ErrorInvalidOUAttributes,
+		},
+		{
+			name:   "unknown type",
+			parent: &parentID,
+			ouType: "partner",
+			attrs:  attributes,
+			setup: func(_ *organizationUnitStoreInterfaceMock, entityStore *OUEntityStoreMock) {
+				entityStore.On("GetOUTypeOwner", mock.Anything, "partner").Return("", &ErrorInvalidOUType).Once()
+			},
+			wantErr: &ErrorInvalidOUType,
+		},
+		{
+			name:   "custom type on a root organization unit",
+			ouType: "partner",
+			attrs:  attributes,
+			setup: func(_ *organizationUnitStoreInterfaceMock, entityStore *OUEntityStoreMock) {
+				entityStore.On("GetOUTypeOwner", mock.Anything, "partner").Return(grandID, nil).Once()
+			},
+			wantErr: &ErrorOUTypeNotAllowed,
+		},
+		{
+			name:   "type owned outside the ancestors",
+			parent: &parentID,
+			ouType: "partner",
+			attrs:  attributes,
+			setup: func(store *organizationUnitStoreInterfaceMock, entityStore *OUEntityStoreMock) {
+				entityStore.On("GetOUTypeOwner", mock.Anything, "partner").Return("other-1", nil).Once()
+				store.On("GetOrganizationUnit", mock.Anything, parentID).
+					Return(OrganizationUnit{ID: parentID}, nil).Once()
+			},
+			wantErr: &ErrorOUTypeNotAllowed,
+		},
+		{
+			name:   "hierarchy lookup fails",
+			parent: &parentID,
+			ouType: "partner",
+			attrs:  attributes,
+			setup: func(store *organizationUnitStoreInterfaceMock, entityStore *OUEntityStoreMock) {
+				entityStore.On("GetOUTypeOwner", mock.Anything, "partner").Return(grandID, nil).Once()
+				store.On("GetOrganizationUnit", mock.Anything, parentID).
+					Return(OrganizationUnit{}, errors.New("boom")).Once()
+			},
+			wantErr: &tidcommon.InternalServerError,
+		},
+		{
+			name:   "attributes do not match the schema",
+			parent: &parentID,
+			ouType: "partner",
+			attrs:  attributes,
+			setup: func(_ *organizationUnitStoreInterfaceMock, entityStore *OUEntityStoreMock) {
+				entityStore.On("GetOUTypeOwner", mock.Anything, "partner").Return(parentID, nil).Once()
+				entityStore.On("ValidateOUEntity", mock.Anything, "partner", attributes).
+					Return(&ErrorInvalidOUAttributes).Once()
+			},
+			wantErr: &ErrorInvalidOUAttributes,
+		},
+	}
+
+	for _, tc := range testCases {
+		suite.Run(tc.name, func() {
+			store := newOrganizationUnitStoreInterfaceMock(suite.T())
+			service := suite.newService(store, newAllowAllAuthz(suite.T()))
+			entityStore := NewOUEntityStoreMock(suite.T())
+			service.entityStore = entityStore
+			expectTypedOUCreateChecks(store, tc.parent)
+			if tc.setup != nil {
+				tc.setup(store, entityStore)
+			}
+
+			_, err := service.CreateOrganizationUnit(context.Background(), OrganizationUnitRequestWithID{
+				Handle: "partner-a", Name: "Partner A", Parent: tc.parent, Type: tc.ouType, Attributes: tc.attrs,
+			})
+
+			suite.Require().Equal(tc.wantErr, err)
+			store.AssertNotCalled(suite.T(), "CreateOrganizationUnit", mock.Anything, mock.Anything)
+			entityStore.AssertNotCalled(suite.T(), "CreateOUEntity",
+				mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		})
+	}
+}
+
+func (suite *OrganizationUnitServiceTestSuite) TestOUService_CreateOrganizationUnit_WithType() {
+	parentID := testParentOUID
+	grandID := "grand-1"
+	attributes := json.RawMessage(`{"registrationNo":"REG-1"}`)
+	testCases := []struct {
+		name      string
+		parent    *string
+		ouType    string
+		attrs     json.RawMessage
+		wantAttrs json.RawMessage
+		setup     func(*organizationUnitStoreInterfaceMock, *OUEntityStoreMock)
+	}{
+		{
+			name:      "type owned by the parent",
+			parent:    &parentID,
+			ouType:    "partner",
+			attrs:     attributes,
+			wantAttrs: attributes,
+			setup: func(_ *organizationUnitStoreInterfaceMock, entityStore *OUEntityStoreMock) {
+				entityStore.On("GetOUTypeOwner", mock.Anything, "partner").Return(parentID, nil).Once()
+			},
+		},
+		{
+			name:      "type owned by a higher ancestor",
+			parent:    &parentID,
+			ouType:    "partner",
+			attrs:     attributes,
+			wantAttrs: attributes,
+			setup: func(store *organizationUnitStoreInterfaceMock, entityStore *OUEntityStoreMock) {
+				entityStore.On("GetOUTypeOwner", mock.Anything, "partner").Return(grandID, nil).Once()
+				store.On("GetOrganizationUnit", mock.Anything, parentID).
+					Return(OrganizationUnit{ID: parentID, Parent: &grandID}, nil).Once()
+			},
+		},
+		{
+			name:      "default type on a root organization unit, without attributes",
+			ouType:    defaultOUTypeHandle,
+			wantAttrs: json.RawMessage("{}"),
+		},
+	}
+
+	for _, tc := range testCases {
+		suite.Run(tc.name, func() {
+			store := newOrganizationUnitStoreInterfaceMock(suite.T())
+			service := suite.newService(store, newAllowAllAuthz(suite.T()))
+			entityStore := NewOUEntityStoreMock(suite.T())
+			service.entityStore = entityStore
+			expectTypedOUCreateChecks(store, tc.parent)
+			if tc.setup != nil {
+				tc.setup(store, entityStore)
+			}
+			entityStore.On("ValidateOUEntity", mock.Anything, tc.ouType, tc.wantAttrs).Return(nil).Once()
+			store.On("CreateOrganizationUnit", mock.Anything, mock.AnythingOfType("OrganizationUnit")).
+				Return(nil).Once()
+			entityStore.On("CreateOUEntity", mock.Anything, mock.AnythingOfType("string"), "", tc.ouType,
+				tc.wantAttrs).Return(nil).Once()
+
+			created, err := service.CreateOrganizationUnit(context.Background(), OrganizationUnitRequestWithID{
+				Handle: "partner-a", Name: "Partner A", Parent: tc.parent, Type: tc.ouType, Attributes: tc.attrs,
+			})
+
+			suite.Require().Nil(err)
+			suite.Equal(tc.ouType, created.Type)
+			suite.JSONEq(string(tc.wantAttrs), string(created.Attributes))
+			entityStore.AssertCalled(suite.T(), "CreateOUEntity", mock.Anything, created.ID, "", tc.ouType,
+				tc.wantAttrs)
+		})
+	}
+}
+
+func (suite *OrganizationUnitServiceTestSuite) TestOUService_CreateOrganizationUnit_EntityWriteFails() {
+	parentID := testParentOUID
+	attributes := json.RawMessage(`{"registrationNo":"REG-1"}`)
+	store := newOrganizationUnitStoreInterfaceMock(suite.T())
+	service := suite.newService(store, newAllowAllAuthz(suite.T()))
+	entityStore := NewOUEntityStoreMock(suite.T())
+	service.entityStore = entityStore
+	expectTypedOUCreateChecks(store, &parentID)
+	entityStore.On("GetOUTypeOwner", mock.Anything, "partner").Return(parentID, nil).Once()
+	entityStore.On("ValidateOUEntity", mock.Anything, "partner", attributes).Return(nil).Once()
+	store.On("CreateOrganizationUnit", mock.Anything, mock.AnythingOfType("OrganizationUnit")).Return(nil).Once()
+	entityStore.On("CreateOUEntity", mock.Anything, mock.AnythingOfType("string"), "", "partner", attributes).
+		Return(&ErrorOUAttributeConflict).Once()
+
+	_, err := service.CreateOrganizationUnit(context.Background(), OrganizationUnitRequestWithID{
+		Handle: "partner-a", Name: "Partner A", Parent: &parentID, Type: "partner", Attributes: attributes,
+	})
+
+	suite.Require().Equal(&ErrorOUAttributeConflict, err)
+}
+
+func (suite *OrganizationUnitServiceTestSuite) TestOUService_DeleteOrganizationUnit_Entity() {
+	testCases := []struct {
+		name    string
+		setup   func(*OUEntityStoreMock)
+		wantErr *tidcommon.ServiceError
+	}{
+		{
+			name: "deletes the entity",
+			setup: func(entityStore *OUEntityStoreMock) {
+				entityStore.On("DeleteOUEntity", mock.Anything, "ou-1").Return(nil).Once()
+			},
+		},
+		{
+			name: "entity delete fails",
+			setup: func(entityStore *OUEntityStoreMock) {
+				entityStore.On("DeleteOUEntity", mock.Anything, "ou-1").
+					Return(&tidcommon.InternalServerError).Once()
+			},
+			wantErr: &tidcommon.InternalServerError,
+		},
+	}
+
+	for _, tc := range testCases {
+		suite.Run(tc.name, func() {
+			store := newOrganizationUnitStoreInterfaceMock(suite.T())
+			store.On("IsOrganizationUnitExists", mock.Anything, "ou-1").Return(true, nil).Once()
+			store.On("IsOrganizationUnitDeclarative", mock.Anything, "ou-1").Return(false).Once()
+			store.On("DeleteOrganizationUnit", mock.Anything, "ou-1").Return(nil).Once()
+			service := suite.newService(store, newAllowAllAuthz(suite.T()))
+			service.dependencyRegistry = &stubDependencyRegistry{resp: emptyDeps()}
+			entityStore := NewOUEntityStoreMock(suite.T())
+			service.entityStore = entityStore
+			tc.setup(entityStore)
+
+			suite.Require().Equal(tc.wantErr, service.DeleteOrganizationUnit(context.Background(), "ou-1"))
+		})
+	}
 }

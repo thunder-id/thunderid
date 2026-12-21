@@ -1689,6 +1689,8 @@ var defaultMessages = map[string]string{
 	"error.ouservice.organization_unit_not_found_description": "The organization unit with the specified id does not exist",
 	"error.ouservice.ou_attribute_conflict": "Attribute value already in use",
 	"error.ouservice.ou_attribute_conflict_description": "A unique attribute of the organization unit type already has this value. Use another value",
+	"error.ouservice.ou_type_not_allowed": "Organization unit type not allowed",
+	"error.ouservice.ou_type_not_allowed_description": "The organization unit type must be owned by an ancestor of the organization unit. Use a type of a parent organization unit or the default type",
 	"error.ouservice.parent_in_another_project": "Parent in another project",
 	"error.ouservice.parent_in_another_project_description": "An organization unit must be in the same project as its parent, unless its parent is the system organization unit",
 	"error.ouservice.parent_organization_unit_not_found": "Parent organization unit not found",

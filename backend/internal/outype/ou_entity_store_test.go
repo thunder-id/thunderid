@@ -78,6 +78,32 @@ func (s *OUEntityStoreTestSuite) TestValidateOUEntity_SchemaErrors() {
 	}
 }
 
+func (s *OUEntityStoreTestSuite) TestGetOUTypeOwner() {
+	cases := []struct {
+		name      string
+		ouType    *entitytype.EntityType
+		svcErr    *tidcommon.ServiceError
+		wantOwner string
+		wantErr   *tidcommon.ServiceError
+	}{
+		{"owner", &entitytype.EntityType{OUID: testOUID}, nil, testOUID, nil},
+		{"unknown type", nil, &entitytype.ErrorEntityTypeNotFound, "", &ou.ErrorInvalidOUType},
+		{"server error", nil, &tidcommon.InternalServerError, "", &tidcommon.InternalServerError},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			s.entityTypes.On("GetEntityTypeSchema", mock.Anything, entitytype.TypeCategoryOU, testOUTypeHandle).
+				Return(tc.ouType, tc.svcErr).Once()
+
+			owner, err := s.store.GetOUTypeOwner(context.Background(), testOUTypeHandle)
+
+			s.Equal(tc.wantOwner, owner)
+			s.Equal(tc.wantErr, err)
+		})
+	}
+}
+
 func (s *OUEntityStoreTestSuite) TestCreateOUEntity_CreatesTheEntityOfTheUnit() {
 	s.entities.On("CreateEntity", mock.Anything, &providers.Entity{
 		ID:         testOUID,

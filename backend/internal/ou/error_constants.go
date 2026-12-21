@@ -344,6 +344,21 @@ var (
 			DefaultValue: "A unique attribute of the organization unit type already has this value. Use another value",
 		},
 	}
+	// ErrorOUTypeNotAllowed is the error returned when an organization unit names a type that is not owned by one
+	// of its ancestors.
+	ErrorOUTypeNotAllowed = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "OU-1033",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.ouservice.ou_type_not_allowed",
+			DefaultValue: "Organization unit type not allowed",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.ouservice.ou_type_not_allowed_description",
+			DefaultValue: "The organization unit type must be owned by an ancestor of the organization unit. " +
+				"Use a type of a parent organization unit or the default type",
+		},
+	}
 )
 
 // Error variables

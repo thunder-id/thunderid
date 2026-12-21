@@ -260,6 +260,74 @@ func (_c *OUEntityStoreMock_GetOUEntity_Call) RunAndReturn(run func(ctx context.
 	return _c
 }
 
+// GetOUTypeOwner provides a mock function for the type OUEntityStoreMock
+func (_mock *OUEntityStoreMock) GetOUTypeOwner(ctx context.Context, ouType string) (string, *common.ServiceError) {
+	ret := _mock.Called(ctx, ouType)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetOUTypeOwner")
+	}
+
+	var r0 string
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (string, *common.ServiceError)); ok {
+		return returnFunc(ctx, ouType)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) string); ok {
+		r0 = returnFunc(ctx, ouType)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, ouType)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// OUEntityStoreMock_GetOUTypeOwner_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOUTypeOwner'
+type OUEntityStoreMock_GetOUTypeOwner_Call struct {
+	*mock.Call
+}
+
+// GetOUTypeOwner is a helper method to define mock.On call
+//   - ctx context.Context
+//   - ouType string
+func (_e *OUEntityStoreMock_Expecter) GetOUTypeOwner(ctx any, ouType any) *OUEntityStoreMock_GetOUTypeOwner_Call {
+	return &OUEntityStoreMock_GetOUTypeOwner_Call{Call: _e.mock.On("GetOUTypeOwner", ctx, ouType)}
+}
+
+func (_c *OUEntityStoreMock_GetOUTypeOwner_Call) Run(run func(ctx context.Context, ouType string)) *OUEntityStoreMock_GetOUTypeOwner_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *OUEntityStoreMock_GetOUTypeOwner_Call) Return(s string, serviceError *common.ServiceError) *OUEntityStoreMock_GetOUTypeOwner_Call {
+	_c.Call.Return(s, serviceError)
+	return _c
+}
+
+func (_c *OUEntityStoreMock_GetOUTypeOwner_Call) RunAndReturn(run func(ctx context.Context, ouType string) (string, *common.ServiceError)) *OUEntityStoreMock_GetOUTypeOwner_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // UpdateOUEntity provides a mock function for the type OUEntityStoreMock
 func (_mock *OUEntityStoreMock) UpdateOUEntity(ctx context.Context, ouID string, ouType string, attributes json.RawMessage) *common.ServiceError {
 	ret := _mock.Called(ctx, ouID, ouType, attributes)
