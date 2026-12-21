@@ -156,7 +156,7 @@ Each **Send Email** step (`EmailExecutor`) sends through the provider named in i
 }
 ```
 
-The flow designer does not have a sender field for email steps, so set `senderId` in the flow definition. Use the Flow Management API (`/flows`) or a declarative flow file.
+In the flow designer, select the provider in **Email provider** on the **Send Email** step. Its first option, **Default email sender**, leaves `senderId` empty. You can also set `senderId` through the Flow Management API (`/flows`) or a declarative flow file.
 
 - If `senderId` is missing or empty and no default email sender is set, does not match a connection, or points to a connection that is not an email provider, the step fails with the flow error `FET-1038` (**Email provider is not configured**).
 - If the SMTP server is unreachable, rejects the credentials, or does not offer STARTTLS in `starttls` mode, the step fails with **Email could not be delivered**. The cause is in the server log.

@@ -13,6 +13,7 @@ export {default as useDeleteConnection} from './api/useDeleteConnection';
 export {default as useIdentityProviders} from './api/useIdentityProviders';
 export {default as useSMSProviders} from './api/useSMSProviders';
 export {default as useEmailProviders} from './api/useEmailProviders';
+export {default as useGetNotificationConfig} from './api/useGetNotificationConfig';
 export {default as useConnectionMeta} from './api/useConnectionMeta';
 export {default as useUpdateConnection} from './api/useUpdateConnection';
 

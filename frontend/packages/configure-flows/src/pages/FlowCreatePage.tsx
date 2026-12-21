@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {DocumentTitle, FullScreenCreationWizardLayout} from '@thunderid/components';
-import {useEmailProviders, useIdentityProviders, useSMSProviders} from '@thunderid/configure-connections';
+import {useIdentityProviders, useSMSProviders} from '@thunderid/configure-connections';
 import {useHasMultipleOUs} from '@thunderid/configure-organization-units';
 import {useProjectScope} from '@thunderid/configure-projects';
 import {useLogger} from '@thunderid/logger/react';
@@ -60,9 +60,7 @@ export default function FlowCreatePage({createInProjectsOnly = false}: FlowCreat
   // A template names its connections with placeholders, which are filled in before the flow is saved.
   const identityProviders = useIdentityProviders();
   const smsProviders = useSMSProviders();
-  const emailProviders = useEmailProviders();
-  const isConnectionsPending: boolean =
-    identityProviders.isPending || smsProviders.isPending || emailProviders.isPending;
+  const isConnectionsPending: boolean = identityProviders.isPending || smsProviders.isPending;
 
   const [requestedStep, setCurrentStep] = useState<FlowCreateStep>(FlowCreateStep.ORGANIZATION_UNIT);
   const [selectedType, setSelectedType] = useState<FlowType | null>(null);
@@ -193,7 +191,6 @@ export default function FlowCreatePage({createInProjectsOnly = false}: FlowCreat
           resolveConnectionPlaceholders(selectedTemplate.config.nodes, {
             identityProviders: identityProviders.data,
             smsProviders: smsProviders.data,
-            emailProviders: emailProviders.data,
           }),
           selectedType,
           ouId || PARENT_OU_ID_PLACEHOLDER,

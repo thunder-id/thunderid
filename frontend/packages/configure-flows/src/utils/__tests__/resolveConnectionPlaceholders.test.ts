@@ -74,30 +74,18 @@ describe('resolveConnectionProperty', () => {
     ).toBeNull();
   });
 
-  it('assigns the first email provider even when there are several', () => {
-    expect(
-      resolveConnectionProperty(
-        ExecutionTypes.EmailExecutor,
-        {senderId: '{{SENDER_ID}}'},
-        {emailProviders: [{id: 'email-1'}, {id: 'email-2'}]},
-      ),
-    ).toEqual({senderId: 'email-1'});
+  it('clears the email placeholder so the step uses the default email sender', () => {
+    expect(resolveConnectionProperty(ExecutionTypes.EmailExecutor, {senderId: '{{SENDER_ID}}'}, {})).toEqual({
+      senderId: '',
+    });
   });
 
-  it('keeps a sender that is already set, and assigns nothing to an email step when no provider exists', () => {
-    expect(
-      resolveConnectionProperty(
-        ExecutionTypes.EmailExecutor,
-        {senderId: 'chosen'},
-        {emailProviders: [{id: 'email-1'}]},
-      ),
-    ).toBeNull();
+  it('keeps a sender that is already set, and assigns nothing to an email step without the placeholder', () => {
+    expect(resolveConnectionProperty(ExecutionTypes.EmailExecutor, {senderId: 'chosen'}, {})).toBeNull();
     expect(
       resolveConnectionProperty(ExecutionTypes.SMSExecutor, {senderId: 'chosen'}, {smsProviders: [{id: 'sms-1'}]}),
     ).toBeNull();
-    expect(
-      resolveConnectionProperty(ExecutionTypes.EmailExecutor, {senderId: '{{SENDER_ID}}'}, {emailProviders: []}),
-    ).toBeNull();
+    expect(resolveConnectionProperty(ExecutionTypes.EmailExecutor, {senderId: ''}, {})).toBeNull();
     expect(resolveConnectionProperty(ExecutionTypes.EmailExecutor, undefined, {})).toBeNull();
   });
 

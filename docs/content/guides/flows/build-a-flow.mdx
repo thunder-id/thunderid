@@ -347,7 +347,7 @@ For properties, input types, and node examples, see [Advanced Configurations](..
   3. Click the configure icon on the **Send SMS** node and select your sender in **Notification sender**.
   4. Click **Save**.
 
-  When the Console opens a flow, it fills an empty **Email provider** with your first email provider, and an empty **Notification sender** when you have exactly one SMS sender. The flow sends through them only after you save it. See [Configure an Email Provider](../../notifications/email-providers) and [Configure an SMS Provider](../../notifications/sms-providers). The one-time codes use the `otp` email and SMS templates, and the email link sends `self-email-verification`. See [Default Templates](../../declarative-configurations/import-resources#default-templates).
+  When the Console opens a flow, it fills an empty **Notification sender** when you have exactly one SMS sender. The flow sends through it only after you save it. See [Configure an Email Provider](../../notifications/email-providers) and [Configure an SMS Provider](../../notifications/sms-providers). The one-time codes use the `otp` email and SMS templates, and the email link sends `self-email-verification`. See [Default Templates](../../declarative-configurations/import-resources#default-templates).
 
   To have applications run your flow instead of the shipped one without fixing its handle in their code, see [Replace the Self-Service Verification Flow](../../users/manage-users#replace-the-self-service-verification-flow).
 
@@ -390,7 +390,7 @@ For properties, input types, and node examples, see [Advanced Configurations](..
   2. Click the configure icon on the **Send Email** node and select your provider in **Email provider**.
   3. Click **Save**.
 
-  When the Console opens a flow, it fills an empty **Email provider** with your first email provider. The flow sends through it only after you save it. See [Configure an Email Provider](../../notifications/email-providers). The link email uses the `admin-initiated-email-verification` template. See [Default Templates](../../declarative-configurations/import-resources#default-templates).
+  See [Configure an Email Provider](../../notifications/email-providers). The link email uses the `admin-initiated-email-verification` template. See [Default Templates](../../declarative-configurations/import-resources#default-templates).
 
   Every `ADMIN_INITIATED` flow expires after `adminInitiatedFlow.expirySeconds`, 6 hours by default. See [Flow Defaults](../../../deployment/configuration#flow-defaults).
 

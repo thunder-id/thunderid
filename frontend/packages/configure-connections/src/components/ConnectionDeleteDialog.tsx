@@ -71,7 +71,7 @@ export default function ConnectionDeleteDialog({
           <Alert severity="warning" sx={{mb: 2}} data-testid="connection-delete-default-sender-warning">
             {t(
               'delete.defaultEmailSender',
-              'This is the default email sender. After you delete it, system-generated emails, such as account lock notifications, are not sent until another sender is set as the default.',
+              'This is the default email sender. After you delete it, system-generated emails, such as account lock notifications, and email from flow steps that select no provider are not sent until another sender is set as the default.',
             )}
           </Alert>
         )}
