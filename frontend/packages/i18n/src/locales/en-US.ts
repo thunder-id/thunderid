@@ -4949,7 +4949,7 @@ const translations = {
     'core.executions.criteriaRevocation.mode.hint':
       'Revoke runs before the change. Advance revocation cutoff runs after the change commits, closing the window a token could be minted in. A node without a mode revokes.',
     'core.executions.criteriaRevocation.description':
-      'Persist every token criterion from the trusted revocation plan. In a self flow, revoke the tokens issued to the signed-in user, and in an administrator-initiated flow, those of the user it was started for.',
+      'Persist every token criterion from the trusted revocation plan. In a self flow, revoke the tokens issued to the signed-in user, in an administrator-initiated flow, those of the user it was started for, and in a sign-in or recovery flow, those issued earlier to the user it signs in or recovers.',
 
     // Access change validator executor modes
     'core.executions.accessChangeValidator.mode.roleAssignmentRemoval': 'Validate and plan assignment removal',

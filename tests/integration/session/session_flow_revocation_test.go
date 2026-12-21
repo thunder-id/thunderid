@@ -345,6 +345,8 @@ func (ts *SessionAPITestSuite) TestSelfFlowCalledByAnAdministratorDoesNotRevoke(
 // Flow validation accepts either step alone in a self flow, and refuses what would not revoke what it claims to.
 func (ts *SessionAPITestSuite) TestRevocationStepsAreValidatedByFlowType() {
 	const notCompatible = "is not compatible with flow type"
+	assertNode := map[string]interface{}{"id": "assert", "type": "TASK_EXECUTION",
+		"executor": map[string]interface{}{"name": "AuthAssertExecutor"}, "onSuccess": "end"}
 	refused := []struct {
 		name     string
 		flowType string
@@ -352,6 +354,10 @@ func (ts *SessionAPITestSuite) TestRevocationStepsAreValidatedByFlowType() {
 		reason   string
 	}{
 		{"advance_cutoff in a self flow", "SELF",
+			revocationNode("advance", revokeTokensExecutor, "advance_cutoff", "end"), notCompatible},
+		{"advance_cutoff in a sign-in flow", "AUTHENTICATION",
+			revocationNode("advance", revokeTokensExecutor, "advance_cutoff", "assert"), notCompatible},
+		{"advance_cutoff in a recovery flow", "RECOVERY",
 			revocationNode("advance", revokeTokensExecutor, "advance_cutoff", "end"), notCompatible},
 		{"token step in a sign-out flow", "SIGNOUT",
 			revocationNode("revoke", revokeTokensExecutor, "revoke", "end"), notCompatible},
@@ -363,10 +369,12 @@ func (ts *SessionAPITestSuite) TestRevocationStepsAreValidatedByFlowType() {
 	for i, tc := range refused {
 		ts.Run(tc.name, func() {
 			handle := fmt.Sprintf("session_api_refused_revocation_%d", i)
+			nodes := []map[string]interface{}{{"id": "start", "type": "START", "onSuccess": tc.node["id"]}, tc.node}
+			if tc.node["onSuccess"] == "assert" {
+				nodes = append(nodes, assertNode)
+			}
 			flowID, err := testutils.CreateFlow(testutils.Flow{Name: handle, FlowType: tc.flowType, Handle: handle,
-				Nodes: []map[string]interface{}{
-					{"id": "start", "type": "START", "onSuccess": tc.node["id"]}, tc.node, {"id": "end", "type": "END"},
-				}})
+				Nodes: append(nodes, map[string]interface{}{"id": "end", "type": "END"})})
 			if err == nil {
 				ts.logCleanup("flow", flowID, testutils.DeleteFlow)
 			}

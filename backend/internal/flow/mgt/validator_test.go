@@ -1720,6 +1720,10 @@ func (s *ValidatorTestSuite) TestValidateModeFlowTypes_CriteriaRevocation() {
 		{executor.ExecutorModeAdvanceCutoff, providers.FlowTypeSelf, false},
 		{executor.ExecutorModeRevoke, providers.FlowTypeAdminInitiated, true},
 		{executor.ExecutorModeAdvanceCutoff, providers.FlowTypeAdminInitiated, false},
+		{executor.ExecutorModeRevoke, providers.FlowTypeAuthentication, true},
+		{executor.ExecutorModeAdvanceCutoff, providers.FlowTypeAuthentication, false},
+		{executor.ExecutorModeRevoke, providers.FlowTypeRecovery, true},
+		{executor.ExecutorModeAdvanceCutoff, providers.FlowTypeRecovery, false},
 		{executor.ExecutorModeAdvanceCutoff, providers.FlowTypeAdministration, true},
 		{executor.ExecutorModeAdvanceCutoff, providers.FlowTypeSystem, true},
 	}
@@ -1961,10 +1965,11 @@ func (s *ValidatorTestSuite) TestValidateCompanionExecutors_CriteriaRevocationAl
 		companionNodes(executor.ExecutorNameCriteriaRevocation)))
 }
 
-// In a self or administrator-initiated flow the session executor revokes the token families of the sessions it
-// ends, so it stands alone.
-func (s *ValidatorTestSuite) TestValidateCompanionExecutors_SelfFlowSessionRevocationAlone() {
-	for _, flowType := range []providers.FlowType{providers.FlowTypeSelf, providers.FlowTypeAdminInitiated} {
+// In a self, administrator-initiated, sign-in or recovery flow the session executor revokes the token families of the
+// sessions it ends, so it stands alone.
+func (s *ValidatorTestSuite) TestValidateCompanionExecutors_FlowSubjectSessionRevocationAlone() {
+	for _, flowType := range []providers.FlowType{providers.FlowTypeSelf, providers.FlowTypeAdminInitiated,
+		providers.FlowTypeAuthentication, providers.FlowTypeRecovery} {
 		s.Nil(s.v.validateCompanionExecutors(flowType, companionNodes(executor.ExecutorNameSessionRevocation)),
 			string(flowType))
 	}
@@ -4039,8 +4044,9 @@ func (s *ValidatorTestSuite) TestValidateTaskExecutionNode_ChecksExecutorInputDe
 	s.Nil(s.v.validateTaskExecutionNode(node, index))
 }
 
-// Either revocation executor fits a self flow on its own, and neither fits a flow type that is not listed for it.
-func (s *ValidatorTestSuite) TestRevocationExecutorsFitASelfFlow() {
+// Either revocation executor fits the flow types that act on the flow's own user on its own, and neither fits a flow
+// type that is not listed for it.
+func (s *ValidatorTestSuite) TestRevocationExecutorsFitTheirFlowTypes() {
 	for _, name := range []string{executor.ExecutorNameCriteriaRevocation, executor.ExecutorNameSessionRevocation} {
 		s.Run(name, func() {
 			meta, ok := executormeta.MetaFor(name)
@@ -4048,7 +4054,8 @@ func (s *ValidatorTestSuite) TestRevocationExecutorsFitASelfFlow() {
 			node := companionNodes(name)[1]
 
 			for _, flowType := range []providers.FlowType{providers.FlowTypeAdministration,
-				providers.FlowTypeSystem, providers.FlowTypeSelf, providers.FlowTypeAdminInitiated} {
+				providers.FlowTypeSystem, providers.FlowTypeSelf, providers.FlowTypeAdminInitiated,
+				providers.FlowTypeAuthentication, providers.FlowTypeRecovery} {
 				s.Nil(s.v.validateExecutorFlowType(&node, &meta, flowType), string(flowType))
 			}
 			for _, flowType := range []providers.FlowType{providers.FlowTypeRegistration, providers.FlowTypeSignOut} {
@@ -4056,8 +4063,14 @@ func (s *ValidatorTestSuite) TestRevocationExecutorsFitASelfFlow() {
 				s.Require().NotNil(err, string(flowType))
 				s.Equal(ErrorInvalidExecutorConfig.Code, err.Code)
 			}
-			s.Nil(s.v.validateFlowTypeBasedConstraints(providers.FlowTypeSelf, companionNodes(name)))
-			s.Nil(s.v.validateFlowTypeBasedConstraints(providers.FlowTypeAdminInitiated, companionNodes(name)))
+			for _, flowType := range []providers.FlowType{providers.FlowTypeSelf, providers.FlowTypeAdminInitiated,
+				providers.FlowTypeAuthentication, providers.FlowTypeRecovery} {
+				nodes := companionNodes(name)
+				if flowType == providers.FlowTypeAuthentication {
+					nodes = companionNodes(name, executor.ExecutorNameAuthAssert)
+				}
+				s.Nil(s.v.validateFlowTypeBasedConstraints(flowType, nodes), string(flowType))
+			}
 		})
 	}
 }

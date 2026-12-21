@@ -148,6 +148,16 @@ Before either node acts, it checks that the administrator who started the flow m
 
 See the **Revoke Tokens** and **Revoke Sessions** entries under [Account Lifecycle](../../../flows/advanced-configurations#account-lifecycle) for the node configuration.
 
+### Authentication and Recovery Flows
+
+An Authentication flow can sign out the user it signs in from their other sessions, and a Recovery flow can sign out the user it recovers. Add **Revoke Tokens** to revoke every token issued to that user before the second in which the node runs, and **Revoke Sessions** to end the user's sessions and revoke the tokens issued through them.
+
+**Revoke Tokens** leaves the current second alone, so the code and tokens the sign-in issues next stay valid. A token issued to the user earlier in that same second stays valid too. In an Authentication flow, **Revoke Sessions** keeps the session the sign-in uses, so a flow with that node alone allows one active session per user.
+
+Place the nodes after the last authentication step, or in a Recovery flow after **Set Credentials**. A node that runs before anyone signed in, or before the recovery wrote a credential, fails with `FET-1155` and revokes nothing. A Recovery flow that replaces a password already revokes, as described under [Credential Update](#credential-update). The nodes add a revocation when the flow sets a credential the user did not have.
+
+See the **Revoke Tokens** and **Revoke Sessions** entries under [Account Lifecycle](../../../flows/advanced-configurations#account-lifecycle) for the node configuration.
+
 ## Client Deletion and Secret Regeneration
 
 Removing an OAuth client revokes every token issued through its client ID, including user tokens issued to it on behalf of users, and detaches it from the sessions it took part in. Deleting an application or an agent removes its client, whichever way it is deleted, as listed under [Deletion](#deletion). So does an update that leaves an agent no inbound client settings.

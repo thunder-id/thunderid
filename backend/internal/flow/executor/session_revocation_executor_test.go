@@ -10,10 +10,13 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
 	"github.com/thunder-id/thunderid/internal/flow/executormeta"
+	"github.com/thunder-id/thunderid/internal/flow/session"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
+	"github.com/thunder-id/thunderid/tests/mocks/authnprovider/managermock"
 	"github.com/thunder-id/thunderid/tests/mocks/flow/sessionmock"
 	"github.com/thunder-id/thunderid/tests/mocks/usermgtprovidermock"
 )
@@ -32,12 +35,14 @@ func (s *SessionRevocationExecutorTestSuite) SetupTest() {
 }
 
 func (s *SessionRevocationExecutorTestSuite) TestSupportsTheFlowTypesTheCatalogDeclares() {
-	meta := newSessionRevocationExecutor(s.factory, sessionmock.NewServiceMock(s.T()), nil).GetMeta()
+	meta := newSessionRevocationExecutor(s.factory, sessionmock.NewServiceMock(s.T()), nil, nil).GetMeta()
 	catalogMeta, ok := executormeta.MetaFor(ExecutorNameSessionRevocation)
 
 	s.Require().True(ok)
 	s.Contains(meta.SupportedFlowTypes, providers.FlowTypeSelf)
 	s.Contains(meta.SupportedFlowTypes, providers.FlowTypeAdminInitiated)
+	s.Contains(meta.SupportedFlowTypes, providers.FlowTypeAuthentication)
+	s.Contains(meta.SupportedFlowTypes, providers.FlowTypeRecovery)
 	s.ElementsMatch(catalogMeta.SupportedFlowTypes, meta.SupportedFlowTypes)
 }
 
@@ -49,7 +54,7 @@ func (s *SessionRevocationExecutorTestSuite) TestSelfFlow_EndsEverySessionOfTheB
 	ctx.UserInputs = map[string]string{revocationInputSubject: "user-2", revocationInputEntity: "user-2"}
 	ctx.SharedRuntimeData = withRevocationPlan(s.T(), "", roleDeletionPlan()).SharedRuntimeData
 
-	resp, err := newSessionRevocationExecutor(s.factory, sessions, nil).Execute(ctx)
+	resp, err := newSessionRevocationExecutor(s.factory, sessions, nil, nil).Execute(ctx)
 
 	s.Require().NoError(err)
 	s.Equal(providers.ExecComplete, resp.Status)
@@ -60,7 +65,7 @@ func (s *SessionRevocationExecutorTestSuite) TestSelfFlow_FailsWithoutAUserTheir
 		s.Run(name, func() {
 			sessions := sessionmock.NewServiceMock(s.T())
 
-			resp, err := newSessionRevocationExecutor(s.factory, sessions, nil).Execute(
+			resp, err := newSessionRevocationExecutor(s.factory, sessions, nil, nil).Execute(
 				selfFlowNodeContext("", tc.subject, tc.source))
 
 			s.Require().NoError(err)
@@ -75,7 +80,7 @@ func (s *SessionRevocationExecutorTestSuite) TestSelfFlow_SessionServiceErrorFai
 	sessions := sessionmock.NewServiceMock(s.T())
 	sessions.EXPECT().RevokeBySubject(mock.Anything, "user-1", "").Return(errors.New("store down")).Once()
 
-	resp, err := newSessionRevocationExecutor(s.factory, sessions, nil).Execute(
+	resp, err := newSessionRevocationExecutor(s.factory, sessions, nil, nil).Execute(
 		selfFlowNodeContext("", "user-1", providers.BoundSubjectSourceOwnToken))
 
 	s.Require().Error(err)
@@ -83,7 +88,7 @@ func (s *SessionRevocationExecutorTestSuite) TestSelfFlow_SessionServiceErrorFai
 }
 
 func (s *SessionRevocationExecutorTestSuite) TestRefusesWithoutASessionService() {
-	resp, err := newSessionRevocationExecutor(s.factory, nil, nil).Execute(
+	resp, err := newSessionRevocationExecutor(s.factory, nil, nil, nil).Execute(
 		selfFlowNodeContext("", "user-1", providers.BoundSubjectSourceOwnToken))
 
 	s.Require().Error(err)
@@ -99,7 +104,7 @@ func (s *SessionRevocationExecutorTestSuite) TestAdminInitiatedFlow_EndsEverySes
 	ctx := adminInitiatedNodeContext("", "user-1", providers.BoundSubjectSourceAdministrator)
 	ctx.UserInputs = map[string]string{revocationInputSubject: "user-2"}
 
-	resp, err := newSessionRevocationExecutor(s.factory, sessions, users).Execute(ctx)
+	resp, err := newSessionRevocationExecutor(s.factory, sessions, users, nil).Execute(ctx)
 
 	s.Require().NoError(err)
 	s.Equal(providers.ExecComplete, resp.Status)
@@ -110,7 +115,7 @@ func (s *SessionRevocationExecutorTestSuite) TestAdminInitiatedFlow_FailsWhenThe
 	users := usermgtprovidermock.NewUserMgtProviderMock(s.T())
 	users.EXPECT().ValidateUserRevocation(mock.Anything, "user-1").Return(&tidcommon.ErrorUnauthorized).Once()
 
-	resp, err := newSessionRevocationExecutor(s.factory, sessions, users).Execute(
+	resp, err := newSessionRevocationExecutor(s.factory, sessions, users, nil).Execute(
 		adminInitiatedNodeContext("", "user-1", providers.BoundSubjectSourceAdministrator))
 
 	s.Require().NoError(err)
@@ -125,7 +130,7 @@ func (s *SessionRevocationExecutorTestSuite) TestAdminInitiatedFlow_FailsWithout
 			sessions := sessionmock.NewServiceMock(s.T())
 			users := usermgtprovidermock.NewUserMgtProviderMock(s.T())
 
-			resp, err := newSessionRevocationExecutor(s.factory, sessions, users).Execute(
+			resp, err := newSessionRevocationExecutor(s.factory, sessions, users, nil).Execute(
 				adminInitiatedNodeContext("", tc.subject, tc.source))
 
 			s.Require().NoError(err)
@@ -144,10 +149,93 @@ func (s *SessionRevocationExecutorTestSuite) TestAdminInitiatedFlow_CheckFailure
 	for name, provider := range map[string]providers.UserMgtProvider{"check fails": users, "no provider": nil} {
 		s.Run(name, func() {
 			resp, err := newSessionRevocationExecutor(s.factory, sessionmock.NewServiceMock(s.T()),
-				provider).Execute(ctx)
+				provider, nil).Execute(ctx)
 
 			s.Require().Error(err)
 			s.Nil(resp)
 		})
 	}
+}
+
+// A sign-in ends the user's other sessions and keeps the one it uses, whatever an input names.
+func (s *SessionRevocationExecutorTestSuite) TestSignInFlow_KeepsTheSessionTheSignInUses() {
+	cases := map[string]struct {
+		runtimeData map[string]string
+		resolved    *session.Session
+		kept        string
+	}{
+		"established or loaded": {map[string]string{common.RuntimeKeySSOSessionID: "session-1",
+			common.RuntimeKeySSOSessionHandle: "handle-1"}, nil, "session-1"},
+		"named by its handle": {map[string]string{common.RuntimeKeySSOSessionHandle: "handle-1"},
+			&session.Session{SessionID: "session-2"}, "session-2"},
+		"handle of no live session": {map[string]string{common.RuntimeKeySSOSessionHandle: "handle-1"}, nil, ""},
+		"no session yet":            {map[string]string{}, nil, ""},
+	}
+	for name, tc := range cases {
+		s.Run(name, func() {
+			sessions := sessionmock.NewServiceMock(s.T())
+			_, established := tc.runtimeData[common.RuntimeKeySSOSessionID]
+			if _, named := tc.runtimeData[common.RuntimeKeySSOSessionHandle]; named && !established {
+				sessions.EXPECT().Resolve(mock.Anything, "handle-1", "flow-1", 2, mock.Anything).
+					Return(tc.resolved, nil).Once()
+			}
+			sessions.EXPECT().RevokeBySubject(mock.Anything, "user-1", tc.kept).Return(nil).Once()
+			ctx := signInNodeContext("", authenticatedAuthUser())
+			ctx.Context = session.WithSSOInputs(ctx.Context, session.SSOInputs{FlowID: "flow-1", FlowVersion: 2})
+			ctx.RuntimeData = tc.runtimeData
+			ctx.UserInputs = map[string]string{revocationInputSubject: "user-2"}
+
+			resp, err := newSessionRevocationExecutor(s.factory, sessions, nil,
+				signedInAs(s.T(), "user-1", nil)).Execute(ctx)
+
+			s.Require().NoError(err)
+			s.Equal(providers.ExecComplete, resp.Status)
+		})
+	}
+}
+
+func (s *SessionRevocationExecutorTestSuite) TestSignInFlow_SessionResolutionFailureFailsTheNode() {
+	sessions := sessionmock.NewServiceMock(s.T())
+	sessions.EXPECT().Resolve(mock.Anything, "handle-1", mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, errors.New("store down")).Once()
+	ctx := signInNodeContext("", authenticatedAuthUser())
+	ctx.RuntimeData[common.RuntimeKeySSOSessionHandle] = "handle-1"
+
+	resp, err := newSessionRevocationExecutor(s.factory, sessions, nil, signedInAs(s.T(), "user-1", nil)).Execute(ctx)
+
+	s.Require().Error(err)
+	s.Nil(resp)
+}
+
+func (s *SessionRevocationExecutorTestSuite) TestSignInFlow_FailsWithoutASignedInUser() {
+	resp, err := newSessionRevocationExecutor(s.factory, sessionmock.NewServiceMock(s.T()), nil,
+		managermock.NewAuthnProviderManagerMock(s.T())).Execute(signInNodeContext("", providers.AuthUser{}))
+
+	s.Require().NoError(err)
+	s.Equal(providers.ExecFailure, resp.Status)
+	s.Require().NotNil(resp.Error)
+	s.Equal(errRevocationSubjectNotEstablished.Code, resp.Error.Code)
+}
+
+// A recovery ends every session of the user its credential write proved, a session in its runtime data included.
+func (s *SessionRevocationExecutorTestSuite) TestRecoveryFlow_EndsEverySessionOfTheProvenUser() {
+	sessions := sessionmock.NewServiceMock(s.T())
+	sessions.EXPECT().RevokeBySubject(mock.Anything, "user-1", "").Return(nil).Once()
+	ctx := recoveryNodeContext("", "user-1")
+	ctx.RuntimeData[common.RuntimeKeySSOSessionID] = "session-1"
+
+	resp, err := newSessionRevocationExecutor(s.factory, sessions, nil, nil).Execute(ctx)
+
+	s.Require().NoError(err)
+	s.Equal(providers.ExecComplete, resp.Status)
+}
+
+func (s *SessionRevocationExecutorTestSuite) TestRecoveryFlow_FailsWithoutProof() {
+	resp, err := newSessionRevocationExecutor(s.factory, sessionmock.NewServiceMock(s.T()), nil, nil).Execute(
+		recoveryNodeContext("", ""))
+
+	s.Require().NoError(err)
+	s.Equal(providers.ExecFailure, resp.Status)
+	s.Require().NotNil(resp.Error)
+	s.Equal(errRevocationSubjectNotEstablished.Code, resp.Error.Code)
 }

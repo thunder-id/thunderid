@@ -19,22 +19,25 @@ type criteriaRevocationExecutor struct {
 	providers.Executor
 	revoker         revocation.CriteriaRevoker
 	userMgtProvider providers.UserMgtProvider
+	authnProvider   providers.AuthnProviderManager
 }
 
 var _ providers.Executor = (*criteriaRevocationExecutor)(nil)
 
 // newCriteriaRevocationExecutor creates an executor that persists a trusted criteria revocation plan.
-func newCriteriaRevocationExecutor(factory core.FlowFactoryInterface,
-	revoker revocation.CriteriaRevoker, userMgtProvider providers.UserMgtProvider) *criteriaRevocationExecutor {
+func newCriteriaRevocationExecutor(factory core.FlowFactoryInterface, revoker revocation.CriteriaRevoker,
+	userMgtProvider providers.UserMgtProvider,
+	authnProvider providers.AuthnProviderManager) *criteriaRevocationExecutor {
 	base := factory.CreateExecutor(ExecutorNameCriteriaRevocation, providers.ExecutorTypeUtility,
 		nil, nil, &providers.ExecutorMeta{
 			SupportedFlowTypes: []providers.FlowType{
 				providers.FlowTypeAdministration, providers.FlowTypeSystem, providers.FlowTypeSelf,
-				providers.FlowTypeAdminInitiated},
+				providers.FlowTypeAdminInitiated, providers.FlowTypeAuthentication, providers.FlowTypeRecovery},
 			DefaultMode:    ExecutorModeRevoke,
 			SupportedModes: []string{ExecutorModeAdvanceCutoff, ExecutorModeRevoke},
 		})
-	return &criteriaRevocationExecutor{Executor: base, revoker: revoker, userMgtProvider: userMgtProvider}
+	return &criteriaRevocationExecutor{Executor: base, revoker: revoker, userMgtProvider: userMgtProvider,
+		authnProvider: authnProvider}
 }
 
 // Execute records every criterion from the trusted revocation plan. A plan declaring NothingToRevoke
@@ -72,10 +75,13 @@ func (e *criteriaRevocationExecutor) revoke(ctx *providers.NodeContext) (*provid
 	return e.write(ctx, plan, plan.Cutoff)
 }
 
-// revokeFlowSubject revokes what was issued to the flow's own user up to now, and fails when the flow has none.
+// revokeFlowSubject revokes what was issued to the flow's own user up to the cutoff, and fails when the flow has none.
 func (e *criteriaRevocationExecutor) revokeFlowSubject(ctx *providers.NodeContext) (
 	*providers.ExecutorResponse, error) {
-	subject := flowRevocationSubject(ctx)
+	subject, err := flowRevocationSubject(ctx, e.authnProvider)
+	if err != nil {
+		return nil, err
+	}
 	if subject == "" {
 		return &providers.ExecutorResponse{
 			Status: providers.ExecFailure, Error: &errRevocationSubjectNotEstablished}, nil
@@ -86,7 +92,7 @@ func (e *criteriaRevocationExecutor) revokeFlowSubject(ctx *providers.NodeContex
 	plan := revocationPlan{
 		Criteria: []revocation.Criterion{{Type: revocation.CriterionTypeSubject, Value: subject}},
 		Mode:     revocation.ModeBeforeAction,
-		Cutoff:   time.Now().UTC(),
+		Cutoff:   flowRevocationCutoff(ctx.FlowType, time.Now().UTC()),
 		Reason:   revocation.ReasonFlowRevocation,
 	}
 	return e.write(ctx, plan, plan.Cutoff)
