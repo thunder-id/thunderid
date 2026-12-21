@@ -1,0 +1,19 @@
+# SDKs & tools registry entry. Schema: docs/src/types/ecosystem.ts
+# Metadata for one entry. Its pages, when it has any, sit beside this file or
+# under another content tree; `docs:` below says where.
+id: devtools
+name: DevTools
+icon: JavaScriptLogo
+category: spa
+type: sdk
+origin: official
+status: beta
+package:
+  name: "@thunderid/devtools"
+  manager: npm
+description: A development-only panel for viewing and changing the SDK configuration from the running app.
+docs:
+  overview: /docs/next/sdks-and-tools/devtools/overview
+links:
+  github: https://github.com/thunder-id/javascript-sdks
+  package: https://www.npmjs.com/package/@thunderid/devtools
