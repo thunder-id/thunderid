@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/thunder-id/thunderid/internal/entitytype"
+	"github.com/thunder-id/thunderid/tests/mocks/entitymock"
 	"github.com/thunder-id/thunderid/tests/mocks/entitytypemock"
 )
 
@@ -29,18 +30,22 @@ func (s *InitTestSuite) TestInitialize_ServesOUTypesThroughTheEntityTypeService(
 		Return(&entitytype.EntityType{ID: testOUTypeID}, nil).Once()
 	mux := http.NewServeMux()
 
-	service, err := Initialize(mux, entityTypes, discardingBus{})
+	service, ouEntityStore, err := Initialize(mux, entityTypes,
+		entitymock.NewEntityServiceInterfaceMock(s.T()), discardingBus{})
 	s.Require().NoError(err)
 
 	s.NotNil(service)
+	s.NotNil(ouEntityStore)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/organization-unit-types/"+testOUTypeID, nil))
 	s.Equal(http.StatusOK, w.Code)
 }
 
 func (s *InitTestSuite) TestInitialize_RequiresAnEventBus() {
-	service, err := Initialize(http.NewServeMux(), entitytypemock.NewEntityTypeServiceInterfaceMock(s.T()), nil)
+	service, ouEntityStore, err := Initialize(http.NewServeMux(),
+		entitytypemock.NewEntityTypeServiceInterfaceMock(s.T()), entitymock.NewEntityServiceInterfaceMock(s.T()), nil)
 
 	s.Nil(service)
+	s.Nil(ouEntityStore)
 	s.ErrorIs(err, errNilEventBus)
 }
