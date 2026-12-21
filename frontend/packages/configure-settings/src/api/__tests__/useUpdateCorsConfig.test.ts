@@ -14,11 +14,13 @@ vi.mock('@thunderid/react', () => ({
 }));
 
 const mockGetServerUrl = vi.fn<() => string>(() => 'https://localhost:8090');
+const mockShowToast = vi.fn();
 vi.mock('@thunderid/contexts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@thunderid/contexts')>();
   return {
     ...actual,
     useConfig: () => ({getServerUrl: mockGetServerUrl}),
+    useToast: () => ({showToast: mockShowToast}),
   };
 });
 
@@ -69,6 +71,32 @@ describe('useUpdateCorsConfig', () => {
     });
 
     expect(queryClient.getQueryData(['server-config', 'cors'])).toEqual(mockResponse);
+  });
+
+  it('shows a success toast by default', async () => {
+    mockHttpRequest.mockResolvedValue({data: mockResponse});
+    const {result} = renderHook(() => useUpdateCorsConfig());
+
+    result.current.mutate({data: {allowedOrigins: ['https://app.example.com']}});
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+
+    expect(mockShowToast).toHaveBeenCalledWith(expect.any(String), 'success');
+  });
+
+  it('skips the success toast when showSuccessToast is false', async () => {
+    mockHttpRequest.mockResolvedValue({data: mockResponse});
+    const {result} = renderHook(() => useUpdateCorsConfig({showSuccessToast: false}));
+
+    result.current.mutate({data: {allowedOrigins: ['https://app.example.com']}});
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+
+    expect(mockShowToast).not.toHaveBeenCalled();
   });
 
   it('surfaces update errors', async () => {

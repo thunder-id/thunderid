@@ -23,11 +23,15 @@ export interface UpdateCorsConfigVariables {
 /**
  * Updates the writable layer of the CORS server-config section.
  *
+ * @param options - Set `showSuccessToast` to false when the caller saves origins as a side step of
+ * another action that shows its own confirmation, so one action gives one success message.
  * @returns TanStack Query mutation for updating allowed origins.
  *
  * @public
  */
-export default function useUpdateCorsConfig(): UseMutationResult<CorsConfigResponse, Error, UpdateCorsConfigVariables> {
+export default function useUpdateCorsConfig({
+  showSuccessToast = true,
+}: {showSuccessToast?: boolean} = {}): UseMutationResult<CorsConfigResponse, Error, UpdateCorsConfigVariables> {
   const {http} = useThunderID();
   const {getServerUrl} = useConfig();
   const queryClient: ReturnType<typeof useQueryClient> = useQueryClient();
@@ -54,7 +58,9 @@ export default function useUpdateCorsConfig(): UseMutationResult<CorsConfigRespo
     onSuccess: (data) => {
       // PUT returns the full config, so keep the read model in sync without a refetch.
       queryClient.setQueryData([SettingsQueryKeys.SERVER_CONFIG, SettingsQueryKeys.CORS], data);
-      showToast(t('settings:cors.save.success'), 'success');
+      if (showSuccessToast) {
+        showToast(t('settings:cors.save.success', 'Allowed origins updated.'), 'success');
+      }
     },
   });
 }

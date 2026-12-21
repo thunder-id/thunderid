@@ -180,7 +180,7 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
   const {data: userTypesData} = useGetUserTypes();
   const {data: applicationsData} = useGetApplications({limit: 100, includeAll: true});
   const {data: corsConfigData} = useGetCorsConfig();
-  const updateCorsConfig = useUpdateCorsConfig();
+  const updateCorsConfig = useUpdateCorsConfig({showSuccessToast: false});
   const {can} = useCapabilitiesContext();
   const {projectId} = useProjectScope();
   // The project the generated sign-in flow goes to: none when the project does not manage flows.
