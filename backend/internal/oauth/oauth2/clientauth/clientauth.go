@@ -22,7 +22,6 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/utils"
-	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
@@ -41,7 +40,6 @@ func authenticate(
 	jwtService jwt.JWTServiceInterface,
 	jtiStore jti.JTIStoreInterface,
 	issuer string,
-	assertionCfg engineconfig.ClientAssertionConfig,
 	jwtLeeway int64,
 ) (*OAuthClientInfo, *authError) {
 	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "ClientAuthMiddleware"))
@@ -145,7 +143,7 @@ func authenticate(
 	// TODO: Move this to authnProvider.Authenticate
 	case providers.TokenEndpointAuthMethodPrivateKeyJWT:
 		if err := validateClientAssertion(ctx, oauthApp, jwtService, jtiStore, issuer, clientID,
-			clientAssertion, assertionCfg, jwtLeeway); err != nil {
+			clientAssertion, jwtLeeway); err != nil {
 			logger.Debug(ctx, "Invalid client assertion: "+err.Error())
 			return nil, errInvalidClientAssertion
 		}
@@ -234,7 +232,6 @@ func validateClientAssertion(ctx context.Context,
 	jtiStore jti.JTIStoreInterface,
 	issuer string,
 	clientID, clientAssertion string,
-	assertionCfg engineconfig.ClientAssertionConfig,
 	jwtLeeway int64) error {
 	if oauthApp.Certificate == nil {
 		return fmt.Errorf("no certificate configured for client assertion validation")
@@ -253,11 +250,8 @@ func validateClientAssertion(ctx context.Context,
 		return fmt.Errorf("client assertion 'aud' claim %q does not match the issuer", aud)
 	}
 
-	now := time.Now()
-	if assertionCfg.IsConfigured() {
-		if err := validateAssertionTimestamps(payload, assertionCfg, now, jwtLeeway); err != nil {
-			return err
-		}
+	if err := validateAssertionIat(payload, time.Now(), jwtLeeway); err != nil {
+		return err
 	}
 
 	if err := verifyAssertionSignature(ctx, oauthApp, jwtService, issuer, clientID, clientAssertion); err != nil {
@@ -268,36 +262,19 @@ func validateClientAssertion(ctx context.Context,
 	return recordAssertionJTI(ctx, jtiStore, payload, jwtLeeway)
 }
 
-// validateAssertionTimestamps checks the 'iat' and 'exp' claims against the configured policy.
-// When 'iat' is present it must not be too far in the future (bounded by jwtLeeway) or too old.
-// 'exp' must not exceed MaxLifetime beyond 'iat'; when 'iat' is absent, now is used instead.
-func validateAssertionTimestamps(
-	payload map[string]any, cfg engineconfig.ClientAssertionConfig, now time.Time, jwtLeeway int64,
-) error {
-	base := now
-
+// validateAssertionIat rejects a client assertion whose 'iat' claim, when present, is later than now
+// plus jwtLeeway.
+func validateAssertionIat(payload map[string]any, now time.Time, jwtLeeway int64) error {
 	iatRaw, hasIat := payload[constants.ClaimIat]
-	if hasIat {
-		iat, isNumber := iatRaw.(float64)
-		if !isNumber {
-			return fmt.Errorf("client assertion 'iat' claim is not a number")
-		}
-		iatTime := time.Unix(int64(iat), 0)
-		if iatTime.After(now.Add(time.Duration(jwtLeeway) * time.Second)) {
-			return fmt.Errorf("client assertion 'iat' claim is too far in the future")
-		}
-		if iatTime.Before(now.Add(-time.Duration(cfg.MaxIatAge) * time.Second)) {
-			return fmt.Errorf("client assertion 'iat' claim is unreasonably far in the past")
-		}
-		base = iatTime
+	if !hasIat {
+		return nil
 	}
-
-	exp, ok := payload[constants.ClaimExp].(float64)
-	if !ok {
-		return fmt.Errorf("client assertion missing 'exp' claim or 'exp' is not a number")
+	iat, isNumber := iatRaw.(float64)
+	if !isNumber {
+		return fmt.Errorf("client assertion 'iat' claim is not a number")
 	}
-	if time.Unix(int64(exp), 0).After(base.Add(time.Duration(cfg.MaxLifetime) * time.Second)) {
-		return fmt.Errorf("client assertion lifetime exceeds the maximum allowed duration")
+	if time.Unix(int64(iat), 0).After(now.Add(time.Duration(jwtLeeway) * time.Second)) {
+		return fmt.Errorf("client assertion 'iat' claim is too far in the future")
 	}
 
 	return nil
