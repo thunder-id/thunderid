@@ -596,6 +596,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	fatalOnError(ctx, logger, executor.SetAgentMgtProvider(execRegistry, agentmgtprovider.Initialize(agentService)),
 		"Failed to inject the agent provider into the flow executors")
 
+	defaultResourceServerDependencyProvider := resource.NewDefaultResourceServerDependencyProvider(serverConfigService)
+
 	// Wire the dependency registry into the consuming services (two-phase init to avoid cyclic
 	// imports). flowMgtService is both a consumer and a provider: it reports which flows reference an
 	// identity provider, notification sender or HTTP connection.
@@ -617,7 +619,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		governance:     governanceService,
 	}, applicationService, agentService, flowMgtService, roleAssignmentService, roleService,
 		groupService, ouService, ouUserResolver, ouGroupResolver, entityTypeService, resourceService,
-		sharingService, notifTemplateSvc, ouDependencyProvider, openid4vpDefSvc, openid4vciCredSvc)
+		sharingService, notifTemplateSvc, ouDependencyProvider, openid4vpDefSvc, openid4vciCredSvc,
+		defaultResourceServerDependencyProvider)
 
 	// Initialize design resolve service for theme and layout resolution
 	designResolveService := resolve.Initialize(mux, themeMgtService, layoutMgtService, applicationService)
@@ -714,6 +717,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	err = inboundclient.SetSystemFlowProvider(inboundClientService, flowExecService)
 	fatalOnError(ctx, logger, err, "Failed to inject the system flow provider into the inbound client service")
 	role.RegisterMCPTools(mcpServer, roleService, roleAssignmentService, resourceService, ouService, true)
+	resource.RegisterMCPTools(mcpServer, resourceService, true)
 	group.RegisterMCPTools(mcpServer, groupService, entityService, ouService, true)
 	err = role.SetSystemFlowProvider(roleService, flowExecService)
 	fatalOnError(ctx, logger, err, "Failed to inject the system flow provider into the role service")

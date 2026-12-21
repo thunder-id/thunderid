@@ -57,6 +57,9 @@ const (
 	MCPScopedTokenEnv   = "TEST_CP_MCP_SCOPED_TOKEN"
 	MCPUnscopedTokenEnv = "TEST_CP_MCP_UNSCOPED_TOKEN"
 	MCPExpiredTokenEnv  = "TEST_CP_MCP_EXPIRED_TOKEN"
+	// MCPResourceServerChangeTokenEnv carries a token the trusted issuer signed for MCPResource with the
+	// permissions to update and delete resource servers, and not to view them.
+	MCPResourceServerChangeTokenEnv = "TEST_CP_MCP_RS_CHANGE_TOKEN"
 	// OtherResourceTokenEnv carries a token the trusted issuer signed with the system scope for
 	// OtherResource.
 	OtherResourceTokenEnv = "TEST_CP_OTHER_RESOURCE_TOKEN"

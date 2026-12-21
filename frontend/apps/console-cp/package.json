@@ -70,6 +70,7 @@
     "@thunderid/configure-projects": "workspace:^",
     "@thunderid/configure-resource-servers": "workspace:^",
     "@thunderid/configure-roles": "workspace:^",
+    "@thunderid/configure-sessions": "workspace:^",
     "@thunderid/configure-settings": "workspace:^",
     "@thunderid/configure-translations": "workspace:^",
     "@thunderid/configure-user-types": "workspace:^",

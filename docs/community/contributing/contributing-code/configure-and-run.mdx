@@ -46,7 +46,7 @@ Run the same two deployments as the packaged quickstart, built from source, with
   </CodeBlock>
 </CodeGroup>
 
-To run only one side, use `make run_dp` for the Data Plane, or `make run_cp` for the Control Plane, its console and the Data Plane it signs in at.
+To run only one side, use `make run_dp` for the Data Plane, or `make run_cp` for the Control Plane, its console and the Data Plane it signs in at. `make run_dp` starts no console: the Data Plane ships none in the quickstart, and the Control Plane console manages it. To work on the Data Plane's own console, run a single backend with `make run_backend` and `make run_frontend` instead.
 
 :::note
 On Windows, `.\build.ps1 run` still runs a single all-in-one backend with the Gate and Console dev servers. The quickstart run is available on Linux and macOS.
@@ -61,18 +61,17 @@ This command sets up the complete development environment:
 - Builds the Data Plane and Control Plane binaries and stages the quickstart pack in `target/dev-quickstart/`
 - Generates local development key material if missing: TLS, JWT signing, and encryption keys (release builds never bake key material; each deployment generates its own at setup)
 - Initializes SQLite databases
-- Runs the quickstart setup, which creates the default resources on both deployments, registers the Data Plane as the default gateway on the Control Plane, and creates one account, defaulting to `admin` / `admin` (`ADMIN_USERNAME` / `ADMIN_PASSWORD`), who signs into the Control Plane console and the Data Plane console
+- Runs the quickstart setup, which creates the default resources on both deployments, registers the Data Plane as the default gateway on the Control Plane, and creates one account, defaulting to `admin` / `admin` (`ADMIN_USERNAME` / `ADMIN_PASSWORD`), who signs into the Control Plane console at the Data Plane
 - Starts the two deployments and the frontend development servers
 
 **Services that start:**
 
 - **Data Plane** (managed): [https://localhost:8090](https://localhost:8090)
   - **<ProductName /> Gate** (Login/Register, dev server): [https://localhost:5190/gate](https://localhost:5190/gate)
-  - **<ProductName /> Console**: [https://localhost:8090/console](https://localhost:8090/console)
 - **Control Plane**: [https://localhost:8095](https://localhost:8095)
   - **<ProductName /> Control Plane Console** (dev server): [https://localhost:5191/console](https://localhost:5191/console)
 
-You author applications, connections, roles and flows on the Data Plane, the default gateway, and capture a version on the Control Plane to deploy to another gateway. The Control Plane console signs in from its dev server, so open it on port 5191 rather than on the plane's own `/console` path.
+You author applications, connections, roles and flows on the Data Plane, the default gateway, through the Control Plane console, and capture a version on the Control Plane to deploy to another gateway. The Control Plane console signs in from its dev server, so open it on port 5191 rather than on the plane's own `/console` path.
 
 A fresh `make run` allows one gateway, which the default gateway occupies, so the Console hides runtime management. To register another gateway and deploy to it, set `gateway.max_gateways` to `2` in `backend/cmd/cpserver/deployment.yaml` before you run, then delete `target/dev-quickstart/` so the new value is staged.
 

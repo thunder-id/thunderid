@@ -908,13 +908,20 @@ func activatePermissions(p *SystemPermissions) {
 		"list_agent_types": p.AgentTypeView,
 
 		// Role tools, at the permissions of the role and resource server APIs they act through.
-		"list_roles":                       p.RoleView,
-		"get_role":                         p.RoleView,
-		"create_role":                      p.RoleCreate,
-		"update_role_permissions":          p.RoleUpdate,
-		"update_role_assignments":          p.RoleUpdate,
-		"list_resource_servers":            p.ResourceServerView,
-		"list_resource_server_permissions": p.ResourceServerView,
+		"list_roles":              p.RoleView,
+		"get_role":                p.RoleView,
+		"create_role":             p.RoleCreate,
+		"update_role_permissions": p.RoleUpdate,
+		"update_role_assignments": p.RoleUpdate,
+
+		// Resource server tools, at the permissions of the resource server API they act through.
+		"list_resource_servers":              p.ResourceServerView,
+		"list_resource_server_permissions":   p.ResourceServerView,
+		"get_resource_server":                p.ResourceServerView,
+		"register_resource_server":           p.ResourceServerCreate,
+		"update_resource_server":             p.ResourceServerUpdate,
+		"update_resource_server_permissions": p.ResourceServerUpdate,
+		"delete_resource_server":             p.ResourceServerDelete,
 
 		// Group tools, at the permissions of the group API they act through.
 		"list_groups":              p.GroupView,

@@ -10,5 +10,5 @@ import { test as supportTest } from "../console/console-support.fixture";
 export const test = mergeTests(sampleAppTest, supportTest);
 
 export { expect } from "@playwright/test";
-export { SampleAppLoginPage } from "../../pages/sample-app";
+export { SampleAppLoginPage, VanillaSamplePage } from "../../pages/sample-app";
 export { UsersApi, type ApiUser } from "../../utils/users-api";

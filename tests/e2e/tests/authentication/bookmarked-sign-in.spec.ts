@@ -79,7 +79,7 @@ test.describe("Bookmarked sign-in page", { tag: [TestTags.AUTHENTICATION] }, () 
 
   test("TC-BOOKMARK-003: a URL with no parameters asks the user to return", async ({ signinPage, page, request }) => {
     // With a server default return URL, the page goes there instead of showing the message.
-    const meta = await request.get("/flow/meta");
+    const meta = await request.get(`${signinPage.serverUrl}/flow/meta`);
     expect(meta.ok()).toBeTruthy();
     test.skip(Boolean((await meta.json()).defaultReturnUrl), "The server has a default return URL");
 

@@ -149,7 +149,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
     video: "retain-on-failure",
     actionTimeout: Timeouts.DEFAULT_ACTION,
-    baseURL: process.env.BASE_URL || "https://localhost:8090",
+    baseURL: process.env.BASE_URL || "https://localhost:8095",
     // Add context options for better reliability
     viewport: { width: 1280, height: 720 },
     userAgent: "Playwright E2E Tests",

@@ -1,5 +1,6 @@
 # Required env variables:
 # - SAMPLE_APP_FLOW_SECRET
+# - SAMPLE_APP_CLIENT_SECRET
 # - SAMPLE_APP_GOOGLE_CLIENT_ID
 # - SAMPLE_APP_GOOGLE_CLIENT_SECRET
 # - SAMPLE_APP_GOOGLE_REDIRECT_URI
@@ -461,6 +462,7 @@ nodes:
     name: PasskeyAuthExecutor
     mode: verify
   onSuccess: authorization
+  onFailure: prompt_passkey_identifier
 - id: authorization
   type: TASK_EXECUTION
   executor:
@@ -1133,6 +1135,39 @@ nodes:
     name: PasskeyAuthExecutor
     mode: register_finish
   onSuccess: auth_assert
+  onFailure: prompt_passkey_retry
+- id: prompt_passkey_retry
+  type: PROMPT
+  meta:
+    components:
+    - alt: "{{ t(signup:images.app_logo.alt) }}"
+      category: DISPLAY
+      height: '60'
+      id: image_passkey_retry
+      src: "{{ meta(application.logoUrl) }}"
+      type: IMAGE
+      width: ''
+    - align: center
+      type: TEXT
+      id: heading_passkey_retry
+      label: "{{ t(signup:forms.passkey.retry.title) }}"
+      variant: HEADING_1
+    - type: TEXT
+      id: text_passkey_retry_description
+      label: "{{ t(signup:forms.passkey.retry.description) }}"
+      variant: BODY
+    - type: BLOCK
+      id: block_passkey_retry_actions
+      components:
+      - type: ACTION
+        id: action_retry_passkey
+        label: "{{ t(signup:forms.passkey.retry.actions.retry.label) }}"
+        variant: PRIMARY
+        eventType: TRIGGER
+  prompts:
+  - action:
+      ref: action_retry_passkey
+      nextNode: passkey_reg_start
 - id: auth_assert
   type: TASK_EXECUTION
   executor:
@@ -1438,3 +1473,19 @@ allowedUserTypes:
 # Presented as the `Flow-Secret` header when this server initiates a flow. Kept in server-side env
 # only (see .env.example), never bundled into client-side JavaScript.
 flowSecret: {{.SAMPLE_APP_FLOW_SECRET}}
+# Token exchange only: this server exchanges the auth assertion for an access token to call the users
+# API, which accepts only access tokens. The assertion names this app in its `aud` claim, so the
+# exchanging client has to be this app's own OAuth profile.
+inboundAuthConfig:
+  - type: oauth2
+    config:
+      clientId: VANILLA_SAMPLE
+      clientSecret: {{.SAMPLE_APP_CLIENT_SECRET}}
+      grantTypes:
+        - urn:ietf:params:oauth:grant-type:token-exchange
+      tokenEndpointAuthMethod: client_secret_basic
+      publicClient: false
+      token:
+        accessToken:
+          userConfig:
+            validityPeriod: 3600

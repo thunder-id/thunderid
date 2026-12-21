@@ -160,6 +160,8 @@ $SERVER_DB_SCRIPTS_DIR = Join-Path $BACKEND_BASE_DIR "dbscripts"
 $SECURITY_DIR = "config/certs"
 $FRONTEND_BASE_DIR = "frontend"
 $GATE_APP_DIST_DIR = "apps/gate"
+# setup.sh, setup.ps1 and the CLI's DataPlaneHasConsole look for $CONSOLE_APP_DIST_DIR/index.html to tell
+# whether a pack ships its console: keep them in step when this moves.
 $CONSOLE_APP_DIST_DIR = "apps/console"
 $FRONTEND_GATE_APP_SOURCE_DIR = Join-Path $FRONTEND_BASE_DIR "apps/gate"
 $FRONTEND_CONSOLE_APP_SOURCE_DIR = Join-Path $FRONTEND_BASE_DIR "apps/console"
@@ -1083,6 +1085,15 @@ function Package-Quickstart {
     # The Control Plane does not use the default CONSOLE application: its console signs in with its
     # own CP_CONSOLE client. It is dropped from the Control Plane's bootstrap.
     Remove-ConsoleApplication -PlaneDir $cp_dir
+
+    # The Control Plane console manages the Data Plane, so the pack ships no console of the Data
+    # Plane's own: neither its app nor the CONSOLE application it signs in with.
+    $dp_console_dir = Join-Path $dp_dir $CONSOLE_APP_DIST_DIR
+    if (Test-Path $dp_console_dir) { Remove-Item -Path $dp_console_dir -Recurse -Force }
+    Remove-ConsoleApplication -PlaneDir $dp_dir
+    if ((Test-Path $dp_console_dir) -or ((Read-QuickstartFile (Join-Path $dp_dir "bootstrap/01-default-resources.yaml")) -match "clientId: CONSOLE`n")) {
+        throw "Quickstart patch did not apply: the Data Plane still ships its console in $dp_dir"
+    }
 
     # The CP issues no tokens of its own: the DP signs its operators in, so the CP trusts the DP as
     # its issuer. It verifies a token against the DP's published JWKS, fetched over HTTPS, and holds

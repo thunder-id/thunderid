@@ -9,11 +9,13 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/thunder-id/thunderid/internal/system/cache"
+	"github.com/thunder-id/thunderid/internal/system/transaction"
 	"github.com/thunder-id/thunderid/tests/mocks/cachemock"
 )
 
@@ -129,4 +131,29 @@ func (suite *CacheBackedStoreTestSuite) TestReplaceServerConfigIf_InvalidatesKey
 
 	assert.NoError(suite.T(), err)
 	assert.False(suite.T(), written)
+}
+
+// A conditional write inside a transaction drops the cached layer again once the transaction ends, so a
+// layer a concurrent read cached before the commit does not outlive it.
+func (suite *CacheBackedStoreTestSuite) TestReplaceServerConfigIf_DropsTheCacheAgainWhenTheTransactionEnds() {
+	db, sqlMock, err := sqlmock.New()
+	suite.Require().NoError(err)
+	defer func() { _ = db.Close() }()
+	sqlMock.ExpectBegin()
+	sqlMock.ExpectCommit()
+	cfg := ServerConfig{Name: ConfigNameCORS, Value: corsValue}
+	suite.mockInner.EXPECT().ReplaceServerConfigIf(mock.Anything, cfg, json.RawMessage(nil)).Return(true, nil)
+	suite.mockCache.EXPECT().Delete(mock.Anything, corsCacheKey).Return(nil).Times(2)
+
+	err = transaction.NewTransactioner(db, "config").Transact(suite.ctx, func(txCtx context.Context) error {
+		if _, err := suite.cached.ReplaceServerConfigIf(txCtx, cfg, nil); err != nil {
+			return err
+		}
+		suite.mockCache.AssertNumberOfCalls(suite.T(), "Delete", 1)
+		return nil
+	})
+
+	suite.Require().NoError(err)
+	suite.mockCache.AssertNumberOfCalls(suite.T(), "Delete", 2)
+	suite.NoError(sqlMock.ExpectationsWereMet())
 }

@@ -2,7 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { NextRequest, NextResponse } from 'next/server';
-import { FLOW_ENDPOINT, UPSTREAM_TIMEOUT_MS, requireApplicationId, requireFlowSecret } from '@/lib/server/thunderid';
+import {
+    type AccessToken,
+    FLOW_ENDPOINT,
+    UPSTREAM_TIMEOUT_MS,
+    exchangeAssertion,
+    requireApplicationId,
+    requireFlowSecret,
+} from '@/lib/server/thunderid';
 import { setSessionCookie } from '@/lib/server/session';
 
 /**
@@ -15,9 +22,10 @@ import { setSessionCookie } from '@/lib/server/session';
  * - Continuation (has executionId): forwarded unchanged. The flow execution guard only runs on
  *   initiation, so no secret is needed here.
  *
- * On flow completion, the issued assertion is captured into an httpOnly cookie and stripped from
- * the JSON handed back to the browser, replaced with `assertionIssued: true` so the client can
- * still tell a completed sign-in apart from a registration-only completion with no auto-login.
+ * On flow completion, the issued assertion is exchanged for an access token, both are captured into
+ * httpOnly cookies, and the assertion is stripped from the JSON handed back to the browser, replaced
+ * with `assertionIssued: true` so the client can still tell a completed sign-in apart from a
+ * registration-only completion with no auto-login.
  *
  * When SSO is enabled on a flow, the server tracks it with its own per-flow, httpOnly cookie (see
  * backend/internal/flow/session/transport.go) so a later /flow/execute call, including the SIGNOUT
@@ -78,14 +86,33 @@ export async function POST(request: NextRequest) {
     const data = await upstreamResponse.json().catch(() => ({} as Record<string, unknown>));
 
     if (data.flowStatus === 'COMPLETE' && typeof data.assertion === 'string') {
-        await setSessionCookie(data.assertion);
+        let token: AccessToken;
+        try {
+            token = await exchangeAssertion(data.assertion);
+        } catch (error) {
+            // The detail stays in the server log. The server may already hold an SSO session for this
+            // flow, so its cookie is still relayed, letting sign-out end that session.
+            console.error('Failed to exchange the auth assertion for an access token:', error);
+            return withUpstreamCookies(
+                NextResponse.json(
+                    { message: { defaultValue: 'Sign-in could not be completed. Please try again later.' } },
+                    { status: 502 },
+                ),
+                upstreamResponse,
+            );
+        }
+        await setSessionCookie(data.assertion, token);
         delete data.assertion;
         data.assertionIssued = true;
     }
 
-    const response = NextResponse.json(data, { status: upstreamResponse.status });
+    return withUpstreamCookies(NextResponse.json(data, { status: upstreamResponse.status }), upstreamResponse);
+}
+
+/** Copies every Set-Cookie of the upstream response onto the response handed back to the browser. */
+const withUpstreamCookies = (response: NextResponse, upstreamResponse: Response): NextResponse => {
     for (const cookie of upstreamResponse.headers.getSetCookie()) {
         response.headers.append('Set-Cookie', cookie);
     }
     return response;
-}
+};

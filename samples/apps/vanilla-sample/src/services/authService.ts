@@ -294,6 +294,36 @@ export const signOutNatively = async (): Promise<void> => {
 };
 
 /**
+ * Signs the user out. The SSO session is ended first, so signing in again prompts for credentials
+ * instead of being skipped by the session check. The sign-in flow state kept in sessionStorage and
+ * the local session, which `clearLocalSession` ends, are cleared either way.
+ */
+export const signOut = async (clearLocalSession: () => Promise<void>): Promise<void> => {
+    try {
+        await signOutNatively();
+    } catch (error) {
+        console.error('Failed to end the SSO session', error);
+    }
+
+    sessionStorage.removeItem('isSignupMode');
+    sessionStorage.removeItem('startInit');
+    sessionStorage.removeItem('executionId');
+    sessionStorage.removeItem('challengeToken');
+    await clearLocalSession();
+};
+
+const SIGN_IN_NOTICE_KEY = 'signInNotice';
+
+/** Leaves a message for the sign-in page to show, such as why the user was signed out. */
+export const setSignInNotice = (message: string): void => sessionStorage.setItem(SIGN_IN_NOTICE_KEY, message);
+
+/** The message left for the sign-in page, if any. */
+export const readSignInNotice = (): string => sessionStorage.getItem(SIGN_IN_NOTICE_KEY) ?? '';
+
+/** Removes the message left for the sign-in page, once it has been read. */
+export const clearSignInNotice = (): void => sessionStorage.removeItem(SIGN_IN_NOTICE_KEY);
+
+/**
  * Initiates the native authentication or registration flow by sending a POST request to the flow endpoint.
  *
  * @param {string} flowType - The type of flow to initiate. Defaults to 'LOGIN'.

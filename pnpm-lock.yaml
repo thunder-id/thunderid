@@ -989,6 +989,9 @@ importers:
       '@thunderid/configure-roles':
         specifier: workspace:^
         version: link:../../packages/configure-roles
+      '@thunderid/configure-sessions':
+        specifier: workspace:^
+        version: link:../../packages/configure-sessions
       '@thunderid/configure-settings':
         specifier: workspace:^
         version: link:../../packages/configure-settings
