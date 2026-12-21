@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {render, screen, waitFor, within} from '@testing-library/react';
+import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 import type {OAuth2Config} from '../../../../models/oauth';
@@ -1266,7 +1266,7 @@ describe('OAuth2ConfigSection', () => {
       expect(screen.getByDisplayValue('https://example.com/callback2')).toBeInTheDocument();
     });
 
-    it('should commit a valid redirect URI on blur', async () => {
+    it('should commit a redirect URI as it is typed, before the field is blurred', async () => {
       const user = userEvent.setup();
       const onOAuth2ConfigChange = vi.fn();
       render(
@@ -1276,31 +1276,352 @@ describe('OAuth2ConfigSection', () => {
         />,
       );
 
-      const uriInput = screen.getByDisplayValue('https://example.com/callback');
-      await user.click(uriInput);
-      await user.tab();
+      await user.click(screen.getByRole('button', {name: /applications:edit.general.redirectUris.addUri/i}));
+      const uriInputs = screen.getAllByPlaceholderText('https://example.com/callback');
+      await user.type(uriInputs[uriInputs.length - 1], 'https://example.com/new');
 
-      expect(onOAuth2ConfigChange).toHaveBeenCalledWith({redirectUris: ['https://example.com/callback']});
+      expect(onOAuth2ConfigChange).toHaveBeenLastCalledWith({
+        redirectUris: ['https://example.com/callback', 'https://example.com/new'],
+      });
     });
 
-    it('should not commit and should show an error when an invalid redirect URI is blurred', async () => {
+    it('should report invalid while typing a malformed redirect URI and show the error on blur', async () => {
       const user = userEvent.setup();
-      const onOAuth2ConfigChange = vi.fn();
+      const onValidationChange = vi.fn();
       render(
         <OAuth2ConfigSection
           oauth2Config={{...baseConfig, redirectUris: ['https://example.com/callback']}}
-          onOAuth2ConfigChange={onOAuth2ConfigChange}
+          onOAuth2ConfigChange={vi.fn()}
+          onValidationChange={onValidationChange}
         />,
       );
 
       const uriInput = screen.getByDisplayValue('https://example.com/callback');
       await user.clear(uriInput);
       await user.type(uriInput, 'not-a-valid-url');
+
+      expect(onValidationChange).toHaveBeenLastCalledWith(true);
+      expect(screen.queryByText('applications:edit.general.redirectUris.error.invalid')).not.toBeInTheDocument();
+
       await user.tab();
 
-      expect(onOAuth2ConfigChange).not.toHaveBeenCalledWith(
-        expect.objectContaining({redirectUris: expect.anything() as unknown}),
+      expect(screen.getByText('applications:edit.general.redirectUris.error.invalid')).toBeInTheDocument();
+      expect(onValidationChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('should never put a malformed redirect URI into the draft', async () => {
+      const user = userEvent.setup();
+      const onOAuth2ConfigChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{...baseConfig, redirectUris: ['https://example.com/callback']}}
+          onOAuth2ConfigChange={onOAuth2ConfigChange}
+        />,
       );
+
+      await user.click(screen.getByRole('button', {name: /applications:edit.general.redirectUris.addUri/i}));
+      const uriInputs = screen.getAllByPlaceholderText('https://example.com/callback');
+      await user.type(uriInputs[uriInputs.length - 1], 'not-a-valid-url');
+
+      expect(onOAuth2ConfigChange).not.toHaveBeenCalled();
+    });
+
+    it('should not report a stored redirect URI as invalid until it is edited', async () => {
+      const user = userEvent.setup();
+      const onValidationChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{...baseConfig, redirectUris: ['https://example.com/callback', 'http://localhost:*/cb']}}
+          onOAuth2ConfigChange={vi.fn()}
+          onValidationChange={onValidationChange}
+        />,
+      );
+
+      expect(onValidationChange).toHaveBeenLastCalledWith(false);
+
+      await user.type(screen.getByDisplayValue('http://localhost:*/cb'), 'x');
+
+      expect(onValidationChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('should report a stored malformed URI pasted into a new row of either list', async () => {
+      const user = userEvent.setup();
+      const onValidationChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{...baseConfig, redirectUris: ['https://example.com/callback', 'http://localhost:*/cb']}}
+          onOAuth2ConfigChange={vi.fn()}
+          onValidationChange={onValidationChange}
+        />,
+      );
+      expect(onValidationChange).toHaveBeenLastCalledWith(false);
+
+      fireEvent.change(screen.getByPlaceholderText('https://example.com/logged-out'), {
+        target: {value: 'http://localhost:*/cb'},
+      });
+
+      expect(onValidationChange).toHaveBeenLastCalledWith(true);
+
+      fireEvent.change(screen.getByPlaceholderText('https://example.com/logged-out'), {target: {value: ''}});
+      expect(onValidationChange).toHaveBeenLastCalledWith(false);
+
+      await user.click(screen.getByRole('button', {name: /applications:edit.general.redirectUris.addUri/i}));
+      const redirectInputs = screen.getAllByPlaceholderText('https://example.com/callback');
+      fireEvent.change(redirectInputs[redirectInputs.length - 1], {target: {value: 'http://localhost:*/cb'}});
+
+      expect(onValidationChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('should keep a stored malformed URI exempt after an earlier row is removed', async () => {
+      const user = userEvent.setup();
+      const onValidationChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{...baseConfig, redirectUris: ['https://a.example.com', 'http://localhost:*/cb']}}
+          onOAuth2ConfigChange={vi.fn()}
+          onValidationChange={onValidationChange}
+        />,
+      );
+
+      await user.click(screen.getAllByRole('button', {name: /delete/i})[0]);
+
+      expect(screen.getByDisplayValue('http://localhost:*/cb')).toBeInTheDocument();
+      expect(onValidationChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it('should report unsaved input for a malformed URI that never reaches the draft', async () => {
+      const user = userEvent.setup();
+      const onUnsavedInputChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{...baseConfig, redirectUris: ['https://example.com/callback']}}
+          onOAuth2ConfigChange={vi.fn()}
+          onUnsavedInputChange={onUnsavedInputChange}
+        />,
+      );
+      expect(onUnsavedInputChange).toHaveBeenLastCalledWith(false);
+
+      await user.click(screen.getByRole('button', {name: /applications:edit.general.redirectUris.addUri/i}));
+      expect(onUnsavedInputChange).toHaveBeenLastCalledWith(false);
+
+      const redirectInputs = screen.getAllByPlaceholderText('https://example.com/callback');
+      fireEvent.change(redirectInputs[redirectInputs.length - 1], {target: {value: 'ht'}});
+      expect(onUnsavedInputChange).toHaveBeenLastCalledWith(true);
+
+      fireEvent.change(redirectInputs[redirectInputs.length - 1], {target: {value: ''}});
+      expect(onUnsavedInputChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it('should report unsaved input when a stored URI is edited into a malformed one, and not once restored', () => {
+      const onUnsavedInputChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{...baseConfig, redirectUris: ['https://example.com/callback']}}
+          onOAuth2ConfigChange={vi.fn()}
+          onUnsavedInputChange={onUnsavedInputChange}
+        />,
+      );
+
+      fireEvent.change(screen.getByDisplayValue('https://example.com/callback'), {target: {value: 'https//bad'}});
+      expect(onUnsavedInputChange).toHaveBeenLastCalledWith(true);
+
+      fireEvent.change(screen.getByDisplayValue('https//bad'), {target: {value: 'https://example.com/callback'}});
+      expect(onUnsavedInputChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it('should report unsaved input for a post-logout URI', () => {
+      const onUnsavedInputChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{...baseConfig, redirectUris: ['https://example.com/callback']}}
+          onOAuth2ConfigChange={vi.fn()}
+          onUnsavedInputChange={onUnsavedInputChange}
+        />,
+      );
+
+      fireEvent.change(screen.getByPlaceholderText('https://example.com/logged-out'), {target: {value: 'ht'}});
+
+      expect(onUnsavedInputChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('should keep every row on screen while the draft omits the empty one', async () => {
+      const user = userEvent.setup();
+      const onOAuth2ConfigChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{...baseConfig, redirectUris: ['', 'https://example.com/a']}}
+          onOAuth2ConfigChange={onOAuth2ConfigChange}
+        />,
+      );
+
+      await user.type(screen.getByDisplayValue('https://example.com/a'), '1');
+
+      expect(onOAuth2ConfigChange).toHaveBeenLastCalledWith({redirectUris: ['https://example.com/a1']});
+      expect(screen.getAllByPlaceholderText('https://example.com/callback')).toHaveLength(2);
+      expect(screen.getByDisplayValue('https://example.com/a1')).toBeInTheDocument();
+    });
+
+    it('should keep earlier edits to other rows when a later row changes', () => {
+      const onOAuth2ConfigChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{...baseConfig, redirectUris: ['https://a.example.com', 'https://b.example.com']}}
+          onOAuth2ConfigChange={onOAuth2ConfigChange}
+        />,
+      );
+
+      fireEvent.change(screen.getByDisplayValue('https://a.example.com'), {target: {value: 'https://a2.example.com'}});
+      fireEvent.change(screen.getByDisplayValue('https://b.example.com'), {target: {value: 'https://b2.example.com'}});
+
+      expect(onOAuth2ConfigChange).toHaveBeenLastCalledWith({
+        redirectUris: ['https://a2.example.com', 'https://b2.example.com'],
+      });
+      expect(screen.getByDisplayValue('https://a2.example.com')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('https://b2.example.com')).toBeInTheDocument();
+    });
+
+    it('should keep the last good URI of an unfinished row when another row changes', async () => {
+      const user = userEvent.setup();
+      const onOAuth2ConfigChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{...baseConfig, redirectUris: ['https://a.example.com', 'https://b.example.com']}}
+          onOAuth2ConfigChange={onOAuth2ConfigChange}
+        />,
+      );
+
+      fireEvent.change(screen.getByDisplayValue('https://a.example.com'), {target: {value: 'not-a-valid-url'}});
+      await user.type(screen.getByDisplayValue('https://b.example.com'), '2');
+
+      expect(onOAuth2ConfigChange).toHaveBeenLastCalledWith({
+        redirectUris: ['https://a.example.com', 'https://b.example.com2'],
+      });
+    });
+
+    it('should keep the last good URI of an unfinished row when another row is removed', async () => {
+      const user = userEvent.setup();
+      const onOAuth2ConfigChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{
+            ...baseConfig,
+            redirectUris: ['https://a.example.com', 'https://b.example.com', 'https://c.example.com'],
+          }}
+          onOAuth2ConfigChange={onOAuth2ConfigChange}
+        />,
+      );
+
+      fireEvent.change(screen.getByDisplayValue('https://a.example.com'), {target: {value: 'not-a-valid-url'}});
+      await user.click(screen.getAllByRole('button', {name: /delete/i})[2]);
+
+      expect(onOAuth2ConfigChange).toHaveBeenLastCalledWith({
+        redirectUris: ['https://a.example.com', 'https://b.example.com'],
+      });
+    });
+
+    it('should still drop a URI that is explicitly removed, even when its row is unfinished', async () => {
+      const user = userEvent.setup();
+      const onOAuth2ConfigChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{...baseConfig, redirectUris: ['https://a.example.com', 'https://b.example.com']}}
+          onOAuth2ConfigChange={onOAuth2ConfigChange}
+        />,
+      );
+
+      fireEvent.change(screen.getByDisplayValue('https://a.example.com'), {target: {value: 'not-a-valid-url'}});
+      await user.click(screen.getAllByRole('button', {name: /delete/i})[0]);
+
+      expect(onOAuth2ConfigChange).toHaveBeenLastCalledWith({redirectUris: ['https://b.example.com']});
+    });
+
+    it('should keep a stored URI that fails the format check when another row changes', async () => {
+      const user = userEvent.setup();
+      const onOAuth2ConfigChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{...baseConfig, redirectUris: ['https://a.example.com', 'http://localhost:*/cb']}}
+          onOAuth2ConfigChange={onOAuth2ConfigChange}
+        />,
+      );
+
+      await user.type(screen.getByDisplayValue('https://a.example.com'), '1');
+
+      expect(onOAuth2ConfigChange).toHaveBeenLastCalledWith({
+        redirectUris: ['https://a.example.com1', 'http://localhost:*/cb'],
+      });
+    });
+
+    it('should keep the last good post-logout URI of an unfinished row when another row changes', async () => {
+      const user = userEvent.setup();
+      const onOAuth2ConfigChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{
+            ...baseConfig,
+            redirectUris: ['https://example.com/callback'],
+            postLogoutRedirectUris: ['https://a.example.com/out', 'https://b.example.com/out'],
+          }}
+          onOAuth2ConfigChange={onOAuth2ConfigChange}
+        />,
+      );
+
+      fireEvent.change(screen.getByDisplayValue('https://a.example.com/out'), {target: {value: 'not-a-valid-url'}});
+      await user.type(screen.getByDisplayValue('https://b.example.com/out'), '2');
+
+      expect(onOAuth2ConfigChange).toHaveBeenLastCalledWith({
+        postLogoutRedirectUris: ['https://a.example.com/out', 'https://b.example.com/out2'],
+      });
+    });
+
+    it('should drop a post-logout URI from the draft when its field is cleared', async () => {
+      const user = userEvent.setup();
+      const onOAuth2ConfigChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{...baseConfig, redirectUris: ['https://example.com/callback']}}
+          onOAuth2ConfigChange={onOAuth2ConfigChange}
+        />,
+      );
+
+      const input = screen.getByPlaceholderText('https://example.com/logged-out');
+      await user.type(input, 'https://example.com/out');
+      expect(onOAuth2ConfigChange).toHaveBeenLastCalledWith({postLogoutRedirectUris: ['https://example.com/out']});
+
+      await user.clear(input);
+
+      expect(onOAuth2ConfigChange).toHaveBeenLastCalledWith({postLogoutRedirectUris: []});
+    });
+
+    it('should drop a redirect URI from the draft when its field is cleared', async () => {
+      const user = userEvent.setup();
+      const onOAuth2ConfigChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{...baseConfig, redirectUris: ['https://a.example.com', 'https://b.example.com']}}
+          onOAuth2ConfigChange={onOAuth2ConfigChange}
+        />,
+      );
+
+      await user.clear(screen.getByDisplayValue('https://a.example.com'));
+
+      expect(onOAuth2ConfigChange).toHaveBeenLastCalledWith({redirectUris: ['https://b.example.com']});
+    });
+
+    it('should report invalid while typing a malformed post-logout redirect URI', async () => {
+      const user = userEvent.setup();
+      const onValidationChange = vi.fn();
+      render(
+        <OAuth2ConfigSection
+          oauth2Config={{...baseConfig, redirectUris: ['https://example.com/callback']}}
+          onOAuth2ConfigChange={vi.fn()}
+          onValidationChange={onValidationChange}
+        />,
+      );
+
+      await user.type(screen.getByPlaceholderText('https://example.com/logged-out'), 'not-a-valid-url');
+
+      expect(onValidationChange).toHaveBeenLastCalledWith(true);
     });
 
     it('should not render redirect URI fields when showRedirectUris is false', () => {
@@ -1395,7 +1716,7 @@ describe('OAuth2ConfigSection', () => {
       expect(screen.getByPlaceholderText('https://example.com/logged-out')).toBeInTheDocument();
     });
 
-    it('should commit postLogoutRedirectUris independently of redirectUris on blur', async () => {
+    it('should commit postLogoutRedirectUris independently of redirectUris as it is typed', async () => {
       const user = userEvent.setup();
       const onOAuth2ConfigChange = vi.fn();
       render(
@@ -1407,9 +1728,8 @@ describe('OAuth2ConfigSection', () => {
 
       const input = screen.getByPlaceholderText('https://example.com/logged-out');
       await user.type(input, 'https://example.com/after-signout');
-      await user.tab();
 
-      expect(onOAuth2ConfigChange).toHaveBeenCalledWith({
+      expect(onOAuth2ConfigChange).toHaveBeenLastCalledWith({
         postLogoutRedirectUris: ['https://example.com/after-signout'],
       });
     });

@@ -66,6 +66,11 @@ interface EditAdvancedSettingsProps {
    */
   onValidationChange?: (hasErrors: boolean) => void;
   /**
+   * Callback to report whether the redirect URI fields hold input that differs from what was loaded,
+   * including a value too malformed to reach the draft (feeds the page's unsaved changes state).
+   */
+  onUriInputChange?: (hasInput: boolean) => void;
+  /**
    * Callback invoked after the application is successfully deleted from the Danger Zone.
    */
   onDeleteSuccess?: () => void;
@@ -95,6 +100,7 @@ export default function EditAdvancedSettings({
   showRedirectUris = true,
   sectionResetKey = 0,
   onValidationChange = undefined,
+  onUriInputChange = undefined,
   onDeleteSuccess = undefined,
   readOnly: isReadOnly = false,
   canDelete = false,
@@ -172,6 +178,7 @@ export default function EditAdvancedSettings({
           allowedGrantTypes={allowedGrantTypes}
           showRedirectUris={showRedirectUris}
           onValidationChange={setRedirectUrisInvalid}
+          onUnsavedInputChange={onUriInputChange}
           loginConsent={editedApp.loginConsent ?? application.loginConsent}
           onLoginConsentChange={application.isReadOnly ? undefined : handleLoginConsentChange}
         />

@@ -156,16 +156,23 @@ vi.mock('../../components/edit-application/token-settings/EditTokenSettingsTabs'
 }));
 
 vi.mock('../../components/edit-application/advanced-settings/EditAdvancedSettings', () => ({
-  default: vi.fn(({onDeleteSuccess}: {onDeleteSuccess?: () => void}) => (
-    <div data-testid="edit-advanced-settings">
-      Advanced
-      {onDeleteSuccess && (
-        <button type="button" data-testid="trigger-delete-success" onClick={onDeleteSuccess}>
-          Delete Success
-        </button>
-      )}
-    </div>
-  )),
+  default: vi.fn(
+    ({onDeleteSuccess, onUriInputChange}: {onDeleteSuccess?: () => void; onUriInputChange?: (v: boolean) => void}) => (
+      <div data-testid="edit-advanced-settings">
+        Advanced
+        {onUriInputChange && (
+          <button type="button" data-testid="type-malformed-uri" onClick={() => onUriInputChange(true)}>
+            Malformed URI
+          </button>
+        )}
+        {onDeleteSuccess && (
+          <button type="button" data-testid="trigger-delete-success" onClick={onDeleteSuccess}>
+            Delete Success
+          </button>
+        )}
+      </div>
+    ),
+  ),
 }));
 
 vi.mock('../../components/edit-application/cimd/CimdDocumentSection', () => ({
@@ -1214,6 +1221,73 @@ describe('ApplicationEditPage', () => {
         const modal = screen.getByTestId('emoji-picker');
         expect(modal).toHaveStyle({display: 'block'});
       });
+    });
+
+    it('should ask for confirmation before leaving through the back link when there are unsaved changes', async () => {
+      const mockNavigate = vi.fn();
+      vi.mocked(useNavigate).mockReturnValue(mockNavigate);
+      const user = userEvent.setup();
+      renderComponent();
+
+      await user.click(screen.getByRole('img'));
+      await user.click(within(screen.getByTestId('emoji-picker')).getByRole('button', {name: /select icon/i}));
+      await waitFor(() => {
+        expect(screen.getByText('You have unsaved changes')).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('link', {name: /Back to Applications/i}));
+
+      expect(await screen.findByTestId('discard-changes-dialog')).toBeInTheDocument();
+      expect(mockNavigate).not.toHaveBeenCalled();
+
+      await user.click(screen.getByTestId('discard-changes-confirm-button'));
+
+      await waitFor(() => {
+        expect(mockNavigate).toHaveBeenCalledWith('/applications');
+      });
+    });
+
+    it('should let a modified click on the back link through without the discard dialog', async () => {
+      const user = userEvent.setup();
+      renderComponent();
+
+      await user.click(screen.getByRole('img'));
+      await user.click(within(screen.getByTestId('emoji-picker')).getByRole('button', {name: /select icon/i}));
+      await waitFor(() => {
+        expect(screen.getByText('You have unsaved changes')).toBeInTheDocument();
+      });
+
+      const link = screen.getByRole('link', {name: /Back to Applications/i});
+      link.addEventListener('click', (event) => event.preventDefault());
+      fireEvent.click(link, {ctrlKey: true});
+
+      expect(screen.queryByTestId('discard-changes-dialog')).not.toBeInTheDocument();
+    });
+
+    it('should treat redirect URI input that never reached the draft as unsaved changes', async () => {
+      const mockNavigate = vi.fn();
+      vi.mocked(useNavigate).mockReturnValue(mockNavigate);
+      const user = userEvent.setup();
+      renderComponent();
+
+      await user.click(screen.getByRole('tab', {name: /advanced/i}));
+      await user.click(await screen.findByTestId('type-malformed-uri'));
+
+      expect(screen.getByText('You have unsaved changes')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('link', {name: /Back to Applications/i}));
+
+      expect(await screen.findByTestId('discard-changes-dialog')).toBeInTheDocument();
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('should not show the discard dialog on the back link when there are no unsaved changes', async () => {
+      const user = userEvent.setup();
+      renderComponent();
+
+      await user.click(screen.getByRole('link', {name: /Back to Applications/i}));
+
+      expect(screen.queryByTestId('discard-changes-dialog')).not.toBeInTheDocument();
     });
 
     it('should update logo and close modal when logo is updated', async () => {
