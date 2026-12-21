@@ -362,6 +362,8 @@ type ConditionDefinition struct {
 // AuthnMetadata contains metadata for authentication.
 type AuthnMetadata struct {
 	RuntimeMetadata map[string][]string `json:"runtimeMetadata,omitempty"`
+	// CredentialType is the credential type the provider must verify. Empty when the executor does not fix one.
+	CredentialType string `json:"credentialType,omitempty"`
 }
 
 // AuthenticatedClaims holds claims produced by an authentication mechanism.
@@ -1150,6 +1152,22 @@ type ExecutorMeta struct {
 	SupportedFlowTypes []FlowType `json:"supportedFlowTypes"`
 	// SupportedProperties lists NodeDefinition.Properties keys that must be non-empty.
 	SupportedProperties []ExecutorSupportedProperties `json:"supportedProperties"`
+}
+
+// ExecutorInstanceConfig holds the fixed configuration an extended executor passes to its base executor.
+type ExecutorInstanceConfig struct {
+	// CredentialType is the credential type the authn provider must verify.
+	CredentialType string
+}
+
+// ExtendedExecutor declares an executor instance built from an extensible base executor with a fixed configuration.
+type ExtendedExecutor struct {
+	// Name is the name flow definitions use to reference the instance.
+	Name string
+	// Extends is the name of the extensible base executor.
+	Extends string
+	// Config is the fixed configuration passed to the base executor.
+	Config ExecutorInstanceConfig
 }
 
 // ExecutorResponse represents the response from an executor

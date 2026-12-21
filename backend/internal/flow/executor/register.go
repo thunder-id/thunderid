@@ -5,9 +5,11 @@ package executor
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/thunder-id/thunderid/internal/attributecache"
@@ -152,7 +154,8 @@ func newBuiltInExecutorRegistrars() map[string]builtInExecutorRegistrar {
 	return map[string]builtInExecutorRegistrar{
 		ExecutorNameCredentialsAuth: func(reg ExecutorRegistryInterface, deps ExecutorDependencies) {
 			reg.RegisterExecutor(ExecutorNameCredentialsAuth, newCredentialsAuthExecutor(
-				deps.FlowFactory, deps.EntityProvider, deps.AuthnProvider))
+				ExecutorNameCredentialsAuth, deps.FlowFactory, deps.EntityProvider, deps.AuthnProvider,
+				providers.ExecutorInstanceConfig{}))
 		},
 		ExecutorNamePasskeyAuth: func(reg ExecutorRegistryInterface, deps ExecutorDependencies) {
 			reg.RegisterExecutor(ExecutorNamePasskeyAuth, newPasskeyAuthExecutor(
@@ -389,6 +392,87 @@ func registerBuiltInExecutor(
 	register(reg, deps)
 	if !reg.IsRegistered(name) {
 		return fmt.Errorf("failed to register built-in executor: %q", name)
+	}
+	return nil
+}
+
+// extensibleExecutor describes a base executor that executor instances can extend.
+type extensibleExecutor struct {
+	// validate returns an error when the instance configuration is not valid for the base executor.
+	validate func(config providers.ExecutorInstanceConfig) error
+	// build creates an executor instance, named name, from the executor dependencies and the instance
+	// configuration.
+	build func(deps ExecutorDependencies, name string, config providers.ExecutorInstanceConfig) providers.Executor
+}
+
+// newExtensibleExecutors creates the catalog of base executors that executor instances can extend.
+func newExtensibleExecutors() map[string]extensibleExecutor {
+	return map[string]extensibleExecutor{
+		ExecutorNameCredentialsAuth: {
+			validate: func(config providers.ExecutorInstanceConfig) error {
+				if strings.TrimSpace(config.CredentialType) == "" {
+					return errors.New("credential type is required")
+				}
+				return nil
+			},
+			build: func(deps ExecutorDependencies, name string,
+				config providers.ExecutorInstanceConfig) providers.Executor {
+				return newCredentialsAuthExecutor(name, deps.FlowFactory, deps.EntityProvider, deps.AuthnProvider,
+					config)
+			},
+		},
+	}
+}
+
+// registerExtendedExecutors builds the executor instances from their base executors and registers
+// them on reg. Nothing is registered when any instance is invalid.
+func registerExtendedExecutors(reg ExecutorRegistryInterface, deps ExecutorDependencies,
+	extendedExecutors []providers.ExtendedExecutor) error {
+	if len(extendedExecutors) == 0 {
+		return nil
+	}
+	catalog := newExtensibleExecutors()
+	if err := validateExtendedExecutors(reg, catalog, extendedExecutors); err != nil {
+		return err
+	}
+	names := make([]string, 0, len(extendedExecutors))
+	for _, extended := range extendedExecutors {
+		reg.RegisterExecutor(extended.Name, catalog[extended.Extends].build(deps, extended.Name, extended.Config))
+		names = append(names, extended.Name)
+	}
+	log.GetLogger().With(log.String(log.LoggerKeyComponentName, "ExecutorRegistry")).Debug(context.Background(),
+		"Registered extended flow executors", log.Int("count", len(names)), log.Any("executors", names))
+	return nil
+}
+
+// validateExtendedExecutors returns an error for the first executor instance that has an empty,
+// built-in or already registered name, extends an unknown base executor, or has a configuration
+// the base executor rejects.
+func validateExtendedExecutors(reg ExecutorRegistryInterface, catalog map[string]extensibleExecutor,
+	extendedExecutors []providers.ExtendedExecutor) error {
+	builtIns := newBuiltInExecutorRegistrars()
+	seen := make(map[string]struct{}, len(extendedExecutors))
+	for _, extended := range extendedExecutors {
+		name := extended.Name
+		if strings.TrimSpace(name) == "" {
+			return errors.New("extended executor name is empty")
+		}
+		if _, ok := builtIns[name]; ok {
+			return fmt.Errorf("extended executor %q uses a built-in executor name", name)
+		}
+		if _, ok := seen[name]; ok || reg.IsRegistered(name) {
+			return fmt.Errorf("extended executor %q is already registered", name)
+		}
+		seen[name] = struct{}{}
+
+		base, ok := catalog[extended.Extends]
+		if !ok {
+			return fmt.Errorf("extended executor %q extends %q, which is not an extensible executor",
+				name, extended.Extends)
+		}
+		if err := base.validate(extended.Config); err != nil {
+			return fmt.Errorf("extended executor %q has an invalid configuration: %w", name, err)
+		}
 	}
 	return nil
 }

@@ -39,7 +39,8 @@ func (s *GraphBuilderSubsetRegistryTestSuite) SetupSuite() {
 	})
 }
 
-func (s *GraphBuilderSubsetRegistryTestSuite) subsetExecutorRegistry() executor.ExecutorRegistryInterface {
+func (s *GraphBuilderSubsetRegistryTestSuite) subsetExecutorRegistry(
+	extendedExecutors ...providers.ExtendedExecutor) executor.ExecutorRegistryInterface {
 	mockFactory := coremock.NewFlowFactoryInterfaceMock(s.T())
 	mockBase := coremock.NewExecutorInterfaceMock(s.T())
 	mockBase.On("GetName").Return("").Maybe()
@@ -56,7 +57,7 @@ func (s *GraphBuilderSubsetRegistryTestSuite) subsetExecutorRegistry() executor.
 		GoogleSvc:      googlemock.NewGoogleOIDCAuthnServiceInterfaceMock(s.T()),
 	}, engineconfig.FlowConfig{
 		Executors: []string{executor.ExecutorNameInviteExecutor},
-	})
+	}, extendedExecutors)
 	require.NoError(s.T(), err)
 	return reg
 }
@@ -99,4 +100,29 @@ func (s *GraphBuilderSubsetRegistryTestSuite) TestBuildGraph_SubsetRegistryRejec
 	s.Nil(graph)
 	s.Require().Error(err)
 	s.Contains(err.Error(), "executor with name "+executor.ExecutorNameCredentialsAuth+" not registered")
+}
+
+func (s *GraphBuilderSubsetRegistryTestSuite) TestConfigureNodeExecutor_ResolvesExtendedExecutorByInstanceName() {
+	execRegistry := s.subsetExecutorRegistry(providers.ExtendedExecutor{
+		Name:    "OTPCredentialsAuthExecutor",
+		Extends: executor.ExecutorNameCredentialsAuth,
+		Config:  providers.ExecutorInstanceConfig{CredentialType: "otp"},
+	})
+	require.False(s.T(), execRegistry.IsRegistered(executor.ExecutorNameCredentialsAuth))
+
+	builder := &graphBuilder{
+		executorRegistry: execRegistry,
+		logger:           log.GetLogger().With(log.String(log.LoggerKeyComponentName, "FlowGraphBuilder")),
+	}
+	nodeDef := &providers.NodeDefinition{
+		ID:       "task",
+		Type:     "TASK_EXECUTION",
+		Executor: &providers.ExecutorDefinition{Name: "OTPCredentialsAuthExecutor"},
+	}
+	mockTaskNode := coremock.NewExecutorBackedNodeInterfaceMock(s.T())
+	mockTaskNode.EXPECT().SetExecutorName("OTPCredentialsAuthExecutor")
+
+	err := builder.configureNodeExecutor(context.Background(), nodeDef, mockTaskNode)
+
+	s.Require().NoError(err)
 }

@@ -15,7 +15,9 @@ import (
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	authncommon "github.com/thunder-id/thunderid/internal/authn/common"
@@ -96,6 +98,48 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_NilCredentials() {
 	suite.Nil(result)
 	suite.NotNil(err)
 	suite.Equal(tidcommon.ClientErrorType, err.Type)
+}
+
+func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_CredentialTypeMismatch() {
+	identifiers := map[string]interface{}{"username": "testuser"}
+	testCases := []struct {
+		name        string
+		credentials map[string]interface{}
+	}{
+		{name: "credential of the type is missing", credentials: map[string]interface{}{"password": "password123"}},
+	}
+
+	for _, tc := range testCases {
+		suite.T().Run(tc.name, func(t *testing.T) {
+			result, err := suite.provider.Authenticate(context.Background(), identifiers, tc.credentials,
+				&providers.AuthnMetadata{CredentialType: "otp"})
+
+			assert.Nil(t, result)
+			require.NotNil(t, err)
+			assert.Equal(t, tidcommon.ClientErrorType, err.Type)
+			assert.Equal(t, authnprovidercm.ErrorCodeAuthenticationFailed, err.Code)
+		})
+	}
+	suite.mockService.AssertNotCalled(suite.T(), "AuthenticateEntity", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_CredentialTypeMatches() {
+	identifiers := map[string]interface{}{"username": "testuser"}
+	credentials := map[string]interface{}{"password": "password123"}
+
+	suite.mockService.On("AuthenticateEntity", mock.Anything, identifiers, credentials).
+		Return(&entity.AuthenticateResult{EntityID: "user123", EntityCategory: providers.EntityCategoryUser,
+			EntityType: "customer", OUID: "ou1"}, nil).Once()
+	suite.mockService.On("GetEntity", mock.Anything, "user123").
+		Return(&providers.Entity{ID: "user123", Category: providers.EntityCategoryUser, Type: "customer",
+			State: providers.EntityStateActive, OUID: "ou1", Attributes: json.RawMessage(`{}`)}, nil).Once()
+
+	result, err := suite.provider.Authenticate(context.Background(), identifiers, credentials,
+		&providers.AuthnMetadata{CredentialType: "password"})
+
+	suite.Nil(err)
+	suite.Require().NotNil(result)
+	suite.Equal("user123", result.EntityReference.EntityID)
 }
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_EntityNotFound() {

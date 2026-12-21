@@ -51,8 +51,8 @@ func (suite *CredentialsAuthExecutorTestSuite) SetupTest() {
 	suite.mockFlowFactory.On("CreateExecutor", ExecutorNameCredentialsAuth, providers.ExecutorTypeAuthentication,
 		defaultInputs, []providers.Input{}, mock.Anything).Return(mockExec)
 
-	suite.executor = newCredentialsAuthExecutor(suite.mockFlowFactory, suite.mockEntityProvider,
-		suite.mockAuthnProvider)
+	suite.executor = newCredentialsAuthExecutor(ExecutorNameCredentialsAuth, suite.mockFlowFactory,
+		suite.mockEntityProvider, suite.mockAuthnProvider, providers.ExecutorInstanceConfig{})
 }
 
 // newCredentialsAuthAuthenticatedUser creates an AuthUser that returns true for IsAuthenticated().
@@ -158,6 +158,45 @@ func (suite *CredentialsAuthExecutorTestSuite) TestExecute_Success_Authenticatio
 	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
 	assert.True(suite.T(), resp.AuthUser.IsAuthenticated())
 	suite.mockAuthnProvider.AssertExpectations(suite.T())
+}
+
+func (suite *CredentialsAuthExecutorTestSuite) TestExecute_SendsCredentialTypeToProvider() {
+	testCases := []struct {
+		name           string
+		credentialType string
+	}{
+		{name: "base executor sends empty credential type", credentialType: ""},
+		{name: "instance sends its credential type", credentialType: "otp"},
+	}
+
+	for _, tc := range testCases {
+		suite.T().Run(tc.name, func(t *testing.T) {
+			authnProvider := managermock.NewAuthnProviderManagerMock(t)
+			exec := newCredentialsAuthExecutor(ExecutorNameCredentialsAuth, suite.mockFlowFactory,
+				suite.mockEntityProvider, authnProvider,
+				providers.ExecutorInstanceConfig{CredentialType: tc.credentialType})
+			ctx := &providers.NodeContext{
+				ExecutionID: "flow-123",
+				FlowType:    providers.FlowTypeAuthentication,
+				UserInputs: map[string]string{
+					userAttributeUsername: "testuser",
+					userAttributePassword: "password123",
+				},
+				RuntimeData: make(map[string]string),
+			}
+
+			authnProvider.On("AuthenticateUser", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+				mock.MatchedBy(func(metadata *providers.AuthnMetadata) bool {
+					return metadata != nil && metadata.CredentialType == tc.credentialType
+				}), mock.Anything).
+				Return(newCredentialsAuthAuthenticatedUser(), providers.AuthenticatedClaims{}, nil)
+
+			resp, err := exec.Execute(ctx)
+
+			assert.NoError(t, err)
+			assert.Equal(t, providers.ExecComplete, resp.Status)
+		})
+	}
 }
 
 func (suite *CredentialsAuthExecutorTestSuite) TestExecute_Success_WithEmailAttribute() {
