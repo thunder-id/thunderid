@@ -21,6 +21,8 @@ import type {OrganizationUnitListResponse} from '../models/responses';
 import appendTreeItemChildren from '../utils/appendTreeItemChildren';
 import buildItemMap from '../utils/buildItemMap';
 import buildTreeItems from '../utils/buildTreeItems';
+import getTreeItemDetails from '../utils/getTreeItemDetails';
+import refreshTreeItems from '../utils/refreshTreeItems';
 import updateTreeItemChildren from '../utils/updateTreeItemChildren';
 
 function PickerLoadingIcon(): JSX.Element {
@@ -415,10 +417,7 @@ export default function OrganizationUnitTreePicker({
 
     const rootItem: OrganizationUnitTreeItem = {
       id: rootOuData.id,
-      label: rootOuData.name,
-      handle: rootOuData.handle,
-      description: rootOuData.description ?? undefined,
-      logoUrl: rootOuData.logoUrl,
+      ...getTreeItemDetails(rootOuData),
       children: rootChildren,
     };
 
@@ -427,6 +426,16 @@ export default function OrganizationUnitTreePicker({
     setExpandedItems([rootOuId]);
     setTreeItems([rootItem]);
   }, [rootOuId, hideRoot, rootOuData, rootOuChildrenData, treeItems.length, t]);
+
+  // Shows the latest names once a refetch replaces the cached data the tree was built from.
+  useEffect(() => {
+    const ous = rootOuId
+      ? [...(rootOuData ? [rootOuData] : []), ...(rootOuChildrenData?.organizationUnits ?? [])]
+      : (data?.organizationUnits ?? []);
+    if (ous.length === 0) return;
+
+    setTreeItems((prev) => (prev.length > 0 ? refreshTreeItems(prev, ous) : prev));
+  }, [rootOuId, data, rootOuData, rootOuChildrenData]);
 
   const fetchChildPage = useCallback(
     async (parentId: string, offset: number): Promise<OrganizationUnitListResponse> =>
