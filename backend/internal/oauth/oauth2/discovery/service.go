@@ -73,6 +73,13 @@ func (ds *discoveryService) GetOAuth2AuthorizationServerMetadata(
 		ProtectedResources:                         ds.cfg.OAuth.ProtectedResources,
 	}
 
+	// A wallet may redeem a pre-authorized code without a client_id where an anonymous wallet application is
+	// configured for the grant.
+	if ds.cfg.PreAuthorizedCode.AnonymousClientID != "" &&
+		slices.Contains(metadata.GrantTypesSupported, string(providers.GrantTypePreAuthorizedCode)) {
+		metadata.PreAuthorizedGrantAnonymousAccessSupported = true
+	}
+
 	if slices.Contains(metadata.GrantTypesSupported, string(providers.GrantTypeCIBA)) {
 		metadata.BackchannelAuthenticationEndpoint = ds.getBackchannelAuthenticationEndpoint()
 		metadata.BackchannelTokenDeliveryModesSupported = []string{"poll"}

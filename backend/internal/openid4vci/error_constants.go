@@ -4,8 +4,11 @@
 package openid4vci
 
 import (
+	"context"
 	"errors"
 	"net/http"
+
+	"github.com/thunder-id/thunderid/internal/system/log"
 )
 
 // OpenID4VCI Credential Error Response codes (OpenID4VCI 1.0 §8.3.1) plus the
@@ -18,6 +21,7 @@ const (
 	errCodeInvalidToken              = "invalid_token"
 	errCodeInvalidDPoPProof          = "invalid_dpop_proof"
 	errCodeServerError               = "server_error"
+	errCodeInvalidRequest            = "invalid_request"
 )
 
 // oid4vciError is the error body a VCI endpoint returns, plus its HTTP status.
@@ -55,5 +59,23 @@ func toOID4VCIError(err error) oid4vciError {
 	default:
 		return oid4vciError{Status: http.StatusInternalServerError, Code: errCodeServerError,
 			Description: "The request could not be processed"}
+	}
+}
+
+// toPreAuthorizedOfferError maps a pre-authorized offer creation error to its response. The caller is an
+// issuer backend, so a malformed request or unknown user is its mistake, not an invalid access token as on
+// the credential endpoint.
+func toPreAuthorizedOfferError(ctx context.Context, err error) oid4vciError {
+	switch {
+	case errors.Is(err, ErrUnknownOfferUser):
+		return oid4vciError{Status: http.StatusBadRequest, Code: errCodeInvalidRequest,
+			Description: "The user does not exist or the caller may not issue credentials to them"}
+	case errors.Is(err, ErrInvalidRequest):
+		return oid4vciError{Status: http.StatusBadRequest, Code: errCodeInvalidRequest, Description: err.Error()}
+	case errors.Is(err, ErrUnsupportedCredential):
+		return toOID4VCIError(err)
+	default:
+		log.GetLogger().Error(ctx, "Failed to create a pre-authorized credential offer", log.Error(err))
+		return toOID4VCIError(err)
 	}
 }

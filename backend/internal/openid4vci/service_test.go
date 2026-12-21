@@ -15,22 +15,29 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/preauthcode"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/tokenservice"
+	"github.com/thunder-id/thunderid/internal/ou"
+	"github.com/thunder-id/thunderid/internal/runtimestore/inmemory"
 	"github.com/thunder-id/thunderid/internal/system/cryptolib"
 	"github.com/thunder-id/thunderid/internal/system/kmprovider/defaultkm"
 	"github.com/thunder-id/thunderid/internal/system/security"
+	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 	"github.com/thunder-id/thunderid/internal/vc/credential"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 	"github.com/thunder-id/thunderid/tests/mocks/actorprovidermock"
 	"github.com/thunder-id/thunderid/tests/mocks/crypto/cryptomock"
 	"github.com/thunder-id/thunderid/tests/mocks/oauth/oauth2/tokenservicemock"
+	"github.com/thunder-id/thunderid/tests/mocks/sysauthzmock"
 	"github.com/thunder-id/thunderid/tests/mocks/usermock"
 	"github.com/thunder-id/thunderid/tests/mocks/vc/credentialmock"
 )
@@ -50,12 +57,14 @@ func (s *ServiceTestSuite) TestNewOpenID4VCIService() {
 	userSvc := usermock.NewUserServiceInterfaceMock(s.T())
 	creds := credentialmock.NewCredentialConfigurationServiceInterfaceMock(s.T())
 	apps := actorprovidermock.NewActorProviderMock(s.T())
+	authz := sysauthzmock.NewSystemAuthorizationServiceInterfaceMock(s.T())
+	ous := newOuProjectReaderMock(s.T())
 
 	s.Run("Success", func() {
 		svc, err := newOpenID4VCIService(
 			serviceConfig{CredentialIssuer: testIssuer},
 			provider, providers.KeyRef{}, "ES256", "", nil,
-			store, tokenVal, userSvc, creds, apps)
+			store, tokenVal, userSvc, creds, apps, authz, ous, nil, nil)
 		s.Require().NoError(err)
 		s.Require().NotNil(svc)
 	})
@@ -64,7 +73,7 @@ func (s *ServiceTestSuite) TestNewOpenID4VCIService() {
 		svc, err := newOpenID4VCIService(
 			serviceConfig{CredentialIssuer: testIssuer},
 			nil, providers.KeyRef{}, "ES256", "", nil,
-			store, tokenVal, userSvc, creds, apps)
+			store, tokenVal, userSvc, creds, apps, authz, ous, nil, nil)
 		s.ErrorIs(err, ErrPolicy)
 		s.Nil(svc)
 	})
@@ -73,7 +82,7 @@ func (s *ServiceTestSuite) TestNewOpenID4VCIService() {
 		svc, err := newOpenID4VCIService(
 			serviceConfig{CredentialIssuer: testIssuer},
 			provider, providers.KeyRef{}, "ES256", "", nil,
-			store, tokenVal, userSvc, creds, nil)
+			store, tokenVal, userSvc, creds, nil, authz, ous, nil, nil)
 		s.ErrorIs(err, ErrPolicy)
 		s.Nil(svc)
 	})
@@ -82,7 +91,7 @@ func (s *ServiceTestSuite) TestNewOpenID4VCIService() {
 		svc, err := newOpenID4VCIService(
 			serviceConfig{},
 			provider, providers.KeyRef{}, "ES256", "", nil,
-			store, tokenVal, userSvc, creds, apps)
+			store, tokenVal, userSvc, creds, apps, authz, ous, nil, nil)
 		s.ErrorIs(err, ErrPolicy)
 		s.Nil(svc)
 	})
@@ -519,7 +528,7 @@ func (s *CredentialTestSuite) TestAuthorizedCredentialByConfigID() {
 		creds.EXPECT().GetCredentialConfigurationByHandle(inRuntimeContext, "eudi-pid").
 			Return(&credential.CredentialConfigurationDTO{Handle: "eudi-pid", VCT: "v"}, nil)
 		svc := &openid4vciService{cfg: serviceConfig{}, creds: creds}
-		cfg, err := svc.authorizedCredential(ctx, "eudi-pid", nil)
+		cfg, err := svc.authorizedCredential(ctx, "eudi-pid", nil, false, false)
 		s.Require().NoError(err)
 		s.Equal("v", cfg.VCT)
 	})
@@ -529,7 +538,7 @@ func (s *CredentialTestSuite) TestAuthorizedCredentialByConfigID() {
 		creds.EXPECT().GetCredentialConfigurationByHandle(inRuntimeContext, "missing").
 			Return(nil, &tidcommon.ServiceError{Code: "x"})
 		svc := &openid4vciService{cfg: serviceConfig{}, creds: creds}
-		_, err := svc.authorizedCredential(ctx, "missing", nil)
+		_, err := svc.authorizedCredential(ctx, "missing", nil, false, false)
 		s.ErrorIs(err, ErrUnsupportedCredential)
 	})
 
@@ -538,7 +547,7 @@ func (s *CredentialTestSuite) TestAuthorizedCredentialByConfigID() {
 		creds.EXPECT().GetCredentialConfigurationByHandle(inRuntimeContext, "eudi-pid").
 			Return(&credential.CredentialConfigurationDTO{Handle: "eudi-pid", VCT: "v"}, nil)
 		svc := &openid4vciService{cfg: serviceConfig{EnforceScope: true}, creds: creds}
-		_, err := svc.authorizedCredential(ctx, "eudi-pid", []string{"other"})
+		_, err := svc.authorizedCredential(ctx, "eudi-pid", []string{"other"}, true, false)
 		s.ErrorIs(err, ErrInvalidToken)
 	})
 
@@ -547,9 +556,42 @@ func (s *CredentialTestSuite) TestAuthorizedCredentialByConfigID() {
 		creds.EXPECT().GetCredentialConfigurationByHandle(inRuntimeContext, "eudi-pid").
 			Return(&credential.CredentialConfigurationDTO{Handle: "eudi-pid", VCT: "v"}, nil)
 		svc := &openid4vciService{cfg: serviceConfig{EnforceScope: true}, creds: creds}
-		cfg, err := svc.authorizedCredential(ctx, "eudi-pid", []string{"eudi-pid"})
+		cfg, err := svc.authorizedCredential(ctx, "eudi-pid", []string{"eudi-pid"}, true, false)
 		s.Require().NoError(err)
 		s.Equal("v", cfg.VCT)
+	})
+}
+
+func (s *CredentialTestSuite) TestAuthorizedCredentialWithPreAuthorizedOffersOff() {
+	ctx := context.Background()
+	off := false
+	disabled := credential.CredentialConfigurationDTO{Handle: "a", VCT: "va", PreAuthorizedEnabled: &off}
+
+	s.Run("RefusedForAPreAuthorizedToken", func() {
+		creds := credentialmock.NewCredentialConfigurationServiceInterfaceMock(s.T())
+		creds.EXPECT().GetCredentialConfigurationByHandle(inRuntimeContext, "a").Return(&disabled, nil)
+		svc := &openid4vciService{cfg: serviceConfig{}, creds: creds}
+		_, err := svc.authorizedCredential(ctx, "a", []string{"a"}, true, true)
+		s.ErrorIs(err, ErrInvalidToken)
+	})
+
+	s.Run("AuthorizationCodeTokenIsNotAffected", func() {
+		creds := credentialmock.NewCredentialConfigurationServiceInterfaceMock(s.T())
+		creds.EXPECT().GetCredentialConfigurationByHandle(inRuntimeContext, "a").Return(&disabled, nil)
+		svc := &openid4vciService{cfg: serviceConfig{}, creds: creds}
+		cfg, err := svc.authorizedCredential(ctx, "a", []string{"a"}, true, false)
+		s.Require().NoError(err)
+		s.Equal("va", cfg.VCT)
+	})
+
+	s.Run("SkippedWhenPickedByScope", func() {
+		creds := credentialmock.NewCredentialConfigurationServiceInterfaceMock(s.T())
+		creds.EXPECT().ListCredentialConfigurations(inRuntimeContext).Return(
+			[]credential.CredentialConfigurationDTO{disabled, {Handle: "b", VCT: "vb"}}, nil)
+		svc := &openid4vciService{cfg: serviceConfig{}, creds: creds}
+		cfg, err := svc.authorizedCredential(ctx, "", []string{"a", "b"}, true, true)
+		s.Require().NoError(err)
+		s.Equal("vb", cfg.VCT)
 	})
 }
 
@@ -563,7 +605,7 @@ func (s *CredentialTestSuite) TestAuthorizedCredentialByScope() {
 			{Handle: "b", VCT: "vb"},
 		}, nil)
 		svc := &openid4vciService{cfg: serviceConfig{}, creds: creds}
-		cfg, err := svc.authorizedCredential(ctx, "", []string{"b"})
+		cfg, err := svc.authorizedCredential(ctx, "", []string{"b"}, false, false)
 		s.Require().NoError(err)
 		s.Equal("vb", cfg.VCT)
 	})
@@ -574,7 +616,7 @@ func (s *CredentialTestSuite) TestAuthorizedCredentialByScope() {
 			{Handle: "a", VCT: "va"},
 		}, nil)
 		svc := &openid4vciService{cfg: serviceConfig{}, creds: creds}
-		_, err := svc.authorizedCredential(ctx, "", []string{"z"})
+		_, err := svc.authorizedCredential(ctx, "", []string{"z"}, false, false)
 		s.ErrorIs(err, ErrInvalidToken)
 	})
 
@@ -582,7 +624,7 @@ func (s *CredentialTestSuite) TestAuthorizedCredentialByScope() {
 		creds := credentialmock.NewCredentialConfigurationServiceInterfaceMock(s.T())
 		creds.EXPECT().ListCredentialConfigurations(inRuntimeContext).Return(nil, &tidcommon.ServiceError{Code: "x"})
 		svc := &openid4vciService{cfg: serviceConfig{}, creds: creds}
-		_, err := svc.authorizedCredential(ctx, "", []string{"a"})
+		_, err := svc.authorizedCredential(ctx, "", []string{"a"}, false, false)
 		s.ErrorIs(err, ErrIssuance)
 	})
 }
@@ -732,6 +774,27 @@ func (s *CredentialTestSuite) TestIssueCredentialUnauthorizedCredential() {
 	body, _ := json.Marshal(CredentialRequest{CredentialConfigurationID: "missing"})
 	_, err := svc.IssueCredential(ctx, token, body)
 	s.ErrorIs(err, ErrUnsupportedCredential)
+}
+
+// TestIssueCredentialPreAuthorizedTokenHoldsItsOfferOnly checks that a pre-authorized token cannot obtain a
+// credential configuration its offer did not grant, even when scope enforcement is off.
+func (s *CredentialTestSuite) TestIssueCredentialPreAuthorizedTokenHoldsItsOfferOnly() {
+	ctx := context.Background()
+	const token = "access-token"
+	tokenVal := tokenservicemock.NewTokenValidatorInterfaceMock(s.T())
+	tokenVal.EXPECT().ValidateAccessToken(ctx, token).Return(&tokenservice.AccessTokenClaims{
+		Sub: testSubject, ClientID: testWalletClientID, Scopes: []string{"student"},
+		Claims: map[string]interface{}{"grant_type": string(providers.GrantTypePreAuthorizedCode)},
+	}, nil)
+	creds := credentialmock.NewCredentialConfigurationServiceInterfaceMock(s.T())
+	creds.EXPECT().GetCredentialConfigurationByHandle(inRuntimeContext, "eudi-pid").
+		Return(&credential.CredentialConfigurationDTO{Handle: "eudi-pid", VCT: "v"}, nil)
+	svc := &openid4vciService{
+		cfg: serviceConfig{BatchSize: 5}, tokenValidator: tokenVal, creds: creds, actors: walletApps(s.T(), ctx),
+	}
+	body, _ := json.Marshal(CredentialRequest{CredentialConfigurationID: "eudi-pid"})
+	_, err := svc.IssueCredential(ctx, token, body)
+	s.ErrorIs(err, ErrInvalidToken)
 }
 
 func (s *CredentialTestSuite) TestIssueCredentialVerifyProofsError() {
@@ -1208,3 +1271,236 @@ func (s *ProofTestSuite) TestHolderProofsPrefersBatchThenSingle() {
 
 // inRuntimeContext matches the runtime context the issuer reads credential configurations with.
 var inRuntimeContext = mock.MatchedBy(security.IsRuntimeContext)
+
+type PreAuthorizedOfferTestSuite struct {
+	suite.Suite
+	codes preauthcode.StoreInterface
+	creds *credentialmock.CredentialConfigurationServiceInterfaceMock
+	users *usermock.UserServiceInterfaceMock
+	authz *sysauthzmock.SystemAuthorizationServiceInterfaceMock
+	ous   *ouProjectReaderMock
+	svc   *openid4vciService
+}
+
+func TestPreAuthorizedOfferTestSuite(t *testing.T) {
+	suite.Run(t, new(PreAuthorizedOfferTestSuite))
+}
+
+func (s *PreAuthorizedOfferTestSuite) SetupTest() {
+	runtime := inmemory.Initialize("test")
+	s.codes = preauthcode.Initialize(runtime)
+	s.creds = credentialmock.NewCredentialConfigurationServiceInterfaceMock(s.T())
+	s.users = usermock.NewUserServiceInterfaceMock(s.T())
+	s.authz = sysauthzmock.NewSystemAuthorizationServiceInterfaceMock(s.T())
+	s.ous = newOuProjectReaderMock(s.T())
+	s.svc = &openid4vciService{
+		cfg: serviceConfig{CredentialIssuer: testIssuer, BaseURL: "https://issuer.example",
+			PreAuthorizedCodeTTL: time.Minute},
+		store:        newOpenID4VCIStore(runtime),
+		creds:        s.creds,
+		userService:  s.users,
+		authz:        s.authz,
+		ous:          s.ous,
+		preAuthCodes: s.codes,
+	}
+}
+
+func (s *PreAuthorizedOfferTestSuite) knownCredential() {
+	s.creds.EXPECT().GetCredentialConfigurationByHandle(inRuntimeContext, "pid").
+		Return(&credential.CredentialConfigurationDTO{Handle: "pid", VCT: "v"}, nil)
+}
+
+// knownUser makes the user exist in the organization unit ou-1 and the caller allowed to issue there or not.
+func (s *PreAuthorizedOfferTestSuite) knownUser(id string, allowed bool) {
+	s.users.EXPECT().GetUser(inRuntimeContext, id, false).Return(&providers.User{ID: id, OUID: "ou-1"}, nil)
+	s.authz.EXPECT().IsActionAllowed(mock.Anything, security.ActionIssueVC,
+		&sysauthz.ActionContext{ResourceType: security.ResourceTypeVerifiableCredential, OUID: "ou-1"}).
+		Return(allowed, nil)
+}
+
+// takeOfferCode returns the pre-authorized code of an offer, its grant object and the stored record.
+func (s *PreAuthorizedOfferTestSuite) takeOfferCode(
+	offer map[string]interface{},
+) (string, map[string]interface{}, *preauthcode.Record) {
+	grants := offer["grants"].(map[string]interface{})
+	grant := grants[string(providers.GrantTypePreAuthorizedCode)].(map[string]interface{})
+	code := grant["pre-authorized_code"].(string)
+	rec, err := s.codes.Take(context.Background(), code)
+	s.Require().NoError(err)
+	return code, grant, rec
+}
+
+func (s *PreAuthorizedOfferTestSuite) TestCreatesOfferAndStoresCode() {
+	ctx := context.Background()
+	s.knownCredential()
+	s.knownUser("user-1", true)
+
+	resp, err := s.svc.CreatePreAuthorizedOffer(ctx, PreAuthorizedOfferRequest{
+		CredentialConfigurationIDs: []string{"pid", "pid"}, UserID: "user-1"})
+	s.Require().NoError(err)
+	s.Equal(testIssuer, resp.CredentialOffer["credential_issuer"])
+	s.Equal([]string{"pid"}, resp.CredentialOffer["credential_configuration_ids"])
+	s.Empty(resp.TxCode)
+	s.EqualValues(60, resp.ExpiresIn)
+
+	// The deep link references the stored offer, which a wallet resolves.
+	s.True(strings.HasPrefix(resp.CredentialOfferURI, credentialOfferScheme+"?credential_offer_uri="))
+	ref, err := url.QueryUnescape(strings.SplitN(resp.CredentialOfferURI, "=", 2)[1])
+	s.Require().NoError(err)
+	stored, err := s.svc.GetCredentialOffer(ctx, ref[strings.LastIndex(ref, "/")+1:])
+	s.Require().NoError(err)
+	s.Equal(resp.CredentialOffer["grants"], stored["grants"])
+
+	code, grant, rec := s.takeOfferCode(resp.CredentialOffer)
+	s.Len(code, 43, "a 256-bit random code")
+	s.NotContains(grant, "tx_code")
+	s.Require().NotNil(rec)
+	s.Equal("user-1", rec.UserID)
+	s.Equal([]string{"pid"}, rec.CredentialConfigurationIDs)
+
+	// The offer, which carries the code in clear, is linked to the code so that redeeming it removes the offer.
+	s.Equal(ref[strings.LastIndex(ref, "/")+1:], rec.OfferID)
+	s.Require().NoError(s.codes.RemoveOffer(ctx, rec))
+	_, err = s.svc.GetCredentialOffer(ctx, rec.OfferID)
+	s.Error(err)
+}
+
+func (s *PreAuthorizedOfferTestSuite) TestTxCode() {
+	s.knownCredential()
+	s.knownUser("user-1", true)
+
+	resp, err := s.svc.CreatePreAuthorizedOffer(context.Background(), PreAuthorizedOfferRequest{
+		CredentialConfigurationIDs: []string{"pid"}, UserID: "user-1",
+		TxCode: &TxCodeRequest{Length: 8, InputMode: txCodeInputModeText, Description: "Sent by letter"}})
+	s.Require().NoError(err)
+	s.Len(resp.TxCode, 8)
+	for _, c := range resp.TxCode {
+		s.Contains(txCodeTextAlphabet, string(c))
+	}
+
+	_, grant, rec := s.takeOfferCode(resp.CredentialOffer)
+	s.Equal(map[string]interface{}{"input_mode": txCodeInputModeText, "length": 8, "description": "Sent by letter"},
+		grant["tx_code"])
+	s.True(rec.MatchesTxCode(resp.TxCode))
+	s.NotContains(rec.TxCodeHash, resp.TxCode, "only the digest is stored")
+}
+
+func (s *PreAuthorizedOfferTestSuite) TestRejectsMalformedRequests() {
+	ctx := context.Background()
+	tooMany := make([]string, maxOfferedCredentialConfigurations+1)
+	for _, req := range []PreAuthorizedOfferRequest{
+		{UserID: "user-1"},
+		{CredentialConfigurationIDs: []string{"pid"}},
+		{CredentialConfigurationIDs: tooMany, UserID: "user-1"},
+	} {
+		_, err := s.svc.CreatePreAuthorizedOffer(ctx, req)
+		s.ErrorIs(err, ErrInvalidRequest)
+	}
+
+	s.creds.EXPECT().GetCredentialConfigurationByHandle(inRuntimeContext, "missing").
+		Return(nil, &tidcommon.ServiceError{Code: "not-found"}).Once()
+	_, err := s.svc.CreatePreAuthorizedOffer(ctx, PreAuthorizedOfferRequest{
+		CredentialConfigurationIDs: []string{"missing"}, UserID: "user-1"})
+	s.ErrorIs(err, ErrUnsupportedCredential)
+}
+
+func (s *PreAuthorizedOfferTestSuite) TestRejectsInvalidTxCodeRequests() {
+	s.knownCredential()
+	s.knownUser("user-1", true)
+	for _, tx := range []TxCodeRequest{
+		{Length: minTxCodeLength - 1},
+		{Length: maxTxCodeLength + 1},
+		{InputMode: "emoji"},
+		{Description: strings.Repeat("é", maxTxCodeDescriptionLength+1)},
+	} {
+		_, err := s.svc.CreatePreAuthorizedOffer(context.Background(), PreAuthorizedOfferRequest{
+			CredentialConfigurationIDs: []string{"pid"}, UserID: "user-1", TxCode: &tx})
+		s.ErrorIs(err, ErrInvalidRequest)
+	}
+}
+
+func (s *PreAuthorizedOfferTestSuite) TestUnknownAndForbiddenUsersReadTheSame() {
+	ctx := context.Background()
+	s.knownCredential()
+
+	s.users.EXPECT().GetUser(inRuntimeContext, "ghost", false).Return(nil, &tidcommon.ServiceError{Code: "x"}).Once()
+	_, err := s.svc.CreatePreAuthorizedOffer(ctx, PreAuthorizedOfferRequest{
+		CredentialConfigurationIDs: []string{"pid"}, UserID: "ghost"})
+	s.ErrorIs(err, ErrUnknownOfferUser)
+
+	s.knownUser("elsewhere", false)
+	_, err = s.svc.CreatePreAuthorizedOffer(ctx, PreAuthorizedOfferRequest{
+		CredentialConfigurationIDs: []string{"pid"}, UserID: "elsewhere"})
+	s.ErrorIs(err, ErrUnknownOfferUser)
+}
+
+func (s *PreAuthorizedOfferTestSuite) TestAuthorizationFailureIsAServerError() {
+	s.knownCredential()
+	s.users.EXPECT().GetUser(inRuntimeContext, "user-1", false).Return(&providers.User{ID: "user-1"}, nil)
+	s.authz.EXPECT().IsActionAllowed(mock.Anything, security.ActionIssueVC, mock.Anything).
+		Return(false, &tidcommon.InternalServerError)
+	_, err := s.svc.CreatePreAuthorizedOffer(context.Background(), PreAuthorizedOfferRequest{
+		CredentialConfigurationIDs: []string{"pid"}, UserID: "user-1"})
+	s.ErrorIs(err, ErrIssuance)
+}
+
+func (s *PreAuthorizedOfferTestSuite) TestClientMustBeAWallet() {
+	ctx := context.Background()
+	s.knownCredential()
+	s.knownUser("user-1", true)
+	apps := actorprovidermock.NewActorProviderMock(s.T())
+	apps.EXPECT().GetOAuthClientByClientID(ctx, "portal").
+		Return(&providers.OAuthClient{ID: "app-2", ClientID: "portal"}, nil)
+	apps.EXPECT().GetInboundClientByID(ctx, "app-2").
+		Return(&providers.InboundClient{ID: "app-2", Properties: map[string]interface{}{"template": "m2m"}}, nil)
+	s.svc.actors = apps
+
+	_, err := s.svc.CreatePreAuthorizedOffer(ctx, PreAuthorizedOfferRequest{
+		CredentialConfigurationIDs: []string{"pid"}, UserID: "user-1", ClientID: "portal"})
+	s.ErrorIs(err, ErrInvalidRequest)
+}
+
+func (s *PreAuthorizedOfferTestSuite) TestNotServedWithoutTheGrant() {
+	svc := &openid4vciService{}
+	_, err := svc.CreatePreAuthorizedOffer(context.Background(), PreAuthorizedOfferRequest{})
+	s.ErrorIs(err, ErrPolicy)
+}
+
+func (s *PreAuthorizedOfferTestSuite) TestOfferStaysInTheProjectOfTheUser() {
+	ctx := context.Background()
+	s.creds.EXPECT().GetCredentialConfigurationByHandle(inRuntimeContext, "pid").
+		Return(&credential.CredentialConfigurationDTO{Handle: "pid", VCT: "v", ProjectID: "gov"}, nil)
+	s.users.EXPECT().GetUser(inRuntimeContext, "user-1", false).Return(&providers.User{ID: "user-1", OUID: "ou-1"}, nil)
+	s.authz.EXPECT().IsActionAllowed(mock.Anything, security.ActionIssueVC, mock.Anything).Return(true, nil)
+	s.ous.EXPECT().GetOrganizationUnitProjectID(ctx, "ou-1").Return("energy", nil)
+	s.ous.EXPECT().GetSystemOUID(ctx).Return("ou-system", nil)
+
+	_, err := s.svc.CreatePreAuthorizedOffer(ctx, PreAuthorizedOfferRequest{
+		CredentialConfigurationIDs: []string{"pid"}, UserID: "user-1"})
+	s.ErrorIs(err, ErrUnsupportedCredential, "a credential of another project reads as unknown")
+}
+
+func (s *PreAuthorizedOfferTestSuite) TestOUInProject() {
+	ctx := context.Background()
+	s.ous.EXPECT().GetOrganizationUnitProjectID(ctx, "in").Return("gov", nil)
+	s.ous.EXPECT().GetOrganizationUnitProjectID(ctx, "system").Return("", nil)
+	s.ous.EXPECT().GetOrganizationUnitProjectID(ctx, "gone").
+		Return("", &ou.ErrorOrganizationUnitNotFound)
+	s.ous.EXPECT().GetOrganizationUnitProjectID(ctx, "broken").Return("", &tidcommon.InternalServerError)
+	s.ous.EXPECT().GetSystemOUID(ctx).Return("system", nil)
+
+	ok, err := s.svc.ouInProject(ctx, "any", "")
+	s.Require().NoError(err)
+	s.True(ok, "a configuration in no project matches every organization unit")
+	ok, err = s.svc.ouInProject(ctx, "in", "gov")
+	s.Require().NoError(err)
+	s.True(ok)
+	ok, err = s.svc.ouInProject(ctx, "system", "gov")
+	s.Require().NoError(err)
+	s.True(ok, "every project includes the system organization unit")
+	ok, err = s.svc.ouInProject(ctx, "gone", "gov")
+	s.Require().NoError(err)
+	s.False(ok, "an organization unit that does not exist is in no project")
+	_, err = s.svc.ouInProject(ctx, "broken", "gov")
+	s.Error(err)
+}

@@ -116,6 +116,7 @@ const (
 	catalogActionCreate = "create"
 	catalogActionUpdate = "update"
 	catalogActionDelete = "delete"
+	catalogActionIssue  = "issue"
 )
 
 // crudActions are the actions declared on a catalog resource unless it lists its own.
@@ -291,6 +292,9 @@ const (
 	ActionDeleteVC Action = "vc:delete"
 	// ActionListVCs lists verifiable credential configurations.
 	ActionListVCs Action = "vc:list"
+	// ActionIssueVC creates a pre-authorized credential offer for a user, vouching that the caller identified
+	// them.
+	ActionIssueVC Action = "vc:issue"
 
 	// ActionCreateDesign creates a new theme or layout.
 	ActionCreateDesign Action = "design:create"
@@ -433,6 +437,7 @@ type SystemPermissions struct {
 	VCCreate                   string
 	VCUpdate                   string
 	VCDelete                   string
+	VCIssue                    string
 	ProjectView                string
 	ProjectCreate              string
 	ProjectUpdate              string
@@ -581,6 +586,7 @@ func activatePermissions(p *SystemPermissions) {
 		ActionUpdateVC: p.VCUpdate,
 		ActionDeleteVC: p.VCDelete,
 		ActionListVCs:  p.VCView,
+		ActionIssueVC:  p.VCIssue,
 
 		// Design actions.
 		ActionCreateDesign: p.DesignCreate,
@@ -1002,6 +1008,13 @@ func activatePermissions(p *SystemPermissions) {
 			apiPermissionEntry{"DELETE /sessions", p.SessionDelete},
 			apiPermissionEntry{"DELETE /sessions/**", p.SessionDelete},
 		)
+	}
+
+	// Only the Data Plane issues credentials. A plane that declares no issue permission leaves the
+	// pre-authorized offer API out, so it requires the root permission.
+	if p.VCIssue != "" {
+		apiPermissionEntries = append(apiPermissionEntries,
+			apiPermissionEntry{"POST /openid4vci/pre-authorized-offers", p.VCIssue})
 	}
 
 	compiled, err := compileAPIPermissions(apiPermissionEntries)

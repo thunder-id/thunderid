@@ -743,7 +743,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// Initialized after the OAuth services because credential issuance validates the presented
 	// access token with the OAuth token validator and resolves the wallet application behind it.
 	_, err = openid4vci.Initialize(mux, runtimeCryptoSvc, tokenValidator, userService, dpopVerifier,
-		openid4vciCredSvc, actorProvider, runtimeStoreProvider)
+		openid4vciCredSvc, actorProvider, runtimeStoreProvider, ouAuthzService, ouService,
+		auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize OpenID4VCI issuer service")
 
 	if oauthCfg.OAuth.DCR.IsEnabled() {

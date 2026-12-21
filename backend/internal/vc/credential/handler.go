@@ -119,16 +119,18 @@ func (h *configurationHandler) HandleDelete(w http.ResponseWriter, r *http.Reque
 // requestToDTO maps and sanitizes an API request to a managed DTO.
 func requestToDTO(req *credentialConfigurationRequest) *CredentialConfigurationDTO {
 	return &CredentialConfigurationDTO{
-		Handle:          sysutils.SanitizeString(req.Handle),
-		OUID:            sysutils.SanitizeString(req.OUID),
-		ProjectID:       sysutils.SanitizeString(req.ProjectID),
-		Name:            sysutils.SanitizeString(req.Name),
-		Description:     sysutils.SanitizeString(req.Description),
-		Format:          sysutils.SanitizeString(req.Format),
-		VCT:             sysutils.SanitizeString(req.VCT),
-		Claims:          sanitizeClaims(req.Claims),
-		Display:         sanitizeDisplay(req.Display),
-		ValiditySeconds: req.ValiditySeconds,
+		Handle:               sysutils.SanitizeString(req.Handle),
+		OUID:                 sysutils.SanitizeString(req.OUID),
+		ProjectID:            sysutils.SanitizeString(req.ProjectID),
+		Name:                 sysutils.SanitizeString(req.Name),
+		Description:          sysutils.SanitizeString(req.Description),
+		Format:               sysutils.SanitizeString(req.Format),
+		VCT:                  sysutils.SanitizeString(req.VCT),
+		Claims:               sanitizeClaims(req.Claims),
+		Display:              sanitizeDisplay(req.Display),
+		ValiditySeconds:      req.ValiditySeconds,
+		TxCode:               sysutils.SanitizeString(req.TxCode),
+		PreAuthorizedEnabled: req.PreAuthorizedEnabled,
 	}
 }
 

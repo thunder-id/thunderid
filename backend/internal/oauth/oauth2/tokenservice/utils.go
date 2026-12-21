@@ -1034,6 +1034,14 @@ func ResolveBinding(grantType providers.GrantType, from SessionBinding) (Session
 		return from, nil
 	case providers.GrantTypeClientCredentials, providers.GrantTypeJWTBearer:
 		return SessionBinding{}, nil
+	case providers.GrantTypePreAuthorizedCode:
+		// No login session stands behind a pre-authorized code, but the issued token still gets its own
+		// family so the grant can be revoked on its own.
+		id, err := systemutils.GenerateUUIDv7()
+		if err != nil {
+			return SessionBinding{}, fmt.Errorf("failed to generate token family id: %w", err)
+		}
+		return SessionBinding{TokenFamilyID: id}, nil
 	default:
 		return SessionBinding{}, fmt.Errorf("no binding rule for grant type %q", grantType)
 	}

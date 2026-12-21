@@ -2,7 +2,8 @@ openapi: 3.0.3
 info:
   title: OpenID4VCI Credential Configuration Management API
   version: "1.0"
-  description: Manage credential configurations used by the OpenID4VCI issuer.
+  description: >-
+    Manage the credential configurations of the OpenID4VCI issuer and create pre-authorized credential offers.
   license:
     name: Apache 2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -16,7 +17,91 @@ security:
 tags:
   - name: Credential Configurations
     description: Create and manage OpenID4VCI credential configurations.
+  - name: Pre-Authorized Offers
+    description: Create credential offers with a Pre-Authorized Code grant for users an issuer backend has identified.
 paths:
+  /openid4vci/pre-authorized-offers:
+    post:
+      tags: [Pre-Authorized Offers]
+      summary: Create a pre-authorized credential offer
+      description: >-
+        Creates a credential offer with a Pre-Authorized Code grant (OpenID4VCI 1.0 section 4.1.1) for a user the
+        caller has already identified. The wallet redeems the code at the token endpoint without a login. Served
+        on the Data Plane while the issuer is configured and the
+        urn:ietf:params:oauth:grant-type:pre-authorized_code grant type is allowed.
+
+
+        **Authentication.** The caller is an application (an issuer backend) with an access token of its own, for
+        example from the client credentials grant, that carries the org:vc:issue permission (or org) for the
+        organization unit of the user. A user who does not exist and a user the caller may not issue credentials
+        to return the same error.
+
+
+        **What comes from the specification.** The offer, its credential_configuration_ids and the tx_code
+        object (input_mode, length, description) are OpenID4VCI 1.0. user_id, client_id and the request's
+        tx_code.max_attempts are parameters of this API; the wallet never sees them.
+
+
+        **Not request parameters.** Whether the offer has a PIN comes from the credential configurations of the
+        offer, then from the server configuration. Any configuration with txCode required makes it required; when
+        all say none the offer has none and a request carrying tx_code is refused; otherwise
+        openid4vci.pre_authorized_code.tx_code_required decides. A configuration with preAuthorizedEnabled false
+        refuses the whole offer. The credential configurations of one offer must belong to one project, and the
+        project must be one the user's organization unit is in (the system organization unit is in every
+        project); a configuration of another project is refused as an unknown one.
+
+
+        **The PIN.** When the offer has one, the server generates it and returns it once in the response as
+        tx_code. The calling application gives it to the user by a channel other than the offer, for example an
+        SMS or an email it sends to a contact it has verified. The server does not deliver it. The offer sent to
+        the wallet carries only the tx_code object of the specification (input_mode, length and, if the request
+        gave one, description).
+
+
+        **Secrets.** The pre-authorized code and the transaction code are single use and expire with the offer
+        (expires_in); only their digests are stored. The response is sent with Cache-Control no-store. The request
+        body is limited to 64 KiB.
+      operationId: createPreAuthorizedOffer
+      security:
+        - OAuth2: ["org:vc:issue"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VCIPreAuthorizedOfferRequest'}
+            example:
+              credential_configuration_ids: [example-pid]
+              user_id: 01900000-0000-7000-8000-0000000000aa
+              tx_code: {length: 6, input_mode: numeric, description: Code given at the counter, max_attempts: 2}
+      responses:
+        "201":
+          description: Offer created. The response carries secrets and is sent with Cache-Control no-store.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VCIPreAuthorizedOfferResponse'}
+        "400":
+          description: >-
+            invalid_request: the body is not valid JSON; user_id is missing, or there are none or more than 16
+            credential_configuration_ids; the user does not exist or the caller may not issue credentials to
+            their organization unit; the credential configurations belong to different projects; a credential
+            configuration has preAuthorizedEnabled false (it is named in the description and nothing is stored or
+            sent); client_id is not a wallet application; tx_code is present although
+            all the credential configurations say txCode none; tx_code.max_attempts is above the server ceiling or
+            negative; tx_code.length is outside 4 to 12 or below the server floor; input_mode is not numeric or
+            text; description is over 300 characters.
+            unsupported_credential_type: a credential configuration does not exist, or belongs to a project the
+            user's organization unit is not in.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VCIProtocolError'}
+        "401": {description: The request has no valid access token.}
+        "403": {description: "The caller lacks the org:vc:issue permission."}
+        "500":
+          description: >-
+            server_error: the offer could not be stored. No offer is created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VCIProtocolError'}
   /openid4vci/credential-configurations:
     get:
       tags: [Credential Configurations]
@@ -128,10 +213,12 @@ components:
           tokenUrl: https://localhost:8090/oauth2/token
           scopes:
             system: Access to system management APIs
+            "org:vc:issue": Issue verifiable credentials to users of the organization unit the token names
         clientCredentials:
           tokenUrl: https://localhost:8090/oauth2/token
           scopes:
             system: Access to system management APIs
+            "org:vc:issue": Issue verifiable credentials to users of the organization unit the token names
   parameters:
     VCIConfigurationID:
       name: id
@@ -256,6 +343,22 @@ components:
           items: {$ref: '#/components/schemas/VCIClaimMapping'}
         display: {$ref: '#/components/schemas/VCICredentialDisplay'}
         validitySeconds: {type: integer, minimum: 1}
+        txCode:
+          type: string
+          enum: ['', required, none]
+          description: >-
+            Whether a pre-authorized offer of this credential asks for a transaction code (PIN). required asks
+            for one; none lets the offer go without, unless another credential of the offer requires one. Empty
+            follows openid4vci.pre_authorized_code.tx_code_required.
+        preAuthorizedEnabled:
+          type: boolean
+          description: >-
+            Whether a pre-authorized offer (the pre-authorized code grant: the wallet gets the credential without
+            a sign-in) may be created for this credential. The server returns an offer link; the calling
+            application shows it, for example as a QR code. Absent or null means true. When false, an offer that
+            includes the credential is refused, and the credential is not issued to a token minted by a
+            pre-authorized code, including offers created earlier; wallets then sign in to the server (authorization
+            code flow) to get it. The transaction code settings are kept.
     VCICredentialConfiguration:
       allOf:
         - $ref: '#/components/schemas/VCICredentialConfigurationRequest'
@@ -289,6 +392,75 @@ components:
       properties:
         locale: {type: string}
         logoUri: {type: string}
+    VCIPreAuthorizedOfferRequest:
+      type: object
+      required: [credential_configuration_ids, user_id]
+      properties:
+        credential_configuration_ids:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items: {type: string}
+          description: Handles of the credential configurations to offer (credential_configuration_ids of the offer, OpenID4VCI 1.0).
+        user_id:
+          type: string
+          description: The user the credentials describe. A parameter of this API.
+        client_id:
+          type: string
+          description: Binds the code to this wallet application. A code presented by another client is withdrawn. A parameter of this API.
+        tx_code: {$ref: '#/components/schemas/VCITxCodeRequest'}
+    VCITxCodeRequest:
+      type: object
+      description: >-
+        Asks for a transaction code the user types in the wallet. length, input_mode and description are the tx_code
+        object of OpenID4VCI 1.0 section 4.1.1; max_attempts is a parameter of this API.
+      properties:
+        length:
+          type: integer
+          minimum: 4
+          maximum: 12
+          description: >-
+            Number of characters. Absent or 0 uses openid4vci.pre_authorized_code.tx_code_length, else 6. That
+            server value is also a floor: a shorter length is refused.
+        input_mode: {type: string, enum: [numeric, text], default: numeric}
+        description:
+          type: string
+          maxLength: 300
+          description: >-
+            Where the user finds the code; the wallet shows it. Absent, the wallet shows no description.
+        max_attempts:
+          type: integer
+          minimum: 1
+          description: >-
+            Wrong codes after which the pre-authorized code is withdrawn. Absent or 0 uses
+            openid4vci.pre_authorized_code.tx_code_max_attempts (3 when none is configured), which is also the
+            ceiling: a larger value is refused, so a request can only be stricter. Not part of the offer sent to
+            the wallet.
+    VCIPreAuthorizedOfferResponse:
+      type: object
+      required: [credential_offer, credential_offer_uri, expires_in]
+      properties:
+        credential_offer:
+          type: object
+          additionalProperties: true
+          description: The credential offer object (OpenID4VCI 1.0 section 4.1.1).
+        credential_offer_uri:
+          type: string
+          description: An openid-credential-offer deep link that passes the offer by reference, for a QR code or a link.
+        tx_code:
+          type: string
+          description: >-
+            The transaction code to hand to the user, through another channel than the offer. Present only when the
+            offer has a code. Returned once, never stored.
+        expires_in:
+          type: integer
+          description: Seconds until the code and the offer expire.
+    VCIProtocolError:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+        error_description: {type: string}
     VCIError:
       type: object
       required: [code, message, description]
