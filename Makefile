@@ -32,7 +32,7 @@ I18N_EXTRACTOR_GOLANGCI_LINT ?= $(I18N_EXTRACTOR_TOOL_BIN)/golangci-lint
 CLI_E2E_DIR := $(realpath $(dir $(abspath $(lastword $(MAKEFILE_LIST)))))/tests/e2e-cli
 
 # Tools versions
-GOLANGCI_LINT_VERSION ?= v2.14.0
+GOLANGCI_LINT_VERSION ?= v2.16.0
 MOCKERY_VERSION ?= v3.8.0
 MOCKERY_XTOOLS_VERSION ?= v0.51.0
 

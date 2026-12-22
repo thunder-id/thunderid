@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	dbmodel "github.com/thunder-id/thunderid/internal/system/database/model"
 	"github.com/thunder-id/thunderid/internal/system/database/provider"
 	"github.com/thunder-id/thunderid/internal/system/deployment"
 	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
@@ -22,6 +23,7 @@ type consentStoreInterface interface {
 	GetConsent(ctx context.Context, id string) (*Consent, error)
 	UpdateConsent(ctx context.Context, consent *Consent) error
 	SearchConsents(ctx context.Context, filters ConsentFilter) ([]*Consent, error)
+	DeleteConsentsByEntity(ctx context.Context, entityID string) (int64, error)
 }
 
 // consentStore is the default database-backed implementation of consentStoreInterface.
@@ -199,6 +201,29 @@ func (s *consentStore) SearchConsents(ctx context.Context, filters ConsentFilter
 	}
 
 	return consents, nil
+}
+
+// DeleteConsentsByEntity deletes the consent records given to an entity and those it authorized. A record that
+// others also authorized is kept without the entity's authorization. It returns how many records and
+// authorizations on kept records were deleted.
+func (s *consentStore) DeleteConsentsByEntity(ctx context.Context, entityID string) (int64, error) {
+	dbClient, err := s.dbProvider.GetRuntimePersistentDBClient()
+	if err != nil {
+		return 0, fmt.Errorf("failed to get database client: %w", err)
+	}
+
+	var deleted int64
+	for _, query := range []dbmodel.DBQuery{
+		queryDeleteConsentsByGroup, queryDeleteConsentsByUser, queryDeleteConsentAuthorizationsByUser,
+	} {
+		count, err := dbClient.ExecuteContext(ctx, query, entityID, s.scope(ctx))
+		if err != nil {
+			return 0, fmt.Errorf("failed to delete the consents of the entity with query %s: %w", query.ID, err)
+		}
+		deleted += count
+	}
+
+	return deleted, nil
 }
 
 func (s *consentStore) insertAuthorizations(

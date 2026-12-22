@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 540" width="980" height="540" role="img"
+     aria-label="Flow canvas: a Resolve User step and its Link Picker View in front of the Account Linking node">
+  <title>Linking with account selection</title>
+  <desc>The federated executor leads to the Resolve User step. Its incomplete handle leads to the Link Picker View, whose Continue button returns to the Resolve User step. Its success leads to the Account Linking node, which is wired to its Link Prompt View and verification as in the Account Linking with Verification widget.</desc>
+
+  <defs>
+    <style>
+      .sans { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .hdr  { font-size: 10px; font-weight: 500; fill: #ffffff; }
+      .lbl  { font-size: 11px; fill: #101828; }
+      .h    { font-size: 15px; fill: #101828; }
+      .t    { font-size: 9.5px; fill: #344054; }
+      .fld  { font-size: 9px; fill: #475467; }
+      .btn  { font-size: 9.5px; font-weight: 500; }
+      .add  { font-size: 8.5px; fill: #2f6fe4; }
+      .note { font-size: 10.5px; fill: #475467; }
+      .leg  { font-size: 11px; fill: #475467; }
+    </style>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="0.8" fill="#cfd5e0"/>
+    </pattern>
+    <linearGradient id="canvas" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f7f8fb"/>
+      <stop offset="1" stop-color="#eef3fb"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#06060e" flood-opacity="0.10"/>
+    </filter>
+    <marker id="aGrey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c1c7d3"/></marker>
+    <marker id="aBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2f6fe4"/></marker>
+  </defs>
+
+  <rect width="980" height="540" fill="url(#canvas)"/>
+  <rect width="980" height="540" fill="url(#dots)"/>
+
+  <!-- upstream federated executor, faded: outside the widget -->
+  <g opacity="0.5">
+  <rect x="14" y="380" width="150" height="66" rx="6" fill="#f2f3f5" stroke="#e4e7ec" filter="url(#shadow)"/>
+  <path d="M14 404 V386 Q14 380 20 380 H158 Q164 380 164 386 V404 z" fill="#1d1e22"/>
+  <text x="24" y="395.5" class="sans hdr">github_auth</text>
+  <circle cx="32" cy="425" r="5.5" fill="#344054"/><circle cx="32" cy="425.5" r="2.4" fill="#f2f3f5"/>
+  <text x="44" y="429" class="sans lbl">GitHub Login</text>
+  <circle cx="14" cy="425" r="3.5" fill="#1d1e22" stroke="#ffffff" stroke-width="1"/>
+  <circle cx="164" cy="425" r="5" fill="#22c55e" stroke="#ffffff" stroke-width="1.5"/>
+  <circle cx="89" cy="446" r="5" fill="#ef4444" stroke="#ffffff" stroke-width="1.5"/>
+  </g>
+  <path d="M169 425 H194" fill="none" stroke="#c1c7d3" stroke-width="2" stroke-linejoin="round" marker-end="url(#aGrey)"/>
+
+  <!-- TASK_EXECUTION, IdentifyingExecutor in resolve mode: the widget's entry -->
+  <rect x="200" y="380" width="150" height="66" rx="6" fill="#f2f3f5" stroke="#e4e7ec" filter="url(#shadow)"/>
+  <path d="M200 404 V386 Q200 380 206 380 H344 Q350 380 350 386 V404 z" fill="#1d1e22"/>
+  <text x="210" y="395.5" class="sans hdr">resolve_user</text>
+  <circle cx="218" cy="423" r="3.2" fill="none" stroke="#344054" stroke-width="1.2"/><path d="M212 431 q6 -6 12 0" fill="none" stroke="#344054" stroke-width="1.2"/>
+  <text x="230" y="429" class="sans lbl">Resolve User</text>
+  <circle cx="200" cy="425" r="3.5" fill="#1d1e22" stroke="#ffffff" stroke-width="1"/>
+  <circle cx="350" cy="425" r="5" fill="#22c55e" stroke="#ffffff" stroke-width="1.5"/>
+  <circle cx="275" cy="446" r="5" fill="#ef4444" stroke="#ffffff" stroke-width="1.5"/>
+  <circle cx="275" cy="380" r="5" fill="#f59e0b" stroke="#ffffff" stroke-width="1.5"/>
+
+  <!-- onIncomplete offers the holders' options on the Link Picker View -->
+  <path d="M275 375 V108 Q275 100 283 100 H374" fill="none" stroke="#2f6fe4" stroke-width="2" stroke-linejoin="round" marker-end="url(#aBlue)"/>
+
+  <!-- VIEW, Link Picker View -->
+  <rect x="380" y="60" width="240" height="250" rx="6" fill="#ffffff" stroke="#e4e7ec" filter="url(#shadow)"/>
+  <path d="M380 84 V66 Q380 60 386 60 H614 Q620 60 620 66 V84 z" fill="#1d1e22"/>
+  <text x="390" y="75.5" class="sans hdr">link_picker</text>
+  <text x="500" y="120" class="sans h" text-anchor="middle">Choose your account</text>
+  <text x="500" y="143" class="sans t" text-anchor="middle">This sign-in is linked to more than one</text>
+  <text x="500" y="156" class="sans t" text-anchor="middle">account. Choose the one to continue with.</text>
+  <text x="396" y="184" class="sans fld">Organization *</text>
+  <rect x="396" y="190" width="208" height="24" rx="4" fill="#ffffff" stroke="#d0d5dd"/>
+  <text x="404" y="205.5" class="sans fld" fill="#98a2b3">Select an organization</text>
+  <path d="M590 200 l4 4 l4 -4" fill="none" stroke="#667085" stroke-width="1.2"/>
+  <rect x="396" y="236" width="208" height="22" rx="11" fill="#2f6fe4"/>
+  <text x="500" y="250.5" class="sans btn" fill="#ffffff" text-anchor="middle">Continue</text>
+  <rect x="386" y="284" width="228" height="20" rx="4" fill="#f5f6f8"/>
+  <text x="500" y="297.5" class="sans add" text-anchor="middle">+ Add Component</text>
+  <circle cx="380" cy="100" r="3.5" fill="#1d1e22" stroke="#ffffff" stroke-width="1"/>
+  <circle cx="606" cy="247" r="3.5" fill="#1d1e22" stroke="#ffffff" stroke-width="1"/>
+
+  <!-- the pick returns to the Resolve User step -->
+  <path d="M610 247 H636 Q642 247 642 241 V40 Q642 32 634 32 H192 Q184 32 184 40 V417 Q184 425 192 425 H194" fill="none" stroke="#2f6fe4" stroke-width="2" stroke-linejoin="round" marker-end="url(#aBlue)"/>
+
+  <!-- onSuccess leads to the linking node -->
+  <path d="M355 425 H654" fill="none" stroke="#c1c7d3" stroke-width="2" stroke-linejoin="round" marker-end="url(#aGrey)"/>
+
+  <!-- TASK_EXECUTION, AccountLinkingExecutor -->
+  <rect x="660" y="380" width="150" height="66" rx="6" fill="#f2f3f5" stroke="#e4e7ec" filter="url(#shadow)"/>
+  <path d="M660 404 V386 Q660 380 666 380 H804 Q810 380 810 386 V404 z" fill="#1d1e22"/>
+  <text x="670" y="395.5" class="sans hdr">linking</text>
+  <rect x="672" y="422" width="7" height="6" rx="3" fill="none" stroke="#344054" stroke-width="1.2"/><rect x="677" y="422" width="7" height="6" rx="3" fill="none" stroke="#344054" stroke-width="1.2"/>
+  <text x="690" y="429" class="sans lbl">Account Linking</text>
+  <circle cx="660" cy="425" r="3.5" fill="#1d1e22" stroke="#ffffff" stroke-width="1"/>
+  <circle cx="810" cy="425" r="5" fill="#22c55e" stroke="#ffffff" stroke-width="1.5"/>
+  <circle cx="735" cy="446" r="5" fill="#ef4444" stroke="#ffffff" stroke-width="1.5"/>
+  <circle cx="735" cy="380" r="5" fill="#f59e0b" stroke="#ffffff" stroke-width="1.5"/>
+
+  <!-- the linking node's prompt and verification, as the Account Linking with Verification widget adds them -->
+  <rect x="660" y="200" width="210" height="110" rx="6" fill="#ffffff" fill-opacity="0.6" stroke="#98a2b3" stroke-dasharray="4 3"/>
+  <text x="765" y="240" class="sans note" text-anchor="middle">Link Prompt View and CALL step,</text>
+  <text x="765" y="256" class="sans note" text-anchor="middle">wired as in the Account Linking</text>
+  <text x="765" y="272" class="sans note" text-anchor="middle">with Verification widget</text>
+  <path d="M735 375 V316" fill="none" stroke="#c1c7d3" stroke-width="2" stroke-linejoin="round" marker-end="url(#aGrey)"/>
+
+  <!-- downstream provisioning, faded: the widget's exit -->
+  <path d="M815 425 H834" fill="none" stroke="#c1c7d3" stroke-width="2" stroke-linejoin="round" marker-end="url(#aGrey)"/>
+  <g opacity="0.5">
+  <rect x="840" y="392" width="126" height="66" rx="6" fill="#f2f3f5" stroke="#e4e7ec" filter="url(#shadow)"/>
+  <path d="M840 416 V398 Q840 392 846 392 H960 Q966 392 966 398 V416 z" fill="#1d1e22"/>
+  <text x="850" y="407.5" class="sans hdr">provisioning</text>
+  <text x="852" y="441" class="sans lbl">Provisioning</text>
+  <circle cx="840" cy="425" r="3.5" fill="#1d1e22" stroke="#ffffff" stroke-width="1"/>
+  </g>
+
+  <!-- legend: colours are for the reader, the canvas draws every edge grey -->
+  <path d="M24 516 H52" stroke="#2f6fe4" stroke-width="2"/>
+  <text x="60" y="520" class="sans leg">Account selection</text>
+  <path d="M180 516 H208" stroke="#c1c7d3" stroke-width="2"/>
+  <text x="216" y="520" class="sans leg">Other edges</text>
+</svg>

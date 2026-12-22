@@ -105,6 +105,18 @@ export const ConsoleRoutes = {
    * @param id - The connection identifier
    */
   connectionDetails: (type: string, id: string) => `/console/connections/${type}/${id}`,
+
+  /** Projects list page */
+  projects: "/console/projects",
+
+  /** Create project page */
+  projectCreate: "/console/projects/create",
+
+  /**
+   * A project's home
+   * @param handle - The project handle
+   */
+  projectHome: (handle: string) => `/console/project/${encodeURIComponent(handle)}`,
 } as const;
 
 export type ConsoleRoute = (typeof ConsoleRoutes)[keyof typeof ConsoleRoutes];

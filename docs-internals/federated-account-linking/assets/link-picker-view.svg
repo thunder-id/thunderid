@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 378" width="720" height="378" role="img"
+     aria-label="Link Picker View: a sign-in card asking the user to choose which linked account to continue with">
+  <title>Link Picker View</title>
+  <desc>Mockup of the link holder picker: heading, explanatory line, a required select whose options are
+  the organization units of the accounts holding the link, and a submit button.</desc>
+
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .h3   { font-size: 20px; font-weight: 600; fill: #101828; }
+      .body { font-size: 14px; fill: #475467; }
+      .lbl  { font-size: 13px; font-weight: 500; fill: #344054; }
+      .ph   { font-size: 14px; fill: #98a2b3; }
+      .btn  { font-size: 14px; font-weight: 600; }
+    </style>
+    <filter id="cardShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="2" stdDeviation="6" flood-color="#101828" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <rect width="720" height="378" fill="#f2f4f7"/>
+
+  <!-- card -->
+  <rect x="160" y="48" width="400" height="282" rx="12" fill="#ffffff" stroke="#e4e7ec" filter="url(#cardShadow)"/>
+
+  <!-- TEXT, HEADING_3, forms.link_picker.title -->
+  <text x="192" y="92" class="sans h3">Choose your account</text>
+
+  <!-- TEXT, BODY_1, forms.link_picker.description -->
+  <text x="192" y="122" class="sans body">This sign-in is linked to more than one account.</text>
+  <text x="192" y="142" class="sans body">Choose the one to continue with.</text>
+
+  <!-- SELECT, required, ref ouHandle, forms.link_picker.fields.ou.label and .placeholder. The options
+       are the holders' ouHandle values that the Resolve User step forwards. -->
+  <text x="192" y="180" class="sans lbl">Organization <tspan fill="#d92d20">*</tspan></text>
+  <rect x="192" y="190" width="336" height="44" rx="8" fill="#ffffff" stroke="#d0d5dd"/>
+  <text x="208" y="217" class="sans ph">Select an organization</text>
+  <path d="M502 208 l6 6 l6 -6" fill="none" stroke="#667085" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- ACTION, PRIMARY, submit, forms.link_picker.actions.continue.label -->
+  <rect x="192" y="258" width="336" height="44" rx="8" fill="#1976d2"/>
+  <text x="360" y="285" class="sans btn" fill="#ffffff" text-anchor="middle">Continue</text>
+</svg>

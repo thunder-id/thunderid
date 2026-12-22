@@ -14,8 +14,10 @@ import (
 
 	inboundmodel "github.com/thunder-id/thunderid/internal/inboundclient/model"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	"github.com/thunder-id/thunderid/internal/system/transaction"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
+	"github.com/thunder-id/thunderid/tests/mocks/transactionmock"
 )
 
 type ConsentServiceTestSuite struct {
@@ -407,4 +409,75 @@ func (s *ConsentServiceTestSuite) TestBuildAuthorizations_StampsIDAndTime() {
 	s.NotEmpty(auths[0].ID)
 	s.Equal("user1", auths[0].UserID)
 	s.GreaterOrEqual(auths[0].UpdatedTime, before)
+}
+
+func (s *ConsentServiceTestSuite) TestGetResourceDependencies_ReportsNone() {
+	dependencies, err := s.service.GetResourceDependencies(
+		context.Background(), resourcedependency.ResourceTypeUser, "user1")
+
+	s.NoError(err)
+	s.NotNil(dependencies)
+	s.Empty(dependencies)
+}
+
+func (s *ConsentServiceTestSuite) TestCascadeDeleteDependencies_DeletesTheConsents() {
+	for _, resourceType := range []string{
+		resourcedependency.ResourceTypeUser,
+		resourcedependency.ResourceTypeApplication,
+		resourcedependency.ResourceTypeAgent,
+	} {
+		s.Run(resourceType, func() {
+			s.mockStore.EXPECT().DeleteConsentsByEntity(mock.Anything, resourceType+"-1").Return(int64(2), nil).Once()
+
+			deleted, err := s.service.CascadeDeleteDependencies(context.Background(), resourceType, resourceType+"-1")
+
+			s.NoError(err)
+			s.Equal(2, deleted)
+		})
+	}
+}
+
+func (s *ConsentServiceTestSuite) TestCascadeDeleteDependencies_IgnoresOtherResourceTypes() {
+	for _, resourceType := range []string{
+		resourcedependency.ResourceTypeGroup,
+		resourcedependency.ResourceTypeResourceServer,
+		"unknown",
+	} {
+		s.Run(resourceType, func() {
+			deleted, err := s.service.CascadeDeleteDependencies(context.Background(), resourceType, "id-1")
+
+			s.NoError(err)
+			s.Zero(deleted)
+		})
+	}
+	s.mockStore.AssertNotCalled(s.T(), "DeleteConsentsByEntity", mock.Anything, mock.Anything)
+}
+
+func (s *ConsentServiceTestSuite) TestCascadeDeleteDependencies_StoreError() {
+	storeErr := errors.New("boom")
+	s.mockStore.EXPECT().DeleteConsentsByEntity(mock.Anything, "user1").Return(int64(0), storeErr).Once()
+
+	deleted, err := s.service.CascadeDeleteDependencies(
+		context.Background(), resourcedependency.ResourceTypeUser, "user1")
+
+	s.ErrorIs(err, storeErr)
+	s.Zero(deleted)
+}
+
+func (s *ConsentServiceTestSuite) TestCascadeDeleteDependencies_CommitError() {
+	commitErr := errors.New("commit failed")
+	tx := transactionmock.NewTransactionerMock(s.T())
+	tx.EXPECT().Transact(mock.Anything, mock.Anything).RunAndReturn(
+		func(ctx context.Context, txFunc func(context.Context) error) error {
+			s.NoError(txFunc(ctx))
+			return commitErr
+		}).Once()
+	s.service.transactioner = tx
+	s.mockStore.EXPECT().DeleteConsentsByEntity(mock.Anything, "user1").Return(int64(1), nil).Once()
+
+	deleted, err := s.service.CascadeDeleteDependencies(
+		context.Background(), resourcedependency.ResourceTypeUser, "user1")
+
+	s.ErrorIs(err, commitErr)
+	s.Zero(deleted)
 }
