@@ -274,6 +274,14 @@ overrides:
   # 4.0.5 exactly. 4.0.33 is a patch release on the same 4.0.x line. Added 2026-11-05. Remove once
   # @scalar/api-reference ships with @ai-sdk/provider-utils >=4.0.33.
   '@ai-sdk/provider-utils@>=4.0.0 <4.0.33': '~4.0.33'
+  # JUSTIFICATION: Fixes GHSA-wp8c-jm64-5g84 (CVE-2026-133245): denial of service through incorrect
+  # low-surrogate pairing in parse5, fixed only in 8.1.1 (no patched 7.x release). Transitive via docs ->
+  # @scalar/* and Docusaurus -> hast-util-raw and hast-util-from-html, via docs -> @docusaurus/* ->
+  # cheerio 1.0.0-rc.12 (pinned by Docusaurus 3.10.2, requires ^7.0.0), and via jsdom in the frontend
+  # tests. parse5 8.x is ESM-only, which Node 24 loads through require(). Added 2026-12-22. Remove once
+  # Docusaurus ships a cheerio that requires parse5 >=8.1.1, and the locked hast-util-raw (9.1.0) and
+  # hast-util-from-html (2.0.3), which require parse5 ^7.0.0, move to releases on the parse5 8.x line.
+  parse5@>=7.0.0 <8.1.1: '^8.1.1'
   # JUSTIFICATION: Fixes GHSA-rmxm-3fg6-px4f, middleware bypass on static paths because serveStatic
   # decodes the request path twice. Transitive via @modelcontextprotocol/sdk in the wayfinder samples,
   # which accepts ^1.19.9 || ^2.0.5. Added 2026-07-25, raised 2026-11-05.
