@@ -4,7 +4,9 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
@@ -230,6 +232,7 @@ func (n *taskExecutionNode) buildNodeResponse(execResp *providers.ExecutorRespon
 		Assertion:         execResp.Assertion,
 		AuthUser:          execResp.AuthUser,
 		EngineData:        execResp.EngineData,
+		RollbackActions:   execResp.RollbackData.Actions,
 	}
 	if nodeResp.AdditionalData == nil {
 		nodeResp.AdditionalData = make(map[string]string)
@@ -278,6 +281,15 @@ func (n *taskExecutionNode) GetExecutionPolicy() *providers.ExecutionPolicy {
 		return nil
 	}
 	return n.executor.GetExecutionPolicy(n.mode)
+}
+
+// Rollback has the node's executor undo one change it reported.
+func (n *taskExecutionNode) Rollback(ctx context.Context, rollbackCtx *providers.RollbackContext) error {
+	rollbackExec, ok := n.executor.(providers.RollbackAwareExecutor)
+	if !ok {
+		return fmt.Errorf("executor %s cannot roll back its changes", n.executorName)
+	}
+	return rollbackExec.Rollback(ctx, rollbackCtx)
 }
 
 // GetExecutorName returns the executor name for the task execution node

@@ -759,6 +759,12 @@ packages:
           structname: '{{.InterfaceName}}Mock'
           pkgname: ouprovidermock
           filename: "{{.InterfaceName}}_mock.go"
+      OrganizationUnitDeleter:
+        config:
+          dir: tests/mocks/ouprovidermock
+          structname: '{{.InterfaceName}}Mock'
+          pkgname: ouprovidermock
+          filename: "{{.InterfaceName}}_mock.go"
       DesignProvider:
         config:
           dir: tests/mocks/designprovidermock
@@ -795,6 +801,12 @@ packages:
           structname: '{{.InterfaceName}}Mock'
           pkgname: captchamock
           filename: "{{.InterfaceName}}_mock.go"
+      RollbackAwareExecutor:
+        config:
+          dir: tests/mocks/flow/coremock
+          structname: RollbackAwareExecutorMock
+          pkgname: coremock
+          filename: "RollbackAwareExecutor_mock.go"
       Executor:
         config:
           dir: tests/mocks/flow/coremock

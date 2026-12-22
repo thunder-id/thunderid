@@ -598,6 +598,12 @@ packages:
           structname: DeviceCodeVerifierMock
           pkgname: executor
           filename: DeviceCodeVerifier_mock_test.go
+      RollbackAwareExecutor:
+        config:
+          dir: internal/flow/core
+          structname: RollbackAwareExecutorMock
+          pkgname: core
+          filename: "RollbackAwareExecutor_mock_test.go"
       Executor:
         config:
           dir: internal/flow/core
