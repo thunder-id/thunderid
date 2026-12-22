@@ -5,6 +5,7 @@ package consent
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -484,4 +485,55 @@ func (s *ConsentStoreTestSuite) TestGetConsent_ScopesByTheRequestDeployment() {
 	// argument: the mock only matches when the store scoped by "acme".
 	s.ErrorIs(err, errConsentNotFound)
 	s.mockDBClient.AssertExpectations(s.T())
+}
+
+func (s *ConsentStoreTestSuite) TestDeleteConsentsByEntity_ReturnsHowManyWereDeleted() {
+	s.mockDBProvider.EXPECT().GetRuntimePersistentDBClient().Return(s.mockDBClient, nil).Once()
+	s.mockDBClient.EXPECT().ExecuteContext(mock.Anything, queryDeleteConsentsByGroup, "agent1", "acme").
+		Return(int64(2), nil).Once()
+	s.mockDBClient.EXPECT().ExecuteContext(mock.Anything, queryDeleteConsentsByUser, "agent1", "acme").
+		Return(int64(3), nil).Once()
+	s.mockDBClient.EXPECT().ExecuteContext(mock.Anything, queryDeleteConsentAuthorizationsByUser, "agent1", "acme").
+		Return(int64(4), nil).Once()
+
+	deleted, err := s.store.DeleteConsentsByEntity(deployment.WithID(context.Background(), "acme"), "agent1")
+
+	s.NoError(err)
+	s.Equal(int64(9), deleted)
+}
+
+func (s *ConsentStoreTestSuite) TestDeleteConsentsByEntity_DBClientError() {
+	dbErr := errors.New("no database")
+	s.mockDBProvider.EXPECT().GetRuntimePersistentDBClient().Return(nil, dbErr).Once()
+
+	deleted, err := s.store.DeleteConsentsByEntity(context.Background(), "user1")
+
+	s.ErrorIs(err, dbErr)
+	s.Zero(deleted)
+}
+
+func (s *ConsentStoreTestSuite) TestDeleteConsentsByEntity_StopsAtTheFirstFailedQuery() {
+	queries := []dbmodel.DBQuery{
+		queryDeleteConsentsByGroup, queryDeleteConsentsByUser, queryDeleteConsentAuthorizationsByUser,
+	}
+	for failing, failingQuery := range queries {
+		s.Run(failingQuery.ID, func() {
+			dbErr := errors.New("boom")
+			dbClient := providermock.NewDBClientInterfaceMock(s.T())
+			dbProvider := providermock.NewDBProviderInterfaceMock(s.T())
+			dbProvider.EXPECT().GetRuntimePersistentDBClient().Return(dbClient, nil).Once()
+			for _, query := range queries[:failing] {
+				dbClient.EXPECT().ExecuteContext(mock.Anything, query, "user1", testDeploymentID).
+					Return(int64(1), nil).Once()
+			}
+			dbClient.EXPECT().ExecuteContext(mock.Anything, failingQuery, "user1", testDeploymentID).
+				Return(int64(0), dbErr).Once()
+
+			deleted, err := (&consentStore{dbProvider: dbProvider}).DeleteConsentsByEntity(
+				context.Background(), "user1")
+
+			s.ErrorIs(err, dbErr)
+			s.Zero(deleted)
+		})
+	}
 }

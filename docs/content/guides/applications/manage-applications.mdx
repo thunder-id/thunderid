@@ -137,7 +137,7 @@ To delete an application:
 2. Click **Delete application** and confirm.
 
 :::warning
-Deleting an application is permanent. Any client using the application's Client ID will immediately lose the ability to authenticate. When token revocation is on (`oauth.token_revocation.enabled`, the default), the tokens already issued to the application or through its Client ID are also revoked. See [Token Revocation](../../protocols/oauth-oidc/token-revocation#deletion).
+Deleting an application is permanent. Any client using the application's Client ID will immediately lose the ability to authenticate. The consent that users granted to the application is removed. When token revocation is on (`oauth.token_revocation.enabled`, the default), the tokens already issued to the application or through its Client ID are also revoked. See [Token Revocation](../../protocols/oauth-oidc/token-revocation#deletion).
 :::
 
 ## Scope Applications to a Project

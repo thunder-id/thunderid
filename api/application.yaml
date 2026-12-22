@@ -804,10 +804,10 @@ paths:
         - Applications
       summary: Delete an application
       description: |
-        Deletes an application using its ID. Its group memberships and role assignments are
-        automatically removed by cascade. The delete is fail-closed and retriable: if dependency
-        cleanup fails, the application is left intact and the operation can be retried. An
-        organization unit an application is shared into cannot delete it.
+        Deletes an application using its ID. Its group memberships and role assignments, and the
+        consents given to it, are automatically removed by cascade. The delete is fail-closed and
+        retriable: if dependency cleanup fails, the application is left intact and the operation
+        can be retried. An organization unit an application is shared into cannot delete it.
       parameters:
         - in: path
           name: id

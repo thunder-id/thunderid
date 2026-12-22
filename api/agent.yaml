@@ -1573,10 +1573,10 @@ paths:
         - Agents
       summary: Delete an agent by id
       description: |
-        Deletes the agent, its inbound auth profile, and its OAuth client profile. Group
-        memberships and role assignments are automatically removed by cascade. The delete is
-        fail-closed and retriable: if dependency cleanup fails, the agent is left intact and the
-        operation can be retried.
+        Deletes the agent, its inbound auth profile, and its OAuth client profile. Its group
+        memberships and role assignments, and the consents it gave or was given, are
+        automatically removed by cascade. The delete is fail-closed and retriable: if dependency
+        cleanup fails, the agent is left intact and the operation can be retried.
 
         When token revocation is on (`oauth.token_revocation.enabled`, the default), the tokens issued
         to the agent and those issued through its client ID, including tokens issued to users through
