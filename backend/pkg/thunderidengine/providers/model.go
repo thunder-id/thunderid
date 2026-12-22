@@ -1620,6 +1620,32 @@ type ExecutorResponse struct {
 	// transport signal such as a minted session handle). Unlike AdditionalData, it is never
 	// serialized to the client.
 	EngineData map[string]string `json:"-"`
+	// RollbackData carries the changes the executor made, so the engine can have it undo them if the flow ends in
+	// an error. An executor that fails partway returns the changes it completed in a response with ExecFailure, since
+	// a response returned with an error is dropped. Never serialized to the client.
+	RollbackData RollbackData `json:"-"`
+}
+
+// RollbackData carries what an executor reports for the engine to undo if the flow ends in an error.
+type RollbackData struct {
+	// Actions lists the changes the executor made, in the order it made them.
+	Actions []RollbackAction
+}
+
+// RollbackAction is one change an executor made, which it undoes if the flow ends in an error.
+type RollbackAction struct {
+	// Action names the change, so the executor knows how to undo it. Ex: create, update, assign.
+	Action string `json:"action"`
+	// Ref identifies what the change applied to. Ex: the ID of the created resource.
+	Ref string `json:"ref"`
+	// Data holds anything else the undo needs. Ex: the values an update replaced.
+	Data map[string]string `json:"data,omitempty"`
+}
+
+// RollbackContext carries what a rollback needs to undo one change.
+type RollbackContext struct {
+	// Action is the change to undo.
+	Action RollbackAction
 }
 
 // ExecutionPolicy defines behavioral policies for node execution.
