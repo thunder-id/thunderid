@@ -4,11 +4,15 @@
 /**
  * Authenticated Backend Request Helpers
  *
- * The plumbing every API helper needs: the backend base URL, an admin bearer token, the
+ * The plumbing every API helper needs: a server's base URL, an admin bearer token, the
  * self-signed-cert allowance, and one consistent error carrying the status and body.
  *
+ * `createApiClient` builds that for one server, with its own token for that server's resource
+ * server. `send` and `sendOk` are the Data Plane's client, which most helpers use; helpers for
+ * another server, such as the Control Plane, make their own.
+ *
  * Exported as functions rather than a base class: the helpers are peers, not a hierarchy,
- * and the only shared state (the token) is deliberately process-wide.
+ * and each client's only state (its token) is deliberately process-wide.
  */
 
 import type { APIRequestContext, APIResponse } from "@playwright/test";
@@ -24,59 +28,66 @@ export type ApiAccessStatus = {
 
 type Method = "GET" | "POST" | "PUT" | "DELETE";
 
-// One token per worker process, shared by every helper in it. getAdminToken costs two
-// /flow/execute round trips plus a token exchange, and the access token outlives a suite run. A
-// failed fetch clears the memo so one flaky start does not poison every later test in the worker.
-let tokenPromise: Promise<string> | undefined;
+/** Authenticated calls against one server. */
+export type ApiClient = {
+  /** Authenticated call. Returns the response as-is, non-2xx included. */
+  send: (request: APIRequestContext, method: Method, path: string, data?: unknown) => Promise<APIResponse>;
+  /** Same as `send`, but a non-2xx becomes an error carrying the status and response body. */
+  sendOk: (request: APIRequestContext, method: Method, path: string, data?: unknown) => Promise<APIResponse>;
+};
 
-function auth(request: APIRequestContext): Promise<string> {
-  tokenPromise ??= getAdminToken(request).catch((error: unknown) => {
-    tokenPromise = undefined;
-    throw error;
-  });
-  return tokenPromise;
-}
+/**
+ * A client for the server at `baseUrl`, with an admin token for `resource` (the Data Plane's resource
+ * server when left out).
+ */
+export function createApiClient(baseUrl: string, resource?: string): ApiClient {
+  // One token per worker process, shared by every helper that uses this client. getAdminToken costs
+  // two /flow/execute round trips plus a token exchange, and the access token outlives a suite run.
+  // A failed fetch clears the memo so one flaky start does not poison every later test in the worker.
+  let tokenPromise: Promise<string> | undefined;
 
-/** Authenticated call against the backend. Returns the response as-is, non-2xx included. */
-export async function send(
-  request: APIRequestContext,
-  method: Method,
-  path: string,
-  data?: unknown
-): Promise<APIResponse> {
-  const fetchWith = (token: string) =>
-    request.fetch(`${serverUrl}${path}`, {
-      method,
-      headers: { Authorization: `Bearer ${token}` },
-      ignoreHTTPSErrors: true,
-      ...(data === undefined ? {} : { data }),
+  const auth = (request: APIRequestContext): Promise<string> => {
+    tokenPromise ??= getAdminToken(request, resource).catch((error: unknown) => {
+      tokenPromise = undefined;
+      throw error;
     });
+    return tokenPromise;
+  };
 
-  const usedTokenPromise = auth(request);
-  const response = await fetchWith(await usedTokenPromise);
-  if (response.status() !== 401) {
+  const send: ApiClient["send"] = async (request, method, path, data) => {
+    const fetchWith = (token: string) =>
+      request.fetch(`${baseUrl}${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${token}` },
+        ignoreHTTPSErrors: true,
+        ...(data === undefined ? {} : { data }),
+      });
+
+    const usedTokenPromise = auth(request);
+    const response = await fetchWith(await usedTokenPromise);
+    if (response.status() !== 401) {
+      return response;
+    }
+    // The memoized token may have expired mid-suite; get a fresh one and retry once.
+    if (tokenPromise === usedTokenPromise) {
+      tokenPromise = undefined;
+    }
+    return fetchWith(await auth(request));
+  };
+
+  const sendOk: ApiClient["sendOk"] = async (request, method, path, data) => {
+    const response = await send(request, method, path, data);
+    if (!response.ok()) {
+      throw new Error(`${method} ${path} failed (${response.status()}): ${await response.text()}`);
+    }
     return response;
-  }
-  // The memoized token may have expired mid-suite; get a fresh one and retry once.
-  if (tokenPromise === usedTokenPromise) {
-    tokenPromise = undefined;
-  }
-  return fetchWith(await auth(request));
+  };
+
+  return { send, sendOk };
 }
 
-/** Same as `send`, but a non-2xx becomes an error carrying the status and response body. */
-export async function sendOk(
-  request: APIRequestContext,
-  method: Method,
-  path: string,
-  data?: unknown
-): Promise<APIResponse> {
-  const response = await send(request, method, path, data);
-  if (!response.ok()) {
-    throw new Error(`${method} ${path} failed (${response.status()}): ${await response.text()}`);
-  }
-  return response;
-}
+/** The Data Plane's client, which the API helpers call by default. */
+export const { send, sendOk } = createApiClient(serverUrl);
 
 /**
  * Writes a server configuration section through an import with the Data Plane's management API

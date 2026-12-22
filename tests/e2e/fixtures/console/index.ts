@@ -28,6 +28,7 @@ export { ConsoleSigninPage, TotpSigninPage } from "../../pages/authentication";
 export { UsersPage, type UserFormData } from "../../pages/user-management";
 export { RolesPage } from "../../pages/roles";
 export { AgentOnboardingPage, AgentDetailsPage } from "../../pages/agents";
+export { ProjectsPage, type ProjectFormData } from "../../pages/projects";
 
 // Re-export API helpers so hooks can construct them without reaching into utils/
 export { UsersApi, type ApiUser, type ApiSharingPolicy } from "../../utils/users-api";
@@ -40,3 +41,4 @@ export { FlowsApi, type ApiFlow } from "../../utils/flows-api";
 export { ConnectionsApi, type ApiConnection } from "../../utils/connections-api";
 export { AgentsApi, type ApiAgent } from "../../utils/agents-api";
 export { SessionsApi, type ApiSession } from "../../utils/sessions-api";
+export { ProjectsApi, type ApiProject } from "../../utils/projects-api";

@@ -31,9 +31,15 @@ const E2E_ADMIN_RESOURCE = "https://localhost:8090/mcp";
  * access token (RFC 8693). The exchange is not optional: the API gate accepts only RFC 9068 access
  * tokens, so the assertion itself is not a usable API credential.
  *
+ * `resource` is the resource server the token is for: the Data Plane's by default, or the Control
+ * Plane's (its URL) for a token the Control Plane accepts.
+ *
  * Reads SERVER_URL, ADMIN_USERNAME, and ADMIN_PASSWORD from environment variables.
  */
-export async function getAdminToken(request: APIRequestContext): Promise<string> {
+export async function getAdminToken(
+  request: APIRequestContext,
+  resource: string = E2E_ADMIN_RESOURCE
+): Promise<string> {
   const serverUrl = process.env.SERVER_URL || "https://localhost:8090";
   const adminUsername = process.env.ADMIN_USERNAME || "admin";
   const adminPassword = process.env.ADMIN_PASSWORD || "admin";
@@ -43,7 +49,7 @@ export async function getAdminToken(request: APIRequestContext): Promise<string>
   // calls do not pass through the OAuth layer, so the target resource server must be declared here.
   const assertion = await signInThroughNativeApp(request, adminUsername, adminPassword, {
     requested_permissions: "system",
-    resource_server_identifier: "https://localhost:8090/mcp",
+    resource_server_identifier: resource,
   });
 
   const tokenResponse = await request.post(`${serverUrl}/oauth2/token`, {
@@ -51,7 +57,7 @@ export async function getAdminToken(request: APIRequestContext): Promise<string>
       grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
       subject_token: assertion,
       subject_token_type: "urn:ietf:params:oauth:token-type:jwt",
-      resource: E2E_ADMIN_RESOURCE,
+      resource,
     },
     headers: {
       Authorization: `Basic ${Buffer.from(`${E2E_ADMIN_CLIENT_ID}:${E2E_ADMIN_CLIENT_SECRET}`).toString("base64")}`,
