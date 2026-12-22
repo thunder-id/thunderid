@@ -130,3 +130,28 @@ func buildSearchConsentsQuery(
 		Query: query,
 	}, args
 }
+
+var (
+	// queryDeleteConsentsByGroup is the query to delete the consent records given to a group, along with
+	// their authorization records.
+	queryDeleteConsentsByGroup = dbmodel.DBQuery{
+		ID:    "CNQ-CONSENT_MGT-08",
+		Query: `DELETE FROM "CONSENT" WHERE GROUP_ID = $1 AND DEPLOYMENT_ID = $2`,
+	}
+
+	// queryDeleteConsentsByUser is the query to delete the consent records only the given user authorized,
+	// along with their authorization records.
+	queryDeleteConsentsByUser = dbmodel.DBQuery{
+		ID: "CNQ-CONSENT_MGT-09",
+		Query: `DELETE FROM "CONSENT" WHERE ID IN (` +
+			`SELECT CONSENT_ID FROM "CONSENT_AUTHORIZATION" WHERE USER_ID = $1 AND DEPLOYMENT_ID = $2) ` +
+			`AND NOT EXISTS (SELECT 1 FROM "CONSENT_AUTHORIZATION" A WHERE A.CONSENT_ID = "CONSENT".ID ` +
+			`AND A.USER_ID <> $1 AND A.DEPLOYMENT_ID = $2) AND DEPLOYMENT_ID = $2`,
+	}
+
+	// queryDeleteConsentAuthorizationsByUser is the query to delete the authorization records of the given user.
+	queryDeleteConsentAuthorizationsByUser = dbmodel.DBQuery{
+		ID:    "CNQ-CONSENT_MGT-10",
+		Query: `DELETE FROM "CONSENT_AUTHORIZATION" WHERE USER_ID = $1 AND DEPLOYMENT_ID = $2`,
+	}
+)

@@ -1,7 +1,7 @@
 # Rich Authorization Requests (RFC 9396) Specification
 
 - **Status:** Draft
-- **Version:** 1.1
+- **Version:** 1.2
 - **Related documents:** [Discussion #5604: Rich Authorization Requests (RFC 9396)](https://github.com/thunder-id/thunderid/discussions/5604), Issues #5153, #5155, #5159, [RFC 9396](https://www.rfc-editor.org/rfc/rfc9396), [Threat model](threat-model.md), [SDK specification](../sdk-development/spec.md#authorization-details), [Discussion #5552: Shared outbound authentication module](https://github.com/thunder-id/thunderid/discussions/5552)
 
 ## Summary
@@ -175,7 +175,7 @@ Approvals that a later request may reuse are stored in the user's consent record
 - the application's purpose `authorization_details:<appID>`, with one element per approved detail, named by its `detailId`, holding the type identifier and version and the detail as granted;
 - only what the reuse check reads is kept: denials and approvals of types with `reuse: false` are never consulted again and are not recorded, and recording an approval drops the type's elements of other versions, or of an earlier type deleted and created again under the same value, which no longer count, and those on the same version that the new approval covers, which the reuse check never needs;
 - approvals are written in the same consent record write as attribute and permission consent, and a prompt that keeps nothing writes nothing;
-- a recorded approval resets the record's validity from the application's login consent validity period; approvals add up, so a later, narrower approval does not replace an earlier, wider one, and approvals last until the record expires, since withdrawal is not available yet;
+- a recorded approval resets the record's validity from the application's login consent validity period; approvals add up, so a later, narrower approval does not replace an earlier, wider one, and approvals last until the record expires or the user, application or agent they involve is deleted, since withdrawal is not available yet;
 - a detail is **covered**, and not prompted, when the user's active record holds an approved element of the same type, type identifier and type version that the new request stays within, in each field's allowed direction, with everything else equal; covered details are granted and nothing is written for them. When no prompt is needed, every requested detail is covered and granted. When the prompt is shown for other details or purposes, the covered details are granted only if the prompt is approved, and each is checked again when the decision is recorded: its type must still have the identifier and version the request started with (`RAR-5002` otherwise), and the user's current consent record must still cover it, so a detail whose approval expired or was replaced while the prompt was open is left out. `RecordConsent` returns the whole grant, the covered and the approved details, and the consent executor only orders it as requested;
 - `prompt=consent`, a CIBA request, and an application or agent whose `loginConsent.alwaysPrompt` is `true` force the prompt, and a type with `reuse: false` is never covered;
 - a denied or timed-out prompt grants nothing, covered details included, and records nothing for a timeout; the authorization then completes without details unless the consent node sets `failOnDeny`, which fails the flow instead, and a denial does not remove an earlier approval. A decision the user submits after the node's `timeout` has expired fails the flow. `prompt=none` cannot show the prompt, so a request that needs one, for details as for attributes and permissions, fails with `login_required`.
@@ -540,3 +540,4 @@ Three configuration keys are introduced: two under `oauth.authorization_details`
 |---|---|---|
 | 1.0 | 2026-11-10 | Initial specification. |
 | 1.1 | 2026-11-22 | A consent row carries its property's `description` and, on a field the user may change, the schema and policy limits a changed value must keep, so the consent screen checks them before the decision does. |
+| 1.2 | 2026-12-22 | Approvals also end when the user, application or agent they involve is deleted, as reported in #7564. |

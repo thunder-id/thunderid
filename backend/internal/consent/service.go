@@ -13,6 +13,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
 	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/utils"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -26,6 +27,9 @@ type ConsentServiceInterface interface {
 	UpdateConsent(ctx context.Context, consentID string, consent *ConsentRequest) (
 		*Consent, *tidcommon.ServiceError)
 	SearchConsents(ctx context.Context, filters ConsentFilter) ([]*Consent, *tidcommon.ServiceError)
+	GetResourceDependencies(
+		ctx context.Context, resourceType, id string) ([]resourcedependency.ResourceDependency, error)
+	CascadeDeleteDependencies(ctx context.Context, resourceType, id string) (int, error)
 }
 
 // InboundClientProvider supplies the inbound client attribute data from which consent purposes are
@@ -213,6 +217,39 @@ func (c *consentService) SearchConsents(
 	}
 
 	return filtered, nil
+}
+
+// GetResourceDependencies implements resourcedependency.Provider. Consents are cleaned up via cascade
+// rather than surfaced as blocking usages, so no dependencies are reported here.
+func (c *consentService) GetResourceDependencies(
+	_ context.Context, _, _ string) ([]resourcedependency.ResourceDependency, error) {
+	return []resourcedependency.ResourceDependency{}, nil
+}
+
+// CascadeDeleteDependencies implements resourcedependency.CascadeDeleter. It deletes the consents a deleted
+// user, application or agent gave or was given, so that they do not carry over to one later created with the
+// same ID. No other resource type takes part in a consent. The deletion of the resource is what is audited,
+// not each consent that goes with it.
+func (c *consentService) CascadeDeleteDependencies(
+	ctx context.Context, resourceType, id string) (int, error) {
+	switch resourceType {
+	case resourcedependency.ResourceTypeUser,
+		resourcedependency.ResourceTypeApplication,
+		resourcedependency.ResourceTypeAgent:
+	default:
+		return 0, nil
+	}
+
+	var deleted int64
+	err := c.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		var err error
+		deleted, err = c.consentStore.DeleteConsentsByEntity(txCtx, id)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return int(deleted), nil
 }
 
 // createConsent creates a consent record without publishing its audit event.
