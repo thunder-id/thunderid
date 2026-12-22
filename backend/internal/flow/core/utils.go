@@ -307,13 +307,18 @@ func IsOptionalInputPrompted(presentedOptionalInputs map[string]struct{}, identi
 
 // collectMissingInputs returns inputs from requiredInputs that are not satisfied by user inputs,
 // runtime data, forwarded data, or already-presented optional inputs.
+// Prompt nodes set requireNonEmpty to true so the empty user inputs without a default value are
+// marked as missing. Executor nodes set it to false to keep their own validation.
 func collectMissingInputs(ctx *providers.NodeContext, presentedOptionalInputs map[string]struct{},
-	requiredInputs []providers.Input, logger *log.Logger) []providers.Input {
+	requiredInputs []providers.Input, requireNonEmpty bool, logger *log.Logger) []providers.Input {
 	missing := make([]providers.Input, 0, len(requiredInputs))
 	extIdentity := GetExternalIdentity(ctx.RuntimeData)
 	for _, input := range requiredInputs {
-		if _, ok := ctx.UserInputs[input.Identifier]; ok {
-			continue
+
+		if value, ok := ctx.UserInputs[input.Identifier]; ok {
+			if !requireNonEmpty || value != "" || input.DefaultValue != "" {
+				continue
+			}
 		}
 		if _, ok := ctx.RuntimeData[input.Identifier]; ok {
 			logger.Debug(ctx.Context, "Input available in runtime data, skipping",
