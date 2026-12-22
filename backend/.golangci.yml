@@ -95,8 +95,19 @@ linters:
         text: G115
         linters:
           - gosec
-      - path: internal/oauth/oauth2/resourceindicators/resourceindicators\.go
+      # Each results[0] access is guarded by an earlier len(results) == 0 return.
+      - path: internal/(oauth/oauth2/resourceindicators/resourceindicators|design/(layout|theme)/mgt/store|inboundclient/store|role/store)\.go
         text: G602
+        linters:
+          - gosec
+      # Import content is a template by design; it executes against a plain variables map with no FuncMap.
+      - path: internal/system/importer/resolver\.go
+        text: G708
+        linters:
+          - gosec
+      # The logger wrapper itself: slog handlers escape message and field values.
+      - path: internal/system/log/log\.go
+        text: G706
         linters:
           - gosec
       - path: (cmd/server/servicemanager|internal/connection/email_smtp|internal/entity/store_constants)\.go
