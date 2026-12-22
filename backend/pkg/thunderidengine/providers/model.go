@@ -1131,6 +1131,13 @@ type AccountLinking struct {
 	Attributes []string `json:"attributes,omitempty" yaml:"attributes,omitempty"`
 }
 
+// UserIDMapping names the external attribute whose value, after Prefix, becomes the ID of a user the
+// identity provider's sign-in creates. ExternalAttribute may be a dot-notation path into a nested claim.
+type UserIDMapping struct {
+	ExternalAttribute string `json:"externalAttribute" yaml:"externalAttribute"`
+	Prefix            string `json:"prefix,omitempty"  yaml:"prefix,omitempty"`
+}
+
 // AttributeConfiguration holds the user-type resolution and per-user-type attribute mappings for an
 // identity provider.
 type AttributeConfiguration struct {
@@ -1139,6 +1146,8 @@ type AttributeConfiguration struct {
 	AccountLinking            *AccountLinking            `json:"accountLinking,omitempty"           yaml:"accountLinking,omitempty"`                //nolint:lll
 	AuthorizationMapping      *AuthorizationMapping      `json:"authorizationMapping,omitempty"      yaml:"authorizationMapping,omitempty"`         //nolint:lll
 	Sync                      *SyncConfiguration         `json:"sync,omitempty"                      yaml:"sync,omitempty"`                         //nolint:lll
+	// UserID is unset when the users the identity provider creates get a generated ID.
+	UserID *UserIDMapping `json:"userId,omitempty" yaml:"userId,omitempty"`
 }
 
 // SyncMode controls how a federated sign-in keeps the local account in line with the provider.

@@ -12,6 +12,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 	_ "modernc.org/sqlite"
@@ -186,6 +187,14 @@ func (s *DBStoreTestSuite) TestCreateEntity_ExecuteError() {
 	e := providers.Entity{ID: "e1", Attributes: json.RawMessage(`{}`)}
 	err := s.store.CreateEntity(s.ctx, e, nil, nil)
 	s.Error(err)
+}
+
+func (s *DBStoreTestSuite) TestCreateEntity_IDInUse() {
+	s.expectClient()
+	s.onExecAny(0, &pq.Error{Code: "23505", Constraint: "ENTITY_pkey"})
+	e := providers.Entity{ID: "e1", Attributes: json.RawMessage(`{}`)}
+	err := s.store.CreateEntity(s.ctx, e, nil, nil)
+	s.ErrorIs(err, ErrEntityIDConflict)
 }
 
 func (s *DBStoreTestSuite) TestCreateEntity_Success_NoIdentifiers() {

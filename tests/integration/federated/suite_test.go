@@ -916,10 +916,17 @@ func (s *FederatedMappingSuite) registerExpectingPrompt(
 	config *testutils.AttributeConfiguration, user *testutils.OIDCUserInfo) *common.FlowStep {
 	s.T().Helper()
 	s.applyConfig(config)
+	return s.registerAt(s.appID, user)
+}
+
+// registerAt drives an application's registration flow for user, under the configuration already applied
+// to the connection, and returns the step the federated callback leads to.
+func (s *FederatedMappingSuite) registerAt(appID string, user *testutils.OIDCUserInfo) *common.FlowStep {
+	s.T().Helper()
 	s.mockOIDC.AddUser(user)
 	s.activeSub = user.Sub
 
-	flowStep, err := common.InitiateRegistrationFlow(s.appID, false, nil, "")
+	flowStep, err := common.InitiateRegistrationFlow(appID, false, nil, "")
 	s.Require().NoError(err, "failed to initiate the registration flow")
 
 	code, state, err := testutils.SimulateFederatedOAuthFlow(flowStep.Data.RedirectURL)

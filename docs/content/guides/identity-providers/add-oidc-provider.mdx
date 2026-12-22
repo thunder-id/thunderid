@@ -156,6 +156,28 @@ Behavior:
 - If nothing resolves a user, the user is treated as new (subject to the flow's provisioning configuration).
 - Once a flow resolves or provisions the user, it records the link. Later sign-ins through this connection resolve on that link and never consult the attributes again.
 
+### User ID
+
+A user that a sign-in creates gets a generated ID. To use the provider's identifier instead, turn on **Use an external attribute as the user ID** under **User ID**.
+
+| Field | Description |
+|-------|-------------|
+| **External attribute** | The external attribute that holds the ID (for example, `sub`). Supports dot notation. The value must be a string or a whole number. |
+| **Prefix (optional)** | Text placed before the attribute's value (for example, `partner-`). Use a different prefix for each connection when two providers can send the same value. |
+
+Choose an attribute that is unique to each user, never changes, and is never given to another person. `sub` meets these conditions for an OIDC provider. Some providers send a different `sub` to each application. For example, Microsoft Entra ID does, and its `oid` attribute is the same in all applications of a tenant.
+
+Behavior:
+
+- The setting applies only when a sign-in creates the user. Existing users keep their ID, including a user found through [Account Linking](#account-linking).
+- The ID, including the prefix, can have up to 36 characters: letters, digits, and `-`, `_`, `.`, `:`, `@`, `|`. A UUID already has 36 characters, so it leaves no room for a prefix. The IDs `me`, `tree`, `.`, `..`, and `management-api-key` are not allowed.
+- If the provider does not send the attribute, or its value does not give a valid ID, the sign-in fails and no user is created. <ProductName /> does not fall back to a generated ID.
+- If a user, agent, or application already has the ID, the sign-in fails. <ProductName /> does not link the identity to that user. To let people sign in to accounts that already exist, use [Account Linking](#account-linking).
+- One person cannot have an account in each of two organization units through the same connection, because both accounts would get the same ID. This affects flows whose **Provisioning** step allows cross-OU provisioning.
+- When a provider sends `id` but no `sub`, <ProductName /> keeps the value as `sub`, so use `sub` here. GitHub is one example, and saving rejects `id` for a GitHub connection.
+- Saving rejects an attribute that describes the token, such as `iss` or `aud`. It also rejects an attribute that another attribute is mapped to under **Attribute mappings**. For example, with `mail` mapped to `oid`, `oid` cannot set the user ID. `sub` always holds the subject the provider sent, so a mapping does not affect it.
+- Token exchange and identity assertions (ID-JAG) create no user, so the setting does not affect them. Their access tokens carry the external subject as `sub`, which can now equal a user's ID. When another trusted issuer can send the same values, use a prefix here, and have your resource servers check the `idp` claim, which only tokens for an external subject have.
+
 ### Sync
 
 Choose how each sign-in through this connection keeps the account in line with the provider under **Sync**.

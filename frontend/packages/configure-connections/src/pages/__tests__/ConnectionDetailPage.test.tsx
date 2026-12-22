@@ -478,6 +478,32 @@ const viewOnly = {
   isLoading: false,
 };
 
+vi.mock('../../components/UserIdSection', () => ({
+  default: function StubUserIdSection({
+    userId,
+    errors,
+    onChange,
+  }: {
+    userId?: {externalAttribute: string; prefix?: string};
+    errors?: {externalAttribute?: string};
+    onChange: (userId: {externalAttribute: string; prefix?: string} | undefined) => void;
+  }) {
+    return (
+      <section aria-label="User ID">
+        <output>{errors?.externalAttribute ?? 'no error'}</output>
+        <input
+          aria-label="User ID attribute"
+          value={userId?.externalAttribute ?? ''}
+          onChange={(e) => onChange({...userId, externalAttribute: e.target.value})}
+        />
+        <button type="button" onClick={() => onChange(undefined)}>
+          Clear user ID
+        </button>
+      </section>
+    );
+  },
+}));
+
 vi.mock('../../components/SyncSection', () => ({
   default: function StubSyncSection({sync, onChange}: {sync?: object; onChange: (s: object) => void}) {
     return (
@@ -848,6 +874,75 @@ describe('ConnectionDetailPage', () => {
 
     const payload = updateMock.mock.calls[0][0] as {attributeConfiguration?: {sync?: unknown}};
     expect(JSON.parse(JSON.stringify(payload.attributeConfiguration))).not.toHaveProperty('sync');
+  });
+
+  describe('user ID mapping', () => {
+    const savedUserId = (): unknown =>
+      (JSON.parse(JSON.stringify(updateMock.mock.calls[0][0])) as {attributeConfiguration?: {userId?: unknown}})
+        .attributeConfiguration?.userId;
+    const withUserId = (userId: object | undefined): void => {
+      mockConn.data = {...CONNECTION, attributeConfiguration: {...CONNECTION.attributeConfiguration, userId}};
+    };
+    const attributeInput = (): HTMLElement => screen.getByRole('textbox', {name: 'User ID attribute'});
+
+    it('saves the edited mapping without surrounding spaces', () => {
+      render(<ConnectionDetailPage />);
+      fireEvent.click(screen.getByTestId('connection-tab-attributes'));
+      fireEvent.change(attributeInput(), {target: {value: ' oid '}});
+      fireEvent.click(screen.getByTestId('save-bar'));
+
+      expect(savedUserId()).toEqual({externalAttribute: 'oid'});
+    });
+
+    it('keeps the stored mapping when another section is saved', () => {
+      withUserId({externalAttribute: 'oid', prefix: 'acme-'});
+      render(<ConnectionDetailPage />);
+      fireEvent.click(screen.getByTestId('connection-tab-attributes'));
+      expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('clear-linking'));
+      fireEvent.click(screen.getByTestId('save-bar'));
+
+      expect(savedUserId()).toEqual({externalAttribute: 'oid', prefix: 'acme-'});
+    });
+
+    it('drops a cleared mapping from the save payload instead of reverting to the stored one', () => {
+      withUserId({externalAttribute: 'oid'});
+      render(<ConnectionDetailPage />);
+      fireEvent.click(screen.getByTestId('connection-tab-attributes'));
+      fireEvent.click(screen.getByRole('button', {name: 'Clear user ID'}));
+      fireEvent.click(screen.getByTestId('save-bar'));
+
+      expect(savedUserId()).toBeUndefined();
+    });
+
+    it('is clean again after the mapping is edited back to its stored value', () => {
+      withUserId({externalAttribute: 'oid'});
+      render(<ConnectionDetailPage />);
+      fireEvent.click(screen.getByTestId('connection-tab-attributes'));
+      fireEvent.change(attributeInput(), {target: {value: 'sub'}});
+      expect(screen.getByTestId('save-bar')).toBeInTheDocument();
+      fireEvent.change(attributeInput(), {target: {value: 'oid'}});
+      expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument();
+    });
+
+    it('blocks the save while the mapping has no attribute', () => {
+      withUserId({externalAttribute: 'oid'});
+      render(<ConnectionDetailPage />);
+      fireEvent.click(screen.getByTestId('connection-tab-attributes'));
+      fireEvent.change(attributeInput(), {target: {value: ' '}});
+      fireEvent.click(screen.getByTestId('save-bar'));
+
+      expect(within(screen.getByRole('region', {name: 'User ID'})).getByText('required')).toBeInTheDocument();
+      expect(updateMock).not.toHaveBeenCalled();
+    });
+
+    it('checks the attribute against the attribute mappings', () => {
+      withUserId({externalAttribute: 'mail'});
+      render(<ConnectionDetailPage />);
+      fireEvent.click(screen.getByTestId('connection-tab-attributes'));
+
+      expect(screen.getByText('overwritten')).toBeInTheDocument();
+    });
   });
 
   it('clearing only the rule-based half keeps the stored direct mappings nested alongside it', () => {

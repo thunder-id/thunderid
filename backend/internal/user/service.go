@@ -2046,6 +2046,8 @@ func mapEntityError(err error) *tidcommon.ServiceError {
 		return &ErrorSchemaValidationFailed
 	case errors.Is(err, entity.ErrAttributeConflict):
 		return &ErrorAttributeConflict
+	case errors.Is(err, entity.ErrEntityIDConflict):
+		return &ErrorUserIDConflict
 	case errors.Is(err, entity.ErrInvalidCredential):
 		return &ErrorInvalidCredential
 	default:

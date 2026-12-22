@@ -2612,6 +2612,12 @@ func (suite *AgentServiceTestSuite) TestMapEntityError_SchemaValidation() {
 	assert.Equal(suite.T(), ErrorSchemaValidationFailed.Code, svcErr.Code)
 }
 
+func (suite *AgentServiceTestSuite) TestMapEntityError_IDConflict() {
+	svcErr := mapEntityError(entity.ErrEntityIDConflict)
+	suite.Require().NotNil(svcErr)
+	assert.Equal(suite.T(), errAgentIDConflict.Code, svcErr.Code)
+}
+
 func (suite *AgentServiceTestSuite) TestMapEntityError_Unknown() {
 	svcErr := mapEntityError(entity.ErrAmbiguousEntity)
 	assert.Nil(suite.T(), svcErr)

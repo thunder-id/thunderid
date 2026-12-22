@@ -195,7 +195,7 @@ func TestAuthenticateGrantsTheRootSystemPermission(t *testing.T) {
 
 	require.NoError(t, err)
 	require.NotNil(t, securityCtx)
-	assert.Equal(t, managementAPIKeySubject, securityCtx.subject)
+	assert.Equal(t, ManagementAPIKeySubject, securityCtx.subject)
 	assert.True(t, HasSufficientPermission(securityCtx.permissions, GetSystemRootPermission()))
 	// The credential is not carried into the context.
 	assert.Empty(t, securityCtx.token)
@@ -271,7 +271,7 @@ func TestPipelineAdmitsTheKeyOnTheTrustedPaths(t *testing.T) {
 
 		require.NoError(t, err, "%s %s should be admitted", request.method, request.path)
 		require.NotNil(t, ctx)
-		assert.Equal(t, managementAPIKeySubject, GetSubject(ctx))
+		assert.Equal(t, ManagementAPIKeySubject, GetSubject(ctx))
 	}
 }
 
@@ -315,9 +315,9 @@ func TestIsManagementAPIKeyRecognizesTheKey(t *testing.T) {
 
 // A bearer token whose sub claim happens to equal the key's subject is still a token, not the key.
 func TestIsManagementAPIKeyRefusesATokenWithTheSameSubject(t *testing.T) {
-	claims := map[string]interface{}{"sub": managementAPIKeySubject}
+	claims := map[string]interface{}{"sub": ManagementAPIKeySubject}
 	ctx := withSecurityContext(context.Background(),
-		newSecurityContext(managementAPIKeySubject, "", "header.payload.signature", nil, claims))
+		newSecurityContext(ManagementAPIKeySubject, "", "header.payload.signature", nil, claims))
 
 	assert.False(t, IsManagementAPIKey(ctx))
 	assert.False(t, IsManagementAPIKey(context.Background()))

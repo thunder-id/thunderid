@@ -5,6 +5,7 @@ package idp
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
@@ -1392,6 +1393,89 @@ func (s *IDPUtilsTestSuite) TestIDJagEnabledFromProperties_InvalidValue() {
 }
 
 // ----- AuthorizationRuleMapping resolution -----
+
+func (s *IDPUtilsTestSuite) TestResolveUserID() {
+	claims := map[string]interface{}{
+		"sub":      "claimed",
+		"oid":      "a1b2",
+		"empty":    "",
+		"number":   float64(4200),
+		"fraction": 1.5,
+		"rounded":  float64(1 << 53),
+		"flag":     true,
+		"list":     []interface{}{"a"},
+		"spaced":   "first last",
+		"path":     "a/b",
+		"unicode":  "é",
+		"every":    "aZ09-_.:@|",
+		"employee": map[string]interface{}{"id": "e-7"},
+		"a.b":      "dotted",
+		"self":     "me",
+		"tree":     "tree",
+		"dot":      ".",
+		"dots":     "..",
+		"key":      "management-api-key",
+		"long":     strings.Repeat("a", 36),
+	}
+	for name, tc := range map[string]struct {
+		attribute, prefix, want string
+	}{
+		"subject is the verified one":  {attribute: "sub", want: "sub-1"},
+		"surrounding spaces":           {attribute: " sub ", want: "sub-1"},
+		"prefix":                       {attribute: "oid", prefix: "acme-", want: "acme-a1b2"},
+		"whole number":                 {attribute: "number", want: "4200"},
+		"nested":                       {attribute: "employee.id", want: "e-7"},
+		"literal dotted name":          {attribute: "a.b", want: "dotted"},
+		"every allowed character":      {attribute: "every", want: "aZ09-_.:@|"},
+		"longest":                      {attribute: "long", want: strings.Repeat("a", 36)},
+		"reserved value with a prefix": {attribute: "self", prefix: "x-", want: "x-me"},
+		"missing":                      {attribute: "absent"},
+		"missing with a prefix":        {attribute: "absent", prefix: "acme-"},
+		"empty":                        {attribute: "empty"},
+		"empty with a prefix":          {attribute: "empty", prefix: "acme-"},
+		"fraction":                     {attribute: "fraction"},
+		"number too large to be exact": {attribute: "rounded"},
+		"boolean":                      {attribute: "flag"},
+		"list":                         {attribute: "list"},
+		"object":                       {attribute: "employee"},
+		"space":                        {attribute: "spaced"},
+		"slash":                        {attribute: "path"},
+		"non-ASCII letter":             {attribute: "unicode"},
+		"too long with the prefix":     {attribute: "long", prefix: "x"},
+		"me":                           {attribute: "self"},
+		"tree":                         {attribute: "tree"},
+		"dot":                          {attribute: "dot"},
+		"two dots":                     {attribute: "dots"},
+		"management API key subject":   {attribute: "key"},
+	} {
+		s.Run(name, func() {
+			got, ok := ResolveUserID(
+				&providers.UserIDMapping{ExternalAttribute: tc.attribute, Prefix: tc.prefix}, "sub-1", claims)
+
+			s.Equal(tc.want, got)
+			s.Equal(tc.want != "", ok)
+		})
+	}
+}
+
+// The declarative loader reports a refused mapping as an error, with the reason the API gives.
+func (s *IDPUtilsTestSuite) TestValidateUserIDMapping() {
+	connection := func(idpType providers.IDPType, attribute string) *providers.IDPDTO {
+		return &providers.IDPDTO{Type: idpType, AttributeConfiguration: &providers.AttributeConfiguration{
+			UserID: &providers.UserIDMapping{ExternalAttribute: attribute}}}
+	}
+
+	s.NoError(ValidateUserIDMapping(&providers.IDPDTO{}))
+	s.NoError(ValidateUserIDMapping(connection(providers.IDPTypeGitHub, "sub")))
+	s.NoError(ValidateUserIDMapping(connection(providers.IDPTypeOAuth, "id")))
+	s.ErrorContains(ValidateUserIDMapping(connection(providers.IDPTypeOAuth, "iss")), "describes the token")
+	s.ErrorContains(ValidateUserIDMapping(connection(providers.IDPTypeGitHub, "id")), "use 'sub'")
+}
+
+func (s *IDPUtilsTestSuite) TestResolveUserID_WithoutASubject() {
+	_, ok := ResolveUserID(&providers.UserIDMapping{ExternalAttribute: "sub"}, "", nil)
+	s.False(ok)
+}
 
 type AuthorizationRuleMappingResolveTestSuite struct {
 	suite.Suite

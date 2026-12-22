@@ -1231,6 +1231,8 @@ In Registration flows, every route from the start to Provisioning must pass User
 
 Without `allowCrossOUProvisioning`, every linked user counts. With it, only linked users in the target OU count, so registering into an OU where nobody holds the link creates a second user with the same link.
 
+The new user gets a generated ID, unless the connection takes the ID from an external attribute. In that case, provisioning fails when the provider sends no valid ID or the ID is already in use. See [User ID](../../identity-providers/add-oidc-provider#user-id).
+
 **Groups and roles from authorization mapping:** When the identity being provisioned federated in through a connection with [Authorization Mapping](../../identity-providers/add-oidc-provider#authorization-mapping) configured, the groups and roles that mapping resolves are assigned when the account is created, alongside anything named in `assignGroup`/`assignRole`. They're not assigned when the connection's groups and roles sync is session only. Mapped groups also aren't assigned when groups use the `declarative` [store mode](../../../deployment/configuration#store-modes), and mapped roles aren't when roles do. Mapped groups and roles are assigned only to a provisioned user, not to an agent. Mapped groups and roles that no longer exist are skipped, as are groups in an organization unit the user doesn't belong to and roles not shared with the user's organization unit. The connection's [Sync](../../identity-providers/add-oidc-provider#sync) settings decide whether they're updated on later sign-ins.
 
 **Executor properties:**

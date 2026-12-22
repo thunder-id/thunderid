@@ -779,6 +779,9 @@ func validateConnectionDTOWrapper(dto interface{}, idpService idp.IDPServiceInte
 			// administrator's scope on the REST path.
 			idpService.ApplySchemaAwareDefaults(security.WithRuntimeContext(context.Background()), d)
 		}
+		if err := idp.ValidateUserIDMapping(d); err != nil {
+			return fmt.Errorf("connection resource %q is invalid: %w", d.ID, err)
+		}
 		return requireOwner(d.ID, d.OUID)
 	case *ncommon.NotificationSenderDTO:
 		if d.Name == "" {

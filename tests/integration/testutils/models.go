@@ -210,6 +210,13 @@ type AttributeConfiguration struct {
 	AccountLinking            *AccountLinking            `json:"accountLinking,omitempty"`
 	AuthorizationMapping      *AuthorizationMapping      `json:"authorizationMapping,omitempty"`
 	Sync                      *SyncConfiguration         `json:"sync,omitempty"`
+	UserID                    *UserIDMapping             `json:"userId,omitempty"`
+}
+
+// UserIDMapping names the external attribute a user created by a sign-in gets their ID from.
+type UserIDMapping struct {
+	ExternalAttribute string `json:"externalAttribute"`
+	Prefix            string `json:"prefix,omitempty"`
 }
 
 // SyncConfiguration holds a connection's attribute and groups and roles sync modes.

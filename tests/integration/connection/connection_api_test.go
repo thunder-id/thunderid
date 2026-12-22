@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -456,6 +457,34 @@ func (s *ConnectionAPITestSuite) TestGitHubCreateAndGet() {
 
 	s.Equal("github", created.Type)
 	s.Equal(maskedSecretValue, created.ClientSecret)
+}
+
+// A GitHub sign-in keeps the profile's id as sub, so a user ID can be taken from sub but not from id.
+func (s *ConnectionAPITestSuite) TestGitHubRejectsUserIDFromID() {
+	request := func(attribute string) githubConnectionRequest {
+		return githubConnectionRequest{
+			Name: "Test GitHub User ID", ClientID: "gh-client", ClientSecret: "gh-secret",
+			RedirectURI: "https://localhost:3000/github/callback",
+			AttributeConfiguration: &testutils.AttributeConfiguration{
+				UserID: &testutils.UserIDMapping{ExternalAttribute: attribute},
+			},
+		}
+	}
+	requireRefused := func(res httpResult, err error) {
+		s.Require().NoError(err)
+		s.Equal(http.StatusBadRequest, res.status, string(res.body))
+		s.Equal("error.idpservice.attribute_configuration_user_id_attribute_github_id_description",
+			res.errorMessageKey())
+	}
+
+	requireRefused(doRequest(http.MethodPost, "/connections/github", ownedBy(s.T(), s.ouID, request("id"))))
+
+	created := s.createConnection("github", request("sub"))
+	defer s.deleteConnection("github", created.ID)
+	s.Require().NotNil(created.AttributeConfiguration)
+	s.Equal(&testutils.UserIDMapping{ExternalAttribute: "sub"}, created.AttributeConfiguration.UserID)
+
+	requireRefused(doRequest(http.MethodPut, "/connections/github/"+created.ID, request("id")))
 }
 
 func (s *ConnectionAPITestSuite) TestOIDCCreateAndGet() {
@@ -1207,6 +1236,7 @@ func (s *ConnectionAPITestSuite) validAttributeConfig() *testutils.AttributeConf
 		}},
 		AccountLinking: &testutils.AccountLinking{Attributes: []string{"email"}},
 		Sync:           &testutils.SyncConfiguration{Attributes: "no_sync", GroupsAndRoles: "session_only"},
+		UserID:         &testutils.UserIDMapping{ExternalAttribute: "sub", Prefix: "partner-"},
 	}
 }
 
@@ -1243,7 +1273,42 @@ func (s *ConnectionAPITestSuite) invalidAttributeConfigs() []invalidAttributeCon
 		return []testutils.UserTypeAttributeMapping{{UserType: s.userTypeName, Attributes: attrs}}
 	}
 
+	userID := func(attribute, prefix string) *testutils.AttributeConfiguration {
+		return &testutils.AttributeConfiguration{
+			UserTypeResolution: &testutils.UserTypeResolution{Default: s.userTypeName},
+			UserTypeAttributeMappings: mapping(
+				testutils.AttributeMapping{ExternalAttribute: "given_name", LocalAttribute: "firstName"},
+			),
+			UserID: &testutils.UserIDMapping{ExternalAttribute: attribute, Prefix: prefix},
+		}
+	}
+
 	return []invalidAttributeConfig{
+		{
+			name:         "user_id_without_attribute",
+			wantErrorKey: "error.idpservice.attribute_configuration_user_id_attribute_required_description",
+			config:       userID(" ", ""),
+		},
+		{
+			name:         "user_id_from_token_metadata",
+			wantErrorKey: "error.idpservice.attribute_configuration_user_id_attribute_metadata_description",
+			config:       userID("iss", ""),
+		},
+		{
+			name:         "user_id_from_overwritten_attribute",
+			wantErrorKey: "error.idpservice.attribute_configuration_user_id_attribute_overwritten_description",
+			config:       userID("firstName", ""),
+		},
+		{
+			name:         "user_id_prefix_with_invalid_character",
+			wantErrorKey: "error.idpservice.attribute_configuration_user_id_prefix_invalid_description",
+			config:       userID("sub", "partner/"),
+		},
+		{
+			name:         "user_id_prefix_without_room_for_a_value",
+			wantErrorKey: "error.idpservice.attribute_configuration_user_id_prefix_invalid_description",
+			config:       userID("sub", strings.Repeat("p", 36)),
+		},
 		{
 			name: "A3_duplicate_local_target",
 			config: &testutils.AttributeConfiguration{

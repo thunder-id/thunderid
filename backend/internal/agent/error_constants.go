@@ -924,6 +924,19 @@ var (
 			DefaultValue: "The assigned flow must be a valid CIBA flow that calls this agent's Authentication flow",
 		},
 	}
+	// errAgentIDConflict is returned when an agent is created with an ID that is already in use.
+	errAgentIDConflict = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "AGT-1073",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.agentservice.agent_id_conflict",
+			DefaultValue: "Agent ID already in use",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.agentservice.agent_id_conflict_description",
+			DefaultValue: "Another user, agent or application already has this ID",
+		},
+	}
 )
 
 // errInvalidDeclarativeLifespan is returned when a declarative agent's validUntil is not an RFC 3339

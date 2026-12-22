@@ -974,6 +974,19 @@ var (
 				"Authentication flow",
 		},
 	}
+	// errApplicationIDConflict is returned when an application is created with an ID that is already in use.
+	errApplicationIDConflict = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "APP-1074",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.applicationservice.application_id_conflict",
+			DefaultValue: "Application ID already in use",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.applicationservice.application_id_conflict_description",
+			DefaultValue: "Another user, agent or application already has this ID",
+		},
+	}
 )
 
 // errNilEventBus is returned when the service is initialized without the event bus it audits on.

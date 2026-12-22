@@ -2133,7 +2133,7 @@ func (s *entityService) checkIDNotDeclarative(ctx context.Context, entityID stri
 		return err
 	}
 	if declarative {
-		return fmt.Errorf("%w: id is held by a declarative entity", ErrAttributeConflict)
+		return fmt.Errorf("%w: id is held by a declarative entity", ErrEntityIDConflict)
 	}
 	return nil
 }

@@ -962,6 +962,30 @@ func (s *UtilsTestSuite) TestSetExternalIdentity_DropsTokenMetadata() {
 	s.Equal("holder", core.GetExternalIdentity(execResp.RuntimeData).Claims["sub"])
 }
 
+// The connection's user ID setting is recorded with the identity, for the step that creates the user.
+func (s *UtilsTestSuite) TestSetExternalIdentity_RecordsTheUserIDSetting() {
+	setting := &providers.UserIDMapping{ExternalAttribute: "oid", Prefix: "acme-"}
+	for name, tc := range map[string]struct {
+		connection *providers.IDPDTO
+		want       *providers.UserIDMapping
+	}{
+		"set": {&providers.IDPDTO{ID: "idp-1",
+			AttributeConfiguration: &providers.AttributeConfiguration{UserID: setting}}, setting},
+		"unset": {&providers.IDPDTO{ID: "idp-1",
+			AttributeConfiguration: &providers.AttributeConfiguration{}}, nil},
+		"no attribute configuration": {&providers.IDPDTO{ID: "idp-1"}, nil},
+		"credential issuer":          {nil, nil},
+	} {
+		s.Run(name, func() {
+			execResp := &providers.ExecutorResponse{}
+
+			s.NoError(setExternalIdentity(execResp, tc.connection, "sub-123", map[string]interface{}{"oid": "a1"}))
+
+			s.Equal(tc.want, core.GetExternalIdentity(execResp.RuntimeData).UserID)
+		})
+	}
+}
+
 // A connection's attributes sync mode is recorded with the identity, its default when unset. A credential
 // issuer has none.
 func (s *UtilsTestSuite) TestSetExternalIdentity_RecordsTheAttributesSyncMode() {

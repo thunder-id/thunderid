@@ -144,7 +144,7 @@ func (s *ServiceTestSuite) TestCreateEntity_RefusesADeclarativeID() {
 
 	_, err := svc.CreateEntity(s.ctx, e, nil, nil)
 
-	s.ErrorIs(err, ErrAttributeConflict)
+	s.ErrorIs(err, ErrEntityIDConflict)
 	s.store.AssertNotCalled(s.T(), "CreateEntity", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	runtime.AssertNotCalled(s.T(), "ResetRuntimeData", mock.Anything, mock.Anything, mock.Anything)
 }

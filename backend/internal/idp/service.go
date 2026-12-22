@@ -736,7 +736,8 @@ func (is *idpService) ensureNoBlockingDependencies(ctx context.Context, idpID st
 
 // validateAttributeConfiguration validates the IDP's attribute configuration: a default user type
 // when user-type mappings are configured, mappings whose local claims are non-credential schema
-// attributes, and account linking per validateAccountLinking. No-op when no profile is configured.
+// attributes, the user ID mapping per validateUserIDMapping, and account linking per
+// validateAccountLinking. No-op when no profile is configured.
 func (is *idpService) validateAttributeConfiguration(
 	ctx context.Context,
 	idp *providers.IDPDTO,
@@ -819,6 +820,9 @@ func (is *idpService) validateAttributeConfiguration(
 				})
 			}
 		}
+	}
+	if svcErr := validateUserIDMapping(idp); svcErr != nil {
+		return svcErr
 	}
 	return validateAccountLinking(profile)
 }

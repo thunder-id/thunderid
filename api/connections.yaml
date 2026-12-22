@@ -4142,6 +4142,36 @@ components:
           $ref: '#/components/schemas/AuthorizationMapping'
         sync:
           $ref: '#/components/schemas/SyncConfiguration'
+        userId:
+          $ref: '#/components/schemas/UserIDMapping'
+
+    UserIDMapping:
+      type: object
+      required:
+        - externalAttribute
+      description: >
+        Takes the ID of a user that a sign-in through the connection creates from an external attribute.
+        The ID is the prefix followed by the attribute's value. It has 1 to 36 characters, which can be
+        letters, digits and `-`, `_`, `.`, `:`, `@` and `|`. The IDs `me`, `tree`, `.`, `..` and
+        `management-api-key` are not allowed. If the attribute is missing or gives no valid ID, or the ID
+        is already in use, no user is created and the sign-in fails. Existing users keep their ID. Without
+        this setting, the server generates the ID.
+      properties:
+        externalAttribute:
+          type: string
+          description: >
+            External attribute holding a string or a whole number. May be a dot-notation path into a nested
+            claim. `sub` always reads the subject the provider asserted. Attributes that describe the token
+            (aud, exp, iat, nbf, iss, jti, at_hash, c_hash, azp and nonce) are rejected, and so is an
+            attribute that an attribute mapping writes another attribute's value to, except `sub`. A GitHub
+            connection also rejects `id`, which it keeps as `sub`.
+          example: "sub"
+        prefix:
+          type: string
+          description: Text placed before the attribute's value.
+          maxLength: 35
+          pattern: '^[A-Za-z0-9\-_.:@|]*$'
+          example: "partner-"
 
     SyncConfiguration:
       type: object

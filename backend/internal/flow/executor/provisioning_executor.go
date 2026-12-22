@@ -22,6 +22,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
 	"github.com/thunder-id/thunderid/internal/group"
+	"github.com/thunder-id/thunderid/internal/idp"
 	"github.com/thunder-id/thunderid/internal/role"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/security"
@@ -209,6 +210,23 @@ func (p *provisioningExecutor) Execute(ctx *providers.NodeContext) (*providers.E
 		}
 	}
 
+	// Checked before this step asks for any input, since nothing the user enters can change the ID.
+	if category == entitytype.TypeCategoryUser {
+		if _, svcErr := federatedUserID(ctx); svcErr != nil {
+			creates, err := p.createsUser(ctx, execResp, logger)
+			if err != nil {
+				return nil, err
+			}
+			if creates {
+				logger.Debug(ctx.Context, "The identity provider sent no usable value for the ID of the new user",
+					log.String(log.LoggerKeyIDPID, federatedIdentityFrom(ctx).IdpID))
+				execResp.Status = providers.ExecFailure
+				execResp.Error = svcErr
+				return execResp, nil
+			}
+		}
+	}
+
 	attributes, proceed, err := p.prepareProvisioning(ctx, category, execResp, logger)
 	if err != nil {
 		return nil, err
@@ -228,6 +246,18 @@ func (p *provisioningExecutor) Execute(ctx *providers.NodeContext) (*providers.E
 	}
 
 	return p.completeProvisioning(ctx, category, entityID, execResp, logger), nil
+}
+
+// createsUser reports whether provisioning the federated identity creates a user. An existing user stands in
+// for the new one, unless cross-OU provisioning adds an account in another organization unit.
+func (p *provisioningExecutor) createsUser(ctx *providers.NodeContext, execResp *providers.ExecutorResponse,
+	logger *log.Logger) (bool, error) {
+	existingID := p.GetUserIDFromContext(ctx, execResp, p.authnProvider)
+	if existingID == "" {
+		return true, nil
+	}
+	// Only the decision is needed here, so the outcome it records is dropped.
+	return p.handleExistingEntity(ctx, entitytype.TypeCategoryUser, existingID, &providers.ExecutorResponse{}, logger)
 }
 
 // isSelfRegistering reports whether the flow registers the person running it: self-registration, or
@@ -998,6 +1028,11 @@ func (p *provisioningExecutor) createUserInStore(nodeCtx *providers.NodeContext,
 		Type:       targetRef.entityType,
 		Attributes: attributesJSON,
 	}
+	userID, svcErr := federatedUserID(nodeCtx)
+	if svcErr != nil {
+		return nil, svcErr
+	}
+	user.ID = userID
 	// The user service records a federated sign-in's link in the same write that creates the user.
 	if federated := federatedIdentityFrom(nodeCtx); federated != nil {
 		user.LinkedAccount = &providers.LinkedAccount{IdpID: federated.IdpID, Sub: federated.Sub}
@@ -1012,6 +1047,20 @@ func (p *provisioningExecutor) createUserInStore(nodeCtx *providers.NodeContext,
 	}
 
 	return createdUser, nil
+}
+
+// federatedUserID returns the ID the connection's user ID mapping gives a user created for the federated
+// identity, and an empty ID when the mapping is unset, so the user service generates one.
+func federatedUserID(ctx *providers.NodeContext) (string, *tidcommon.ServiceError) {
+	federated := federatedIdentityFrom(ctx)
+	if federated == nil || federated.UserID == nil {
+		return "", nil
+	}
+	userID, ok := idp.ResolveUserID(federated.UserID, federated.Sub, federated.Claims)
+	if !ok {
+		return "", &ErrProvisioningUserIDUnusable
+	}
+	return userID, nil
 }
 
 // createAgentInStore provisions an agent through the agent management provider. Description, logo
@@ -1246,8 +1295,8 @@ func addAgentDataToResponse(execResp *providers.ExecutorResponse, agent *provide
 
 // handleCreateEntityError surfaces a create failure to the flow. Errors raised by the management
 // service are returned unchanged so the caller can tell an attribute clash it can retry from a
-// configuration problem it cannot. Only the attribute conflict is rewritten, to keep the
-// flow-facing wording it already had.
+// configuration problem it cannot. Only the attribute and ID conflicts are rewritten, for their
+// flow-facing wording.
 func (p *provisioningExecutor) handleCreateEntityError(
 	ctx *providers.NodeContext,
 	category entitytype.TypeCategory,
@@ -1259,6 +1308,9 @@ func (p *provisioningExecutor) handleCreateEntityError(
 	}
 	if svcErr.Code == traitsFor(category).attributeConflictCode {
 		return errForEntityCategory(ErrProvisioningAttributeConflict, category)
+	}
+	if idConflictCode := traitsFor(category).idConflictCode; idConflictCode != "" && svcErr.Code == idConflictCode {
+		return &ErrProvisioningIDConflict
 	}
 	logger.Error(ctx.Context, "Failed to create the entity in the store",
 		log.String("errorCode", svcErr.Code), log.String("message", svcErr.Error.DefaultValue))

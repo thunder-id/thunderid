@@ -265,6 +265,16 @@ export interface AttributeConfiguration {
   accountLinking?: AccountLinking;
   authorizationMapping?: AuthorizationMapping;
   sync?: SyncConfiguration;
+  /** Unset when the users a sign-in creates get a generated ID. */
+  userId?: UserIdMapping;
+}
+
+/**
+ * The external attribute whose value, after the prefix, becomes the ID of a user a sign-in creates.
+ */
+export interface UserIdMapping {
+  externalAttribute: string;
+  prefix?: string;
 }
 
 /**

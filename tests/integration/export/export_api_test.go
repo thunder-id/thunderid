@@ -1131,6 +1131,7 @@ func (ts *ExportAPITestSuite) TestIdentityProviderExportPreservesAttributeConfig
 				},
 			}},
 			AccountLinking: &testutils.AccountLinking{Attributes: []string{"email"}},
+			UserID:         &testutils.UserIDMapping{ExternalAttribute: "sub", Prefix: "google-"},
 		},
 	})
 	ts.Require().NoError(err)
@@ -1154,6 +1155,7 @@ func (ts *ExportAPITestSuite) TestIdentityProviderExportPreservesAttributeConfig
 	ts.Require().True(ok, "exported configuration should carry an account-linking section: %v", config)
 	ts.Equal([]interface{}{"email"}, linking["attributes"],
 		"the account-linking list must survive export exactly")
+	ts.Equal(map[string]interface{}{"externalAttribute": "sub", "prefix": "google-"}, config["userId"])
 
 	rawMappings, ok := yamlValue(config, "user_type_attribute_mappings", "userTypeAttributeMappings")
 	ts.Require().True(ok, "exported configuration should carry mapping entries: %v", config)

@@ -492,6 +492,29 @@ func (ts *OpenID4VPSignInLinkTestSuite) TestSignInRecordsAndResolvesLink() {
 	ts.NotEqual(first, other, "another holder of the same issuer must not resolve to the first user")
 }
 
+// The connection's user ID setting applies to a holder the sign-in creates. The subject has the subject claim's
+// name in front, and any other claim of the credential can be used too.
+func (ts *OpenID4VPSignInLinkTestSuite) TestSignInTakesTheUserIDFromTheCredential() {
+	nationalID, taxID := uniqueNationalID(), uniqueNationalID()
+	for handle, tc := range map[string]struct {
+		userID map[string]any
+		want   string
+	}{
+		"sign_in_link_user_id_subject": {
+			map[string]any{"externalAttribute": "sub"}, signInLinkSubjectClaim + ":" + nationalID},
+		"sign_in_link_user_id_claim": {
+			map[string]any{"externalAttribute": signInLinkTaxIDClaim, "prefix": "tax-"}, "tax-" + taxID},
+	} {
+		ts.Run(handle, func() {
+			conn := ts.wallet.Connection(handle, ts.ouID, signInLinkSubjectClaim)
+			conn.AttributeConfiguration = map[string]any{"userId": tc.userID}
+			ts.createDefinition(ts.definition(handle, ts.createIssuer(conn)))
+
+			ts.Equal(tc.want, ts.signedInUser(ts.signInWith(ts.createApp(handle), ts.wallet, nationalID, taxID)))
+		})
+	}
+}
+
 // A link belongs to the connection, so another definition that trusts the same connection resolves it.
 func (ts *OpenID4VPSignInLinkTestSuite) TestLinkIsSharedByDefinitionsOfTheSameConnection() {
 	nationalID := uniqueNationalID()
