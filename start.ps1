@@ -265,8 +265,22 @@ function Stop-PortListener {
         catch { }
     }
 
+    # Never kill this process or one of its ancestors: the quickstart's setup.ps1 starts the Data
+    # Plane from its own process tree and still has work left once the server is up.
+    $protected = New-Object 'System.Collections.Generic.HashSet[int]'
+    $cursor = [int]$PID
+    while ($cursor -ne 0 -and $protected.Add($cursor)) {
+        $parent = (Get-CimInstance Win32_Process -Filter "ProcessId=$cursor" -ErrorAction SilentlyContinue).ParentProcessId
+        if (-not $parent) { break }
+        $cursor = [int]$parent
+    }
+
     $pids = $pids | Where-Object { $_ -and ($_ -ne 0) } | Select-Object -Unique
     foreach ($procId in $pids) {
+        if ($protected.Contains([int]$procId)) {
+            Write-Host "Skipping PID $procId on port ${port}: it is this process or one of its parents"
+            continue
+        }
         try {
             Write-Host "Killing PID $procId that is listening on port $port"
             Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
