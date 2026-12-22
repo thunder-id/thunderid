@@ -229,6 +229,7 @@ All localized fields are echoed back in the registration response.
 | **Valid BCP 47 tag** | The tag must be a well-formed BCP 47 language tag (e.g. `fr`, `en-US`, `zh-Hant`). Invalid tags return `400`. |
 | **Automatic normalization** | Non-canonical but valid tags are accepted and normalized to canonical BCP 47 form (e.g. `en-us` is stored as `en-US`). |
 | **Maximum 20 variants per field** | You may provide at most 20 language variants for each field. Exceeding this limit returns `400`. |
+| **Non-empty value** | A localized value must not be empty. An empty value returns `400`. |
 
 ### Error Responses
 
@@ -237,6 +238,7 @@ All localized fields are echoed back in the registration response.
 | `400` | `invalid_client_metadata` | A language tag is not a valid BCP 47 tag (e.g. `client_name#not-valid`). |
 | `400` | `invalid_client_metadata` | More than 20 language variants provided for a single field. |
 | `400` | `invalid_client_metadata` | A localized `logo_uri`, `tos_uri`, or `policy_uri` value is not a valid URI. |
+| `400` | `invalid_client_metadata` | A localized value is empty (e.g. `"client_name#fr": ""`). |
 
 ## Related Guides
 

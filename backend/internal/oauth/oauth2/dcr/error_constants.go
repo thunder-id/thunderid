@@ -17,6 +17,14 @@ func (e *errInvalidBCP47Tag) Error() string {
 	return "invalid BCP 47 language tag in field \"" + e.key + "\""
 }
 
+// errEmptyLocalizedValue is returned when a localized variant in a DCR request field is empty.
+type errEmptyLocalizedValue struct{ key string }
+
+// Error implements the error interface.
+func (e *errEmptyLocalizedValue) Error() string {
+	return "empty value for localized field \"" + e.key + "\""
+}
+
 // errTooManyLocalizedVariants is returned when a localizable field exceeds maxLocalizedVariantsPerField.
 type errTooManyLocalizedVariants struct{ field string }
 

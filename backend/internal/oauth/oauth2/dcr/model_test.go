@@ -171,6 +171,29 @@ func (s *DCRModelTestSuite) TestErrInvalidBCP47Tag_Error() {
 	s.Equal(`invalid BCP 47 language tag in field "client_name#not!!valid"`, err.Error())
 }
 
+func (s *DCRModelTestSuite) TestErrEmptyLocalizedValue_Error() {
+	err := &errEmptyLocalizedValue{key: "client_name#fr"}
+	s.Equal(`empty value for localized field "client_name#fr"`, err.Error())
+}
+
+func (s *DCRModelTestSuite) TestUnmarshalJSON_EmptyLocalizedValueRejected() {
+	for _, key := range []string{"client_name#fr", "logo_uri#fr", "tos_uri#fr", "policy_uri#fr"} {
+		s.Run(key, func() {
+			var req DCRRegistrationRequest
+			err := json.Unmarshal([]byte(`{"client_name": "My App", "`+key+`": ""}`), &req)
+
+			var emptyErr *errEmptyLocalizedValue
+			s.Require().ErrorAs(err, &emptyErr)
+			s.Equal(key, emptyErr.key)
+		})
+	}
+}
+
+func (s *DCRModelTestSuite) TestUnmarshalJSON_EmptyValueForUnknownLocalizedFieldIgnored() {
+	var req DCRRegistrationRequest
+	s.Require().NoError(json.Unmarshal([]byte(`{"client_name": "My App", "unknown#fr": ""}`), &req))
+}
+
 func (s *DCRModelTestSuite) TestUnmarshalJSON_DuplicateTagsNormalized() {
 	input := `{
 		"client_name#FR": "Première valeur",
