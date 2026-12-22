@@ -36,3 +36,7 @@ The JWT and scope-based authorization integrations follow the same pattern acros
 For AuthZEN PDP integrations, the gateway validates the token and requests an authorization decision from <ProductName />. The authorization request includes the subject, resource, action, and request context. <ProductName /> returns an allow or deny response before the upstream service receives the request.
 
 <PDPIntegrationDiagram />
+
+## Revoked Tokens
+
+A gateway that validates tokens locally checks only their signature and expiry, so it keeps accepting a token <ProductName /> has revoked until the token expires. To reject revoked tokens sooner, have <ProductName /> push its revocations to your gateway as signed Security Event Tokens. See [Receive Token Revocations in a Gateway](./receive-token-revocations).

@@ -774,6 +774,31 @@ configuration:
   # audit:
   #   enabled: true
 
+  # Event dispatch sends selected events, such as token revocations, to HTTP receivers like API gateways.
+  # Off by default. Keys are camelCase and mapped to the event_dispatch section of deployment.yaml; a
+  # dispatcher's settings keys are converted to snake_case (chunkSize becomes chunk_size).
+  # Keep receiver credentials out of this file: add the Secret to both deployment.secretEnv and
+  # setup.secretEnv, since the setup job loads the same deployment.yaml and fails on a variable it
+  # does not have, and reference the variable, as GATEWAY_REVOCATION_KEY below.
+  # eventDispatch:
+  #   enabled: true
+  #   requestTimeout: 10
+  #   dispatchers:
+  #     - id: gateway
+  #       event: token.revocation
+  #       adapter: set
+  #       url: https://gateway.example.com/revocations
+  #       authentication:
+  #         type: api_key
+  #         properties:
+  #           X-Revocation-Key: "{{.GATEWAY_REVOCATION_KEY}}"
+  #       # Existing Secret holding ca.crt, trusted in addition to the system roots, for a receiver whose
+  #       # certificate a private authority issued. It is mounted into the server and setup pods.
+  #       tls:
+  #         caSecretName: gateway-ca
+  #       settings:
+  #         chunkSize: 1000
+
   # Storage mode per resource type: "mutable", "declarative", or "composite".
   # Only set these when declarativeResources.enabled=true and the resource should be
   # sourced from mounted files. An unset key inherits the global setting.

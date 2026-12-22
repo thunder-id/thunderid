@@ -109,11 +109,26 @@ func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_Success() {
 		testDeploymentID).
 		Return(int64(1), nil)
 
-	err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
+	inserted, err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
 	assert.NoError(suite.T(), err)
+	assert.True(suite.T(), inserted)
 
 	suite.mockdbProvider.AssertExpectations(suite.T())
 	suite.mockDBClient.AssertExpectations(suite.T())
+}
+
+func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_ReportsAJTIAlreadyThere() {
+	suite.mockdbProvider.On("GetRuntimePersistentDBClient").Return(suite.mockDBClient, nil)
+	suite.mockDBClient.On("ExecuteContext", mock.Anything, queryInsertRevokedToken,
+		suite.testToken.ID, suite.testToken.JTI,
+		string(suite.testToken.RevocationReason), suite.testToken.RevokedAt, suite.testToken.ExpiryTime,
+		testDeploymentID).
+		Return(int64(0), nil)
+
+	inserted, err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
+
+	assert.NoError(suite.T(), err)
+	assert.False(suite.T(), inserted)
 }
 
 func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_GeneratesIDWhenEmpty() {
@@ -127,8 +142,9 @@ func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_GeneratesIDWhenEmp
 		testDeploymentID).
 		Return(int64(1), nil)
 
-	err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
+	inserted, err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
 	assert.NoError(suite.T(), err)
+	assert.True(suite.T(), inserted)
 
 	suite.mockDBClient.AssertExpectations(suite.T())
 }
@@ -136,7 +152,7 @@ func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_GeneratesIDWhenEmp
 func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_DBClientError() {
 	suite.mockdbProvider.On("GetRuntimePersistentDBClient").Return(nil, errors.New("db client error"))
 
-	err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
+	_, err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
 	assert.Error(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "db client error")
 
@@ -152,7 +168,7 @@ func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_ExecError() {
 		testDeploymentID).
 		Return(int64(0), errors.New("execute error"))
 
-	err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
+	_, err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
 	assert.Error(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "error inserting revoked token")
 
@@ -679,7 +695,7 @@ func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_ScopesByTheRequest
 		"acme").
 		Return(int64(1), nil)
 
-	err := suite.store.InsertRevokedToken(deployment.WithID(context.Background(), "acme"), suite.testToken)
+	_, err := suite.store.InsertRevokedToken(deployment.WithID(context.Background(), "acme"), suite.testToken)
 
 	assert.NoError(suite.T(), err)
 	suite.mockDBClient.AssertExpectations(suite.T())
@@ -831,4 +847,27 @@ func (suite *RevocationStoreTestSuite) TestAreCriteriaRevoked_ChunksLargeIdentit
 			suite.mockDBClient.AssertNumberOfCalls(suite.T(), "QueryContext", tc.wantCalls)
 		})
 	}
+}
+
+// The publish is handed to the runtime database client, which runs it once the revocation's transaction commits.
+func (suite *RevocationStoreTestSuite) TestOnCommit_HandsTheHookToTheRuntimeDatabase() {
+	ctx := context.Background()
+	ran := false
+	suite.mockdbProvider.On("GetRuntimePersistentDBClient").Return(suite.mockDBClient, nil)
+	suite.mockDBClient.On("OnCommit", ctx, mock.Anything).Run(func(args mock.Arguments) {
+		args.Get(1).(func())()
+	}).Return().Once()
+
+	suite.Require().NoError(suite.store.onCommit(ctx, func() { ran = true }))
+
+	suite.True(ran)
+}
+
+// Without a database client the hook cannot be registered, and the caller is told so it can publish at once.
+func (suite *RevocationStoreTestSuite) TestOnCommit_ReportsAMissingDatabaseClient() {
+	suite.mockdbProvider.On("GetRuntimePersistentDBClient").Return(nil, errors.New("db client error"))
+
+	err := suite.store.onCommit(context.Background(), func() { suite.Fail("the hook must not run") })
+
+	suite.ErrorContains(err, "db client error")
 }

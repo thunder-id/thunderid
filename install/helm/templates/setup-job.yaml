@@ -209,6 +209,7 @@ spec:
               readOnly: true
             {{- end }}
             {{- include "thunderid.redisTLSVolumeMounts" . | nindent 12 }}
+            {{- include "thunderid.eventDispatchTLSVolumeMounts" . | nindent 12 }}
             {{- /* Validate bootstrap configuration - patterns are mutually exclusive */ -}}
             {{- if and .Values.bootstrap.scripts .Values.bootstrap.configMap.name }}
             {{- fail "\n\n❌ ERROR: Invalid bootstrap configuration detected!\n\nYou cannot use both 'bootstrap.scripts' and 'bootstrap.configMap' at the same time." }}
@@ -300,6 +301,7 @@ spec:
         {{- end }}
         {{- end }}
         {{- include "thunderid.redisTLSVolumes" . | nindent 8 }}
+        {{- include "thunderid.eventDispatchTLSVolumes" . | nindent 8 }}
         {{- if or .Values.bootstrap.scripts .Values.bootstrap.configMap.name }}
         - name: bootstrap-scripts
           configMap:

@@ -1,4 +1,4 @@
-// Copyright 2025 The ThunderID Authors
+// Copyright 2025-2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package transaction
@@ -385,4 +385,111 @@ func (suite *TransactionerTestSuite) TestOnTransactionEnd_DoesNothingOutsideATra
 	ran := false
 	OnTransactionEnd(context.Background(), func() { ran = true })
 	suite.False(ran)
+}
+
+func (suite *TransactionerTestSuite) TestOnTransactionCommit_RunsAfterCommit() {
+	suite.mock.ExpectBegin()
+	suite.mock.ExpectCommit()
+
+	ran := false
+	err := suite.transactioner.Transact(context.Background(), func(txCtx context.Context) error {
+		OnTransactionCommit(txCtx, "test", func() { ran = true })
+		suite.False(ran, "a commit hook does not run before the transaction commits")
+		return nil
+	})
+
+	suite.NoError(err)
+	suite.True(ran)
+	suite.NoError(suite.mock.ExpectationsWereMet())
+}
+
+func (suite *TransactionerTestSuite) TestOnTransactionCommit_DoesNotRunAfterRollback() {
+	suite.mock.ExpectBegin()
+	suite.mock.ExpectRollback()
+
+	ran := false
+	err := suite.transactioner.Transact(context.Background(), func(txCtx context.Context) error {
+		OnTransactionCommit(txCtx, "test", func() { ran = true })
+		return errors.New("business logic error")
+	})
+
+	suite.Error(err)
+	suite.False(ran)
+	suite.NoError(suite.mock.ExpectationsWereMet())
+}
+
+func (suite *TransactionerTestSuite) TestOnTransactionCommit_DoesNotRunWhenTheCommitFails() {
+	suite.mock.ExpectBegin()
+	suite.mock.ExpectCommit().WillReturnError(errors.New("commit failed"))
+
+	ran := false
+	err := suite.transactioner.Transact(context.Background(), func(txCtx context.Context) error {
+		OnTransactionCommit(txCtx, "test", func() { ran = true })
+		return nil
+	})
+
+	suite.Error(err)
+	suite.False(ran)
+	suite.NoError(suite.mock.ExpectationsWereMet())
+}
+
+func (suite *TransactionerTestSuite) TestOnTransactionCommit_DoesNotRunAfterPanic() {
+	suite.mock.ExpectBegin()
+	suite.mock.ExpectRollback()
+
+	ran := false
+	err := suite.transactioner.Transact(context.Background(), func(txCtx context.Context) error {
+		OnTransactionCommit(txCtx, "test", func() { ran = true })
+		panic("unexpected")
+	})
+
+	suite.Error(err)
+	suite.False(ran)
+	suite.NoError(suite.mock.ExpectationsWereMet())
+}
+
+// A hook registered in a nested transaction on the same database waits for the outer one, and a rollback
+// of the outer one drops it.
+func (suite *TransactionerTestSuite) TestOnTransactionCommit_NestedFollowsTheOuterTransaction() {
+	suite.mock.ExpectBegin()
+	suite.mock.ExpectRollback()
+
+	ran := false
+	err := suite.transactioner.Transact(context.Background(), func(outerCtx context.Context) error {
+		innerErr := suite.transactioner.Transact(outerCtx, func(innerCtx context.Context) error {
+			OnTransactionCommit(innerCtx, "test", func() { ran = true })
+			return nil
+		})
+		suite.NoError(innerErr)
+		suite.False(ran, "the nested call does not commit the transaction")
+		return errors.New("a later step failed")
+	})
+
+	suite.Error(err)
+	suite.False(ran)
+	suite.NoError(suite.mock.ExpectationsWereMet())
+}
+
+func (suite *TransactionerTestSuite) TestOnTransactionCommit_RunsAtOnceOutsideATransaction() {
+	ran := false
+	OnTransactionCommit(context.Background(), "test", func() { ran = true })
+	suite.True(ran)
+}
+
+// A write to one database never joins another database's transaction, so it has already taken effect and
+// does not wait for that transaction.
+func (suite *TransactionerTestSuite) TestOnTransactionCommit_RunsAtOnceInAnotherDatabasesTransaction() {
+	suite.mock.ExpectBegin()
+	suite.mock.ExpectRollback()
+
+	ran := false
+	err := suite.transactioner.Transact(context.Background(), func(txCtx context.Context) error {
+		OnTransactionCommit(txCtx, "other", func() { ran = true })
+		suite.True(ran)
+		return errors.New("business logic error")
+	})
+
+	suite.Error(err)
+	suite.True(ran)
+	suite.NoError(suite.mock.ExpectationsWereMet())
 }

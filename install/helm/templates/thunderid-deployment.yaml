@@ -165,6 +165,7 @@ spec:
               readOnly: true
             {{- end }}
             {{- include "thunderid.redisTLSVolumeMounts" . | nindent 12 }}
+            {{- include "thunderid.eventDispatchTLSVolumeMounts" . | nindent 12 }}
             - name: gate-config-volume
               mountPath: /opt/thunderid/apps/gate/config.js
               subPath: gate-config.js
@@ -232,6 +233,7 @@ spec:
         {{- end }}
         {{- end }}
         {{- include "thunderid.redisTLSVolumes" . | nindent 8 }}
+        {{- include "thunderid.eventDispatchTLSVolumes" . | nindent 8 }}
         - name: gate-config-volume
           configMap:
             name: {{ include "thunderid.fullname" . }}-config-map

@@ -1,4 +1,4 @@
-// Copyright 2025 The ThunderID Authors
+// Copyright 2025-2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
 // Package jwt provides functionality for generating and managing JWT tokens.
@@ -33,6 +33,7 @@ type JWTServiceInterface interface {
 	// GenerateJWTAt generates a JWT as GenerateJWT does, issued at iat rather than now.
 	GenerateJWTAt(ctx context.Context, sub, iss string, iat time.Time, validityPeriod int64,
 		claims map[string]interface{}, typ, alg string) (string, int64, *tidcommon.ServiceError)
+	GenerateSecurityEventToken(ctx context.Context, claims map[string]interface{}) (string, *tidcommon.ServiceError)
 	VerifyJWT(ctx context.Context, jwtToken string, expectedAud, expectedIss string) *tidcommon.ServiceError
 	VerifyJWTWithPublicKey(ctx context.Context, jwtToken string, keyRef providers.KeyRef, expectedAud,
 		expectedIss string) *tidcommon.ServiceError
@@ -140,46 +141,6 @@ func (js *jwtService) GenerateJWT(
 // or providing another type is a programmer error and returns InternalServerError.
 func (js *jwtService) GenerateJWTAt(ctx context.Context, sub, iss string, iat time.Time, validityPeriod int64,
 	claims map[string]interface{}, typ, alg string) (string, int64, *tidcommon.ServiceError) {
-	if js.cryptoProvider == nil {
-		js.logger.Error(ctx, "Crypto provider not initialized for JWT generation")
-		return "", 0, &tidcommon.InternalServerError
-	}
-
-	signKeyRef, signAlg, signKid, svcErr := js.resolveSigningKey(ctx, alg)
-	if svcErr != nil {
-		return "", 0, svcErr
-	}
-
-	// Validate that claims["aud"] is present and of an accepted type.
-	audValue, hasAud := claims["aud"]
-	if !hasAud {
-		js.logger.Error(ctx, "GenerateJWT called without aud in claims")
-		return "", 0, &tidcommon.InternalServerError
-	}
-	switch audValue.(type) {
-	case string, []string:
-		// valid
-	default:
-		js.logger.Error(ctx, "GenerateJWT called with unsupported aud type in claims")
-		return "", 0, &tidcommon.InternalServerError
-	}
-
-	// Create the JWT header.
-	if typ == "" {
-		typ = TokenTypeJWT
-	}
-	header := map[string]string{
-		"alg": signAlg,
-		"typ": typ,
-		"kid": signKid,
-	}
-
-	headerJSON, err := json.Marshal(header)
-	if err != nil {
-		js.logger.Error(ctx, "Failed to marshal JWT header: "+err.Error())
-		return "", 0, &tidcommon.InternalServerError
-	}
-
 	tokenIssuer := iss
 	if tokenIssuer == "" {
 		tokenIssuer = js.cfg.Issuer
@@ -191,29 +152,92 @@ func (js *jwtService) GenerateJWTAt(ctx context.Context, sub, iss string, iat ti
 	}
 	expirationTime := iat.Add(time.Duration(validityPeriod) * time.Second).Unix()
 
-	jti, err := utils.GenerateUUIDv7()
-	if err != nil {
-		js.logger.Error(ctx, "Failed to generate UUID", log.Error(err))
-		return "", 0, &tidcommon.InternalServerError
-	}
-
 	defaultClaims := map[string]interface{}{
 		"iss": tokenIssuer,
 		"exp": expirationTime,
 		"iat": iat.Unix(),
 		"nbf": iat.Unix(),
-		"jti": jti,
 	}
 	if sub != "" {
 		defaultClaims["sub"] = sub
 	}
+	if typ == "" {
+		typ = TokenTypeJWT
+	}
+
+	token, svcErr := js.sign(ctx, claims, defaultClaims, typ, alg)
+	if svcErr != nil {
+		return "", 0, svcErr
+	}
+	return token, iat.Unix(), nil
+}
+
+// GenerateSecurityEventToken signs a Security Event Token (RFC 8417) carrying the given claims, which must
+// include "aud" and "events". It sets "iss", "iat" and "jti", and no "exp" or "nbf": a SET states that an event
+// happened, so it does not expire (RFC 8417 section 2.2 does not recommend "exp").
+func (js *jwtService) GenerateSecurityEventToken(ctx context.Context, claims map[string]interface{}) (
+	string, *tidcommon.ServiceError) {
+	defaultClaims := map[string]interface{}{
+		"iss": js.cfg.Issuer,
+		"iat": time.Now().Unix(),
+	}
+	return js.sign(ctx, claims, defaultClaims, tokenTypeSecurityEvent, "")
+}
+
+// sign signs the claims, with the default claims and a new "jti" set over them, as a JWS of the given type with
+// the key for alg, or the server's preferred key when alg is empty.
+func (js *jwtService) sign(ctx context.Context, claims, defaultClaims map[string]interface{}, typ, alg string) (
+	string, *tidcommon.ServiceError) {
+	if js.cryptoProvider == nil {
+		js.logger.Error(ctx, "Crypto provider not initialized for JWT generation")
+		return "", &tidcommon.InternalServerError
+	}
+
+	signKeyRef, signAlg, signKid, svcErr := js.resolveSigningKey(ctx, alg)
+	if svcErr != nil {
+		return "", svcErr
+	}
+
+	// Validate that claims["aud"] is present and of an accepted type.
+	audValue, hasAud := claims["aud"]
+	if !hasAud {
+		js.logger.Error(ctx, "Cannot sign a JWT without aud in its claims")
+		return "", &tidcommon.InternalServerError
+	}
+	switch audValue.(type) {
+	case string, []string:
+		// valid
+	default:
+		js.logger.Error(ctx, "Cannot sign a JWT whose aud claim is not a string or a list of strings")
+		return "", &tidcommon.InternalServerError
+	}
+
+	// Create the JWT header.
+	header := map[string]string{
+		"alg": signAlg,
+		"typ": typ,
+		"kid": signKid,
+	}
+
+	headerJSON, err := json.Marshal(header)
+	if err != nil {
+		js.logger.Error(ctx, "Failed to marshal JWT header: "+err.Error())
+		return "", &tidcommon.InternalServerError
+	}
+
+	jti, err := utils.GenerateUUIDv7()
+	if err != nil {
+		js.logger.Error(ctx, "Failed to generate UUID", log.Error(err))
+		return "", &tidcommon.InternalServerError
+	}
+	defaultClaims["jti"] = jti
 
 	payload := make(map[string]interface{}, len(claims)+len(defaultClaims))
 	maps.Copy(payload, claims)
 
 	for key, value := range defaultClaims {
 		if _, exists := payload[key]; exists {
-			js.logger.Warn(ctx, "GenerateJWT called with default JWT claim in custom claims",
+			js.logger.Warn(ctx, "A claim the signer sets was passed in the custom claims; the signer's value is kept",
 				log.String("claim", key))
 		}
 		payload[key] = value
@@ -222,7 +246,7 @@ func (js *jwtService) GenerateJWTAt(ctx context.Context, sub, iss string, iat ti
 	payloadJSON, err := json.Marshal(payload)
 	if err != nil {
 		js.logger.Error(ctx, "Failed to marshal JWT payload: "+err.Error())
-		return "", 0, &tidcommon.InternalServerError
+		return "", &tidcommon.InternalServerError
 	}
 
 	// Encode the header and payload in base64 URL format.
@@ -234,13 +258,13 @@ func (js *jwtService) GenerateJWTAt(ctx context.Context, sub, iss string, iat ti
 	signature, err := js.cryptoProvider.Sign(ctx, signKeyRef, signAlg, []byte(signingInput))
 	if err != nil {
 		js.logger.Error(ctx, "Failed to sign JWT: "+err.Error())
-		return "", 0, &tidcommon.InternalServerError
+		return "", &tidcommon.InternalServerError
 	}
 
 	// Encode the signature in base64 URL format.
 	signatureBase64 := base64.RawURLEncoding.EncodeToString(signature)
 
-	return signingInput + "." + signatureBase64, iat.Unix(), nil
+	return signingInput + "." + signatureBase64, nil
 }
 
 // resolveSigningKey returns the key reference, JWS algorithm and "kid" to sign with. An empty

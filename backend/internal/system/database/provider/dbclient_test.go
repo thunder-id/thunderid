@@ -469,3 +469,45 @@ func (suite *DBClientTestSuite) TestIsRetryableDBError() {
 	assert.False(suite.T(), isRetryableDBError(sql.ErrNoRows))
 	assert.False(suite.T(), isRetryableDBError(errors.New("syntax error near FROM")))
 }
+
+// A hook registered inside a transaction of this client's database runs only once it commits.
+func (suite *DBClientTestSuite) TestOnCommit_RunsAfterTheTransactionCommits() {
+	suite.mock.ExpectBegin()
+	suite.mock.ExpectCommit()
+	transactioner, err := suite.dbClient.GetTransactioner()
+	suite.Require().NoError(err)
+
+	ran := false
+	err = transactioner.Transact(context.Background(), func(txCtx context.Context) error {
+		suite.dbClient.OnCommit(txCtx, func() { ran = true })
+		suite.False(ran, "the hook does not run before the commit")
+		return nil
+	})
+
+	suite.Require().NoError(err)
+	suite.True(ran)
+}
+
+// A hook registered inside a transaction that rolls back never runs.
+func (suite *DBClientTestSuite) TestOnCommit_NeverRunsAfterARollback() {
+	suite.mock.ExpectBegin()
+	suite.mock.ExpectRollback()
+	transactioner, err := suite.dbClient.GetTransactioner()
+	suite.Require().NoError(err)
+
+	ran := false
+	err = transactioner.Transact(context.Background(), func(txCtx context.Context) error {
+		suite.dbClient.OnCommit(txCtx, func() { ran = true })
+		return errors.New("write failed")
+	})
+
+	suite.Require().Error(err)
+	suite.False(ran)
+}
+
+// Outside a transaction the write has already taken effect, so the hook runs at once.
+func (suite *DBClientTestSuite) TestOnCommit_RunsAtOnceOutsideATransaction() {
+	ran := false
+	suite.dbClient.OnCommit(context.Background(), func() { ran = true })
+	suite.True(ran)
+}
