@@ -1,7 +1,7 @@
 ---
 title: Design Decisions & Alternatives
 docType: use-case
-sidebar_position: 2
+sidebar_position: 3
 description: The reasoning behind how contact verification works, and what to choose instead when your journeys, applications, or users need something different.
 ---
 
@@ -50,7 +50,7 @@ The same choice covers migration. Imported users arrive unverified, because noth
 
 The identity layer records and reports verification. Blocking sign-in or profile updates because a contact is unverified is a separate decision, and no one, an administrator included, should be able to mark a contact verified without the user's proof.
 
-That leaves enforcement to the application, which knows what each message is worth. A booking application might hold confirmations until the user record shows the address verified, or ask the customer to verify right after a change. A sign-in that must wait for a verified contact belongs in your sign-in journey or application logic.
+That leaves enforcement to the application, which knows what each message is worth. A booking application might hold confirmations until the user record shows the address verified, or ask the customer to verify right after a change. To keep the earlier contact in force until the new one is proven, see [Verify a New Email Address or Mobile Number Before It Replaces the Old One](../change-a-contact). A sign-in that must wait for a verified contact belongs in your sign-in journey or application logic.
 
 A code that proves a contact is not a sign-in. Keep it out of the sign-in lockout count, so a user locked out of password sign-in can still verify, and refuse it for a suspended account.
 
