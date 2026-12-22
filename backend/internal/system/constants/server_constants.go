@@ -65,6 +65,27 @@ const APIKeyHeaderName = "API-Key"
 // (e.g. a Google Play Integrity token) when a mobile application initiates a flow directly over HTTP.
 const AttestationTokenHeaderName = "Attestation-Token"
 
+// XAPIKeyHeaderName, XAuthTokenHeaderName and XAccessTokenHeaderName are headers that commonly carry
+// credentials to outbound services.
+const (
+	XAPIKeyHeaderName      = "X-Api-Key"      // #nosec G101 -- header name, not a secret
+	XAuthTokenHeaderName   = "X-Auth-Token"   // #nosec G101 -- header name, not a secret
+	XAccessTokenHeaderName = "X-Access-Token" // #nosec G101 -- header name, not a secret
+)
+
+// Names of headers that describe the message or the connection rather than the request, which an
+// HTTP client sets itself (RFC 9110 and RFC 9112).
+const (
+	ContentLengthHeaderName    = "Content-Length"
+	TransferEncodingHeaderName = "Transfer-Encoding"
+	ConnectionHeaderName       = "Connection"
+	TEHeaderName               = "TE"
+	TrailerHeaderName          = "Trailer"
+	UpgradeHeaderName          = "Upgrade"
+	KeepAliveHeaderName        = "Keep-Alive"
+	ExpectHeaderName           = "Expect"
+)
+
 // ClientSecretParamName is the OAuth client_secret request parameter. Defined here (not in oauth2
 // constants) because system/utils needs it for the sensitive-param filter and cannot import oauth2.
 const ClientSecretParamName = "client_secret"

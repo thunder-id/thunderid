@@ -138,4 +138,12 @@ export const UIMessages = {
     fromUserBody: (role: string) => `Are you sure you want to remove the ${role} role from this user?`,
     fromUserRemoveLabel: (role: string) => `Remove ${role}`,
   },
+  /** The HTTP email provider (email-http) in the custom connection wizard and on its details page. */
+  emailHttpProvider: {
+    typeLabel: "Email provider (Custom)",
+    bearerToken: "Bearer token",
+    reservedHeaders: "Remove reserved headers such as Authorization",
+    credentialsChanged: "The endpoint URL or username changed. Enter the credentials again under Authentication",
+    saveChanges: "Save changes",
+  },
 } as const;
