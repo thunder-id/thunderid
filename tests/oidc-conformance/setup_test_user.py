@@ -153,11 +153,12 @@ def create_user(http, base_url, headers, ou_id, username, password, email):
             "type": "person",
             "ouId": ou_id,
             # Kept in step with the built-in Person schema, which is strict: unknown keys are
-            # rejected. These are the claims the Basic profile's UserInfo assertions read.
+            # rejected. These are the claims the Basic profile's UserInfo assertions read. No
+            # `sub` attribute: the schema no longer declares one, and the token and UserInfo
+            # `sub` claim is the user's id.
             "attributes": {
                 "username": username,
                 "password": password,
-                "sub": username,
                 "email": email,
                 "name": "Conformance Test User",
                 "given_name": "Conformance",
