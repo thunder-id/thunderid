@@ -293,6 +293,16 @@ const sidebars: SidebarsConfig = {
         },
         {
           type: 'category',
+          label: 'Locks and Suspensions',
+          collapsible: true,
+          collapsed: true,
+          key: 'use-cases-account-protection',
+          items: [
+            {type: 'doc', id: 'use-cases/account-protection/overview', label: 'Understand It', key: 'account-protection-understand-it'},
+          ],
+        },
+        {
+          type: 'category',
           label: 'AI Agents',
           collapsible: true,
           collapsed: true,
