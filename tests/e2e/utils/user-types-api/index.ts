@@ -54,6 +54,12 @@ export class UserTypesApi {
     return (await this.list()).find(type => type.handle === handle);
   }
 
+  /** Create a user type directly via the API. */
+  async create(data: Record<string, unknown>): Promise<ApiUserType> {
+    const response = await sendOk(this.request, "POST", "/user-types", data);
+    return (await response.json()) as ApiUserType;
+  }
+
   /** Read a single user type by id. Unlike the list endpoint, this includes `schema`. */
   async get(id: string): Promise<ApiUserType> {
     const response = await sendOk(this.request, "GET", `/user-types/${id}`);
