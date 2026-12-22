@@ -16,6 +16,10 @@ import { ConsoleSigninPage, TotpSigninPage } from "../../pages/authentication";
 import { UsersPage } from "../../pages/user-management";
 import { RolesPage } from "../../pages/roles";
 import { AgentOnboardingPage, AgentDetailsPage } from "../../pages/agents";
+import { ApplicationDetailsPage } from "../../pages/applications";
+import { ResourceServerDetailsPage } from "../../pages/resource-servers";
+import { ConnectionDetailsPage } from "../../pages/connections";
+import { FlowEditorPage } from "../../pages/flows";
 
 const baseUrl = process.env.BASE_URL || "";
 
@@ -26,6 +30,10 @@ type POMFixtures = {
   rolesPage: RolesPage;
   agentOnboardingPage: AgentOnboardingPage;
   agentDetailsPage: AgentDetailsPage;
+  applicationDetailsPage: ApplicationDetailsPage;
+  resourceServerDetailsPage: ResourceServerDetailsPage;
+  connectionDetailsPage: ConnectionDetailsPage;
+  flowEditorPage: FlowEditorPage;
 };
 
 export const test = base.extend<POMFixtures>({
@@ -58,6 +66,22 @@ export const test = base.extend<POMFixtures>({
   agentDetailsPage: async ({ authenticatedPage }, use) => {
     await use(new AgentDetailsPage(authenticatedPage, baseUrl));
   },
+
+  applicationDetailsPage: async ({ authenticatedPage }, use) => {
+    await use(new ApplicationDetailsPage(authenticatedPage, baseUrl));
+  },
+
+  resourceServerDetailsPage: async ({ authenticatedPage }, use) => {
+    await use(new ResourceServerDetailsPage(authenticatedPage, baseUrl));
+  },
+
+  connectionDetailsPage: async ({ authenticatedPage }, use) => {
+    await use(new ConnectionDetailsPage(authenticatedPage, baseUrl));
+  },
+
+  flowEditorPage: async ({ authenticatedPage }, use) => {
+    await use(new FlowEditorPage(authenticatedPage, baseUrl));
+  },
 });
 
 export { expect } from "@playwright/test";
@@ -65,3 +89,7 @@ export { ConsoleSigninPage, TotpSigninPage } from "../../pages/authentication";
 export { UsersPage, type UserFormData } from "../../pages/user-management";
 export { RolesPage } from "../../pages/roles";
 export { AgentOnboardingPage, AgentDetailsPage } from "../../pages/agents";
+export { ApplicationDetailsPage } from "../../pages/applications";
+export { ResourceServerDetailsPage } from "../../pages/resource-servers";
+export { ConnectionDetailsPage } from "../../pages/connections";
+export { FlowEditorPage } from "../../pages/flows";

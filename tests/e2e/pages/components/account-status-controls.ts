@@ -4,6 +4,7 @@
 import { Page, Locator } from "@playwright/test";
 import { Timeouts } from "../../constants/timeouts";
 import { UIMessages } from "../../constants/ui-messages";
+import { escapeRegExp } from "../../utils/regex";
 
 /**
  * The lifecycle controls a user, agent or application details page shares: the header's Actions
@@ -87,7 +88,6 @@ export class AccountStatusControls {
    * a deployment without an email sender toasts a warning that starts with the same words.
    */
   toast(startsWith: string): Locator {
-    const escaped = startsWith.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return this.page.getByRole("alert").filter({ hasText: new RegExp(`^${escaped}`) });
+    return this.page.getByRole("alert").filter({ hasText: new RegExp(`^${escapeRegExp(startsWith)}`) });
   }
 }

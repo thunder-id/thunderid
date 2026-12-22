@@ -14,6 +14,7 @@
 
 import type { APIRequestContext } from "@playwright/test";
 import { send, sendOk, type ApiAccessStatus } from "../api-request";
+import type { ApiSharingPolicy } from "../sharing-policies-api";
 import { UserTypesApi } from "../user-types-api";
 
 export type ApiUser = {
@@ -24,18 +25,6 @@ export type ApiUser = {
   status?: ApiAccessStatus;
 };
 
-/** A user sharing policy, as `/users/{id}/sharing-policies` returns it. */
-export type ApiSharingPolicy = {
-  id: string;
-  initiatingOuId: string;
-  stage: "share" | "reshare";
-  version: number;
-  childUnits?:
-    | { mode: "all"; excludedOuIds?: string[] }
-    | { mode: "selected"; units: { ouId: string; reach: string }[] };
-  otherTreeRoots?: { mode: "all"; excludedOuIds?: string[] } | { mode: "selected"; units: { ouId: string }[] };
-};
-
 export class UsersApi {
   private readonly userTypes: UserTypesApi;
 
@@ -43,14 +32,17 @@ export class UsersApi {
     this.userTypes = new UserTypesApi(request);
   }
 
-  /** Create a user directly via the API, bypassing the Console's Create User wizard. */
-  async createUser(attributes: Record<string, unknown>, type: string = "person"): Promise<ApiUser> {
+  /**
+   * Create a user directly via the API, bypassing the Console's Create User wizard. The user belongs
+   * to `ouId`, or to the user type's own unit when it is left out.
+   */
+  async createUser(attributes: Record<string, unknown>, type: string = "person", ouId?: string): Promise<ApiUser> {
     const userType = await this.userTypes.findByHandle(type);
     if (!userType) {
       throw new Error(`GET /user-types returned no "${type}" user type`);
     }
     const response = await sendOk(this.request, "POST", "/users", {
-      ouId: userType.ouId,
+      ouId: ouId ?? userType.ouId,
       // CreateUser resolves `type` by entity-type handle (e.g. "person"), not by id.
       type: userType.handle,
       attributes,
