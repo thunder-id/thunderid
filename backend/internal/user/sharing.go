@@ -29,7 +29,7 @@ const RolesFieldKey = "roles"
 // Sharing a user makes the same identity visible in the organization units a policy reaches,
 // without copying it. The user keeps living in its own organization unit.
 type userSharingDeclaration struct {
-	service        UserServiceInterface
+	service        *userService
 	sharingService sharing.SharingServiceInterface
 	// roleAssignments writes the roles a share mandates. It is injected once roles are built, which is after users.
 	roleAssignments role.RoleAssignmentServiceInterface
@@ -41,7 +41,7 @@ type userSharingDeclaration struct {
 
 // newUserSharingDeclaration returns the declaration registered with the sharing framework.
 func newUserSharingDeclaration(
-	service UserServiceInterface, sharingService sharing.SharingServiceInterface,
+	service *userService, sharingService sharing.SharingServiceInterface,
 	authorizeShare func(ctx context.Context, userID, targetOUID string) *tidcommon.ServiceError,
 ) *userSharingDeclaration {
 	return &userSharingDeclaration{service: service, sharingService: sharingService, authorizeShare: authorizeShare}
@@ -80,11 +80,7 @@ func (d *userSharingDeclaration) Fields() []sharing.FieldDeclaration {
 func (d *userSharingDeclaration) OwningOUID(
 	ctx context.Context, resourceID string,
 ) (string, *tidcommon.ServiceError) {
-	user, svcErr := d.service.GetUser(security.WithRuntimeContext(ctx), resourceID, false)
-	if svcErr != nil {
-		return "", svcErr
-	}
-	return user.OUID, nil
+	return d.service.getOwningOUID(ctx, resourceID)
 }
 
 // ValidateMembers refuses a role the issuing unit cannot see; before roles are injected OnPolicyWritten decides.

@@ -4,13 +4,13 @@
 package entity
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/thunder-id/thunderid/internal/identitygovernance"
@@ -428,7 +428,7 @@ func buildRuntimeDataFromRow(row map[string]interface{}) (entityRuntimeData, err
 	}
 
 	attrs := parseJSONColumn(row, "runtime_attributes")
-	if !json.Valid(attrs) || len(attrs) == 0 || strings.TrimSpace(string(attrs))[0] != '{' {
+	if !json.Valid(attrs) || len(attrs) == 0 || bytes.TrimSpace(attrs)[0] != '{' {
 		return entityRuntimeData{}, fmt.Errorf("invalid runtime attributes for entity")
 	}
 

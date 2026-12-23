@@ -132,6 +132,9 @@ var (
 			`AND DEPLOYMENT_ID = $5`,
 	}
 
+	// queryGetRuntimeData reads the runtime row of one entity.
+	queryGetRuntimeData = compileGetRuntimeDataQuery(1)
+
 	// incrementAccessQueries and formAccessQueries hold one statement per registered method, built at
 	// start, so the failed sign-in path builds no SQL.
 	incrementAccessQueries = compileMethodQueries(compileIncrementAccessFailureQuery)
@@ -151,22 +154,31 @@ type accessLockPath struct {
 	pgWrap func(entry string) string
 }
 
-// buildGetRuntimeDataQuery builds the read of the runtime rows for one batch of entity ids.
+// buildGetRuntimeDataQuery returns the read of the runtime rows for one batch of entity ids.
 func buildGetRuntimeDataQuery(ids []string, deploymentID string) (model.DBQuery, []interface{}) {
 	args := make([]interface{}, 0, len(ids)+1)
-	placeholders := make([]string, 0, len(ids))
 	for _, id := range ids {
 		args = append(args, id)
-		placeholders = append(placeholders, fmt.Sprintf("$%d", len(args)))
 	}
 	args = append(args, deploymentID)
 
-	query := model.DBQuery{
+	if len(ids) == 1 {
+		return queryGetRuntimeData, args
+	}
+	return compileGetRuntimeDataQuery(len(ids)), args
+}
+
+// compileGetRuntimeDataQuery builds the read of count runtime rows. The deployment is the last parameter.
+func compileGetRuntimeDataQuery(count int) model.DBQuery {
+	placeholders := make([]string, 0, count)
+	for i := range count {
+		placeholders = append(placeholders, fmt.Sprintf("$%d", i+1))
+	}
+	return model.DBQuery{
 		ID: "ERD-ENTITY_MGT-07",
 		Query: fmt.Sprintf(`SELECT ENTITY_ID, STATE, RUNTIME_ATTRIBUTES, REVISION FROM "ENTITY_RUNTIME_DATA" `+
-			`WHERE ENTITY_ID IN (%s) AND DEPLOYMENT_ID = $%d`, strings.Join(placeholders, ","), len(args)),
+			`WHERE ENTITY_ID IN (%s) AND DEPLOYMENT_ID = $%d`, strings.Join(placeholders, ","), count+1),
 	}
-	return query, args
 }
 
 // buildInitializeRuntimeDataQuery builds the insert that seeds missing runtime rows for one batch.

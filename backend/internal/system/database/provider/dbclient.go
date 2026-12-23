@@ -40,6 +40,7 @@ type DBClient struct {
 	dbType      string
 	dbName      string
 	retryConfig retryConfig
+	logger      *log.Logger
 }
 
 // NewDBClient creates a new instance of DBClient with the provided database connection.
@@ -49,6 +50,7 @@ func NewDBClient(db model.DBInterface, dbType string, dbName string, rc retryCon
 		dbType:      dbType,
 		dbName:      dbName,
 		retryConfig: normalizeRetryConfig(rc),
+		logger:      log.GetLogger().With(log.String(log.LoggerKeyComponentName, "DBClient")),
 	}
 }
 
@@ -64,8 +66,7 @@ func (client *DBClient) QueryContext(
 	query model.DBQuery,
 	args ...interface{},
 ) ([]map[string]interface{}, error) {
-	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "DBClient"))
-	logger.Debug(ctx, "Executing query", log.String("queryID", query.GetID()))
+	client.logger.Debug(ctx, "Executing query", log.String("queryID", query.GetID()))
 
 	sqlQuery := query.GetQuery(client.dbType)
 
@@ -88,7 +89,7 @@ func (client *DBClient) QueryContext(
 	}
 	defer func() {
 		if closeErr := rows.Close(); closeErr != nil {
-			logger.Error(ctx, "Error closing rows", log.Error(closeErr))
+			client.logger.Error(ctx, "Error closing rows", log.Error(closeErr))
 		}
 	}()
 
@@ -132,8 +133,7 @@ func (client *DBClient) Execute(query model.DBQuery, args ...interface{}) (int64
 // ExecuteContext executes a sql query without returning data with context support for transactions.
 // If a transaction exists in the context, it will be used automatically.
 func (client *DBClient) ExecuteContext(ctx context.Context, query model.DBQuery, args ...interface{}) (int64, error) {
-	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "DBClient"))
-	logger.Debug(ctx, "Executing query", log.String("queryID", query.GetID()))
+	client.logger.Debug(ctx, "Executing query", log.String("queryID", query.GetID()))
 
 	sqlQuery := query.GetQuery(client.dbType)
 

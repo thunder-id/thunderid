@@ -505,11 +505,24 @@ func (s *RuntimeStoreConstantsTestSuite) TestInsertsResolveConflictsOnTheDeploym
 }
 
 func (s *RuntimeStoreConstantsTestSuite) TestGetRuntimeDataBindsEachIDAndTheDeployment() {
-	q, args := buildGetRuntimeDataQuery([]string{"e1", "e2"}, testDeploymentID)
+	for name, tc := range map[string]struct {
+		ids   []string
+		where string
+		args  []interface{}
+	}{
+		"one id": {[]string{"e1"}, `ENTITY_ID IN ($1) AND DEPLOYMENT_ID = $2`,
+			[]interface{}{"e1", testDeploymentID}},
+		"a batch": {[]string{"e1", "e2"}, `ENTITY_ID IN ($1,$2) AND DEPLOYMENT_ID = $3`,
+			[]interface{}{"e1", "e2", testDeploymentID}},
+	} {
+		s.Run(name, func() {
+			q, args := buildGetRuntimeDataQuery(tc.ids, testDeploymentID)
 
-	s.Equal(`SELECT ENTITY_ID, STATE, RUNTIME_ATTRIBUTES, REVISION FROM "ENTITY_RUNTIME_DATA" `+
-		`WHERE ENTITY_ID IN ($1,$2) AND DEPLOYMENT_ID = $3`, q.Query)
-	s.Equal([]interface{}{"e1", "e2", testDeploymentID}, args)
+			s.Equal(`SELECT ENTITY_ID, STATE, RUNTIME_ATTRIBUTES, REVISION FROM "ENTITY_RUNTIME_DATA" WHERE `+
+				tc.where, q.Query)
+			s.Equal(tc.args, args)
+		})
+	}
 }
 
 // The clear binds the update time and entity, then the revision when guarded, then the deployment.

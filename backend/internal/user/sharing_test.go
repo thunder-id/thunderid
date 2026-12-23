@@ -5,12 +5,14 @@ package user
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 	"gopkg.in/yaml.v3"
 
+	"github.com/thunder-id/thunderid/internal/entity"
 	oupkg "github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/role"
 	"github.com/thunder-id/thunderid/internal/sharing"
@@ -40,7 +42,7 @@ func TestUserSharingTestSuite(t *testing.T) {
 // A user declares the roles a share mandates, a reference set no policy names by default, and the framework finds the
 // capabilities that check and apply them.
 func (s *UserSharingTestSuite) TestRolesFieldIsDeclared() {
-	decl := newUserSharingDeclaration(NewUserServiceInterfaceMock(s.T()), nil, nil)
+	decl := newUserSharingDeclaration(nil, nil, nil)
 
 	s.Equal(UserSharingType, decl.ResourceType())
 	s.Equal([]sharing.FieldDeclaration{{Key: RolesFieldKey, Kind: sharing.FieldReferenceSet}}, decl.Fields())
@@ -48,14 +50,20 @@ func (s *UserSharingTestSuite) TestRolesFieldIsDeclared() {
 	s.Implements((*sharing.PolicyWriteHooks)(nil), decl)
 }
 
-// Ownership is read through the runtime context. The framework asks in order to decide access, so an
-// access-checked read here would recurse back through the framework.
-func (s *UserSharingTestSuite) TestOwnerIsResolvedWithoutAnAccessCheck() {
-	userService := NewUserServiceInterfaceMock(s.T())
-	userService.On("GetUser", mock.MatchedBy(security.IsRuntimeContext), svcTestUserID1, false).
-		Return(&providers.User{ID: svcTestUserID1, OUID: shareOwnerOU}, (*tidcommon.ServiceError)(nil)).Once()
+// ownerDeclaration returns a declaration over a user service whose entity profile read answers e and err. The mocks
+// fail the test on any other read and on an access check, which would recurse back through the framework.
+func (s *UserSharingTestSuite) ownerDeclaration(e *providers.Entity, err error) *userSharingDeclaration {
+	entities := entitymock.NewEntityServiceInterfaceMock(s.T())
+	entities.On("GetEntityProfile", mock.Anything, svcTestUserID1).Return(e, err).Once()
+	return newUserService(sysauthzmock.NewSystemAuthorizationServiceInterfaceMock(s.T()), entities,
+		nil, nil, nil, nil, nil, nil, nil, nil).sharingDeclaration
+}
 
-	owner, svcErr := newUserSharingDeclaration(userService, nil, nil).OwningOUID(context.Background(), svcTestUserID1)
+func (s *UserSharingTestSuite) TestOwnerIsResolvedFromTheProfileWithoutAnAccessCheck() {
+	decl := s.ownerDeclaration(&providers.Entity{ID: svcTestUserID1, Category: providers.EntityCategoryUser,
+		OUID: shareOwnerOU}, nil)
+
+	owner, svcErr := decl.OwningOUID(context.Background(), svcTestUserID1)
 
 	s.Require().Nil(svcErr)
 	s.Equal(shareOwnerOU, owner)
@@ -64,15 +72,23 @@ func (s *UserSharingTestSuite) TestOwnerIsResolvedWithoutAnAccessCheck() {
 // A failure to read the user is reported rather than answered as "no owner", which the framework
 // would read as a resource it does not recognize.
 func (s *UserSharingTestSuite) TestOwnerResolutionCarriesTheServiceError() {
-	userService := NewUserServiceInterfaceMock(s.T())
-	userService.On("GetUser", mock.Anything, svcTestUserID1, false).
-		Return((*providers.User)(nil), &tidcommon.InternalServerError).Once()
+	for name, tc := range map[string]struct {
+		entity *providers.Entity
+		err    error
+		want   tidcommon.ServiceError
+	}{
+		"missing user":     {nil, entity.ErrEntityNotFound, ErrorUserNotFound},
+		"another category": {&providers.Entity{Category: providers.EntityCategoryApp}, nil, ErrorUserNotFound},
+		"read failure":     {nil, errors.New("read failed"), tidcommon.InternalServerError},
+	} {
+		s.Run(name, func() {
+			owner, svcErr := s.ownerDeclaration(tc.entity, tc.err).OwningOUID(context.Background(), svcTestUserID1)
 
-	owner, svcErr := newUserSharingDeclaration(userService, nil, nil).OwningOUID(context.Background(), svcTestUserID1)
-
-	s.Require().NotNil(svcErr)
-	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
-	s.Empty(owner)
+			s.Require().NotNil(svcErr)
+			s.Equal(tc.want.Code, svcErr.Code)
+			s.Empty(owner)
+		})
+	}
 }
 
 // The policies have to survive the parse, because a declared user's own sharing has no other way in.
@@ -155,7 +171,7 @@ func (s *UserSharingTestSuite) newUnwiredMandatesFixture() *mandatesFixture {
 		assignments: rolemock.NewRoleAssignmentServiceInterfaceMock(s.T()),
 		sharing:     sharingmock.NewSharingServiceInterfaceMock(s.T()),
 	}
-	f.decl = newUserSharingDeclaration(NewUserServiceInterfaceMock(s.T()), f.sharing, nil)
+	f.decl = newUserSharingDeclaration(nil, f.sharing, nil)
 	return f
 }
 
