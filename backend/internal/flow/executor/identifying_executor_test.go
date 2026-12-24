@@ -286,6 +286,36 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_Success_RuntimeData() {
 	assert.Equal(suite.T(), testUserID, resp.RuntimeData[userAttributeUserID])
 }
 
+// An identify step owns the user it selects, so it clears the user an earlier OTP step identified from its own
+// inputs, and a later OTP generate trusts this selection.
+func (suite *IdentifyingExecutorTestSuite) TestExecute_Success_ClearsOTPIdentifiedUser() {
+	ctx := &providers.NodeContext{
+		ExecutionID: "flow-123",
+		UserInputs:  map[string]string{"username": "testuser"},
+		RuntimeData: map[string]string{common.RuntimeKeyOTPIdentifiedUserID: testUserID},
+	}
+	mockBase := suite.executor.Executor.(*coremock.ExecutorInterfaceMock)
+	mockBase.On("HasRequiredInputs", mock.Anything, mock.Anything).Return(true)
+	mockBase.On("GetRequiredInputs", mock.Anything).Return([]providers.Input{
+		{Identifier: "username", Type: "string", Required: true},
+	})
+
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{
+		"username": "testuser",
+	}).Return(func() *string {
+		userID := testUserID
+		return &userID
+	}(), nil)
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
+	assert.Equal(suite.T(), testUserID, resp.RuntimeData[userAttributeUserID])
+	assert.Contains(suite.T(), resp.RuntimeData, common.RuntimeKeyOTPIdentifiedUserID)
+	assert.Empty(suite.T(), resp.RuntimeData[common.RuntimeKeyOTPIdentifiedUserID])
+}
+
 func (suite *IdentifyingExecutorTestSuite) TestExecute_UserInputRequired() {
 	ctx := &providers.NodeContext{
 		ExecutionID: "flow-123",
