@@ -1388,6 +1388,60 @@ describe('UserAddPage', () => {
     });
   });
 
+  /* ----- Retrying a step that failed ----- */
+
+  describe('retry after a failed step', () => {
+    const detailsStep = [
+      heading('Details'),
+      block([
+        textInput('given_name', 'Given name'),
+        textInput('family_name', 'Family name'),
+        booleanInput('active', 'Active'),
+        submitAction('Create'),
+      ]),
+    ];
+
+    it('should hand the values still on screen back to the SDK', async () => {
+      mockInviteUserRenderProps.components = detailsStep;
+      const {rerender} = render(<UserAddPage />);
+      await userEvent.type(screen.getByLabelText(/Given name/), 'Ada');
+      await userEvent.click(screen.getByRole('checkbox', {name: 'Active'}));
+      mockHandleInputChange.mockClear();
+
+      mockInviteUserRenderProps = {
+        ...mockInviteUserRenderProps,
+        values: {},
+        error: new Error('Schema validation failed'),
+      };
+      rerender(<UserAddPage />);
+
+      await waitFor(() => {
+        expect(mockHandleInputChange).toHaveBeenCalledWith('given_name', 'Ada');
+      });
+      expect(mockHandleInputChange).toHaveBeenCalledWith('active', 'true');
+      expect(mockHandleInputChange).not.toHaveBeenCalledWith('active', 'false');
+      expect(mockHandleInputChange).not.toHaveBeenCalledWith('family_name', expect.anything());
+      expect(screen.getByLabelText(/Given name/)).toHaveValue('Ada');
+      expect(screen.getByRole('checkbox', {name: 'Active'})).toBeChecked();
+    });
+
+    it('should keep a value the user has since changed', async () => {
+      mockInviteUserRenderProps.components = detailsStep;
+      const {rerender} = render(<UserAddPage />);
+      await userEvent.type(screen.getByLabelText(/Given name/), 'Ada');
+      mockHandleInputChange.mockClear();
+
+      mockInviteUserRenderProps = {
+        ...mockInviteUserRenderProps,
+        values: {given_name: '', active: 'false'},
+        error: new Error('Schema validation failed'),
+      };
+      rerender(<UserAddPage />);
+
+      expect(mockHandleInputChange).not.toHaveBeenCalled();
+    });
+  });
+
   /* ----- Clearing flow error on reset ----- */
 
   describe('flow error reset', () => {

@@ -16494,7 +16494,8 @@
             "name": "ProvisioningExecutor"
           },
           "onSuccess": "admin_registration_complete",
-          "onIncomplete": "prompt_create_user_details"
+          "onIncomplete": "prompt_create_user_details",
+          "onFailure": "prompt_create_user_details"
         },
         {
           "id": "prompt_create_user_details",
@@ -16871,7 +16872,8 @@
             "name": "ProvisioningExecutor"
           },
           "onSuccess": "registration_complete",
-          "onIncomplete": "prompt_user_details"
+          "onIncomplete": "prompt_user_details",
+          "onFailure": "prompt_user_details"
         },
         {
           "id": "prompt_user_details",

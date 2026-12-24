@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,18 +18,21 @@ import (
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
+	"gopkg.in/yaml.v3"
 
 	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
 	"github.com/thunder-id/thunderid/internal/flow/executor"
 	"github.com/thunder-id/thunderid/internal/flow/executormeta"
+	"github.com/thunder-id/thunderid/internal/flow/graphbuilder"
 	"github.com/thunder-id/thunderid/internal/system/cache"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/observability/event"
 	"github.com/thunder-id/thunderid/tests/mocks/flow/coremock"
 	"github.com/thunder-id/thunderid/tests/mocks/flow/executormock"
+	"github.com/thunder-id/thunderid/tests/mocks/flow/interceptormock"
 	"github.com/thunder-id/thunderid/tests/mocks/observability/observabilitymock"
 )
 
@@ -6709,4 +6714,108 @@ func (s *EngineTestSuite) TestSwitchContextToCallee_RequestNamingNoUserCarriesNo
 		providers.FlowTypeAuthentication)
 
 	s.NotContains(ctx.RuntimeData, common.RuntimeKeyRequestedSubjectID)
+}
+
+func (s *EngineTestSuite) TestFlowEngineExecute_UserOnboardingRetriesProvisioningWithCorrectedInputs() {
+	content, err := os.ReadFile("../../../cmd/server/bootstrap/01-default-resources.yaml") // #nosec G304
+	s.Require().NoError(err)
+	var flow providers.CompleteFlowDefinition
+	for _, doc := range strings.Split(string(content), "\n---\n") {
+		if strings.Contains(doc, "id: 01900000-0000-7000-8000-000000000066") {
+			s.Require().NoError(yaml.Unmarshal([]byte(doc), &flow))
+		}
+	}
+	s.Require().Equal(providers.FlowTypeUserOnboarding, flow.FlowType)
+
+	tests := []struct {
+		name   string
+		nodeID string
+		action string
+	}{
+		{"direct creation", "direct_create_provisioning", "action_create_user_details"},
+		{"accepted invitation", "provisioning", "action_user_details"},
+	}
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			t := s.T()
+			schemaErr := &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "USR-1019",
+				Error: tidcommon.I18nMessage{Key: "error.test.schema", DefaultValue: "Schema validation failed"}}
+			details := []providers.Input{
+				{Identifier: "username", Type: "TEXT_INPUT", Required: true},
+				{Identifier: "mobile_number", Type: "PHONE_INPUT", Required: true},
+			}
+			var provisioned []string
+			provisioner := coremock.NewExecutorInterfaceMock(t)
+			provisioner.On("GetName").Return("ProvisioningExecutor").Maybe()
+			provisioner.On("GetType").Return(providers.ExecutorTypeRegistration).Maybe()
+			provisioner.On("GetDefaultInputs").Return([]providers.Input{}).Maybe()
+			provisioner.On("GetExecutionPolicy", mock.Anything).Return((*providers.ExecutionPolicy)(nil)).Maybe()
+			provisioner.EXPECT().Execute(mock.Anything).RunAndReturn(
+				func(ctx *providers.NodeContext) (*providers.ExecutorResponse, error) {
+					resp := &providers.ExecutorResponse{}
+					ctx.ConsumeInput("username")
+					mobile, ok := ctx.ConsumeInput("mobile_number")
+					switch {
+					case !ok:
+						resp.Status = providers.ExecUserInputRequired
+						resp.Inputs = details
+						resp.ForwardedData = map[string]interface{}{common.ForwardedDataKeyInputs: details}
+					case !strings.HasPrefix(mobile, "+"):
+						provisioned = append(provisioned, mobile)
+						resp.Status = providers.ExecFailure
+						resp.Error = schemaErr
+					default:
+						provisioned = append(provisioned, mobile)
+						resp.Status = providers.ExecComplete
+					}
+					return resp, nil
+				})
+
+			registry := executormock.NewExecutorRegistryInterfaceMock(t)
+			registry.On("IsRegistered", mock.Anything).Return(true).Maybe()
+			registry.On("GetExecutorMeta", mock.Anything).Return(&providers.ExecutorMeta{}, nil).Maybe()
+			registry.On("GetExecutor", "ProvisioningExecutor").Return(provisioner, nil)
+			flowFactory, graphCache := core.Initialize(cache.Initialize(engineconfig.CacheConfig{}, "test-deployment"))
+			graph, svcErr := graphbuilder.Initialize(flowFactory, registry,
+				interceptormock.NewInterceptorRegistryInterfaceMock(t), graphCache).
+				GetGraph(context.Background(), &flow)
+			s.Require().Nil(svcErr)
+			provisioningNode, ok := graph.GetNode(tt.nodeID)
+			s.Require().True(ok)
+
+			runner := NewInterceptorRunnerInterfaceMock(t)
+			runner.On("runInterceptors", mock.Anything, mock.Anything).
+				Return(&common.InterceptorResponse{Status: common.InterceptorStatusComplete}, nil).Maybe()
+			fe := &flowEngine{logger: log.GetLogger(), executorRegistry: registry,
+				observabilitySvc: setupNodePackageMockObs(t), interceptorRunner: runner}
+			ctx := &EngineContext{
+				Context:          context.Background(),
+				ExecutionID:      "exec-onboarding",
+				FlowType:         providers.FlowTypeUserOnboarding,
+				Graph:            graph,
+				CurrentNode:      provisioningNode,
+				ExecutionHistory: map[string]*providers.NodeExecutionRecord{},
+			}
+			submit := func(mobile string) FlowStep {
+				prepareContext(ctx, tt.action,
+					ctx.onlyRequestedInputs(map[string]string{"username": "admin2", "mobile_number": mobile}))
+				step, svcErr := fe.Execute(ctx)
+				s.Require().Nil(svcErr)
+				return step
+			}
+
+			step, svcErr := fe.Execute(ctx)
+			s.Require().Nil(svcErr)
+			s.Equal(providers.FlowStatusIncomplete, step.Status)
+
+			step = submit("0771234567")
+			s.Equal(providers.FlowStatusIncomplete, step.Status)
+			s.Equal(schemaErr, step.Error)
+			s.Len(step.Data.Inputs, len(details))
+
+			step = submit("+94771234567")
+			s.Equal(providers.FlowStatusComplete, step.Status)
+			s.Equal([]string{"0771234567", "+94771234567"}, provisioned)
+		})
+	}
 }
