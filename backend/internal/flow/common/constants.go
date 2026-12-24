@@ -125,6 +125,30 @@ const (
 	DataOpenID4VPRequestURI = "openid4vpRequestUri"
 	// DataOpenID4VPWalletURI is the openid4vp:// authorization URI for the wallet.
 	DataOpenID4VPWalletURI = "openid4vpWalletUri"
+<<<<<<< HEAD
+=======
+	// DataOpenID4VPBinding is the secret the browser that started an OpenID4VP request keeps, so the
+	// page at the wallet redirect can prove a same-device return. Sent only on the initiating step.
+	DataOpenID4VPBinding = "openid4vpBinding"
+	// DataOpenID4VPUserCodeRequired reports that the presentation is verified and the user code shown
+	// on the wallet device must be entered.
+	DataOpenID4VPUserCodeRequired = "openid4vpUserCodeRequired"
+	// DataOpenID4VPPollIntervalSeconds reports the interval in seconds at which the UI should poll for
+	// state updates. "0" means the UI should stop polling.
+	DataOpenID4VPPollIntervalSeconds = "openid4vpPollIntervalSeconds"
+	// DataOpenID4VPRequestURIExpiresAt is the expiry timestamp of the request URI,
+	// so the UI can show a countdown.
+	DataOpenID4VPRequestURIExpiresAt = "openid4vpRequestUriExpiresAt"
+	// DataOpenID4VPRequestStatus is the status of the OpenID4VP request,
+	// so the UI can show appropriate messaging.
+	DataOpenID4VPRequestStatus = "openid4vpRequestStatus"
+	// DataOpenID4VPUserCodeExpiresAt is the expiry timestamp of the user code,
+	// so the UI can show a countdown.
+	DataOpenID4VPUserCodeExpiresAt = "openid4vpUserCodeExpiresAt"
+	// DataOpenID4VPUserCodeAttemptsRemaining is the number of user code submissions left before the
+	// request fails, so the UI can warn the user.
+	DataOpenID4VPUserCodeAttemptsRemaining = "openid4vpUserCodeAttemptsRemaining"
+>>>>>>> f58ac5ccc (Bug fixes and integration tests added)
 	// DataOTPLength is the character length of the OTP minted by the OTP executor in generate mode,
 	// surfaced so the client renders the matching number of input boxes.
 	DataOTPLength = "otpLength"
