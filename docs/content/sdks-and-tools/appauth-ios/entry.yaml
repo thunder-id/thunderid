@@ -1,0 +1,512 @@
+# SDKs & tools registry entry. Schema: docs/src/types/ecosystem.ts
+id: appauth-ios
+name: AppAuth-iOS
+icon: IOSLogo
+category: mobile
+type: guide
+origin: community
+status: ga
+package:
+  name: AppAuth
+  manager: spm
+  url: https://github.com/openid/AppAuth-iOS
+description: >-
+  Connect a native iOS application to {{ProductName}} with AppAuth-iOS using OpenID Connect,
+  authorization code flow, and PKCE.
+links:
+  external: https://github.com/openid/AppAuth-iOS
+
+hero:
+  description: >-
+    AppAuth-iOS is a native OpenID Connect client library for iOS. It integrates with
+    {{ProductName}} through discovery and handles browser-based sign-in, PKCE, token
+    requests, token refresh, and sign-out through the end-session endpoint.
+  badges:
+    - {label: Integration guide, tone: neutral}
+  meta:
+    - {icon: package, label: AppAuth, mono: true}
+    - {icon: people, label: Library by the OpenID Foundation and contributors}
+  ctas:
+    - label: Get started
+      href: "#setup"
+      variant: primary
+    - label: AppAuth-iOS documentation
+      href: https://github.com/openid/AppAuth-iOS
+      variant: secondary
+      external: true
+
+sections:
+  - type: steps
+    id: setup
+    title: Get started
+    intro: >-
+      You need Xcode, an iOS application, a running {{ProductName}} instance, and a test user.
+      This guide uses https://localhost:8090 for local development and the placeholder URL scheme
+      com.example.appauth.ios. Replace the scheme consistently with one based on a domain you control.
+    steps:
+      - title: Create the application in {{ProductName}}
+        description: >-
+          A native iOS application cannot keep a client secret confidential. Register it as a public
+          client with the authorization code and refresh token grants and require PKCE.
+        uiPath:
+          - Open the Console at https://localhost:8090/console and navigate to Applications.
+          - Click Add Application and select Mobile App.
+          - Enter a name. Select the sign-in options and a theme.
+          - Under Sign-In Approach, select Redirect to {{ProductName}} Gate.
+          - Enter com.example.appauth.ios://callback as the deep link.
+          - Create the application and copy its Client ID.
+        note: >-
+          In {{ProductName}} 1.1.2, use the Mobile App template for redirect-based sign-in.
+          Verify that the token endpoint authentication method is none and that PKCE is required.
+      - title: Allow sign-out and user claims
+        uiPath:
+          - On the Advanced tab, add com.example.appauth.ios://logout under Post-Logout Redirect URIs.
+          - On the Token tab, open User, then ID Token. Select attributes such as email and name.
+          - Save the application settings.
+        description: >-
+          Register the exact post-logout redirect URI used by your application. The selected token attributes
+          determine which user claims appear in the ID token.
+      - title: Add AppAuth-iOS
+        description: >-
+          In Xcode, select File, then Add Package Dependencies. Enter the repository URL below.
+          Select a compatible package version and link the AppAuth product to your application target.
+          The examples in this guide use AppAuth-iOS 3.1.0.
+        code:
+          lang: text
+          content: https://github.com/openid/AppAuth-iOS.git
+      - title: Register the redirect scheme on iOS
+        description: >-
+          Register the custom URL scheme in your application target. Both redirect URIs use the same
+          scheme, so a single URL type covers sign-in and sign-out.
+        code:
+          file: Info.plist
+          lang: xml
+          content: |-
+            <key>CFBundleURLTypes</key>
+            <array>
+              <dict>
+                <key>CFBundleURLName</key>
+                <string>com.example.appauth.ios</string>
+                <key>CFBundleURLSchemes</key>
+                <array>
+                  <string>com.example.appauth.ios</string>
+                </array>
+              </dict>
+            </array>
+
+      - title: Point the application at your {{ProductName}} issuer
+        description: >-
+          Import SwiftUI, UIKit, and AppAuth in ContentView.swift. Add these properties and the
+          following authentication methods inside your SwiftUI view. Connect a button to discover()
+          before starting sign-in.
+        code:
+          file: ContentView.swift
+          lang: swift
+          content: |-
+            @AppStorage("authCleanupPending") private var cleanupPending = false
+            @State private var didRestore = false
+            @State private var issuerURL = "https://localhost:8090"
+            @State private var clientID = ""
+            @State private var status = "Not connected"
+            @State private var isLoading = false
+            @State private var configuration: OIDServiceConfiguration?
+            @State private var authState: OIDAuthState?
+            @State private var authorizationFlow: OIDExternalUserAgentSession?
+
+            private func discover() {
+                guard !isLoading, authState == nil, !cleanupPending else { return }
+                configuration = nil
+                guard let issuer = URL(string: issuerURL.trimmingCharacters(in: .whitespacesAndNewlines)),
+                      issuer.scheme?.lowercased() == "https",
+                      let host = issuer.host, !host.isEmpty,
+                      issuer.user == nil, issuer.password == nil,
+                      issuer.query == nil, issuer.fragment == nil else {
+                    status = "Enter a valid HTTPS issuer URL"
+                    return
+                }
+                isLoading = true
+                status = "Discovering endpoints..."
+                OIDAuthorizationService.discoverConfiguration(forIssuer: issuer) { config, error in
+                    DispatchQueue.main.async {
+                        configuration = config
+                        if let config = config {
+                            status = "Discovery successful\n\nAuthorization: \(config.authorizationEndpoint.absoluteString)\n\nToken: \(config.tokenEndpoint.absoluteString)"
+                        } else {
+                            status = error?.localizedDescription ?? "Discovery failed"
+                        }
+                        isLoading = false
+                    }
+                }
+            }
+        note: >-
+          Use the HTTPS issuer URL, not the authorization endpoint. AppAuth reads the endpoint
+          configuration from the discovery document.
+
+      - title: Sign in
+        description: >-
+          Connect your sign-in button to signIn(). AppAuth presents the system authentication
+          browser, generates the S256 PKCE challenge, and exchanges the authorization code for
+          tokens.
+        code:
+          file: ContentView.swift
+          lang: swift
+          content: |-
+            private func signIn() {
+                guard !isLoading, authState == nil, !cleanupPending,
+                      let configuration = configuration else { return }
+                guard let presenter = UIApplication.shared.connectedScenes
+                    .compactMap({ $0 as? UIWindowScene })
+                    .first(where: { $0.activationState == .foregroundActive })?
+                    .windows.first(where: { $0.isKeyWindow })?.rootViewController else {
+                    status = "No active presentation window"
+                    return
+                }
+                let request = OIDAuthorizationRequest(
+                    configuration: configuration,
+                    clientId: clientID.trimmingCharacters(in: .whitespacesAndNewlines),
+                    clientSecret: nil,
+                    scopes: [OIDScopeOpenID, OIDScopeProfile, OIDScopeEmail],
+                    redirectURL: URL(string: "com.example.appauth.ios://callback")!,
+                    responseType: OIDResponseTypeCode,
+                    additionalParameters: nil
+                )
+                isLoading = true
+                status = "Authorization in progress..."
+                authorizationFlow = OIDAuthState.authState(byPresenting: request, presenting: presenter) { state, error in
+                    DispatchQueue.main.async {
+                        authorizationFlow = nil
+                        isLoading = false
+                        if let state = state, state.isAuthorized {
+                            authState = state
+                            do {
+                                try AuthStateStore.save(state)
+                            } catch {
+                                status = "Signed in, but secure storage failed. Session is memory-only."
+                                return
+                            }
+                            let tokens = state.lastTokenResponse
+                            status = "Sign-in successful\n\nAccess token received: \(tokens?.accessToken != nil)\nID token received: \(tokens?.idToken != nil)\nRefresh token received: \(state.refreshToken != nil)"
+                        } else {
+                            authState = nil
+                            if let error = error as NSError?,
+                               error.domain == OIDGeneralErrorDomain,
+                               error.code == OIDErrorCode.userCanceledAuthorizationFlow.rawValue {
+                                status = "Sign-in cancelled"
+                            } else {
+                                status = "Authorization failed. Please try again."
+                            }
+                        }
+                    }
+                }
+            }
+        note: >-
+          Keep the external user-agent session alive until authorization finishes. A public client
+          sends no client secret.
+
+      - title: Handle the redirect in SwiftUI
+        description: >-
+          Bind the issuer URL and client ID to text fields. Disable authentication buttons while
+          isLoading is true. Attach these modifiers to your view to restore the saved session
+          and forward redirects to the pending AppAuth session.
+        code:
+          lang: swift
+          content: |-
+            .onAppear(perform: restoreSession)
+            .onOpenURL { url in
+                guard let flow = authorizationFlow else { return }
+                do {
+                    try flow.resumeExternalUserAgentFlow(url)
+                    authorizationFlow = nil
+                } catch {
+                    // Keep the pending flow for an unrelated URL.
+                }
+            }
+      - title: Persist the session in Keychain
+        description: >-
+          Create AuthStateStore.swift to archive OIDAuthState using secure coding and store
+          it in Keychain. Save the state after sign-in and each successful refresh.
+        code:
+          file: AuthStateStore.swift
+          lang: swift
+          content: |-
+            // Copyright 2026 The ThunderID Authors
+            // SPDX-License-Identifier: Apache-2.0
+
+            import Foundation
+            import Security
+            import AppAuth
+
+            enum AuthStateStore {
+                enum StorageError: Error {
+                    case keychain(OSStatus)
+                    case invalidData
+                }
+
+                private static var query: [String: Any] {
+                    [kSecClass as String: kSecClassGenericPassword,
+                     kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "com.example.appauth.ios") + ".auth",
+                     kSecAttrAccount as String: "oid-auth-state"]
+                }
+
+                static func save(_ state: OIDAuthState) throws {
+                    let data = try NSKeyedArchiver.archivedData(withRootObject: state, requiringSecureCoding: true)
+                    let update = SecItemUpdate(query as CFDictionary,
+                                               [kSecValueData as String: data] as CFDictionary)
+                    if update == errSecItemNotFound {
+                        var item = query
+                        item[kSecValueData as String] = data
+                        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+                        let result = SecItemAdd(item as CFDictionary, nil)
+                        guard result == errSecSuccess else { throw StorageError.keychain(result) }
+                    } else if update != errSecSuccess {
+                        throw StorageError.keychain(update)
+                    }
+                }
+
+                static func load() throws -> OIDAuthState? {
+                    var request = query
+                    request[kSecReturnData as String] = true
+                    request[kSecMatchLimit as String] = kSecMatchLimitOne
+                    var result: CFTypeRef?
+                    let status = SecItemCopyMatching(request as CFDictionary, &result)
+                    if status == errSecItemNotFound { return nil }
+                    guard status == errSecSuccess else { throw StorageError.keychain(status) }
+                    guard let data = result as? Data,
+                          let state = try NSKeyedUnarchiver.unarchivedObject(ofClass: OIDAuthState.self, from: data) else {
+                        throw StorageError.invalidData
+                    }
+                    return state
+                }
+
+                static func clear() throws {
+                    let status = SecItemDelete(query as CFDictionary)
+                    guard status == errSecSuccess || status == errSecItemNotFound else {
+                        throw StorageError.keychain(status)
+                    }
+                }
+            }
+        note: >-
+          Do not store tokens in UserDefaults.
+      - title: Restore and clear the session
+        description: >-
+          Add these methods inside ContentView to restore the saved authentication state
+          and delete it after sign-out. If deletion fails, allow the user to retry cleanup
+          before signing in again.
+        code:
+          file: ContentView.swift
+          lang: swift
+          content: |-
+            private func restoreSession() {
+                guard !didRestore else { return }
+                didRestore = true
+                if cleanupPending {
+                    clearLocalSession(message: "Previous session cleared")
+                    return
+                }
+                do {
+                    guard let state = try AuthStateStore.load() else { return }
+                    guard state.isAuthorized else {
+                        clearLocalSession(message: "Saved session invalid. Please sign in again.")
+                        return
+                    }
+                    authState = state
+                    configuration = state.lastAuthorizationResponse.request.configuration
+                    if let issuer = configuration?.issuer {
+                        issuerURL = issuer.absoluteString
+                    }
+                    clientID = state.lastAuthorizationResponse.request.clientID
+                    status = "Session restored from Keychain"
+                } catch {
+                    status = "Unable to restore saved session"
+                }
+            }
+
+            private func clearLocalSession(message: String) {
+                defer { isLoading = false }
+                cleanupPending = true
+                authState = nil
+                do {
+                    try AuthStateStore.clear()
+                    cleanupPending = false
+                    status = message
+                } catch {
+                    status = "Local session ended. Secure storage cleanup failed. Please retry cleanup."
+                }
+            }
+        note: >-
+          A restored state does not guarantee a valid access token. Do not restore a session
+          while its deletion is pending.
+      - title: Refresh the tokens
+        description: >-
+          Use performAction to obtain an access token. AppAuth refreshes tokens when required. Save
+          the updated state because {{ProductName}} rotates refresh tokens. This example forces a
+          refresh so you can test rotation without waiting for expiry. The loading guard
+          prevents overlapping authentication operations, and the completion checks that
+          the session is still active before saving it.
+        code:
+          file: ContentView.swift
+          lang: swift
+          content: |-
+            private func refreshTokens() {
+                guard !isLoading, let state = authState, state.isAuthorized,
+                      let previousRefreshToken = state.refreshToken else { return }
+                let previousResponse = state.lastTokenResponse
+                let previousAccessToken = previousResponse?.accessToken
+                isLoading = true
+                status = "Refreshing tokens..."
+                // Force refresh for this demonstration only.
+                state.setNeedsTokenRefresh()
+                state.performAction { accessToken, idToken, error in
+                    DispatchQueue.main.async {
+                        guard authState === state, !cleanupPending else { return }
+                        defer { isLoading = false }
+                        if let error = error {
+                            if !state.isAuthorized {
+                                clearLocalSession(message: "Session invalid. Please sign in again.")
+                            } else {
+                                status = "Refresh failed. Session retained. Error code: \((error as NSError).code)"
+                            }
+                            return
+                        }
+                        guard let accessToken = accessToken else {
+                            status = "No access token received"
+                            return
+                        }
+                        do {
+                            try AuthStateStore.save(state)
+                        } catch {
+                            status = "Tokens refreshed, but Keychain update failed"
+                            return
+                        }
+                        let responseChanged = state.lastTokenResponse !== previousResponse
+                        let accessChanged = accessToken != previousAccessToken
+                        let refreshChanged = state.refreshToken != previousRefreshToken
+                        status = "Token refresh successful\n\nNew token response: \(responseChanged)\nAccess token changed: \(accessChanged)\nRefresh token rotated: \(refreshChanged)\nRefresh token retained: \(state.refreshToken != nil)\nKeychain updated: true"
+                    }
+                }
+            }
+        note: >-
+          Remove setNeedsTokenRefresh() for normal API requests. A temporary network failure does
+          not require sign-in again. Rotation does not extend the original refresh token lifetime.
+
+      - title: Sign out
+        description: >-
+          Connect your sign-out button to signOut(). Use the discovered end-session endpoint with an
+          ID token hint. Clear the local session only after receiving a successful logout response.
+        code:
+          file: ContentView.swift
+          lang: swift
+          content: |-
+            private func signOut() {
+                guard !isLoading, let state = authState else { return }
+                let config = state.lastAuthorizationResponse.request.configuration
+                guard config.endSessionEndpoint != nil else {
+                    status = "Server does not advertise an end-session endpoint"
+                    return
+                }
+                guard let idToken = state.lastTokenResponse?.idToken ?? state.lastAuthorizationResponse.idToken else {
+                    status = "No ID token available for server logout"
+                    return
+                }
+                guard let presenter = UIApplication.shared.connectedScenes
+                    .compactMap({ $0 as? UIWindowScene })
+                    .first(where: { $0.activationState == .foregroundActive })?
+                    .windows.first(where: { $0.isKeyWindow })?.rootViewController,
+                      let agent = OIDExternalUserAgentIOS(presenting: presenter) else {
+                    status = "No active presentation window"
+                    return
+                }
+                let request = OIDEndSessionRequest(
+                    configuration: config,
+                    idTokenHint: idToken,
+                    postLogoutRedirectURL: URL(string: "com.example.appauth.ios://logout")!,
+                    additionalParameters: nil
+                )
+                isLoading = true
+                status = "Signing out..."
+                authorizationFlow = OIDAuthorizationService.present(request, externalUserAgent: agent) { response, error in
+                    DispatchQueue.main.async {
+                        authorizationFlow = nil
+                        isLoading = false
+                        guard error == nil, response != nil else {
+                            status = "Server logout not confirmed. Session retained."
+                            return
+                        }
+                        clearLocalSession(message: "Sign-out successful\n\nServer logout callback received\nLocal session cleared\nKeychain cleared")
+                    }
+                }
+            }
+        note: >-
+          Ending the browser session is not the same as revoking previously issued tokens. Handle
+          local storage errors separately.
+
+      - title: Trust the local certificate
+        description: >-
+          A local {{ProductName}} installation uses a self-signed certificate. Run the following command
+          with your simulator booted. Set THUNDERID_HOME to your installation directory before running the command.
+        code:
+          lang: bash
+          content: 'xcrun simctl keychain booted add-root-cert "$THUNDERID_HOME/config/certs/server.cert"'
+        note: >-
+          For local simulator development only. In production, use an HTTPS issuer with a certificate
+          from a trusted certificate authority. Do not disable TLS certificate validation.
+
+  - type: table
+    id: endpoints
+    title: Endpoint mapping
+    intro: AppAuth obtains these endpoints from the discovery document.
+    showHeader: true
+    columns:
+      - {label: AppAuth API, style: code}
+      - {label: "{{ProductName}} endpoint", style: accent}
+      - {label: Notes, style: text}
+    rows:
+      - cells: ["discoverConfiguration", "/.well-known/openid-configuration", "Reads the OpenID Connect configuration."]
+      - cells: ["authState(byPresenting:presenting:)", "/oauth2/authorize", "Opens the browser with the S256 PKCE challenge."]
+      - cells: ["authState(byPresenting:presenting:)", "/oauth2/token", "Exchanges the code using the PKCE verifier."]
+      - cells: ["performAction", "/oauth2/token", "Refreshes expired access tokens when needed."]
+      - cells: ["OIDEndSessionRequest", "/oauth2/logout", "Ends the browser session."]
+
+  - type: table
+    id: requirements
+    title: Requirements
+    intro: The sample was tested on the iOS 27.3 Simulator.
+    columns:
+      - {style: text}
+      - {style: code}
+    rows:
+      - cells: [AppAuth-iOS, "3.1.0"]
+        badge: {label: supported, tone: success}
+      - cells: [iOS, "15+"]
+        badge: {label: supported, tone: success}
+
+  - type: support
+    id: support
+    title: Where to get help
+    variant: split
+    panels:
+      - title: Something wrong in this guide?
+        body: Report problems with the guide or the {{ProductName}} configuration on our issue tracker.
+        ctas:
+          - label: "{{ProductName}} issues"
+            href: https://github.com/thunder-id/thunderid/issues
+            variant: primary
+            external: true
+      - title: Something wrong in AppAuth-iOS?
+        body: Report library bugs and feature requests to the AppAuth-iOS maintainers.
+        ctas:
+          - label: AppAuth-iOS issues
+            href: https://github.com/openid/AppAuth-iOS/issues
+            variant: secondary
+            external: true
+
+rail:
+  statsTitle: Ownership
+  stats:
+    - {label: Library, value: AppAuth-iOS}
+    - {label: Library maintainer, value: AppAuth-iOS authors}
+    - {label: Guide maintainer, value: "{{ProductName}}"}
+    - {label: iOS, value: "15+"}
+    - {label: Platforms, value: "iOS"}
+  relatedTitle: Related
+  related: [ios, flutter-appauth]
