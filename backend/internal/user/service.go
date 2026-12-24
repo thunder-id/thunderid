@@ -738,11 +738,29 @@ func (us *userService) GetUserInOU(
 	return &user, nil
 }
 
+// getOwningOUID returns the organization unit a user lives in, from the profile alone and without an access check.
+func (us *userService) getOwningOUID(ctx context.Context, userID string) (string, *tidcommon.ServiceError) {
+	e, err := us.entityService.GetEntityProfile(ctx, userID)
+	e, svcErr := us.requireUserEntity(ctx, userID, e, err, us.logger)
+	if svcErr != nil {
+		return "", svcErr
+	}
+	return e.OUID, nil
+}
+
 // getUserEntity reads the entity behind a user ID, answering ErrorUserNotFound for any other category.
 func (us *userService) getUserEntity(
 	ctx context.Context, userID string, logger *log.Logger,
 ) (*providers.Entity, *tidcommon.ServiceError) {
 	e, err := us.entityService.GetEntity(ctx, userID)
+	return us.requireUserEntity(ctx, userID, e, err, logger)
+}
+
+// requireUserEntity answers the outcome of an entity read with the entity when it is a user, and with the service
+// error otherwise.
+func (us *userService) requireUserEntity(
+	ctx context.Context, userID string, e *providers.Entity, err error, logger *log.Logger,
+) (*providers.Entity, *tidcommon.ServiceError) {
 	if err != nil {
 		if errors.Is(err, entity.ErrEntityNotFound) {
 			logger.Debug(ctx, "User not found", log.MaskedString(log.LoggerKeyUserID, userID))
