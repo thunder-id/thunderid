@@ -167,8 +167,12 @@ func (s *ActorProviderTestSuite) TestAuthenticateActor_Delegates_Failure() {
 
 func (s *ActorProviderTestSuite) TestGetActor_Delegates() {
 	expected := &providers.Entity{ID: "app-1"}
+<<<<<<< HEAD
 	s.mockEntity.On("GetEntityProfile", mock.Anything, "app-1").
 		Return(expected, (*entityprovider.EntityProviderError)(nil))
+=======
+	s.mockEntity.On("GetEntity", mock.Anything, "app-1").Return(expected, (*entityprovider.EntityProviderError)(nil))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	entity, err := s.provider.GetActor(context.Background(), "app-1")
 
@@ -273,6 +277,7 @@ func (s *ActorProviderTestSuite) TestGetActorRoles_NilRoleService_ReturnsNil() {
 	s.Nil(roles)
 }
 
+<<<<<<< HEAD
 // Roles read in an organization unit come from the assignments made there.
 func (s *ActorProviderTestSuite) TestGetActorRolesInOU_Delegates() {
 	s.mockRole.On("GetUserRoles", mock.Anything, "app-1", []string{"group-1"}, "ou-1").
@@ -280,11 +285,23 @@ func (s *ActorProviderTestSuite) TestGetActorRolesInOU_Delegates() {
 
 	roles, err := s.provider.(*actorProvider).GetActorRolesInOU(
 		context.Background(), "app-1", []string{"group-1"}, "ou-1")
+=======
+type testCtxKey struct{}
+
+func (s *ActorProviderTestSuite) TestGetActorRoles_PropagatesContext() {
+	ctx := context.WithValue(context.Background(), testCtxKey{}, "trace-1")
+	s.mockRole.On("GetUserRoles", mock.MatchedBy(func(c context.Context) bool {
+		return c.Value(testCtxKey{}) == "trace-1"
+	}), "app-1", []string{"group-1"}).Return([]string{"admin"}, (*tidcommon.ServiceError)(nil))
+
+	roles, err := s.provider.GetActorRoles(ctx, "app-1", []string{"group-1"})
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	s.Nil(err)
 	s.Equal([]string{"admin"}, roles)
 }
 
+<<<<<<< HEAD
 // --- client rules ---
 
 // stubRulesResolver returns fixed rules or a fixed error, and records the entity it was asked about.
@@ -359,4 +376,16 @@ func (s *ActorProviderTestSuite) TestGetOAuthClient_ClientRulesLookupFails() {
 	s.Nil(client)
 	s.Require().NotNil(svcErr)
 	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
+=======
+func (s *ActorProviderTestSuite) TestGetActor_PropagatesContext() {
+	ctx := context.WithValue(context.Background(), testCtxKey{}, "trace-1")
+	s.mockEntity.On("GetEntity", mock.MatchedBy(func(c context.Context) bool {
+		return c.Value(testCtxKey{}) == "trace-1"
+	}), "app-1").Return(&providers.Entity{ID: "app-1"}, (*entityprovider.EntityProviderError)(nil))
+
+	entity, err := s.provider.GetActor(ctx, "app-1")
+
+	s.Nil(err)
+	s.Equal("app-1", entity.ID)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 }

@@ -901,12 +901,36 @@ func externalIdentityEntry(idpID, sub string, claims map[string]interface{}) str
 	return string(encoded)
 }
 
+<<<<<<< HEAD
 // externalSub reads the subject back from the external identity entry.
 func externalSub(runtimeData map[string]string) string {
 	if identity := core.GetExternalIdentity(runtimeData); identity != nil {
 		return identity.Sub
 	}
 	return ""
+=======
+func (s *UtilsTestSuite) TestResolveAndSetMappedAuthorizationTargets_ExpandsSessionGroupsOnce() {
+	mockIDPService := idpmock.NewIDPServiceInterfaceMock(s.T())
+	mockIDPService.On("GetIdentityProvider", mock.Anything, "idp-123").Return(&providers.IDPDTO{
+		ID: "idp-123",
+		AttributeConfiguration: &providers.AttributeConfiguration{
+			Sync: &providers.SyncConfiguration{GroupsAndRoles: providers.SyncModeSessionOnly},
+		},
+	}, (*tidcommon.ServiceError)(nil))
+	mockIDPService.On("ResolveDirectAuthorizationTargets", mock.Anything, mock.Anything, mock.Anything).
+		Return([]providers.AuthorizationTarget{{Type: providers.AuthorizationTargetGroup, ID: "child"}}, nil,
+			(*tidcommon.ServiceError)(nil))
+	mockEntityProvider := entityprovidermock.NewEntityProviderInterfaceMock(s.T())
+	mockEntityProvider.On("GetTransitiveGroupAncestors", mock.Anything, "child").Return([]string{"parent"}, nil).Once()
+	execResp := &providers.ExecutorResponse{}
+
+	_, _, err := resolveAndSetMappedAuthorizationTargets(context.Background(), execResp, mockIDPService,
+		mockEntityProvider, "idp-123", nil, log.GetLogger())
+
+	s.NoError(err)
+	s.Equal("child", execResp.RuntimeData[common.RuntimeKeyMappedGroupIDs])
+	s.Equal("child parent", execResp.RuntimeData[common.RuntimeKeySessionGroupIDs])
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 }
 
 // externalClaim reads one claim back from the external identity entry.
@@ -1023,12 +1047,37 @@ func (s *UtilsTestSuite) TestSetFederatedEntityState() {
 	}
 	for _, tc := range tests {
 		s.Run(tc.name, func() {
+<<<<<<< HEAD
 			authnProvider := managermock.NewAuthnProviderManagerMock(s.T())
 			authnProvider.On("GetEntityReference", mock.Anything, mock.Anything).
 				Return(newAuthenticatedAuthUser(), tc.ref, tc.svcErr)
 			execResp := &providers.ExecutorResponse{
 				AuthUser:    newAuthenticatedAuthUser(),
 				RuntimeData: map[string]string{},
+=======
+			s.Require().NoError(config.InitializeServerRuntime(s.T().TempDir(), &config.Config{
+				Group: config.GroupConfig{Store: tc.groupStore},
+				Role:  config.RoleConfig{Store: tc.roleStore},
+			}))
+			defer config.ResetServerRuntime()
+
+			mockIDPService := idpmock.NewIDPServiceInterfaceMock(s.T())
+			mockIDPService.On("GetIdentityProvider", mock.Anything, "idp-123").Return(&providers.IDPDTO{
+				ID: "idp-123",
+				AttributeConfiguration: &providers.AttributeConfiguration{
+					Sync: &providers.SyncConfiguration{GroupsAndRoles: providers.SyncModeNoSync},
+				},
+			}, (*tidcommon.ServiceError)(nil))
+			mockIDPService.On("ResolveDirectAuthorizationTargets", mock.Anything, mock.Anything, mock.Anything).
+				Return([]providers.AuthorizationTarget{
+					{Type: providers.AuthorizationTargetGroup, ID: "child"},
+					{Type: providers.AuthorizationTargetRole, ID: "role-1"},
+				}, nil, (*tidcommon.ServiceError)(nil))
+			mockEntityProvider := entityprovidermock.NewEntityProviderInterfaceMock(s.T())
+			if tc.expandsAncestor {
+				mockEntityProvider.On("GetTransitiveGroupAncestors", mock.Anything, "child").
+					Return([]string{"parent"}, nil).Once()
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 			}
 
 			setFederatedEntityState(s.T().Context(), execResp, authnProvider)
@@ -1133,10 +1182,32 @@ func (suite *UtilsTestSuite) TestWriteSessionValues_ClearsWithNil() {
 		Permissions: []providers.AuthorizationTarget{
 			{Type: providers.AuthorizationTargetPermission, ResourceServerID: "rs-1", Permission: "read"},
 		},
+<<<<<<< HEAD
 	}))
 	suite.Equal(map[string]interface{}{"email": "a@example.com"}, getSessionAttributes(execResp.RuntimeData))
 	suite.Equal("group-a", execResp.RuntimeData[common.RuntimeKeySessionDirectGroupIDs])
 	suite.NotEqual("[]", execResp.RuntimeData[common.RuntimeKeyMappedPermissions])
+=======
+	}, tc.idpErr)
+	if tc.idpErr == nil {
+		expectEntityReferenceResolved(authn, authUser)
+		idps.On("ResolveDirectAuthorizationTargets", mock.Anything, mock.Anything, mock.Anything).
+			Return(nil, nil, (*tidcommon.ServiceError)(nil))
+	}
+	if tc.wantSync {
+		entities.On("SyncFederatedEntity", mock.Anything, "local-user-123", providers.FederatedEntitySync{
+			AttributesByType: map[string]map[string]interface{}{"Person": {"email": "new@example.com"}},
+		}).Return(nil, tc.syncErr).Once()
+	}
+	ctx := &providers.NodeContext{
+		Context:        context.Background(),
+		ExecutionID:    "flow-123",
+		FlowType:       tc.flowType,
+		UserInputs:     map[string]string{"code": "auth_code_123"},
+		NodeProperties: map[string]interface{}{"idpId": "idp-123", "allowRegistrationWithExistingUser": true},
+	}
+	execResp := &providers.ExecutorResponse{AdditionalData: map[string]string{}, RuntimeData: map[string]string{}}
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	suite.Require().NoError(writeSessionValues(execResp, nil))
 	suite.Nil(getSessionAttributes(execResp.RuntimeData))

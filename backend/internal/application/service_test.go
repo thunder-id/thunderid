@@ -152,6 +152,7 @@ func (suite *ServiceTestSuite) setupTestService() (
 	*inboundclientmock.InboundClientServiceInterfaceMock,
 ) {
 	mockStore := inboundclientmock.NewInboundClientServiceInterfaceMock(suite.T())
+<<<<<<< HEAD
 	mockEntityService := entitymock.NewEntityServiceInterfaceMock(suite.T())
 	epNotFound := entity.ErrEntityNotFound
 	var noEPErr error
@@ -177,6 +178,24 @@ func (suite *ServiceTestSuite) setupTestService() (
 		Maybe().Return([]entity.StoredCredential{}, noEPErr)
 	mockStore.On("Validate", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Maybe().Return(nil)
+=======
+	mockEntityProvider := entityprovidermock.NewEntityProviderInterfaceMock(suite.T())
+	epNotFound := entityprovider.NewEntityProviderError(
+		entityprovider.ErrorCodeEntityNotFound, "not found", "")
+	var noEPErr *entityprovider.EntityProviderError
+	mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Maybe().Return((*string)(nil), epNotFound)
+	mockEntityProvider.On("GetEntity", mock.Anything, mock.Anything).Maybe().
+		Return((*providers.Entity)(nil), epNotFound)
+	mockEntityProvider.On("GetEntitiesByIDs", mock.Anything, mock.Anything).Maybe().
+		Return([]providers.Entity{}, noEPErr)
+	mockEntityProvider.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).
+		Maybe().Return(&providers.Entity{}, noEPErr)
+	mockEntityProvider.On("DeleteEntity", mock.Anything, mock.Anything).Maybe().Return(noEPErr)
+	mockEntityProvider.On("UpdateSystemAttributes", mock.Anything, mock.Anything, mock.Anything).Maybe().Return(noEPErr)
+	mockEntityProvider.On("UpdateSystemCredentials", mock.Anything, mock.Anything, mock.Anything).Maybe().
+		Return(noEPErr)
+	mockStore.On("Validate", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Maybe().Return(nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	mockStore.On("ResolveInboundAuthProfileHandles", mock.Anything, mock.Anything).Maybe().Return(nil)
 	mockOUService := oumock.NewOrganizationUnitServiceInterfaceMock(suite.T())
 	mockOUService.On("IsOrganizationUnitExists", mock.Anything, mock.Anything).Maybe().Return(true, nil)
@@ -358,7 +377,11 @@ func mockLoadFullApplication(
 		sysAttrs["clientId"] = oauthProcessed.OAuthConfig.ClientID
 	}
 	sysAttrsJSON, _ := json.Marshal(sysAttrs)
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "GetEntity")
+=======
+	ep := resetEntityProviderMethod(service, "GetEntity")
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	ep.On("GetEntity", mock.Anything, dto.ID).Return(
 		&providers.Entity{
 			ID:               dto.ID,
@@ -408,9 +431,15 @@ func (suite *ServiceTestSuite) TestGetOAuthApplication_Success() {
 
 	mockStore.EXPECT().GetOAuthClientByClientID(mock.Anything, "client123").
 		Return(&providers.OAuthClient{ClientID: "client123", ID: "app123"}, nil)
+<<<<<<< HEAD
 	resetEntityServiceMethod(service, "GetEntityProfile")
 	service.entityService.(*entitymock.EntityServiceInterfaceMock).
 		On("GetEntityProfile", mock.Anything, "app123").Return(
+=======
+	resetEntityProviderMethod(service, "GetEntity")
+	service.entityProvider.(*entityprovidermock.EntityProviderInterfaceMock).
+		On("GetEntity", mock.Anything, "app123").Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		&providers.Entity{ID: "app123", Category: providers.EntityCategoryApp},
 		nil)
 
@@ -428,9 +457,15 @@ func (suite *ServiceTestSuite) TestGetOAuthApplication_AgentEntity() {
 
 	mockStore.EXPECT().GetOAuthClientByClientID(mock.Anything, "agent-client").
 		Return(&providers.OAuthClient{ClientID: "agent-client", ID: "agent-id"}, nil)
+<<<<<<< HEAD
 	resetEntityServiceMethod(service, "GetEntityProfile")
 	service.entityService.(*entitymock.EntityServiceInterfaceMock).
 		On("GetEntityProfile", mock.Anything, "agent-id").Return(
+=======
+	resetEntityProviderMethod(service, "GetEntity")
+	service.entityProvider.(*entityprovidermock.EntityProviderInterfaceMock).
+		On("GetEntity", mock.Anything, "agent-id").Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		&providers.Entity{ID: "agent-id", Category: providers.EntityCategoryAgent},
 		nil)
 
@@ -462,8 +497,13 @@ func (suite *ServiceTestSuite) TestGetOAuthApplication_EntityLoadError() {
 
 	mockStore.EXPECT().GetOAuthClientByClientID(mock.Anything, "client-y").
 		Return(&providers.OAuthClient{ClientID: "client-y", ID: "app-y"}, nil)
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "GetEntityProfile")
 	ep.On("GetEntityProfile", mock.Anything, "app-y").Return(
+=======
+	ep := resetEntityProviderMethod(service, "GetEntity")
+	ep.On("GetEntity", mock.Anything, "app-y").Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		(*providers.Entity)(nil),
 		errors.New("boom"))
 
@@ -532,7 +572,11 @@ func (suite *ServiceTestSuite) TestGetApplication_AgentEntity() {
 
 	mockStore.On("GetInboundClientByEntityID", mock.Anything, testServiceAppID).
 		Return(&inboundmodel.InboundClient{ID: testServiceAppID}, nil)
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "GetEntity")
+=======
+	ep := resetEntityProviderMethod(service, "GetEntity")
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	ep.On("GetEntity", mock.Anything, testServiceAppID).Return(
 		&providers.Entity{ID: testServiceAppID, Category: providers.EntityCategoryAgent},
 		nil)
@@ -609,6 +653,7 @@ func (suite *ServiceTestSuite) TestGetApplicationList_Success() {
 	cfg1 := inboundmodel.InboundClient{ID: "app1"}
 	cfg2 := inboundmodel.InboundClient{ID: "app2"}
 
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "GetEntityList")
 	ep.On("GetEntityList", mock.Anything, providers.EntityCategoryApp,
 		mock.AnythingOfType("int"), mock.AnythingOfType("int"), mock.Anything).
@@ -616,6 +661,15 @@ func (suite *ServiceTestSuite) TestGetApplicationList_Success() {
 	resetEntityServiceMethod(service, "GetEntityListCount").
 		On("GetEntityListCount", mock.Anything, providers.EntityCategoryApp, mock.Anything).
 		Return(2, nil)
+=======
+	ep := resetEntityProviderMethod(service, "GetEntityList")
+	ep.On("GetEntityList", mock.Anything, providers.EntityCategoryApp,
+		mock.AnythingOfType("int"), mock.AnythingOfType("int"), mock.Anything).
+		Return(entities, (*entityprovider.EntityProviderError)(nil))
+	resetEntityProviderMethod(service, "GetEntityListCount").
+		On("GetEntityListCount", mock.Anything, providers.EntityCategoryApp, mock.Anything).
+		Return(2, (*entityprovider.EntityProviderError)(nil))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	mockStore.On("GetInboundClientList", mock.Anything).
 		Return([]inboundmodel.InboundClient{cfg1, cfg2}, nil)
@@ -811,11 +865,19 @@ func (suite *ServiceTestSuite) projectValidatorReturning(svcErr *tidcommon.Servi
 func (suite *ServiceTestSuite) TestGetApplicationList_ListError() {
 	service, _ := suite.setupTestService()
 
+<<<<<<< HEAD
 	resetEntityServiceMethod(service, "GetEntityListCount").
 		On("GetEntityListCount", mock.Anything, providers.EntityCategoryApp, mock.Anything).
 		Return(0, nil)
 	ep := resetEntityServiceMethod(service, "GetEntityList")
 	epErr := errors.New("internal error")
+=======
+	resetEntityProviderMethod(service, "GetEntityListCount").
+		On("GetEntityListCount", mock.Anything, providers.EntityCategoryApp, mock.Anything).
+		Return(0, (*entityprovider.EntityProviderError)(nil))
+	ep := resetEntityProviderMethod(service, "GetEntityList")
+	epErr := &entityprovider.EntityProviderError{Code: "INTERNAL_ERROR"}
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	ep.On("GetEntityList", mock.Anything, providers.EntityCategoryApp,
 		mock.AnythingOfType("int"), mock.AnythingOfType("int"), mock.Anything).
 		Return(([]providers.Entity)(nil), epErr)
@@ -832,10 +894,17 @@ func (suite *ServiceTestSuite) TestGetApplicationList_InboundFetchError() {
 	entities := []providers.Entity{
 		{ID: "app1", Category: providers.EntityCategoryApp},
 	}
+<<<<<<< HEAD
 	resetEntityServiceMethod(service, "GetEntityListCount").
 		On("GetEntityListCount", mock.Anything, providers.EntityCategoryApp, mock.Anything).
 		Return(1, nil)
 	ep := resetEntityServiceMethod(service, "GetEntityList")
+=======
+	resetEntityProviderMethod(service, "GetEntityListCount").
+		On("GetEntityListCount", mock.Anything, providers.EntityCategoryApp, mock.Anything).
+		Return(1, (*entityprovider.EntityProviderError)(nil))
+	ep := resetEntityProviderMethod(service, "GetEntityList")
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	ep.On("GetEntityList", mock.Anything, providers.EntityCategoryApp,
 		mock.AnythingOfType("int"), mock.AnythingOfType("int"), mock.Anything).
 		Return(entities, nil)
@@ -1011,7 +1080,12 @@ func (suite *ServiceTestSuite) TestValidateApplication_ExistingName() {
 
 	mockEP := resetIdentifyEntity(service)
 	existingID := "existing-id"
+<<<<<<< HEAD
 	mockEP.On("IdentifyEntity", mock.Anything, map[string]interface{}{"name": "Existing App"}).
+=======
+	mockEP.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"name": "Existing App"}).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return(
 			&existingID, nil)
 
@@ -1184,7 +1258,12 @@ func (suite *ServiceTestSuite) TestValidateApplicationForUpdate_NameConflict() {
 			SystemAttributes: sysAttrs,
 		}, nil)
 	conflictingID := testConflictingAppID
+<<<<<<< HEAD
 	mockEP.On("IdentifyEntity", mock.Anything, map[string]interface{}{"name": "New Name"}).
+=======
+	mockEP.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"name": "New Name"}).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return(
 			&conflictingID, nil)
 
@@ -1221,7 +1300,12 @@ func (suite *ServiceTestSuite) TestValidateApplicationForUpdate_NameCheckStoreEr
 
 	mockLoadFullApplication(mockStore, service, existingApp)
 	mockEP := resetIdentifyEntity(service)
+<<<<<<< HEAD
 	mockEP.On("IdentifyEntity", mock.Anything, map[string]interface{}{"name": "New Name"}).
+=======
+	mockEP.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"name": "New Name"}).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return((*string)(nil),
 			errors.New("internal error"))
 
@@ -1573,8 +1657,13 @@ func (suite *ServiceTestSuite) TestDeleteApplication_AgentEntity() {
 	defer config.ResetServerRuntime()
 
 	service, _ := suite.setupTestService()
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "GetEntityProfile")
 	ep.On("GetEntityProfile", mock.Anything, testServiceAppID).Return(
+=======
+	ep := resetEntityProviderMethod(service, "GetEntity")
+	ep.On("GetEntity", mock.Anything, testServiceAppID).Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		&providers.Entity{ID: testServiceAppID, Category: providers.EntityCategoryAgent},
 		nil)
 
@@ -1593,8 +1682,13 @@ func (suite *ServiceTestSuite) TestDeleteApplication_EntityLoadError() {
 	defer config.ResetServerRuntime()
 
 	service, _ := suite.setupTestService()
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "GetEntityProfile")
 	ep.On("GetEntityProfile", mock.Anything, testServiceAppID).Return(
+=======
+	ep := resetEntityProviderMethod(service, "GetEntity")
+	ep.On("GetEntity", mock.Anything, testServiceAppID).Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		(*providers.Entity)(nil),
 		errors.New("boom"))
 
@@ -1870,7 +1964,12 @@ func (suite *ServiceTestSuite) TestValidateApplication_StoreErrorNonNotFound() {
 
 	// Return an entity provider error that's not EntityNotFound
 	mockEP := resetIdentifyEntity(service)
+<<<<<<< HEAD
 	mockEP.On("IdentifyEntity", mock.Anything, map[string]interface{}{"name": "Test App"}).
+=======
+	mockEP.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"name": "Test App"}).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return((*string)(nil),
 			errors.New("internal error"))
 
@@ -2074,7 +2173,12 @@ func (suite *ServiceTestSuite) TestUpdateApplication_StoreErrorWhenCheckingName(
 	mockLoadFullApplication(mockStore, service, existingApp)
 	// Return an entity provider error when checking name uniqueness
 	mockEP := resetIdentifyEntity(service)
+<<<<<<< HEAD
 	mockEP.On("IdentifyEntity", mock.Anything, map[string]interface{}{"name": "New App"}).
+=======
+	mockEP.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"name": "New App"}).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return((*string)(nil),
 			errors.New("internal error"))
 
@@ -2130,7 +2234,12 @@ func (suite *ServiceTestSuite) TestUpdateApplication_StoreErrorWhenCheckingClien
 	mockLoadFullApplication(mockStore, service, existingApp)
 	// Return an entity provider error when checking client ID uniqueness
 	mockEP := resetIdentifyEntity(service)
+<<<<<<< HEAD
 	mockEP.On("IdentifyEntity", mock.Anything, map[string]interface{}{"clientId": "new-client-id"}).
+=======
+	mockEP.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"clientId": "new-client-id"}).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return((*string)(nil),
 			errors.New("internal error"))
 
@@ -2426,8 +2535,13 @@ func (suite *ServiceTestSuite) TestCreateApplication_IssuesFlowSecretForEmbedded
 	}
 
 	var capturedCreds json.RawMessage
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "CreateEntity")
 	ep.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+=======
+	ep := resetEntityProviderMethod(service, "CreateEntity")
+	ep.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Run(func(args mock.Arguments) {
 			capturedCreds = args.Get(2).(json.RawMessage)
 		}).
@@ -2470,12 +2584,24 @@ func (suite *ServiceTestSuite) TestCreateApplication_NoFlowSecretWithoutTokenExc
 		},
 	}
 
+<<<<<<< HEAD
 	for _, tc := range cases {
 		suite.Run(tc.name, func() {
 			testConfig := &config.Config{DeclarativeResources: config.DeclarativeResources{Enabled: false}}
 			config.ResetServerRuntime()
 			require.NoError(suite.T(), config.InitializeServerRuntime("/tmp/test", testConfig))
 			defer config.ResetServerRuntime()
+=======
+	var capturedCreds json.RawMessage
+	ep := resetEntityProviderMethod(service, "CreateEntity")
+	ep.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) {
+			capturedCreds = args.Get(2).(json.RawMessage)
+		}).
+		Return(&providers.Entity{}, (*entityprovider.EntityProviderError)(nil))
+	mockStore.On("CreateInboundClient",
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 			service, mockStore := suite.setupTestService()
 
@@ -2557,8 +2683,13 @@ func (suite *ServiceTestSuite) TestCreateApplication_NoFlowSecretForRedirectClie
 	}
 
 	var capturedCreds json.RawMessage
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "CreateEntity")
 	ep.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+=======
+	ep := resetEntityProviderMethod(service, "CreateEntity")
+	ep.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Run(func(args mock.Arguments) {
 			capturedCreds = args.Get(2).(json.RawMessage)
 		}).
@@ -2614,8 +2745,13 @@ func (suite *ServiceTestSuite) TestCreateApplication_NoFlowSecretForPublicClient
 	}
 
 	var capturedCreds json.RawMessage
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "CreateEntity")
 	ep.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+=======
+	ep := resetEntityProviderMethod(service, "CreateEntity")
+	ep.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Run(func(args mock.Arguments) {
 			capturedCreds = args.Get(2).(json.RawMessage)
 		}).
@@ -2753,7 +2889,12 @@ func (suite *ServiceTestSuite) TestUpdateApplication_NameConflict() {
 	mockLoadFullApplication(mockStore, service, existingApp)
 	mockEP := resetIdentifyEntity(service)
 	conflictingID := testConflictingAppID
+<<<<<<< HEAD
 	mockEP.On("IdentifyEntity", mock.Anything, map[string]interface{}{"name": "New Name"}).
+=======
+	mockEP.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"name": "New Name"}).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return(
 			&conflictingID, nil)
 
@@ -3382,7 +3523,12 @@ func (suite *ServiceTestSuite) TestUpdateApplication_OAuthClientIDConflict() {
 	// Mock that another app already has this client ID via entity provider.
 	mockEP := resetIdentifyEntity(service)
 	conflictingEntityID := testConflictingAppID
+<<<<<<< HEAD
 	mockEP.On("IdentifyEntity", mock.Anything, map[string]interface{}{"clientId": "existing-client-id"}).
+=======
+	mockEP.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"clientId": "existing-client-id"}).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return(
 			&conflictingEntityID, nil)
 
@@ -4698,8 +4844,13 @@ func (suite *ServiceTestSuite) TestGetResourceDependencies_EntityProviderError()
 			mock.Anything, resourcedependency.ResourceTypeTheme, "theme-1", serverconst.MaxCompositeStoreRecords, 0).
 		Return([]string{"app-1"}, 1, nil)
 
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "GetEntitiesByIDs")
 	epErr := entity.ErrEntityNotFound
+=======
+	ep := resetEntityProviderMethod(service, "GetEntitiesByIDs")
+	epErr := entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "error", "")
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	ep.On("GetEntitiesByIDs", mock.Anything, []string{"app-1"}).Return([]providers.Entity{}, epErr)
 
 	result, err := service.GetResourceDependencies(
@@ -4717,7 +4868,11 @@ func (suite *ServiceTestSuite) TestGetResourceDependencies_Success() {
 
 	sysAttrs1, _ := json.Marshal(map[string]interface{}{"name": "Portal App"})
 	sysAttrs2, _ := json.Marshal(map[string]interface{}{"name": "Admin App"})
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "GetEntitiesByIDs")
+=======
+	ep := resetEntityProviderMethod(service, "GetEntitiesByIDs")
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	ep.On("GetEntitiesByIDs", mock.Anything, []string{"app-1", "app-2"}).Return([]providers.Entity{
 		{ID: "app-1", Category: providers.EntityCategoryApp, SystemAttributes: sysAttrs1},
 		{ID: "app-2", Category: providers.EntityCategoryApp, SystemAttributes: sysAttrs2},
@@ -4766,7 +4921,11 @@ func (suite *ServiceTestSuite) TestGetResourceDependencies_FiltersOutNonAppEntit
 		Return([]string{"app-1", "agent-1"}, 2, nil)
 
 	sysAttrs, _ := json.Marshal(map[string]interface{}{"name": "Portal App"})
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "GetEntitiesByIDs")
+=======
+	ep := resetEntityProviderMethod(service, "GetEntitiesByIDs")
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	ep.On("GetEntitiesByIDs", mock.Anything, []string{"app-1", "agent-1"}).Return([]providers.Entity{
 		{ID: "app-1", Category: providers.EntityCategoryApp, SystemAttributes: sysAttrs},
 		{ID: "agent-1", Category: providers.EntityCategoryAgent},
@@ -4786,7 +4945,11 @@ func (suite *ServiceTestSuite) TestGetResourceDependencies_NoSystemAttributes() 
 			mock.Anything, resourcedependency.ResourceTypeTheme, "theme-1", serverconst.MaxCompositeStoreRecords, 0).
 		Return([]string{"app-1"}, 1, nil)
 
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "GetEntitiesByIDs")
+=======
+	ep := resetEntityProviderMethod(service, "GetEntitiesByIDs")
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	ep.On("GetEntitiesByIDs", mock.Anything, []string{"app-1"}).Return([]providers.Entity{
 		{ID: "app-1", Category: providers.EntityCategoryApp},
 	}, nil)
@@ -4807,7 +4970,11 @@ func (suite *ServiceTestSuite) TestGetResourceDependencies_SystemAttributesWitho
 		Return([]string{"app-1"}, 1, nil)
 
 	sysAttrs, _ := json.Marshal(map[string]interface{}{"description": "some desc"})
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "GetEntitiesByIDs")
+=======
+	ep := resetEntityProviderMethod(service, "GetEntitiesByIDs")
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	ep.On("GetEntitiesByIDs", mock.Anything, []string{"app-1"}).Return([]providers.Entity{
 		{ID: "app-1", Category: providers.EntityCategoryApp, SystemAttributes: sysAttrs},
 	}, nil)
@@ -4925,9 +5092,16 @@ func (suite *ServiceTestSuite) TestCreateApplication_CreateInboundClientFailsAnd
 	mockStore.On("CreateInboundClient",
 		mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(errors.New("internal server error"))
 
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "DeleteEntity")
 	ep.On("DeleteEntity", mock.Anything, mock.Anything).
 		Return(errors.New("internal error"))
+=======
+	ep := resetEntityProviderMethod(service, "DeleteEntity")
+	ep.On("DeleteEntity", mock.Anything, mock.Anything).
+		Return(entityprovider.NewEntityProviderError(
+			entityprovider.ErrorCodeSystemError, "delete failed", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	result, svcErr := service.CreateApplication(context.Background(), app)
 
@@ -4979,9 +5153,16 @@ func (suite *ServiceTestSuite) TestValidateApplication_InboundClientValidateErro
 func (suite *ServiceTestSuite) TestGetApplicationList_CountError() {
 	service, _ := suite.setupTestService()
 
+<<<<<<< HEAD
 	resetEntityServiceMethod(service, "GetEntityListCount").
 		On("GetEntityListCount", mock.Anything, providers.EntityCategoryApp, mock.Anything).
 		Return(0, errors.New("internal error"))
+=======
+	resetEntityProviderMethod(service, "GetEntityListCount").
+		On("GetEntityListCount", mock.Anything, providers.EntityCategoryApp, mock.Anything).
+		Return(0, entityprovider.NewEntityProviderError(
+			entityprovider.ErrorCodeSystemError, "count failed", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	result, svcErr := service.GetApplicationList(context.Background(), nil)
 
@@ -4995,10 +5176,17 @@ func (suite *ServiceTestSuite) TestGetApplicationList_EntityWithoutInboundClient
 	entities := []providers.Entity{
 		{ID: "app1", Category: providers.EntityCategoryApp},
 	}
+<<<<<<< HEAD
 	resetEntityServiceMethod(service, "GetEntityListCount").
 		On("GetEntityListCount", mock.Anything, providers.EntityCategoryApp, mock.Anything).
 		Return(1, nil)
 	ep := resetEntityServiceMethod(service, "GetEntityList")
+=======
+	resetEntityProviderMethod(service, "GetEntityListCount").
+		On("GetEntityListCount", mock.Anything, providers.EntityCategoryApp, mock.Anything).
+		Return(1, (*entityprovider.EntityProviderError)(nil))
+	ep := resetEntityProviderMethod(service, "GetEntityList")
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	ep.On("GetEntityList", mock.Anything, providers.EntityCategoryApp,
 		mock.AnythingOfType("int"), mock.AnythingOfType("int"), mock.Anything).
 		Return(entities, nil)
@@ -5018,9 +5206,16 @@ func (suite *ServiceTestSuite) TestUpdateEntityDataForApplicationUpdate_UpdateSy
 
 	app := &model.ApplicationDTO{Name: "Test App", OUID: testOUID}
 
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "UpdateSystemAttributes")
 	ep.On("UpdateSystemAttributes", mock.Anything, mock.Anything, mock.Anything).
 		Return(errors.New("internal error"))
+=======
+	ep := resetEntityProviderMethod(service, "UpdateSystemAttributes")
+	ep.On("UpdateSystemAttributes", mock.Anything, mock.Anything, mock.Anything).
+		Return(entityprovider.NewEntityProviderError(
+			entityprovider.ErrorCodeSystemError, "update failed", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	svcErr := service.updateEntityDataForApplicationUpdate(context.Background(), testServiceAppID, app, nil, true)
 
@@ -5032,9 +5227,16 @@ func (suite *ServiceTestSuite) TestUpdateEntityDataForApplicationUpdate_FlowSecr
 
 	app := &model.ApplicationDTO{Name: "Test App", OUID: testOUID, FlowSecret: "new-app-secret"}
 
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "UpdateSystemCredentials")
 	ep.On("UpdateSystemCredentials", mock.Anything, mock.Anything, mock.Anything).
 		Return(errors.New("internal error"))
+=======
+	ep := resetEntityProviderMethod(service, "UpdateSystemCredentials")
+	ep.On("UpdateSystemCredentials", mock.Anything, mock.Anything, mock.Anything).
+		Return(entityprovider.NewEntityProviderError(
+			entityprovider.ErrorCodeSystemError, "update failed", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	svcErr := service.updateEntityDataForApplicationUpdate(context.Background(), testServiceAppID, app, nil, true)
 
@@ -5077,9 +5279,16 @@ func (suite *ServiceTestSuite) TestUpdateEntityDataForApplicationUpdate_UpdateCr
 		},
 	}
 
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "UpdateSystemCredentials")
 	ep.On("UpdateSystemCredentials", mock.Anything, mock.Anything, mock.Anything).
 		Return(errors.New("internal error"))
+=======
+	ep := resetEntityProviderMethod(service, "UpdateSystemCredentials")
+	ep.On("UpdateSystemCredentials", mock.Anything, mock.Anything, mock.Anything).
+		Return(entityprovider.NewEntityProviderError(
+			entityprovider.ErrorCodeSystemError, "update creds failed", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	svcErr := service.updateEntityDataForApplicationUpdate(
 		context.Background(), testServiceAppID, app, inboundAuthConfig, true)
@@ -5101,9 +5310,16 @@ func (suite *ServiceTestSuite) TestDeleteApplication_DeleteEntityError() {
 	service, mockStore := suite.setupTestService()
 
 	mockStore.On("DeleteInboundClient", mock.Anything, testServiceAppID).Return(nil)
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "DeleteEntity")
 	ep.On("DeleteEntity", mock.Anything, testServiceAppID).
 		Return(errors.New("internal error"))
+=======
+	ep := resetEntityProviderMethod(service, "DeleteEntity")
+	ep.On("DeleteEntity", mock.Anything, testServiceAppID).
+		Return(entityprovider.NewEntityProviderError(
+			entityprovider.ErrorCodeSystemError, "delete failed", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	svcErr := service.DeleteApplication(context.Background(), testServiceAppID)
 
@@ -5116,9 +5332,16 @@ func (suite *ServiceTestSuite) TestGetApplication_GetEntityError() {
 	inboundClient := &inboundmodel.InboundClient{ID: testServiceAppID}
 	mockStore.On("GetInboundClientByEntityID", mock.Anything, testServiceAppID).Return(inboundClient, nil)
 
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "GetEntity")
 	ep.On("GetEntity", mock.Anything, testServiceAppID).
 		Return((*providers.Entity)(nil), errors.New("internal error"))
+=======
+	ep := resetEntityProviderMethod(service, "GetEntity")
+	ep.On("GetEntity", mock.Anything, testServiceAppID).
+		Return((*providers.Entity)(nil), entityprovider.NewEntityProviderError(
+			entityprovider.ErrorCodeSystemError, "get failed", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	result, svcErr := service.getApplication(context.Background(), testServiceAppID)
 
@@ -5134,7 +5357,11 @@ func (suite *ServiceTestSuite) TestGetApplication_GetOAuthProfileError() {
 	mockStore.On("GetOAuthProfileByEntityID", mock.Anything, testServiceAppID).
 		Return((*providers.OAuthProfile)(nil), errors.New("oauth profile load failed"))
 
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "GetEntity")
+=======
+	ep := resetEntityProviderMethod(service, "GetEntity")
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	ep.On("GetEntity", mock.Anything, testServiceAppID).
 		Return(&providers.Entity{ID: testServiceAppID, Category: providers.EntityCategoryApp},
 			nil)
@@ -5199,9 +5426,15 @@ func (suite *ServiceTestSuite) TestDeleteApplication_EntityDeleteFailsAfterCasca
 	service.SetDependencyRegistry(recordingDepRegistry{cascadeCalls: &cascadeCalls})
 
 	mockStore.On("DeleteInboundClient", mock.Anything, testServiceAppID).Return(nil)
+<<<<<<< HEAD
 	ep := resetEntityServiceMethod(service, "DeleteEntity")
 	ep.On("DeleteEntity", mock.Anything, mock.Anything).Return(
 		errors.New("internal error"))
+=======
+	ep := resetEntityProviderMethod(service, "DeleteEntity")
+	ep.On("DeleteEntity", mock.Anything, mock.Anything).Return(
+		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeSystemError, "delete failed", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	svcErr := service.DeleteApplication(context.Background(), testServiceAppID)
 

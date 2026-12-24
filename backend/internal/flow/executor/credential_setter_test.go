@@ -90,8 +90,12 @@ func (suite *CredentialSetterTestSuite) TestExecute_Success() {
 	})
 
 	// Use mock.Anything for credentials JSON bytes to avoid strict byte checking
+<<<<<<< HEAD
 	suite.expectEntity(providers.EntityCategoryUser)
 	suite.mockUserMgtProvider.On("UpdateUserCredentials", mock.Anything, userID, mock.Anything).Return(nil)
+=======
+	suite.mockEntityProvider.On("UpdateCredentials", mock.Anything, userID, mock.Anything).Return(nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -234,9 +238,14 @@ func (suite *CredentialSetterTestSuite) TestExecute_SchemaValidationFailureReque
 		},
 	})
 
+<<<<<<< HEAD
 	suite.expectEntity(providers.EntityCategoryUser)
 	suite.mockUserMgtProvider.On("UpdateUserCredentials", mock.Anything, testUserID, mock.Anything).
 		Return(&user.ErrorInvalidCredentialValue)
+=======
+	suite.mockEntityProvider.On("UpdateCredentials", mock.Anything, userID, mock.Anything).
+		Return(entityprovider.NewEntityProviderError(entityprovider.ErrorCodeSystemError, "db error", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -281,8 +290,12 @@ func (suite *CredentialSetterTestSuite) TestExecute_CustomAttribute() {
 
 	// Expect UpdateUserCredentials with custom attribute
 	expectedCredentialsJSON := `{"pin":"1234"}` //nolint:gosec // G101: This is test data, not a real credential
+<<<<<<< HEAD
 	suite.expectEntity(providers.EntityCategoryUser)
 	suite.mockUserMgtProvider.On("UpdateUserCredentials", mock.Anything, userID, mock.MatchedBy(func(data []byte) bool {
+=======
+	suite.mockEntityProvider.On("UpdateCredentials", mock.Anything, userID, mock.MatchedBy(func(data []byte) bool {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		return string(data) == expectedCredentialsJSON
 	})).Return(nil)
 

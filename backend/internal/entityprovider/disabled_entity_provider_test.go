@@ -42,12 +42,31 @@ func (suite *DisabledEntityProviderTestSuite) TestGetEntity() {
 	suite.Equal(errNotImplemented, err)
 }
 
+<<<<<<< HEAD
 func (suite *DisabledEntityProviderTestSuite) TestGetEntityProfile() {
 	e, err := suite.provider.GetEntityProfile(context.Background(), "entity-id")
+=======
+func (suite *DisabledEntityProviderTestSuite) TestCreateEntity() {
+	e, err := suite.provider.CreateEntity(context.Background(), &providers.Entity{}, json.RawMessage{})
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	suite.Nil(e)
 	suite.Equal(errNotImplemented, err)
 }
 
+<<<<<<< HEAD
+=======
+func (suite *DisabledEntityProviderTestSuite) TestUpdateEntity() {
+	e, err := suite.provider.UpdateEntity(context.Background(), "entity-id", &providers.Entity{})
+	suite.Nil(e)
+	suite.Equal(errNotImplemented, err)
+}
+
+func (suite *DisabledEntityProviderTestSuite) TestDeleteEntity() {
+	err := suite.provider.DeleteEntity(context.Background(), "entity-id")
+	suite.Equal(errNotImplemented, err)
+}
+
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 func (suite *DisabledEntityProviderTestSuite) TestUpdateCredentials() {
 	err := suite.provider.UpdateCredentials(context.Background(), "entity-id", json.RawMessage{})
 	suite.Equal(errNotImplemented, err)

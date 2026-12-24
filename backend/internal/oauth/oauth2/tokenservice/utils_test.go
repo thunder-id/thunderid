@@ -1045,11 +1045,18 @@ func (suite *UtilsTestSuite) TestBuildClientAttributes_AgentOwnAttributes_SkipsS
 func (suite *UtilsTestSuite) TestBuildClientAttributes_AgentSystemAttributes_HappyPath() {
 	actors := actorprovidermock.NewActorProviderMock(suite.T())
 	actors.On("GetActor", mock.Anything, testBCCAppID).Return(&providers.Entity{
+<<<<<<< HEAD
 		ID:         testBCCAppID,
 		Category:   providers.EntityCategoryAgent,
 		Attributes: []byte(`{"modelProvider":"anthropic","name":"Ledger Agent"}`),
 		SystemAttributes: []byte(`{"owner":{"id":"user-123","idType":"uuid","isLocal":true},` +
 			`"clientId":"cid","description":"d"}`),
+=======
+		ID:               testBCCAppID,
+		Category:         providers.EntityCategoryAgent,
+		Attributes:       []byte(`{"modelProvider":"anthropic"}`),
+		SystemAttributes: []byte(`{"name":"Ledger Agent","owner":"user-123","clientId":"cid","description":"d"}`),
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	}, (*tidcommon.ServiceError)(nil))
 
 	app := newOAuthAppForOwnAttributes([]string{"modelProvider", "name", "owner"})

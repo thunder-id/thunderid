@@ -296,7 +296,11 @@ func (a *attributeCollector) getUserFromStore(
 		return nil, errors.New("user ID is not available in the context")
 	}
 
+<<<<<<< HEAD
 	user, err := a.entityProvider.GetEntityProfile(ctx.Context, userID)
+=======
+	user, err := a.entityProvider.GetEntity(ctx.Context, userID)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user by ID: %s", err.Message)
 	}

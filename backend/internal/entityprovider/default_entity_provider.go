@@ -84,7 +84,12 @@ func (p *defaultEntityProvider) GetLinkedEntities(
 
 // GetEntity retrieves an entity by ID.
 func (p *defaultEntityProvider) GetEntity(
+<<<<<<< HEAD
 	ctx context.Context, entityID string,
+=======
+	ctx context.Context,
+	entityID string,
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 ) (*providers.Entity, *EntityProviderError) {
 	ctx = security.WithRuntimeContext(ctx)
 	result, err := p.entitySvc.GetEntity(ctx, entityID)
@@ -94,29 +99,85 @@ func (p *defaultEntityProvider) GetEntity(
 	return toProviderEntity(result), nil
 }
 
+<<<<<<< HEAD
 // GetEntityProfile retrieves an entity's profile by ID, without reading its runtime state.
 func (p *defaultEntityProvider) GetEntityProfile(
 	ctx context.Context, entityID string,
 ) (*providers.Entity, *EntityProviderError) {
 	ctx = security.WithRuntimeContext(ctx)
 	result, err := p.entitySvc.GetEntityProfile(ctx, entityID)
+=======
+// CreateEntity creates a new entity.
+func (p *defaultEntityProvider) CreateEntity(
+	ctx context.Context,
+	e *providers.Entity, systemCredentials json.RawMessage,
+) (*providers.Entity, *EntityProviderError) {
+	if e == nil {
+		return nil, NewEntityProviderError(ErrorCodeInvalidRequestFormat, "Invalid request",
+			"Entity cannot be nil")
+	}
+	ctx = security.WithRuntimeContext(ctx)
+	svcEntity := toServiceEntity(e)
+	result, err := p.entitySvc.CreateEntity(ctx, svcEntity, systemCredentials)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	if err != nil {
 		return nil, mapEntityError(err)
 	}
 	return toProviderEntity(result), nil
 }
 
+<<<<<<< HEAD
+=======
+// UpdateEntity updates an existing entity.
+func (p *defaultEntityProvider) UpdateEntity(
+	ctx context.Context,
+	entityID string, e *providers.Entity,
+) (*providers.Entity, *EntityProviderError) {
+	if e == nil {
+		return nil, NewEntityProviderError(ErrorCodeInvalidRequestFormat, "Invalid request",
+			"Entity cannot be nil")
+	}
+	ctx = security.WithRuntimeContext(ctx)
+	svcEntity := toServiceEntity(e)
+	result, err := p.entitySvc.UpdateEntity(ctx, entityID, svcEntity)
+	if err != nil {
+		return nil, mapEntityError(err)
+	}
+	return toProviderEntity(result), nil
+}
+
+// DeleteEntity deletes an entity by ID.
+func (p *defaultEntityProvider) DeleteEntity(
+	ctx context.Context,
+	entityID string,
+) *EntityProviderError {
+	ctx = security.WithRuntimeContext(ctx)
+	err := p.entitySvc.DeleteEntity(ctx, entityID)
+	if err != nil {
+		if errors.Is(err, entity.ErrEntityNotFound) {
+			return nil
+		}
+		return mapEntityError(err)
+	}
+	return nil
+}
+
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 // UpdateCredentials updates schema-defined credentials for an entity.
 func (p *defaultEntityProvider) UpdateCredentials(
 	ctx context.Context,
 	entityID string, credentials json.RawMessage,
 ) *EntityProviderError {
+<<<<<<< HEAD
 	if authErr := p.authorizeWrite(ctx, entityID); authErr != nil {
 		return authErr
 	}
 	if authErr := p.requireEntityCoverage(ctx, entityID); authErr != nil {
 		return authErr
 	}
+=======
+	ctx = security.WithRuntimeContext(ctx)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	err := p.entitySvc.UpdateCredentials(ctx, entityID, credentials)
 	if err != nil {
 		return mapEntityError(err)
@@ -129,12 +190,16 @@ func (p *defaultEntityProvider) UpdateAttributes(
 	ctx context.Context,
 	entityID string, attributes json.RawMessage,
 ) *EntityProviderError {
+<<<<<<< HEAD
 	if authErr := p.authorizeWrite(ctx, entityID); authErr != nil {
 		return authErr
 	}
 	if authErr := p.requireEntityCoverage(ctx, entityID); authErr != nil {
 		return authErr
 	}
+=======
+	ctx = security.WithRuntimeContext(ctx)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	err := p.entitySvc.UpdateAttributes(ctx, entityID, attributes)
 	if err != nil {
 		return mapEntityError(err)
@@ -142,6 +207,23 @@ func (p *defaultEntityProvider) UpdateAttributes(
 	return nil
 }
 
+<<<<<<< HEAD
+=======
+// SyncFederatedEntity writes what a federated sign-in syncs to a returning entity, and returns the
+// attributes written.
+func (p *defaultEntityProvider) SyncFederatedEntity(
+	ctx context.Context,
+	entityID string, sync providers.FederatedEntitySync,
+) (map[string]interface{}, *EntityProviderError) {
+	ctx = security.WithRuntimeContext(ctx)
+	written, err := p.entitySvc.SyncFederatedEntity(ctx, entityID, sync)
+	if err != nil {
+		return nil, mapEntityError(err)
+	}
+	return written, nil
+}
+
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 // UpdateSystemAttributes updates system-managed attributes for an entity.
 func (p *defaultEntityProvider) UpdateSystemAttributes(
 	ctx context.Context,
@@ -171,7 +253,12 @@ func (p *defaultEntityProvider) UpdateSystemCredentials(
 
 // GetTransitiveEntityGroups retrieves all groups an entity belongs to, including inherited groups.
 func (p *defaultEntityProvider) GetTransitiveEntityGroups(
+<<<<<<< HEAD
 	ctx context.Context, entityID string,
+=======
+	ctx context.Context,
+	entityID string,
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 ) ([]providers.EntityGroup, *EntityProviderError) {
 	ctx = security.WithRuntimeContext(ctx)
 	groups, err := p.entitySvc.GetTransitiveEntityGroups(ctx, entityID)
@@ -186,7 +273,12 @@ func (p *defaultEntityProvider) GetTransitiveEntityGroups(
 
 // GetTransitiveGroupAncestors resolves the ancestor chain of a single group.
 func (p *defaultEntityProvider) GetTransitiveGroupAncestors(
+<<<<<<< HEAD
 	ctx context.Context, groupID string,
+=======
+	ctx context.Context,
+	groupID string,
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 ) ([]string, *EntityProviderError) {
 	ctx = security.WithRuntimeContext(ctx)
 	ancestors, err := p.entitySvc.GetTransitiveGroupAncestors(ctx, groupID)

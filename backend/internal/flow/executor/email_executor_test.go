@@ -1358,7 +1358,11 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_ResolvesEmailFromEntit
 		ID:         "test-db-user-id",
 		Attributes: []byte(`{"workEmail":"database-resolved@example.com"}`),
 	}
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, "test-db-user-id").Return(mockEntity, nil)
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, "test-db-user-id").Return(mockEntity, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	suite.mockTemplateRenderer.On("Resolve",
 		ctx.Context,
@@ -1436,7 +1440,11 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_EntityProviderMissingE
 		ID:         "test-db-user-id",
 		Attributes: []byte(`{"other":"data"}`),
 	}
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, "test-db-user-id").Return(mockEntity, nil)
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, "test-db-user-id").Return(mockEntity, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -1479,7 +1487,11 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_EntityProviderError() 
 		},
 	}
 
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, "test-user-id").Return(
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, "test-user-id").Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		nil, entityprovider.NewEntityProviderError(
 			entityprovider.ErrorCodeSystemError, "provider error", "system failure"))
 
@@ -1503,7 +1515,11 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_EntityProviderUserNotF
 		},
 	}
 
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, "non-existent-user-id").Return(
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, "non-existent-user-id").Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		nil, entityprovider.NewEntityProviderError(
 			entityprovider.ErrorCodeEntityNotFound, "user not found", "entity not found"))
 
@@ -1749,7 +1765,11 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_IdentifiedUserGetsTheS
 				NodeProperties: map[string]interface{}{propertyKeyEmailTemplate: "password-recovery"},
 			}
 			arrange(ctx)
+<<<<<<< HEAD
 			suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, "test-user-id").Return(
+=======
+			suite.mockEntityProvider.On("GetEntity", mock.Anything, "test-user-id").Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 				&providers.Entity{ID: "test-user-id", Attributes: []byte(`{"email":"` + stored + `"}`)}, nil)
 			suite.expectEmail(stored)
 
@@ -1770,7 +1790,11 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_IdentifiedUserWithoutA
 		RuntimeData:    map[string]string{userAttributeUserID: "test-user-id"},
 		NodeProperties: map[string]interface{}{propertyKeyEmailTemplate: "password-recovery"},
 	}
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, "test-user-id").Return(
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, "test-user-id").Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		&providers.Entity{ID: "test-user-id", Attributes: []byte(`{"username":"testuser"}`)}, nil)
 
 	resp, err := suite.executor.Execute(ctx)
@@ -1800,7 +1824,11 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_SignedInUserWithoutAnE
 				RuntimeData:    map[string]string{userAttributeUserID: "test-user-id"},
 				NodeProperties: map[string]interface{}{propertyKeyEmailTemplate: "magic-link"},
 			}
+<<<<<<< HEAD
 			suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, "test-user-id").Return(
+=======
+			suite.mockEntityProvider.On("GetEntity", mock.Anything, "test-user-id").Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 				&providers.Entity{ID: "test-user-id", Attributes: []byte(`{"username":"testuser"}`)}, nil)
 			suite.mockAuthnProvider.On("GetEntityReference", mock.Anything, authUser).Return(authUser,
 				&providers.EntityReference{EntityID: test.signedInAs}, (*tidcommon.ServiceError)(nil))
@@ -1844,7 +1872,11 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_AuthenticatedUserGetsT
 			suite.mockAuthnProvider.On("GetEntityReference", mock.Anything, authUser).
 				Return(authUser, test.entityRef, test.svcErr)
 			if test.entityRef != nil {
+<<<<<<< HEAD
 				suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, "test-user-id").Return(
+=======
+				suite.mockEntityProvider.On("GetEntity", mock.Anything, "test-user-id").Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 					&providers.Entity{ID: "test-user-id", Attributes: []byte(`{"email":"stored@example.com"}`)}, nil)
 			}
 			ctx := &providers.NodeContext{
@@ -1884,7 +1916,11 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_IdentifiedUserWithoutA
 		},
 		NodeProperties: map[string]interface{}{propertyKeyEmailTemplate: "otp"},
 	}
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, "test-user-id").Return(
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, "test-user-id").Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		&providers.Entity{ID: "test-user-id", Attributes: []byte(`{"username":"testuser"}`)}, nil)
 	suite.expectEmail("claimed@example.com")
 

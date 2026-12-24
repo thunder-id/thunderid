@@ -151,7 +151,11 @@ func (suite *AttributeCollectorTestSuite) TestExecute_UserInputRequired() {
 		Attributes: attrsJSON,
 	}
 
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, testUserID).Return(existingUser, nil)
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, testUserID).Return(existingUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	authUser := newAuthenticatedAuthUser()
 	ctx := &providers.NodeContext{
@@ -198,9 +202,15 @@ func (suite *AttributeCollectorTestSuite) TestExecute_Success() {
 		Attributes: json.RawMessage(`{}`),
 	}
 
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, testUserID).Return(existingUser, nil)
 	suite.mockEntityProvider.On("UpdateAttributes", mock.Anything, testUserID,
 		mock.MatchedBy(func(attrs json.RawMessage) bool {
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, testUserID).Return(existingUser, nil)
+	suite.mockEntityProvider.On("UpdateAttributes",
+		mock.Anything, testUserID, mock.MatchedBy(func(attrs json.RawMessage) bool {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 			return attrs != nil
 		})).Return(nil)
 
@@ -234,7 +244,11 @@ func (suite *AttributeCollectorTestSuite) TestExecute_UpdateUserFails() {
 		Attributes: json.RawMessage(`{}`),
 	}
 
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, testUserID).Return(existingUser, nil)
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, testUserID).Return(existingUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	suite.mockEntityProvider.On("UpdateAttributes", mock.Anything, testUserID, mock.Anything).
 		Return(&entityprovider.EntityProviderError{Message: "update failed"})
 
@@ -307,7 +321,11 @@ func (suite *AttributeCollectorTestSuite) TestHasRequiredInputs_AttributesInUser
 		Attributes: attrsJSON,
 	}
 
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, testUserID).Return(existingUser, nil)
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, testUserID).Return(existingUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	result := suite.executor.HasRequiredInputs(ctx, execResp)
 
@@ -345,7 +363,11 @@ func (suite *AttributeCollectorTestSuite) TestHasRequiredInputs_EmptyStoredValue
 	}
 	suite.mockAuthnProvider.On("GetUserAttributes", mock.Anything, mock.Anything, mock.Anything,
 		mock.Anything).Return(authUser, authnUserAttrs, (*tidcommon.ServiceError)(nil))
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, testUserID).Return(
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, testUserID).Return(
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		&providers.Entity{ID: testUserID, Attributes: attrsJSON}, nil)
 
 	result := suite.executor.HasRequiredInputs(ctx, execResp)
@@ -372,7 +394,11 @@ func (suite *AttributeCollectorTestSuite) TestGetUserAttributes_Success() {
 		Attributes: attrsJSON,
 	}
 
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, testUserID).Return(existingUser, nil)
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, testUserID).Return(existingUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	result, err := suite.executor.getUserAttributes(ctx, execResp)
 
@@ -392,7 +418,11 @@ func (suite *AttributeCollectorTestSuite) TestGetUserAttributes_UserNotFound() {
 		RuntimeData: make(map[string]string),
 	}
 
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, testUserID).
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, testUserID).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return(nil, &entityprovider.EntityProviderError{Message: "user not found"})
 
 	result, err := suite.executor.getUserAttributes(ctx, execResp)
@@ -416,7 +446,11 @@ func (suite *AttributeCollectorTestSuite) TestGetUserAttributes_InvalidJSON() {
 		Attributes: json.RawMessage(`invalid json`),
 	}
 
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, testUserID).Return(existingUser, nil)
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, testUserID).Return(existingUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	result, err := suite.executor.getUserAttributes(ctx, execResp)
 

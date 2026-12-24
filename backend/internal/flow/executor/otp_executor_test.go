@@ -122,8 +122,13 @@ func (suite *OTPExecutorTestSuite) TestExecuteGenerate_UserInputRequired_WhenNod
 
 func (suite *OTPExecutorTestSuite) TestExecuteGenerate_Success_UserIdentifiedAndOTPGenerated() {
 	userID := testOTPUserID
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
 		mock.MatchedBy(func(attrs map[string]interface{}) bool {
+=======
+	suite.mockEntityProvider.On("IdentifyEntity",
+		mock.Anything, mock.MatchedBy(func(attrs map[string]interface{}) bool {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 			_, hasMobile := attrs[common.AttributeMobileNumber]
 			return hasMobile
 		})).Return(&userID, nil)
@@ -356,8 +361,13 @@ func (suite *OTPExecutorTestSuite) TestExecuteGenerate_PublishesNumericOnlyFalse
 
 func (suite *OTPExecutorTestSuite) TestExecuteGenerate_MultipleInputs_IdentifiesUserByAllAttrs() {
 	userID := testOTPUserID
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
 		mock.MatchedBy(func(attrs map[string]interface{}) bool {
+=======
+	suite.mockEntityProvider.On("IdentifyEntity",
+		mock.Anything, mock.MatchedBy(func(attrs map[string]interface{}) bool {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 			_, hasMobile := attrs[common.AttributeMobileNumber]
 			_, hasEmail := attrs["email"]
 			return hasMobile && hasEmail
@@ -420,11 +430,16 @@ func (suite *OTPExecutorTestSuite) TestExecuteGenerate_UserNotFound_ReturnsFailu
 }
 
 func (suite *OTPExecutorTestSuite) TestExecuteGenerate_Registration_UserNotFound_UsesMobileDestValue() {
+<<<<<<< HEAD
 	// A recipient that is not an entity ID is never checked.
 	unchecked := identitygovernanceprovidermock.NewIdentityGovernanceProviderMock(suite.T())
 	suite.executor.accessGuard = newAccessGuard(unchecked)
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
 		mock.MatchedBy(func(attrs map[string]interface{}) bool {
+=======
+	suite.mockEntityProvider.On("IdentifyEntity",
+		mock.Anything, mock.MatchedBy(func(attrs map[string]interface{}) bool {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 			_, hasMobile := attrs[common.AttributeMobileNumber]
 			return hasMobile
 		})).Return((*string)(nil), &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeEntityNotFound})
@@ -461,8 +476,13 @@ func (suite *OTPExecutorTestSuite) TestExecuteGenerate_Registration_UserNotFound
 }
 
 func (suite *OTPExecutorTestSuite) TestExecuteGenerate_Registration_UserNotFound_NoPhoneValue_ReturnsInputRequired() {
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
 		mock.MatchedBy(func(attrs map[string]interface{}) bool {
+=======
+	suite.mockEntityProvider.On("IdentifyEntity",
+		mock.Anything, mock.MatchedBy(func(attrs map[string]interface{}) bool {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 			_, hasUsername := attrs["username"]
 			return hasUsername
 		})).Return((*string)(nil), &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeEntityNotFound})
@@ -841,8 +861,13 @@ func (suite *OTPExecutorTestSuite) TestResolveUserID_AuthenticatedUser_EntityRef
 	suite.mockAuthnProvider.On("GetEntityReference", mock.Anything, mock.Anything).
 		Return(providers.AuthUser{}, (*providers.EntityReference)(nil), &tidcommon.InternalServerError)
 
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
 		mock.MatchedBy(func(attrs map[string]interface{}) bool {
+=======
+	suite.mockEntityProvider.On("IdentifyEntity",
+		mock.Anything, mock.MatchedBy(func(attrs map[string]interface{}) bool {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 			_, hasMobile := attrs[common.AttributeMobileNumber]
 			return hasMobile
 		})).Return((*string)(nil), &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeEntityNotFound})
