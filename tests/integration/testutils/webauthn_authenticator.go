@@ -66,6 +66,11 @@ func (a *VirtualAuthenticator) CredentialID() string {
 	return base64.RawURLEncoding.EncodeToString(a.credID)
 }
 
+// SignCount returns the current signature counter.
+func (a *VirtualAuthenticator) SignCount() uint32 {
+	return a.signCount
+}
+
 // SetSignCount overrides the signature counter, so tests can simulate a counter regression.
 func (a *VirtualAuthenticator) SetSignCount(count uint32) {
 	a.signCount = count

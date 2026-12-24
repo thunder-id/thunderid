@@ -712,40 +712,48 @@ func (suite *PasskeyAuthTestSuite) TestPasskeyAuthenticationReplayedSessionToken
 		"Replaying a consumed session token should be rejected, got %d", statusCode)
 }
 
-// TestPasskeyAuthenticationSignCountRegression documents that a regressed signature counter is
-// accepted. The library flags it through Authenticator.CloneWarning but returns no error, and that
-// flag is never inspected, so cloned authenticators are not currently detected.
+// TestPasskeyAuthenticationSignCountRegression confirms an assertion whose signature counter does not
+// increase is refused, and that the refusal leaves the stored credential usable by the real authenticator.
 func (suite *PasskeyAuthTestSuite) TestPasskeyAuthenticationSignCountRegression() {
-	startResponse, statusCode, err := sendPasskeyAuthStartRequest(PasskeyAuthStartRequest{
-		UserID:         suite.credentialUserID,
-		RelyingPartyID: testRelyingPartyID,
-	})
-	suite.Require().NoError(err, "Failed to start passkey authentication")
-	suite.Require().Equal(http.StatusOK, statusCode, "Expected status 200 for authentication start")
+	signIn := func() int {
+		startResponse, statusCode, err := sendPasskeyAuthStartRequest(PasskeyAuthStartRequest{
+			UserID:         suite.credentialUserID,
+			RelyingPartyID: testRelyingPartyID,
+		})
+		suite.Require().NoError(err, "Failed to start passkey authentication")
+		suite.Require().Equal(http.StatusOK, statusCode, "Expected status 200 for authentication start")
+
+		credentialID, clientDataJSON, authenticatorData, signature, err :=
+			suite.authenticator.CreateAssertionResponse(
+				startResponse.PublicKeyCredentialRequestOptions.Challenge, true)
+		suite.Require().NoError(err, "Failed to build assertion response")
+
+		_, statusCode, err = sendPasskeyAuthFinishRequest(PasskeyAuthFinishRequest{
+			PublicKeyCredential: PublicKeyCredentialAssertion{
+				ID:    credentialID,
+				Type:  "public-key",
+				RawID: credentialID,
+				Response: AuthenticatorAssertionResponse{
+					ClientDataJSON:    clientDataJSON,
+					AuthenticatorData: authenticatorData,
+					Signature:         signature,
+					UserHandle:        suite.webAuthnUserHandle,
+				},
+			},
+			SessionToken: startResponse.SessionToken,
+		})
+		suite.Require().NoError(err, "Failed to finish passkey authentication")
+		return statusCode
+	}
+
+	suite.Require().Equal(http.StatusOK, signIn(), "Sign-in with an increasing counter should succeed")
+	signCount := suite.authenticator.SignCount()
 
 	suite.authenticator.SetSignCount(0)
-	credentialID, clientDataJSON, authenticatorData, signature, err :=
-		suite.authenticator.CreateAssertionResponse(
-			startResponse.PublicKeyCredentialRequestOptions.Challenge, true)
-	suite.Require().NoError(err, "Failed to build assertion response")
+	suite.Equal(http.StatusBadRequest, signIn(), "Sign-in with a regressed counter should be refused")
 
-	_, statusCode, err = sendPasskeyAuthFinishRequest(PasskeyAuthFinishRequest{
-		PublicKeyCredential: PublicKeyCredentialAssertion{
-			ID:    credentialID,
-			Type:  "public-key",
-			RawID: credentialID,
-			Response: AuthenticatorAssertionResponse{
-				ClientDataJSON:    clientDataJSON,
-				AuthenticatorData: authenticatorData,
-				Signature:         signature,
-				UserHandle:        suite.webAuthnUserHandle,
-			},
-		},
-		SessionToken: startResponse.SessionToken,
-	})
-	suite.Require().NoError(err, "Failed to finish passkey authentication")
-	suite.Equal(http.StatusOK, statusCode,
-		"A regressed signature counter is currently accepted; update this test if clone detection is added")
+	suite.authenticator.SetSignCount(signCount)
+	suite.Equal(http.StatusOK, signIn(), "The real authenticator should still sign in after a refused clone")
 }
 
 // Helper methods
