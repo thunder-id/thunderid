@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -577,6 +578,11 @@ func (a AuthUser) ProviderNames() []string {
 func (a AuthUser) StateFor(name string) (AuthState, bool) {
 	s, ok := a.state[name]
 	return s, ok
+}
+
+// Clone returns a copy whose per-provider states can change without changing this AuthUser.
+func (a AuthUser) Clone() AuthUser {
+	return AuthUser{state: maps.Clone(a.state)}
 }
 
 // SetStateFor records (or replaces) the authentication state for the named provider.
@@ -1823,6 +1829,7 @@ type NodeContext struct {
 	Context          context.Context
 	initiatorRequest *InitiatorRequest
 	boundSubject     string
+	selfFlowUser     string
 
 	ExecutionID   string
 	FlowType      FlowType
@@ -1896,6 +1903,17 @@ func (nc *NodeContext) GetBoundSubject() string {
 // SetBoundSubject sets the bound subject the engine copies in. The engine never reads it back.
 func (nc *NodeContext) SetBoundSubject(subject string) {
 	nc.boundSubject = subject
+}
+
+// GetSelfFlowUser returns the user a self flow, and every flow it calls, acts for, or "" outside self flows.
+// Authentication steps check this user's credentials and send codes only to this user.
+func (nc *NodeContext) GetSelfFlowUser() string {
+	return nc.selfFlowUser
+}
+
+// SetSelfFlowUser sets the self flow user the engine copies in. The engine never reads it back.
+func (nc *NodeContext) SetSelfFlowUser(userID string) {
+	nc.selfFlowUser = userID
 }
 
 // NodeExecutionRecord represents a record of a node execution in the flow.

@@ -3458,6 +3458,14 @@ func (s *EngineTestSuite) TestExecuteNodePackage_DoesNotMarkOtherFlowsAsRecovery
 	}
 }
 
+// A recovery flow a self flow calls checks the signed-in user as in sign-in, so it is not marked.
+func (s *EngineTestSuite) TestExecuteNodePackage_DoesNotMarkARecoveryFlowASelfFlowCalls() {
+	nodeCtx := s.executeNodePackageCapturingContext(providers.FlowTypeRecovery, providers.Application{}, "",
+		func(ctx *EngineContext) { ctx.frameStack = []*frame{{flowType: providers.FlowTypeSelf}} })
+
+	s.False(authnprovidercm.IsRecoveryProof(nodeCtx))
+}
+
 func (s *EngineTestSuite) TestExecuteNodePackage_CompletesAndReturnsNilNextNode() {
 	t := s.T()
 	mockNode := coremock.NewNodeInterfaceMock(t)
@@ -6709,4 +6717,223 @@ func (s *EngineTestSuite) TestSwitchContextToCallee_RequestNamingNoUserCarriesNo
 		providers.FlowTypeAuthentication)
 
 	s.NotContains(ctx.RuntimeData, common.RuntimeKeyRequestedSubjectID)
+}
+
+// selfFlowAuthUser is an AuthUser whose sign-in resolved the given user.
+func selfFlowAuthUser(userID string) providers.AuthUser {
+	var authUser providers.AuthUser
+	authUser.SetStateFor("default", providers.AuthState{
+		EntityReference: &providers.EntityReference{EntityID: userID,
+			EntityCategory: string(providers.EntityCategoryUser)},
+		Attributes: &providers.AttributesResponse{}})
+	return authUser
+}
+
+// A self flow acts only for its bound user: a node that authenticates or resolves anyone else fails with the
+// authentication failure and changes nothing; other flows and the bound user pass unchanged.
+func (s *EngineTestSuite) TestRefuseAnotherSelfSubject() {
+	twoStates := selfFlowAuthUser("u1")
+	twoStates.SetStateFor("other", providers.AuthState{
+		EntityReference: &providers.EntityReference{EntityID: "u2"}, Attributes: &providers.AttributesResponse{}})
+	incompleteState := selfFlowAuthUser("u1")
+	incompleteState.SetStateFor("other",
+		providers.AuthState{EntityReference: &providers.EntityReference{EntityID: "u2"}})
+	cases := map[string]struct {
+		flowType providers.FlowType
+		authUser providers.AuthUser
+		userID   *string
+		refused  bool
+	}{
+		"bound user signs in":                 {providers.FlowTypeSelf, selfFlowAuthUser("u1"), nil, false},
+		"no sign-in":                          {providers.FlowTypeSelf, providers.AuthUser{}, nil, false},
+		"bound user resolved":                 {providers.FlowTypeSelf, providers.AuthUser{}, new("u1"), false},
+		"no user resolved":                    {providers.FlowTypeSelf, providers.AuthUser{}, new(""), false},
+		"another user signs in":               {providers.FlowTypeSelf, selfFlowAuthUser("u2"), nil, true},
+		"another user resolved":               {providers.FlowTypeSelf, providers.AuthUser{}, new("u2"), true},
+		"another user in a second state":      {providers.FlowTypeSelf, twoStates, nil, true},
+		"another user in an incomplete state": {providers.FlowTypeSelf, incompleteState, nil, true},
+		"sign-in without a resolved id":       {providers.FlowTypeSelf, newAuthenticatedAuthUser(), nil, true},
+		"another user in a sign-in flow": {providers.FlowTypeAuthentication, selfFlowAuthUser("u2"),
+			new("u2"), false},
+		"another user in an administrator-initiated flow": {providers.FlowTypeAdminInitiated,
+			selfFlowAuthUser("u2"), new("u2"), false},
+	}
+	for name, tc := range cases {
+		s.Run(name, func() {
+			ctx := &EngineContext{FlowType: tc.flowType, boundSubject: "u1", RuntimeData: map[string]string{}}
+			nodeResp := &common.NodeResponse{Status: common.NodeStatusComplete, NextNodeID: "next",
+				AuthUser: tc.authUser, RuntimeData: map[string]string{}, Assertion: "assertion"}
+			if tc.userID != nil {
+				nodeResp.RuntimeData[authnprovidercm.UserAttributeUserID] = *tc.userID
+			}
+
+			got := refuseAnotherSelfSubject(ctx, nodeResp)
+
+			if !tc.refused {
+				s.Same(nodeResp, got)
+				return
+			}
+			s.Equal(common.NodeStatusFailure, got.Status)
+			s.Require().NotNil(got.Error)
+			s.Equal(executor.ErrEntityAuthFailed.Code, got.Error.Code)
+			s.Equal("user", got.Error.Error.Params["entity"])
+			s.Empty(got.NextNodeID)
+			s.Empty(got.Assertion)
+			s.False(got.AuthUser.IsAuthenticated())
+
+			(&flowEngine{}).updateContextWithNodeResponse(ctx, got)
+			s.Empty(ctx.RuntimeData[authnprovidercm.UserAttributeUserID], "no other user is kept as the resolved user")
+			s.False(ctx.AuthUser.IsAuthenticated(), "the other user is not adopted")
+		})
+	}
+}
+
+func (s *EngineTestSuite) TestRefuseAnotherSelfSubject_InAFlowASelfFlowCalled() {
+	ctx := &EngineContext{FlowType: providers.FlowTypeAuthentication, boundSubject: "u1",
+		frameStack: []*frame{{flowType: providers.FlowTypeSelf}}}
+	nodeResp := &common.NodeResponse{Status: common.NodeStatusComplete,
+		AuthUser: selfFlowAuthUser("u2"), RuntimeData: map[string]string{}}
+
+	got := refuseAnotherSelfSubject(ctx, nodeResp)
+
+	s.Equal(common.NodeStatusFailure, got.Status)
+	s.Equal(executor.ErrEntityAuthFailed.Code, got.Error.Code)
+}
+
+// selfFlowTestNode is a task node returning resp, which records the node context it ran with in nodeCtx.
+func selfFlowTestNode(t *testing.T, resp *common.NodeResponse,
+	nodeCtx **providers.NodeContext) *coremock.ExecutorBackedNodeInterfaceMock {
+	mockNode := coremock.NewExecutorBackedNodeInterfaceMock(t)
+	mockNode.On("GetID").Return("authenticate").Maybe()
+	mockNode.On("GetType").Return(common.NodeTypeTaskExecution).Maybe()
+	mockNode.On("GetProperties").Return(map[string]interface{}(nil)).Maybe()
+	mockNode.On("GetExecutionPolicy").Return((*providers.ExecutionPolicy)(nil)).Maybe()
+	mockExecutor := coremock.NewExecutorInterfaceMock(t)
+	mockExecutor.On("GetName").Return("CredentialsAuthExecutor").Maybe()
+	mockExecutor.On("GetType").Return(providers.ExecutorTypeAuthentication).Maybe()
+	mockExecutor.On("GetDefaultInputs").Return([]providers.Input{}).Maybe()
+	mockNode.On("GetExecutor").Return(mockExecutor).Maybe()
+	mockNode.On("GetMode").Return("").Maybe()
+	mockNode.On("GetInputs").Return([]providers.Input{}).Maybe()
+	mockNode.On("ShouldExecute", mock.Anything).Return(true)
+	mockNode.On("Execute", mock.Anything).Run(func(args mock.Arguments) {
+		*nodeCtx = args.Get(0).(*providers.NodeContext)
+	}).Return(resp, nil).Once()
+	return mockNode
+}
+
+// selfFlowTestEngine runs node as the current node of an execution of flowType bound to u1, under frames.
+func selfFlowTestEngine(t *testing.T, flowType providers.FlowType, frames []*frame,
+	node core.NodeInterface) (*flowEngine, *EngineContext) {
+	mockGraph := coremock.NewGraphInterfaceMock(t)
+	mockGraph.On("HasSegments").Return(false).Maybe()
+	mockGraph.On("GetID").Return("self-flow").Maybe()
+	mockGraph.On("GetInterceptors", mock.Anything).Return([]core.InterceptorUnitInterface{}).Maybe()
+	mockRunner := NewInterceptorRunnerInterfaceMock(t)
+	mockRunner.On("runInterceptors", mock.Anything, mock.Anything).
+		Return(&common.InterceptorResponse{Status: common.InterceptorStatusComplete}, nil)
+
+	fe := &flowEngine{logger: log.GetLogger(), observabilitySvc: setupNodePackageMockObs(t),
+		interceptorRunner: mockRunner}
+	ctx := &EngineContext{
+		Context:          context.Background(),
+		ExecutionID:      "exec-self",
+		FlowType:         flowType,
+		boundSubject:     "u1",
+		frameStack:       frames,
+		Graph:            mockGraph,
+		CurrentNode:      node,
+		UserInputs:       map[string]string{},
+		RuntimeData:      map[string]string{},
+		ExecutionHistory: map[string]*providers.NodeExecutionRecord{},
+	}
+	return fe, ctx
+}
+
+// A self flow, and every flow it calls, gives its nodes the bound user as the self flow user; other flows give none.
+func (s *EngineTestSuite) TestExecute_NodeContextCarriesTheSelfFlowUser() {
+	for name, tc := range map[string]struct {
+		flowType providers.FlowType
+		frames   []*frame
+		want     string
+	}{
+		"a self flow": {providers.FlowTypeSelf, nil, "u1"},
+		"a flow that a self flow calls": {providers.FlowTypeAuthentication,
+			[]*frame{{flowType: providers.FlowTypeSelf}}, "u1"},
+		"an administrator-initiated flow": {providers.FlowTypeAdminInitiated, nil, ""},
+		"a flow an administrator flow calls": {providers.FlowTypeAuthentication,
+			[]*frame{{flowType: providers.FlowTypeAdminInitiated}}, ""},
+	} {
+		s.Run(name, func() {
+			var nodeCtx *providers.NodeContext
+			node := selfFlowTestNode(s.T(), &common.NodeResponse{Status: common.NodeStatusIncomplete,
+				Type: common.NodeResponseTypeView, RuntimeData: map[string]string{},
+				Inputs: []providers.Input{{Identifier: "password", Type: "PASSWORD_INPUT", Required: true}}}, &nodeCtx)
+			fe, ctx := selfFlowTestEngine(s.T(), tc.flowType, tc.frames, node)
+
+			_, _ = fe.Execute(ctx)
+
+			s.Require().NotNil(nodeCtx)
+			s.Equal(tc.want, nodeCtx.GetSelfFlowUser())
+			s.Empty(nodeCtx.RuntimeData[authnprovidercm.UserAttributeUserID], "no step is given a signed-in user")
+		})
+	}
+}
+
+// A node of a self flow that signs another user in ends the flow with the authentication failure; the engine
+// neither adopts that user nor moves to the node's next node, and records the node as failed.
+func (s *EngineTestSuite) TestExecute_SelfFlowNodeSigningInAnotherUserEndsTheFlow() {
+	var nodeCtx *providers.NodeContext
+	node := selfFlowTestNode(s.T(), &common.NodeResponse{Status: common.NodeStatusComplete, NextNodeID: "next",
+		AuthUser: selfFlowAuthUser("u2"), RuntimeData: map[string]string{authnprovidercm.UserAttributeUserID: "u2"},
+		Assertion: "assertion"}, &nodeCtx)
+	fe, ctx := selfFlowTestEngine(s.T(), providers.FlowTypeSelf, nil, node)
+
+	flowStep, err := fe.Execute(ctx)
+
+	s.Nil(err)
+	s.Equal(providers.FlowStatusError, flowStep.Status)
+	s.Require().NotNil(flowStep.Error)
+	s.Equal(executor.ErrEntityAuthFailed.Code, flowStep.Error.Code)
+	s.False(ctx.AuthUser.IsAuthenticated())
+	s.Empty(ctx.Assertion)
+	s.Empty(ctx.RuntimeData[authnprovidercm.UserAttributeUserID])
+	s.Require().Contains(ctx.ExecutionHistory, "authenticate")
+	s.Equal(providers.FlowStatusError, ctx.ExecutionHistory["authenticate"].Status)
+}
+
+// A refused node of a self flow leaves the flow's signed-in user as it was, even when the node wrote
+// another user's sign-in into the AuthUser it was given.
+func (s *EngineTestSuite) TestExecute_RefusedSelfFlowNodeLeavesTheSignedInUser() {
+	mockNode := coremock.NewExecutorBackedNodeInterfaceMock(s.T())
+	mockNode.On("GetID").Return("authenticate").Maybe()
+	mockNode.On("GetType").Return(common.NodeTypeTaskExecution).Maybe()
+	mockNode.On("GetProperties").Return(map[string]interface{}(nil)).Maybe()
+	mockNode.On("GetExecutionPolicy").Return((*providers.ExecutionPolicy)(nil)).Maybe()
+	mockExecutor := coremock.NewExecutorInterfaceMock(s.T())
+	mockExecutor.On("GetName").Return("CredentialsAuthExecutor").Maybe()
+	mockExecutor.On("GetType").Return(providers.ExecutorTypeAuthentication).Maybe()
+	mockExecutor.On("GetDefaultInputs").Return([]providers.Input{}).Maybe()
+	mockNode.On("GetExecutor").Return(mockExecutor).Maybe()
+	mockNode.On("GetMode").Return("").Maybe()
+	mockNode.On("GetInputs").Return([]providers.Input{}).Maybe()
+	mockNode.On("ShouldExecute", mock.Anything).Return(true)
+	mockNode.On("Execute", mock.Anything).Return(
+		func(nodeCtx *providers.NodeContext) *common.NodeResponse {
+			nodeCtx.AuthUser.SetStateFor("default", providers.AuthState{
+				EntityReference: &providers.EntityReference{EntityID: "u2"},
+				Attributes:      &providers.AttributesResponse{}})
+			return &common.NodeResponse{Status: common.NodeStatusComplete, NextNodeID: "next",
+				AuthUser: nodeCtx.AuthUser, RuntimeData: map[string]string{}}
+		}, nil).Once()
+	fe, ctx := selfFlowTestEngine(s.T(), providers.FlowTypeSelf, nil, mockNode)
+	ctx.AuthUser = selfFlowAuthUser("u1")
+
+	flowStep, err := fe.Execute(ctx)
+
+	s.Nil(err)
+	s.Equal(providers.FlowStatusError, flowStep.Status)
+	state, ok := ctx.AuthUser.StateFor("default")
+	s.Require().True(ok)
+	s.Equal("u1", state.EntityReference.EntityID)
 }

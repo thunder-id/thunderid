@@ -225,8 +225,9 @@ func (fe *flowEngine) executeNodePackage(ctx *EngineContext,
 	}
 	// A recovery flow is marked too, so the default provider checks its proofs at the recovery plane. So is an
 	// administrator-initiated flow, whose user recovers access through it, as in an administrator-started
-	// credential reset.
-	if ctx.FlowType == providers.FlowTypeRecovery || ctx.FlowType == providers.FlowTypeAdminInitiated {
+	// credential reset. A flow a self flow calls is not, so the signed-in user's checks run as in sign-in.
+	if ctx.rootFlowType() != providers.FlowTypeSelf &&
+		(ctx.FlowType == providers.FlowTypeRecovery || ctx.FlowType == providers.FlowTypeAdminInitiated) {
 		nodeCtxContext = authnprovidercm.WithRecoveryProof(nodeCtxContext)
 	}
 	// A bounded flow carries its sign-in boundary the same way. It is read now so an ouId or a subject an
@@ -255,6 +256,11 @@ func (fe *flowEngine) executeNodePackage(ctx *EngineContext,
 	}
 	nodeCtx.SetInitiatorRequest(ctx.GetInitiatorRequest())
 	nodeCtx.SetBoundSubject(ctx.boundSubject)
+	if ctx.rootFlowType() == providers.FlowTypeSelf {
+		nodeCtx.SetSelfFlowUser(ctx.boundSubject)
+		// A refused node must leave the flow's signed-in user as it was.
+		nodeCtx.AuthUser = ctx.AuthUser.Clone()
+	}
 	if nodeCtx.NodeInputs == nil {
 		nodeCtx.NodeInputs = make([]providers.Input, 0)
 	}
@@ -315,6 +321,9 @@ func (fe *flowEngine) executeNodePackage(ctx *EngineContext,
 	nodeResp, nodeErr := currentNode.Execute(nodeCtx)
 	if nodeErr == nil {
 		nodeErr = fe.applyVariableValues(ctx, currentNode, nodeResp, logger)
+	}
+	if nodeErr == nil {
+		nodeResp = refuseAnotherSelfSubject(ctx, nodeResp)
 	}
 	executionEndTime := time.Now().UnixMilli()
 
@@ -1975,6 +1984,43 @@ func subjectAuthUser(ctx *EngineContext, nodeResp *common.NodeResponse) provider
 		}
 	}
 	return ctx.AuthUser
+}
+
+// refuseAnotherSelfSubject fails a node of a self flow, or of a flow it called, that resolved or authenticated anyone
+// but the bound user, and drops what it returned, so the flow never acts for another user.
+func refuseAnotherSelfSubject(ctx *EngineContext, nodeResp *common.NodeResponse) *common.NodeResponse {
+	if ctx.rootFlowType() != providers.FlowTypeSelf || actsForBoundSubject(ctx.boundSubject, nodeResp) {
+		return nodeResp
+	}
+	authFailed := executor.ErrEntityAuthFailed
+	params := map[string]string{"entity": string(providers.EntityCategoryUser)}
+	authFailed.Error.Params, authFailed.ErrorDescription.Params = params, params
+	return &common.NodeResponse{Status: common.NodeStatusFailure, Error: &authFailed,
+		RuntimeData: map[string]string{}, AdditionalData: map[string]string{}}
+}
+
+// actsForBoundSubject reports whether a node response names no user but the bound one: any userID it sets is that
+// user, every authentication state with an entity reference names that user, and an authenticated user has an entity
+// reference in every state.
+func actsForBoundSubject(boundSubject string, nodeResp *common.NodeResponse) bool {
+	resolved := nodeResp.RuntimeData[authnprovidercm.UserAttributeUserID]
+	if resolved != "" && resolved != boundSubject {
+		return false
+	}
+	authenticated := nodeResp.AuthUser.IsAuthenticated()
+	for _, provider := range nodeResp.AuthUser.ProviderNames() {
+		state, _ := nodeResp.AuthUser.StateFor(provider)
+		if state.EntityReference == nil {
+			if authenticated {
+				return false
+			}
+			continue
+		}
+		if state.EntityReference.EntityID != boundSubject {
+			return false
+		}
+	}
+	return true
 }
 
 // authenticatedSubject returns the entity id and category of the subject an authentication resolved,

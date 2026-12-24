@@ -140,6 +140,13 @@ func (m *magicLinkExecutor) InitiateMagicLink(ctx *providers.NodeContext,
 	execResp := newMagicLinkExecutorResponse()
 	execResp.AuthUser = ctx.AuthUser
 	isRegistration := isRegistrationFlow(ctx)
+	// A registration link goes to a submitted address, which a self flow never sends to.
+	if isRegistration && ctx.GetSelfFlowUser() != "" {
+		logger.Debug(ctx.Context, "Registration magic link refused in a flow a self flow called")
+		execResp.Status = providers.ExecFailure
+		execResp.Error = &ErrMagicLinkGeneration
+		return execResp, nil
+	}
 	searchAttrs := m.buildUserSearchAttributes(ctx)
 
 	// 1. Resolve the destination attribute name
@@ -168,13 +175,13 @@ func (m *magicLinkExecutor) InitiateMagicLink(ctx *providers.NodeContext,
 		}
 		subject = destValue
 	} else {
-		var userID string
-		if ctx.AuthUser.IsAuthenticated() {
+		userID := ctx.GetSelfFlowUser()
+		if userID == "" && ctx.AuthUser.IsAuthenticated() {
 			userID = m.GetUserIDFromContext(ctx, execResp, m.authnProvider)
 			if userID == "" {
 				return execResp, errors.New("user ID is empty in the context")
 			}
-		} else {
+		} else if userID == "" {
 			identifiedUserID, providerErr := m.entityProvider.IdentifyEntity(ctx.Context, searchAttrs)
 			if providerErr != nil || identifiedUserID == nil || *identifiedUserID == "" {
 				logger.Debug(ctx.Context, "User not found, completing without delivery for anti-enumeration")
@@ -187,7 +194,7 @@ func (m *magicLinkExecutor) InitiateMagicLink(ctx *providers.NodeContext,
 		// A refusal that names no hold answers as an unknown user does: delivery is skipped and the step
 		// succeeds.
 		withheld, stated, fault := m.accessGuard.heldAtDispatch(ctx.Context, userID,
-			providers.AuthenticationMethodMagicLink, ctx.FlowType, logger)
+			providers.AuthenticationMethodMagicLink, challengeFlowType(ctx), logger)
 		if fault != nil {
 			// Answered as a failed user lookup.
 			execResp.RuntimeData[common.RuntimeKeySkipDelivery] = dataValueTrue
