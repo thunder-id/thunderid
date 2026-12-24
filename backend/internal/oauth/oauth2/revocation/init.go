@@ -24,6 +24,10 @@ import (
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
+// maxRefreshReuseGracePeriod caps the refresh token reuse grace period in seconds: it covers requests
+// racing one refresh, and every second of it is a second a stolen rotated token is still accepted.
+const maxRefreshReuseGracePeriod = 60
+
 // Initialize constructs the shared revocation read and write services from the OAuth config.
 func Initialize(
 	cfg oauthconfig.Config,
@@ -36,9 +40,14 @@ func Initialize(
 		return nil, nil, fmt.Errorf(
 			"oauth.revocation.criteria.max_entries_per_change must not be negative, got %d", maxEntriesPerChange)
 	}
+	reuseGracePeriod := cfg.OAuth.RefreshToken.ReuseGracePeriod
+	if reuseGracePeriod < 0 || reuseGracePeriod > maxRefreshReuseGracePeriod {
+		return nil, nil, fmt.Errorf("oauth.refresh_token.reuse_grace_period must be between 0 and %d, got %d",
+			maxRefreshReuseGracePeriod, reuseGracePeriod)
+	}
 	tokenFamilyRevocationTTL := time.Duration(cfg.OAuth.RefreshToken.ValidityPeriod) * time.Second
 	validationLeeway := time.Duration(cfg.JWT.Leeway) * time.Second
-	store := newRevocationStore()
+	store := newRevocationStore(time.Duration(reuseGracePeriod) * time.Second)
 	return newEnforcementService(observabilitySvc, store), newRevocationService(
 		jwtService, store, tokenFamilyRevocationTTL, validationLeeway,
 		revocationCfg.TokenFamily.OnExplicitRevokeEnabled(), cfg.OAuth.TokenRevocation.IsEnabled(), observabilitySvc,
