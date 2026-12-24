@@ -165,39 +165,27 @@ var (
 func appendOUIDsINClause(
 	query model.DBQuery, args []interface{}, ouIDs []string,
 ) (model.DBQuery, []interface{}) {
+	var clause string
 	if len(ouIDs) == 0 {
-		denyClause := " AND 1=0"
-		return model.DBQuery{
-			ID:            query.ID,
-			Query:         query.Query + denyClause,
-			PostgresQuery: query.PostgresQuery + denyClause,
-			SQLiteQuery:   query.SQLiteQuery + denyClause,
-		}, args
-	}
-	startIdx := len(args) + 1
-
-	pgPlaceholders := make([]string, len(ouIDs))
-	for i := range ouIDs {
-		pgPlaceholders[i] = fmt.Sprintf("$%d", startIdx+i)
-	}
-	inClausePostgres := fmt.Sprintf(" AND OU_ID IN (%s)", strings.Join(pgPlaceholders, ", "))
-
-	sqlitePlaceholders := make([]string, len(ouIDs))
-	for i := range ouIDs {
-		sqlitePlaceholders[i] = "?"
-	}
-	inClauseSQLite := fmt.Sprintf(" AND OU_ID IN (%s)", strings.Join(sqlitePlaceholders, ", "))
-
-	for _, id := range ouIDs {
-		args = append(args, id)
+		clause = " AND 1=0"
+	} else {
+		clause = fmt.Sprintf(" AND OU_ID IN (%s)", utils.BuildPlaceholders(len(args)+1, len(ouIDs)))
+		for _, id := range ouIDs {
+			args = append(args, id)
+		}
 	}
 
-	return model.DBQuery{
-		ID:            query.ID,
-		Query:         query.Query + inClausePostgres,
-		PostgresQuery: query.PostgresQuery + inClausePostgres,
-		SQLiteQuery:   query.SQLiteQuery + inClauseSQLite,
-	}, args
+	postgresQuery := query.GetQuery("postgres") + clause
+	sqliteQuery := query.GetQuery("sqlite") + clause
+	updatedQuery := model.DBQuery{
+		ID:    query.ID,
+		Query: postgresQuery,
+	}
+	if postgresQuery != sqliteQuery {
+		updatedQuery.PostgresQuery = postgresQuery
+		updatedQuery.SQLiteQuery = sqliteQuery
+	}
+	return updatedQuery, args
 }
 
 // buildEntityCountQueryByOUIDs constructs a count query scoped to a list of organization unit IDs.
@@ -222,10 +210,8 @@ func buildEntityCountQueryByOUIDs(
 	}
 
 	query := model.DBQuery{
-		ID:            queryID,
-		Query:         baseQuery,
-		PostgresQuery: baseQuery,
-		SQLiteQuery:   strings.Replace(baseQuery, "$1", "?", 1),
+		ID:    queryID,
+		Query: baseQuery,
 	}
 
 	query, args = appendOUIDsINClause(query, args, ouIDs)
@@ -256,16 +242,15 @@ func buildEntityListQueryByOUIDs(
 		query = fq
 	} else {
 		query = model.DBQuery{
-			ID:            queryID,
-			Query:         baseQuery,
-			PostgresQuery: baseQuery,
-			SQLiteQuery:   strings.Replace(baseQuery, "$1", "?", 1),
+			ID:    queryID,
+			Query: baseQuery,
 		}
 		query, args = appendOUIDsINClause(query, args, ouIDs)
 		query, args = utils.AppendDeploymentIDToFilterQuery(query, args, deploymentID)
 	}
 
-	return paginateQuery(query, args, limit, offset)
+	query, args = paginateQuery(query, args, limit, offset)
+	return query, args, nil
 }
 
 // buildEntityCountQueryBySystemAttributes constructs a query to count the entities a system attribute
@@ -296,7 +281,8 @@ func buildEntityListQueryBySystemAttributes(
 		return model.DBQuery{}, nil, err
 	}
 	query, args = utils.AppendDeploymentIDToFilterQuery(query, args, deploymentID)
-	return paginateQuery(query, args, limit, offset)
+	query, args = paginateQuery(query, args, limit, offset)
+	return query, args, nil
 }
 
 // buildEntityCountQueryBySystemAttributesAndOUIDs constructs a query to count the entities a system
@@ -330,7 +316,8 @@ func buildEntityListQueryBySystemAttributesAndOUIDs(
 	}
 	query, args = appendOUIDsINClause(query, args, ouIDs)
 	query, args = utils.AppendDeploymentIDToFilterQuery(query, args, deploymentID)
-	return paginateQuery(query, args, limit, offset)
+	query, args = paginateQuery(query, args, limit, offset)
+	return query, args, nil
 }
 
 // buildSystemAttributeConditions appends the conditions of a system attribute query to a base query
@@ -361,7 +348,7 @@ func buildSystemAttributeConditions(
 	sort.Strings(keys)
 	for _, key := range keys {
 		query.PostgresQuery += utils.BuildPostgresJSONCondition(SystemAttributesColumn, key, len(args)+1)
-		query.SQLiteQuery += utils.BuildSQLiteJSONCondition(SystemAttributesColumn, key)
+		query.SQLiteQuery += utils.BuildSQLiteJSONCondition(SystemAttributesColumn, key, len(args)+1)
 		args = append(args, sysQuery.SystemAttributes[key])
 	}
 	query.Query = query.PostgresQuery
@@ -396,8 +383,9 @@ func buildIdentifyQuery(filters map[string]interface{}, deploymentID string) (mo
 		args = append(args, filters[key])
 	}
 
-	pgQuery += fmt.Sprintf(" AND DEPLOYMENT_ID = $%d", len(keys)+1)
-	sqQuery += " AND DEPLOYMENT_ID = ?"
+	deploymentCondition := fmt.Sprintf(" AND DEPLOYMENT_ID = $%d", len(keys)+1)
+	pgQuery += deploymentCondition
+	sqQuery += deploymentCondition
 	args = append(args, deploymentID)
 
 	return model.DBQuery{
@@ -417,26 +405,15 @@ func buildEntityINClauseQuery(
 	}
 
 	args := make([]interface{}, len(entityIDs)+1)
-
-	postgresPlaceholders := make([]string, len(entityIDs))
-	sqlitePlaceholders := make([]string, len(entityIDs))
-
 	for i, entityID := range entityIDs {
-		postgresPlaceholders[i] = fmt.Sprintf("$%d", i+1)
-		sqlitePlaceholders[i] = "?"
 		args[i] = entityID
 	}
 	args[len(entityIDs)] = deploymentID
 
 	deploymentPlaceholder := fmt.Sprintf("$%d", len(entityIDs)+1)
-	postgresQuery := fmt.Sprintf(baseQuery, strings.Join(postgresPlaceholders, ","), deploymentPlaceholder)
-	sqliteQuery := fmt.Sprintf(baseQuery, strings.Join(sqlitePlaceholders, ","), "?")
-
 	query := model.DBQuery{
-		ID:            queryID,
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
+		ID:    queryID,
+		Query: fmt.Sprintf(baseQuery, utils.BuildPlaceholders(1, len(entityIDs)), deploymentPlaceholder),
 	}
 
 	return query, args, nil
@@ -465,35 +442,18 @@ func buildBulkEntityExistsQueryInOUs(
 
 	args := make([]interface{}, 0, 1+len(ouIDs)+len(entityIDs))
 	args = append(args, deploymentID)
-
-	postgresOUPlaceholders := make([]string, len(ouIDs))
-	sqliteOUPlaceholders := make([]string, len(ouIDs))
-	for i, ouID := range ouIDs {
-		postgresOUPlaceholders[i] = fmt.Sprintf("$%d", i+2)
-		sqliteOUPlaceholders[i] = "?"
+	for _, ouID := range ouIDs {
 		args = append(args, ouID)
 	}
-
-	idBase := 2 + len(ouIDs)
-	postgresIDPlaceholders := make([]string, len(entityIDs))
-	sqliteIDPlaceholders := make([]string, len(entityIDs))
-	for i, entityID := range entityIDs {
-		postgresIDPlaceholders[i] = fmt.Sprintf("$%d", idBase+i)
-		sqliteIDPlaceholders[i] = "?"
+	for _, entityID := range entityIDs {
 		args = append(args, entityID)
 	}
 
-	baseQueryTpl := `SELECT ID FROM "ENTITY" WHERE DEPLOYMENT_ID = %s AND OU_ID IN (%s) AND ID IN (%s)`
-	postgresQuery := fmt.Sprintf(baseQueryTpl, "$1",
-		strings.Join(postgresOUPlaceholders, ","), strings.Join(postgresIDPlaceholders, ","))
-	sqliteQuery := fmt.Sprintf(baseQueryTpl, "?",
-		strings.Join(sqliteOUPlaceholders, ","), strings.Join(sqliteIDPlaceholders, ","))
-
 	query := model.DBQuery{
-		ID:            "ASQ-ENTITY_MGT-24",
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
+		ID: "ASQ-ENTITY_MGT-24",
+		Query: fmt.Sprintf(`SELECT ID FROM "ENTITY" WHERE DEPLOYMENT_ID = $1 AND OU_ID IN (%s) AND ID IN (%s)`,
+			utils.BuildPlaceholders(2, len(ouIDs)),
+			utils.BuildPlaceholders(2+len(ouIDs), len(entityIDs))),
 	}
 
 	return query, args, nil
@@ -524,8 +484,8 @@ func buildEntityListQuery(
 		}
 		args = append(args, fArgs...)
 		fq, args = utils.AppendDeploymentIDToFilterQuery(fq, args, deploymentID)
-
-		return paginateQuery(fq, args, limit, offset)
+		fq, args = paginateQuery(fq, args, limit, offset)
+		return fq, args, nil
 	}
 
 	if category == "" {
@@ -574,16 +534,13 @@ func buildIdentifyQueryFromIdentifiers(
 	}
 	sort.Strings(keys)
 
-	pgBase := `SELECT DISTINCT ia1.ENTITY_ID AS id FROM "ENTITY_IDENTIFIER" ia1`
-	sqBase := pgBase
-	pgConditions := []string{}
-	sqConditions := []string{}
+	base := `SELECT DISTINCT ia1.ENTITY_ID AS id FROM "ENTITY_IDENTIFIER" ia1`
+	conditions := []string{}
 	args := []interface{}{}
 	paramIndex := 1
 
-	pgConditions = append(pgConditions, fmt.Sprintf("ia1.NAME = $%d AND ia1.VALUE = $%d",
+	conditions = append(conditions, fmt.Sprintf("ia1.NAME = $%d AND ia1.VALUE = $%d",
 		paramIndex, paramIndex+1))
-	sqConditions = append(sqConditions, "ia1.NAME = ? AND ia1.VALUE = ?")
 	args = append(args, keys[0], fmt.Sprintf("%v", filters[keys[0]]))
 	paramIndex += 2
 
@@ -593,26 +550,19 @@ func buildIdentifyQueryFromIdentifiers(
 			` INNER JOIN "ENTITY_IDENTIFIER" %s ON ia1.ENTITY_ID = %s.ENTITY_ID `+
 				`AND ia1.DEPLOYMENT_ID = %s.DEPLOYMENT_ID`,
 			alias, alias, alias)
-		pgBase += joinClause
-		sqBase += joinClause
-		pgConditions = append(pgConditions, fmt.Sprintf("%s.NAME = $%d AND %s.VALUE = $%d",
+		base += joinClause
+		conditions = append(conditions, fmt.Sprintf("%s.NAME = $%d AND %s.VALUE = $%d",
 			alias, paramIndex, alias, paramIndex+1))
-		sqConditions = append(sqConditions, fmt.Sprintf("%s.NAME = ? AND %s.VALUE = ?", alias, alias))
 		args = append(args, keys[i], fmt.Sprintf("%v", filters[keys[i]]))
 		paramIndex += 2
 	}
 
-	pgQueryString := pgBase + " WHERE " + strings.Join(pgConditions, " AND ") +
-		fmt.Sprintf(" AND ia1.DEPLOYMENT_ID = $%d", paramIndex)
-	sqQueryString := sqBase + " WHERE " + strings.Join(sqConditions, " AND ") +
-		" AND ia1.DEPLOYMENT_ID = ?"
 	args = append(args, deploymentID)
 
 	return model.DBQuery{
-		ID:            "ASQ-ENTITY_MGT-27",
-		Query:         pgQueryString,
-		PostgresQuery: pgQueryString,
-		SQLiteQuery:   sqQueryString,
+		ID: "ASQ-ENTITY_MGT-27",
+		Query: base + " WHERE " + strings.Join(conditions, " AND ") +
+			fmt.Sprintf(" AND ia1.DEPLOYMENT_ID = $%d", paramIndex),
 	}, args, nil
 }
 
@@ -683,8 +633,9 @@ func buildIdentifyQueryHybrid(
 		paramIndex++
 	}
 
-	postgresQuery += fmt.Sprintf(" AND e.DEPLOYMENT_ID = $%d", paramIndex)
-	sqliteQuery += " AND e.DEPLOYMENT_ID = ?"
+	deploymentCondition := fmt.Sprintf(" AND e.DEPLOYMENT_ID = $%d", paramIndex)
+	postgresQuery += deploymentCondition
+	sqliteQuery += deploymentCondition
 	args = append(args, deploymentID)
 
 	query := model.DBQuery{
@@ -708,7 +659,7 @@ func buildEntityCountQueryByProject(category, projectID string, ouIDs []string,
 // buildEntityListQueryByProject constructs a paginated query to list the entities of a category in a
 // project, narrowed to the given organization units when ouIDs is not nil.
 func buildEntityListQueryByProject(category, projectID string, ouIDs []string, limit, offset int,
-	deploymentID string) (model.DBQuery, []interface{}, error) {
+	deploymentID string) (model.DBQuery, []interface{}) {
 	query, args := buildProjectQuery("ASQ-ENTITY_MGT-37",
 		`SELECT ID, OU_ID, PROJECT_ID, CATEGORY, TYPE, ATTRIBUTES, SYSTEM_ATTRIBUTES FROM "ENTITY"`,
 		category, projectID, ouIDs, deploymentID)
@@ -719,11 +670,10 @@ func buildEntityListQueryByProject(category, projectID string, ouIDs []string, l
 // condition when ouIDs is not nil, and the deployment condition.
 func buildProjectQuery(queryID, baseQuery, category, projectID string, ouIDs []string,
 	deploymentID string) (model.DBQuery, []interface{}) {
+	projectQuery := baseQuery + ` WHERE CATEGORY = $1 AND PROJECT_ID = $2`
 	query := model.DBQuery{
-		ID:            queryID,
-		Query:         baseQuery + ` WHERE CATEGORY = $1 AND PROJECT_ID = $2`,
-		PostgresQuery: baseQuery + ` WHERE CATEGORY = $1 AND PROJECT_ID = $2`,
-		SQLiteQuery:   baseQuery + ` WHERE CATEGORY = ? AND PROJECT_ID = ?`,
+		ID:    queryID,
+		Query: projectQuery,
 	}
 	args := []interface{}{category, projectID}
 	if ouIDs != nil {
@@ -750,7 +700,8 @@ func buildEntityListQueryOutsideProjects(category string, filters map[string]int
 	if err != nil {
 		return model.DBQuery{}, nil, err
 	}
-	return paginateQuery(query, args, limit, offset)
+	query, args = paginateQuery(query, args, limit, offset)
+	return query, args, nil
 }
 
 // buildOutsideProjectsQuery adds the category condition, the condition that the entity belongs to no
@@ -761,10 +712,8 @@ func buildOutsideProjectsQuery(queryID, baseQuery, category string,
 	baseWithConditions := baseQuery + ` WHERE CATEGORY = $1 AND PROJECT_ID IS NULL`
 	args := []interface{}{category}
 	query := model.DBQuery{
-		ID:            queryID,
-		Query:         baseWithConditions,
-		PostgresQuery: baseWithConditions,
-		SQLiteQuery:   strings.Replace(baseWithConditions, "$1", "?", 1),
+		ID:    queryID,
+		Query: baseWithConditions,
 	}
 	if len(filters) > 0 {
 		fq, filterArgs, err := buildFilterQueryWithOffset(
@@ -794,8 +743,8 @@ func buildGetEntitiesByIDsQuery(entityIDs []string, deploymentID string) (model.
 func buildDualColumnConditions(tablePrefix, key string, paramIndex int) (pgCond, sqCond string) {
 	attrCol := tablePrefix + AttributesColumn
 	sysCol := tablePrefix + SystemAttributesColumn
-	sqCond = fmt.Sprintf(" AND COALESCE(json_extract(%s, '$.%s'), json_extract(%s, '$.%s')) = ?",
-		sysCol, key, attrCol, key)
+	sqCond = fmt.Sprintf(" AND COALESCE(json_extract(%s, '$.%s'), json_extract(%s, '$.%s')) = $%d",
+		sysCol, key, attrCol, key, paramIndex)
 	if strings.Contains(key, ".") {
 		parts := strings.Split(key, ".")
 		pathArray := "{" + strings.Join(parts, ",") + "}"
@@ -808,46 +757,33 @@ func buildDualColumnConditions(tablePrefix, key string, paramIndex int) (pgCond,
 	return
 }
 
-// paginateQuery adds the ORDER BY, LIMIT and OFFSET clauses to the PostgreSQL and SQLite forms of a
-// query, and appends limit and offset to its arguments.
+// paginateQuery adds the ORDER BY, LIMIT and OFFSET clauses to a query, and appends limit and
+// offset to its arguments.
 func paginateQuery(query model.DBQuery, args []interface{}, limit, offset int) (
-	model.DBQuery, []interface{}, error) {
-	postgresQuery, err := buildPaginatedQuery(query.PostgresQuery, len(args), "$")
-	if err != nil {
-		return model.DBQuery{}, nil, err
+	model.DBQuery, []interface{}) {
+	postgresQuery := buildPaginatedQuery(query.GetQuery("postgres"), len(args))
+	sqliteQuery := buildPaginatedQuery(query.GetQuery("sqlite"), len(args))
+	updatedQuery := model.DBQuery{
+		ID:    query.ID,
+		Query: postgresQuery,
 	}
-	sqliteQuery, err := buildPaginatedQuery(query.SQLiteQuery, len(args), "?")
-	if err != nil {
-		return model.DBQuery{}, nil, err
+	if postgresQuery != sqliteQuery {
+		updatedQuery.PostgresQuery = postgresQuery
+		updatedQuery.SQLiteQuery = sqliteQuery
 	}
-	return model.DBQuery{
-		ID:            query.ID,
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
-	}, append(args, limit, offset), nil
+	return updatedQuery, append(args, limit, offset)
 }
 
 // buildPaginatedQuery constructs a paginated query string with ORDER BY, LIMIT, and OFFSET clauses.
-func buildPaginatedQuery(baseQuery string, paramCount int, placeholder string) (string, error) {
-	switch placeholder {
-	case "?":
-		return fmt.Sprintf("%s ORDER BY ID LIMIT %s OFFSET %s",
-			baseQuery, placeholder, placeholder), nil
-	case "$":
-		limitPlaceholder := fmt.Sprintf("%s%d", placeholder, paramCount+1)
-		offsetPlaceholder := fmt.Sprintf("%s%d", placeholder, paramCount+2)
-		return fmt.Sprintf("%s ORDER BY ID LIMIT %s OFFSET %s",
-			baseQuery, limitPlaceholder, offsetPlaceholder), nil
-	}
-	return "", fmt.Errorf("unsupported placeholder: %s", placeholder)
+func buildPaginatedQuery(baseQuery string, paramCount int) string {
+	return fmt.Sprintf("%s ORDER BY ID LIMIT $%d OFFSET $%d", baseQuery, paramCount+1, paramCount+2)
 }
 
 // identifierExistsCondition matches an entity holding an indexed schema attribute value. The key is
-// validated before it is formatted in, and the value placeholder is supplied per dialect.
+// validated before it is formatted in, and the value placeholder is formatted with its parameter index.
 const identifierExistsCondition = `EXISTS (SELECT 1 FROM "ENTITY_IDENTIFIER" ei ` +
 	`WHERE ei.ENTITY_ID = "ENTITY".ID AND ei.DEPLOYMENT_ID = "ENTITY".DEPLOYMENT_ID ` +
-	`AND ei.SOURCE = 'attribute' AND ei.NAME = '%s' AND ei.VALUE = %s)`
+	`AND ei.SOURCE = 'attribute' AND ei.NAME = '%s' AND ei.VALUE = $%d)`
 
 // buildFilterQueryWithOffset constructs a filter query where parameter numbering starts at the given offset.
 // This is used when the base query already has parameters (e.g., CATEGORY = $1).
@@ -869,12 +805,12 @@ func buildFilterQueryWithOffset(
 	sort.Strings(keys)
 
 	postgresQuery := baseQuery
-	sqliteQuery := strings.Replace(baseQuery, "$1", "?", 1)
+	sqliteQuery := baseQuery
 
 	for _, key := range keys {
 		if !indexedAttrs[key] {
 			postgresQuery += utils.BuildPostgresJSONCondition(columnName, key, paramOffset+len(args)+1)
-			sqliteQuery += utils.BuildSQLiteJSONCondition(columnName, key)
+			sqliteQuery += utils.BuildSQLiteJSONCondition(columnName, key, paramOffset+len(args)+1)
 			args = append(args, filters[key])
 			continue
 		}
@@ -884,11 +820,11 @@ func buildFilterQueryWithOffset(
 		// comparison stays for entities written before the attribute was indexed.
 		pgJSON := strings.TrimPrefix(
 			utils.BuildPostgresJSONCondition(columnName, key, paramOffset+len(args)+1), " AND ")
-		sqJSON := strings.TrimPrefix(utils.BuildSQLiteJSONCondition(columnName, key), " AND ")
-		pgExists := fmt.Sprintf(identifierExistsCondition, key, fmt.Sprintf("$%d", paramOffset+len(args)+2))
-		sqExists := fmt.Sprintf(identifierExistsCondition, key, "?")
-		postgresQuery += fmt.Sprintf(" AND (%s OR %s)", pgJSON, pgExists)
-		sqliteQuery += fmt.Sprintf(" AND (%s OR %s)", sqJSON, sqExists)
+		sqJSON := strings.TrimPrefix(
+			utils.BuildSQLiteJSONCondition(columnName, key, paramOffset+len(args)+1), " AND ")
+		exists := fmt.Sprintf(identifierExistsCondition, key, paramOffset+len(args)+2)
+		postgresQuery += fmt.Sprintf(" AND (%s OR %s)", pgJSON, exists)
+		sqliteQuery += fmt.Sprintf(" AND (%s OR %s)", sqJSON, exists)
 		args = append(args, filters[key], fmt.Sprintf("%v", filters[key]))
 	}
 

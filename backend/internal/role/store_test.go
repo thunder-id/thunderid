@@ -1494,8 +1494,8 @@ func (suite *RoleStoreTestSuite) TestGetAuthorizedPermissions_Success() {
 	requestedPermissions := []string{"perm1", "perm2"}
 
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
-	suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, testDeploymentID, mock.Anything,
-		mock.Anything, mock.Anything, mock.Anything).
+	suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, testDeploymentID).
 		Return(
 			[]map[string]interface{}{
 				{"permission": "perm1"},
@@ -1515,11 +1515,11 @@ func (suite *RoleStoreTestSuite) TestGetAuthorizedPermissions_RestrictedToAnOU()
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
 	suite.mockDBClient.On("QueryContext", mock.Anything,
 		mock.MatchedBy(func(q dbmodel.DBQuery) bool {
-			return strings.Contains(q.PostgresQuery, "ra.ASSIGNEE_ID = $2 AND ra.ASSIGNMENT_OU_ID = $3)") &&
-				strings.Contains(q.PostgresQuery, "ra.ASSIGNEE_ID IN ($4) AND ra.ASSIGNMENT_OU_ID = $5)") &&
-				strings.Count(q.SQLiteQuery, "ra.ASSIGNMENT_OU_ID = ?") == 2
+			return strings.Contains(q.Query, "ra.ASSIGNEE_ID = $1 AND ra.ASSIGNMENT_OU_ID = $2)") &&
+				strings.Contains(q.Query, "ra.ASSIGNEE_ID IN ($3) AND ra.ASSIGNMENT_OU_ID = $4)") &&
+				strings.Contains(q.Query, "rp.DEPLOYMENT_ID = $6")
 		}),
-		testDeploymentID, testUserID1, "ou-1", "group1", "ou-1", "perm1").
+		testUserID1, "ou-1", "group1", "ou-1", "perm1", testDeploymentID).
 		Return([]map[string]interface{}{{"permission": "perm1"}}, nil)
 
 	permissions, err := suite.store.GetAuthorizedPermissionsByResourceServer(
@@ -1535,11 +1535,11 @@ func (suite *RoleStoreTestSuite) TestGetUserRoles_RestrictedToAnOU() {
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
 	suite.mockDBClient.On("QueryContext", mock.Anything,
 		mock.MatchedBy(func(q dbmodel.DBQuery) bool {
-			return strings.Contains(q.PostgresQuery, "ra.ASSIGNEE_ID = $2 AND ra.ASSIGNMENT_OU_ID = $3)") &&
-				strings.Contains(q.PostgresQuery, "ra.ASSIGNEE_ID IN ($4) AND ra.ASSIGNMENT_OU_ID = $5)") &&
-				strings.Count(q.SQLiteQuery, "ra.ASSIGNMENT_OU_ID = ?") == 2
+			return strings.Contains(q.Query, "ra.ASSIGNEE_ID = $1 AND ra.ASSIGNMENT_OU_ID = $2)") &&
+				strings.Contains(q.Query, "ra.ASSIGNEE_ID IN ($3) AND ra.ASSIGNMENT_OU_ID = $4)") &&
+				strings.Contains(q.Query, "r.DEPLOYMENT_ID = $5")
 		}),
-		testDeploymentID, testUserID1, "ou-1", "group1", "ou-1").
+		testUserID1, "ou-1", "group1", "ou-1", testDeploymentID).
 		Return([]map[string]interface{}{{"name": "Admin"}}, nil)
 
 	roles, err := suite.store.GetUserRoles(context.Background(), testUserID1, []string{"group1"}, "ou-1")
@@ -1553,7 +1553,7 @@ func (suite *RoleStoreTestSuite) TestGetAuthorizedPermissions_NilGroupsHandled()
 	requestedPermissions := []string{"perm1"}
 
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
-	suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, testDeploymentID, mock.Anything, mock.Anything).
+	suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, mock.Anything, mock.Anything, testDeploymentID).
 		Return([]map[string]interface{}{{"permission": "perm1"}}, nil)
 
 	permissions, err := suite.store.GetAuthorizedPermissionsByResourceServer(
@@ -1570,8 +1570,8 @@ func (suite *RoleStoreTestSuite) TestGetAuthorizedPermissions_QueryError() {
 
 	queryError := errors.New("query failed")
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
-	suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, testDeploymentID, mock.Anything,
-		mock.Anything, mock.Anything, mock.Anything).Return(nil, queryError)
+	suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, testDeploymentID).Return(nil, queryError)
 
 	permissions, err := suite.store.GetAuthorizedPermissionsByResourceServer(
 		context.Background(), userID, groupIDs, nil, "", "", requestedPermissions)
@@ -1875,7 +1875,7 @@ func (suite *RoleStoreTestSuite) TestGetAuthorizedPermissions_EmptyGroupIDs() {
 	requestedPermissions := []string{"perm1"}
 
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
-	suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, testDeploymentID, mock.Anything, mock.Anything).
+	suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, mock.Anything, mock.Anything, testDeploymentID).
 		Return([]map[string]interface{}{{"permission": "perm1"}}, nil)
 
 	permissions, err := suite.store.GetAuthorizedPermissionsByResourceServer(
@@ -1890,7 +1890,7 @@ func (suite *RoleStoreTestSuite) TestGetAuthorizedPermissions_EmptyUserID() {
 	requestedPermissions := []string{"perm1"}
 
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
-	suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, testDeploymentID, mock.Anything, mock.Anything).
+	suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, mock.Anything, mock.Anything, testDeploymentID).
 		Return([]map[string]interface{}{{"permission": "perm1"}}, nil)
 
 	permissions, err := suite.store.GetAuthorizedPermissionsByResourceServer(
@@ -1906,8 +1906,8 @@ func (suite *RoleStoreTestSuite) TestGetAuthorizedPermissions_MultipleGroups() {
 	requestedPermissions := []string{"perm1", "perm2"}
 
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
-	suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, testDeploymentID, mock.Anything,
-		mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything, testDeploymentID).
 		Return([]map[string]interface{}{
 			{"permission": "perm1"},
 			{"permission": "perm2"},
@@ -2037,7 +2037,7 @@ func (suite *RoleStoreTestSuite) TestGetEntityRoleIDs_Success() {
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
 	suite.mockDBClient.On(
 		"QueryContext", mock.Anything, mock.Anything,
-		testDeploymentID, testUserID1, "group1",
+		testUserID1, "group1", testDeploymentID,
 	).Return(
 		[]map[string]interface{}{
 			{"role_id": "role-a"},
@@ -2053,7 +2053,7 @@ func (suite *RoleStoreTestSuite) TestGetEntityRoleIDs_Success() {
 func (suite *RoleStoreTestSuite) TestGetEntityRoleIDs_EntityOnly() {
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
 	suite.mockDBClient.On(
-		"QueryContext", mock.Anything, mock.Anything, testDeploymentID, testUserID1,
+		"QueryContext", mock.Anything, mock.Anything, testUserID1, testDeploymentID,
 	).Return(
 		[]map[string]interface{}{{"role_id": "role-a"}},
 		nil,
@@ -2068,7 +2068,7 @@ func (suite *RoleStoreTestSuite) TestGetEntityRoleIDs_EntityOnly() {
 func (suite *RoleStoreTestSuite) TestGetEntityRoleIDs_GroupsOnly() {
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
 	suite.mockDBClient.On(
-		"QueryContext", mock.Anything, mock.Anything, testDeploymentID, "group1", "group2",
+		"QueryContext", mock.Anything, mock.Anything, "group1", "group2", testDeploymentID,
 	).Return(
 		[]map[string]interface{}{{"role_id": "role-c"}},
 		nil,
@@ -2093,7 +2093,7 @@ func (suite *RoleStoreTestSuite) TestGetEntityRoleIDs_QueryError() {
 	queryError := errors.New("query failed")
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
 	suite.mockDBClient.On(
-		"QueryContext", mock.Anything, mock.Anything, testDeploymentID, testUserID1,
+		"QueryContext", mock.Anything, mock.Anything, testUserID1, testDeploymentID,
 	).Return(nil, queryError)
 
 	roleIDs, err := suite.store.GetEntityRoleIDs(context.Background(), testUserID1, nil, "")
@@ -2108,7 +2108,7 @@ func (suite *RoleStoreTestSuite) TestGetEntityRoleAssignmentOUIDs_Success() {
 	suite.mockDBClient.On(
 		"QueryContext", mock.Anything,
 		mock.MatchedBy(func(q dbmodel.DBQuery) bool { return q.ID == "RLQ-ROLE_MGT-51" }),
-		testDeploymentID, testUserID1, "group1",
+		testUserID1, "group1", testDeploymentID,
 	).Return([]map[string]interface{}{
 		{"role_id": "role-a", "assignment_ou_id": "ou-1"},
 		{"role_id": "role-a", "assignment_ou_id": "ou-2"},
@@ -2131,7 +2131,7 @@ func (suite *RoleStoreTestSuite) TestGetEntityRoleAssignmentOUIDs_EmptyEntityAnd
 
 func (suite *RoleStoreTestSuite) TestGetEntityRoleAssignmentOUIDs_QueryError() {
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
-	suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, testDeploymentID, testUserID1).
+	suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, testUserID1, testDeploymentID).
 		Return(nil, errors.New("query failed"))
 
 	ouIDs, err := suite.store.GetEntityRoleAssignmentOUIDs(context.Background(), testUserID1, nil)
@@ -2147,7 +2147,7 @@ func (suite *RoleStoreTestSuite) TestGetEntityRoleAssignmentOUIDs_MalformedRow()
 	} {
 		suite.Run(fmt.Sprint(row), func() {
 			suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil).Once()
-			suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, testDeploymentID, testUserID1).
+			suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, testUserID1, testDeploymentID).
 				Return([]map[string]interface{}{row}, nil).Once()
 
 			ouIDs, err := suite.store.GetEntityRoleAssignmentOUIDs(context.Background(), testUserID1, nil)
@@ -2164,7 +2164,7 @@ func (suite *RoleStoreTestSuite) TestGetAllPermissionsForAssignees_GroupsByAssig
 	suite.mockDBClient.On(
 		"QueryContext", mock.Anything,
 		mock.MatchedBy(func(q dbmodel.DBQuery) bool { return q.ID == "RLQ-ROLE_MGT-26" }),
-		testDeploymentID, testUserID1,
+		testUserID1, testDeploymentID,
 	).Return([]map[string]interface{}{
 		{"assignment_ou_id": "ou-1", "resource_server_id": "rs-1", "permission": "read"},
 		{"assignment_ou_id": "ou-1", "resource_server_id": "rs-1", "permission": "write"},
@@ -2188,7 +2188,7 @@ func (suite *RoleStoreTestSuite) TestGetAllPermissionsForAssignees_MalformedRow(
 	} {
 		suite.Run(fmt.Sprint(row), func() {
 			suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil).Once()
-			suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, testDeploymentID, testUserID1).
+			suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, testUserID1, testDeploymentID).
 				Return([]map[string]interface{}{row}, nil).Once()
 
 			byOU, err := suite.store.GetAllPermissionsForAssignees(context.Background(), testUserID1, nil)
@@ -2214,7 +2214,7 @@ func (suite *RoleStoreTestSuite) TestGetEntityRoleIDs_IgnoresMalformedRows() {
 	// GetUserRoles' behavior for malformed column values.
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
 	suite.mockDBClient.On(
-		"QueryContext", mock.Anything, mock.Anything, testDeploymentID, testUserID1,
+		"QueryContext", mock.Anything, mock.Anything, testUserID1, testDeploymentID,
 	).Return(
 		[]map[string]interface{}{
 			{"role_id": "role-a"},
@@ -2461,8 +2461,7 @@ func (suite *RoleStoreTestSuite) TestBuildGetRolesByIDsQuery() {
 
 	suite.Require().NoError(err)
 	suite.Equal("RLQ-ROLE_MGT-35", query.ID)
-	suite.Contains(query.PostgresQuery, "WHERE ID IN ($1,$2) AND DEPLOYMENT_ID = $3")
-	suite.Contains(query.SQLiteQuery, "WHERE ID IN (?,?) AND DEPLOYMENT_ID = ?")
+	suite.Contains(query.Query, "WHERE ID IN ($1, $2) AND DEPLOYMENT_ID = $3")
 	suite.Equal([]interface{}{"a", "b", testDeploymentID}, args)
 
 	_, _, err = buildGetRolesByIDsQuery(nil, testDeploymentID)
@@ -3152,10 +3151,8 @@ func (suite *RoleStoreTestSuite) TestBuildGetDirectAssignmentsQuery() {
 
 	suite.Require().NoError(err)
 	suite.Equal("RLQ-ROLE_MGT-48", query.ID)
-	suite.Contains(query.PostgresQuery, "WHERE ROLE_ID = $1 AND ASSIGNMENT_OU_ID = $2 AND SHARING_POLICY_ID = '' "+
-		"AND ASSIGNEE_ID IN ($3,$4) AND DEPLOYMENT_ID = $5")
-	suite.Contains(query.SQLiteQuery, "WHERE ROLE_ID = ? AND ASSIGNMENT_OU_ID = ? AND SHARING_POLICY_ID = '' "+
-		"AND ASSIGNEE_ID IN (?,?) AND DEPLOYMENT_ID = ?")
+	suite.Contains(query.Query, "WHERE ROLE_ID = $1 AND ASSIGNMENT_OU_ID = $2 AND SHARING_POLICY_ID = '' "+
+		"AND ASSIGNEE_ID IN ($3, $4) AND DEPLOYMENT_ID = $5")
 	suite.Equal([]interface{}{"role1", "ou1", "a", "b", testDeploymentID}, args)
 
 	_, _, err = buildGetDirectAssignmentsQuery("role1", "ou1", nil, testDeploymentID)
@@ -3206,16 +3203,15 @@ func (suite *RoleStoreTestSuite) TestGetHeldPermissionsByResourceServer_UsesOneS
 	suite.mockDBClient.On("QueryContext", mock.Anything,
 		mock.MatchedBy(func(query dbmodel.DBQuery) bool {
 			suite.Contains(query.Query, "SELECT DISTINCT rp.PERMISSION")
-			suite.Contains(query.Query, "ra.DEPLOYMENT_ID = $1")
-			suite.Contains(query.Query, "rp.DEPLOYMENT_ID = $1")
-			suite.Contains(query.Query, "ra.ASSIGNEE_ID = $2 AND ra.ASSIGNMENT_OU_ID = $3")
-			suite.Contains(query.Query, "ra.ASSIGNEE_ID IN ($4) AND ra.ASSIGNMENT_OU_ID = $5")
-			suite.Contains(query.Query, "rp.ROLE_ID IN ($6)")
-			suite.Contains(query.Query, "rp.RESOURCE_SERVER_ID = $7")
+			suite.Contains(query.Query, "ra.DEPLOYMENT_ID = $7")
+			suite.Contains(query.Query, "rp.DEPLOYMENT_ID = $7")
+			suite.Contains(query.Query, "ra.ASSIGNEE_ID = $1 AND ra.ASSIGNMENT_OU_ID = $2")
+			suite.Contains(query.Query, "ra.ASSIGNEE_ID IN ($3) AND ra.ASSIGNMENT_OU_ID = $4")
+			suite.Contains(query.Query, "rp.ROLE_ID IN ($5)")
+			suite.Contains(query.Query, "rp.RESOURCE_SERVER_ID = $6")
 			suite.NotContains(query.Query, "rp.PERMISSION IN")
-			suite.NotContains(query.SQLiteQuery, "rp.PERMISSION IN")
 			return true
-		}), testDeploymentID, "user-1", "ou-1", "group-1", "ou-1", "mapped-role", "booking-api").
+		}), "user-1", "ou-1", "group-1", "ou-1", "mapped-role", "booking-api", testDeploymentID).
 		Return([]map[string]interface{}{
 			{"permission": "reservations:create"}, {"permission": "reservations:view"},
 		}, nil).Once()
@@ -3236,7 +3232,7 @@ func (suite *RoleStoreTestSuite) TestGetHeldPermissionsByResourceServer_EmptySub
 
 func (suite *RoleStoreTestSuite) TestGetHeldPermissionsByResourceServer_QueryError() {
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
-	suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, testDeploymentID, "user-1", "booking-api").
+	suite.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, "user-1", "booking-api", testDeploymentID).
 		Return(nil, errors.New("read failed")).Once()
 	permissions, err := suite.store.GetHeldPermissionsByResourceServer(
 		context.Background(), "user-1", nil, nil, "", "booking-api")
