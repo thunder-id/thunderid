@@ -4,7 +4,7 @@
 import {useIsMutating} from '@tanstack/react-query';
 import {DocumentTitle, PageLoadingAnimation, QueryErrorNotice, UnsavedChangesBar} from '@thunderid/components';
 import {arePermissionsEqual, type ResourcePermissions} from '@thunderid/configure-resource-servers';
-import {useOrganizationAccess} from '@thunderid/configure-resource-sharing';
+import {useOrganizationAccess, useSharingAccess} from '@thunderid/configure-resource-sharing';
 import {useProjectScope} from '@thunderid/configure-projects';
 import {useRecordAccess} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
@@ -41,6 +41,8 @@ import type {Role} from '../models/role';
 
 // The Organization Access tab's position, whose first opening loads the role's sharing policies.
 const ORGANIZATION_ACCESS_TAB_INDEX = 3;
+// The Advanced tab's position, which stays the same when the Organization Access tab is hidden.
+const ADVANCED_TAB_INDEX = 4;
 
 interface TabPanelProps {
   children?: ReactNode;
@@ -71,6 +73,7 @@ export default function RoleEditPage(): JSX.Element {
   const logger = useLogger('RoleEditPage');
 
   const {data: role, isLoading, error: fetchError, refetch} = useGetRole(roleId ?? '');
+  const {readOnly: isReadOnly, canDelete} = useRecordAccess('role', role);
   const {projectId} = useProjectScope();
   // Inside a project, a role of another project is not shown: the page returns to the list.
   const isOtherProject = Boolean(projectId && role && role.projectId !== projectId);
@@ -83,10 +86,11 @@ export default function RoleEditPage(): JSX.Element {
   // The sharing policies load once the Organization Access tab is first opened, not on every visit to
   // the role, and then stay loaded for the rest of the visit.
   const [accessTabOpened, setAccessTabOpened] = useState(false);
+  const sharingAccess = useSharingAccess('role', role);
   // Held here rather than in its tab, because inactive tabs unmount and the draft must survive them.
   const organizationAccess = useOrganizationAccess({
     resourcePath: `roles/${roleId}`,
-    enabled: Boolean(roleId) && accessTabOpened,
+    enabled: Boolean(roleId) && accessTabOpened && sharingAccess.canView,
     // The tab's sentences say what access means for a role: `roles:organizationAccess.*`.
     wordingNamespace: 'roles',
     // Unsharing a role revokes its permissions from its holders' tokens in the units that lose it.
@@ -140,8 +144,10 @@ export default function RoleEditPage(): JSX.Element {
   );
 
   const hasRoleChanges = useMemo(
-    () => Object.entries(editedRole).some(([key, value]) => !isEqualIgnoringEmpty(value, role?.[key as keyof Role])),
-    [editedRole, role],
+    () =>
+      !isReadOnly &&
+      Object.entries(editedRole).some(([key, value]) => !isEqualIgnoringEmpty(value, role?.[key as keyof Role])),
+    [editedRole, isReadOnly, role],
   );
   const hasChanges = hasRoleChanges || organizationAccess.hasChanges;
 
@@ -192,7 +198,6 @@ export default function RoleEditPage(): JSX.Element {
   };
 
   const resourceTypeTitle = t('navigation:pages.roles', 'Roles');
-  const {readOnly: isReadOnly, canDelete} = useRecordAccess('role', role);
 
   if (isLoading || isOtherProject) {
     return (
@@ -389,17 +394,21 @@ export default function RoleEditPage(): JSX.Element {
           aria-controls="role-tabpanel-2"
           sx={{textTransform: 'none'}}
         />
-        <Tab
-          label={t('edit.page.tabs.organizationAccess', 'Organization Access')}
-          id="role-tab-3"
-          aria-controls="role-tabpanel-3"
-          sx={{textTransform: 'none'}}
-        />
+        {sharingAccess.canView && (
+          <Tab
+            label={t('edit.page.tabs.organizationAccess', 'Organization Access')}
+            id="role-tab-3"
+            aria-controls="role-tabpanel-3"
+            value={ORGANIZATION_ACCESS_TAB_INDEX}
+            sx={{textTransform: 'none'}}
+          />
+        )}
         {canDelete && (
           <Tab
             label={t('edit.page.tabs.advanced', 'Advanced')}
             id="role-tab-4"
             aria-controls="role-tabpanel-4"
+            value={ADVANCED_TAB_INDEX}
             sx={{textTransform: 'none'}}
           />
         )}
@@ -426,12 +435,14 @@ export default function RoleEditPage(): JSX.Element {
           <EditAssignmentsSettings roleId={role.id} ouId={role.ouId} isReadOnly={isReadOnly} />
         </TabPanel>
 
-        <TabPanel value={activeTab} index={ORGANIZATION_ACCESS_TAB_INDEX}>
-          <EditOrganizationAccessSettings role={role} readOnly={isReadOnly} access={organizationAccess} />
-        </TabPanel>
+        {sharingAccess.canView && (
+          <TabPanel value={activeTab} index={ORGANIZATION_ACCESS_TAB_INDEX}>
+            <EditOrganizationAccessSettings role={role} readOnly={sharingAccess.readOnly} access={organizationAccess} />
+          </TabPanel>
+        )}
 
         {canDelete && (
-          <TabPanel value={activeTab} index={4}>
+          <TabPanel value={activeTab} index={ADVANCED_TAB_INDEX}>
             <EditAdvancedSettings onDeleteClick={() => setDeleteDialogOpen(true)} />
           </TabPanel>
         )}
@@ -454,7 +465,7 @@ export default function RoleEditPage(): JSX.Element {
           savingLabel={t('edit.page.saving', 'Saving...')}
           isSaving={isSubmitting || updateRole.isPending || organizationAccess.isSaving}
           resetDisabled={isSubmitting || updateRole.isPending || organizationAccess.isSaving}
-          saveDisabled={isRoleUpdating || isReadOnly}
+          saveDisabled={isRoleUpdating}
           error={
             (updateRole.error
               ? getErrorMessage(updateRole.error, t, 'update.error', 'Failed to update role. Please try again.')

@@ -137,11 +137,11 @@ func yamlFieldNames(t reflect.Type) map[string]bool {
 }
 
 // ListReadablePolicies returns one page of the sharing policies of a resource that the caller may read. A
-// caller who may read the resource in its owning organization unit reads every policy. Any other caller
-// reads the policies its own organization units made, and is refused with tidcommon.ErrorUnauthorized
-// when it made none. A resource holds at most one policy per organization unit, so those are paged in
-// memory. mayRead checks the caller may read the resource in an organization unit, and translate maps an
-// error of the sharing framework to the resource type's own codes.
+// caller who may read the resource's sharing policies in its owning organization unit reads every policy.
+// Any other caller reads the policies its own organization units made, and is refused with
+// tidcommon.ErrorUnauthorized when it made none. A resource holds at most one policy per organization unit,
+// so those are paged in memory. mayRead checks the caller may read the resource's sharing policies in an
+// organization unit, and translate maps an error of the sharing framework to the resource type's own codes.
 func ListReadablePolicies(ctx context.Context, sharingService SharingServiceInterface, rt ResourceType,
 	resourceID, owningOUID string, limit, offset int, mayRead func(ouID string) *tidcommon.ServiceError,
 	translate func(*tidcommon.ServiceError) *tidcommon.ServiceError,

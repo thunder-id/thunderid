@@ -47,7 +47,8 @@ func TestRoleSharingAuditTestSuite(t *testing.T) {
 	suite.Run(t, new(RoleSharingAuditTestSuite))
 }
 
-// SetupTest wires a role owned by ou-owner, and a caller who may change roles of ou-owner only.
+// SetupTest wires a role owned by ou-owner, and a caller who may change sharing policies of roles in ou-owner
+// only.
 func (s *RoleSharingAuditTestSuite) SetupTest() {
 	config.ResetServerRuntime()
 	s.Require().NoError(config.InitializeServerRuntime("/tmp/test", &config.Config{

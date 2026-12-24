@@ -2202,12 +2202,14 @@ func (us *userService) checkSharingAccess(
 	return us.checkUserAccess(ctx, action, ouID, "")
 }
 
-// checkSharingReadAccess allows a read when the caller may read users in any of the given
-// organization units.
-func (us *userService) checkSharingReadAccess(ctx context.Context, ouIDs ...string) *tidcommon.ServiceError {
+// checkSharingReadAccess allows a read when the caller may perform the given read action in any of
+// the given organization units.
+func (us *userService) checkSharingReadAccess(
+	ctx context.Context, action security.Action, ouIDs ...string,
+) *tidcommon.ServiceError {
 	denied := &tidcommon.ErrorUnauthorized
 	for _, ouID := range ouIDs {
-		svcErr := us.checkSharingAccess(ctx, security.ActionReadUser, ouID)
+		svcErr := us.checkSharingAccess(ctx, action, ouID)
 		if svcErr == nil {
 			return nil
 		}
@@ -2279,7 +2281,7 @@ func (us *userService) createSharingPolicy(
 	if initiatingOUID == "" {
 		initiatingOUID = owningOUID
 	}
-	if svcErr := us.checkSharingAccess(ctx, security.ActionUpdateUser, initiatingOUID); svcErr != nil {
+	if svcErr := us.checkSharingAccess(ctx, security.ActionManageUserSharing, initiatingOUID); svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
 	// Users that load from resource files only have all their sharing declared there.
@@ -2306,15 +2308,16 @@ func (us *userService) GetSharingPolicy(
 	if svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
-	if svcErr := us.checkSharingReadAccess(ctx, owningOUID, policy.InitiatingOUID); svcErr != nil {
+	svcErr = us.checkSharingReadAccess(ctx, security.ActionReadUserSharing, owningOUID, policy.InitiatingOUID)
+	if svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
 	return policy, nil
 }
 
-// ListSharingPolicies returns one page of the user's sharing policies. A caller who may read users
-// in the owning organization unit sees them all; any other caller sees the ones its own
-// organization units made.
+// ListSharingPolicies returns one page of the user's sharing policies. A caller who may read user
+// sharing policies in the owning organization unit sees them all; any other caller sees the ones its
+// own organization units made.
 func (us *userService) ListSharingPolicies(
 	ctx context.Context, userID string, limit, offset int,
 ) (sharing.PolicyList, *tidcommon.ServiceError) {
@@ -2332,7 +2335,7 @@ func (us *userService) ListSharingPolicies(
 	}
 	return sharing.ListReadablePolicies(ctx, us.sharingService, UserSharingType, userID, owningOUID, limit,
 		offset, func(ouID string) *tidcommon.ServiceError {
-			return us.checkSharingAccess(ctx, security.ActionReadUser, ouID)
+			return us.checkSharingAccess(ctx, security.ActionReadUserSharing, ouID)
 		}, translateSharingError)
 }
 
@@ -2355,7 +2358,7 @@ func (us *userService) updateSharingPolicy(
 	if svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
-	if svcErr := us.checkSharingAccess(ctx, security.ActionUpdateUser, policy.InitiatingOUID); svcErr != nil {
+	if svcErr := us.checkSharingAccess(ctx, security.ActionManageUserSharing, policy.InitiatingOUID); svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
 	if isDeclarativeModeEnabled() {
@@ -2394,7 +2397,7 @@ func (us *userService) deleteSharingPolicy(ctx context.Context, userID, policyID
 		}
 		return svcErr
 	}
-	if svcErr := us.checkSharingAccess(ctx, security.ActionUpdateUser, policy.InitiatingOUID); svcErr != nil {
+	if svcErr := us.checkSharingAccess(ctx, security.ActionManageUserSharing, policy.InitiatingOUID); svcErr != nil {
 		return svcErr
 	}
 	if isDeclarativeModeEnabled() {
@@ -2437,7 +2440,7 @@ func (us *userService) ResolveSharingOverlay(
 	if ouID == "" {
 		return sharing.ResolvedOverlay{}, &ErrorMissingOUIDParameter
 	}
-	if svcErr := us.checkSharingReadAccess(ctx, owningOUID, ouID); svcErr != nil {
+	if svcErr := us.checkSharingReadAccess(ctx, security.ActionReadUser, owningOUID, ouID); svcErr != nil {
 		return sharing.ResolvedOverlay{}, svcErr
 	}
 	overlay, svcErr := us.sharingService.ResolveOverlayRules(ctx, UserSharingType, userID, ouID)

@@ -9,6 +9,8 @@ import type {Node, Edge} from '@xyflow/react';
 import React from 'react';
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 import FlowVariablesContext from '../../../context/FlowVariablesContext';
+import {ValidationContext} from '../../../context/ValidationContext';
+import Notification, {NotificationType} from '../../../models/notification';
 import type {Resources} from '../../../models/resources';
 import DecoratedVisualFlow from '../DecoratedVisualFlow';
 
@@ -716,6 +718,31 @@ describe('DecoratedVisualFlow', () => {
 
       expect(screen.getByTestId('save-flow-button')).toBeEnabled();
       expect(screen.getByTestId('share-flow-button')).not.toHaveClass('MuiButton-colorError');
+    });
+
+    it.each([
+      ['disable Save on validation errors of a flow it saves', false],
+      ['leave Save enabled on validation errors of a read-only flow, which is never sent', true],
+    ])('should %s', (_behaviour, isReadOnly) => {
+      renderComponent(
+        <ValidationContext.Provider
+          value={{
+            isValid: false,
+            notifications: [new Notification('email-no-sender', 'No sender', NotificationType.ERROR)],
+            getNotification: () => undefined,
+          }}
+        >
+          <DecoratedVisualFlow
+            {...defaultProps}
+            onSave={vi.fn()}
+            isReadOnly={isReadOnly}
+            sharing={sharing}
+            sharingAccess={sharingAccess}
+          />
+        </ValidationContext.Provider>,
+      );
+
+      expect(screen.getByTestId<HTMLButtonElement>('save-flow-button').disabled).toBe(!isReadOnly);
     });
   });
 

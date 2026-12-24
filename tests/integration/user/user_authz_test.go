@@ -326,9 +326,12 @@ func (ts *UserAuthzTestSuite) TestCapabilitiesReportTheManagerPermissions() {
 
 	ts.Equal("ou", body.Scope.Type)
 	ts.Equal(ts.userOU1ID, body.Scope.OUID)
-	// Creating a user in the Console also lists organization units, which the manager can't.
-	ts.Equal(map[string]bool{"view": true, "create": false, "update": true, "delete": true},
-		body.Resources["user"])
+	// Creating a user in the Console, and showing how one is shared, also list organization units, which
+	// the manager can't.
+	ts.Equal(map[string]bool{
+		"view": true, "create": false, "update": true, "delete": true,
+		"sharing:view": false, "sharing:manage": false,
+	}, body.Resources["user"])
 	ts.Equal(map[string]bool{"view": true, "create": false, "update": false, "delete": false},
 		body.Resources["usertype"])
 	ts.False(body.Resources["app"]["view"])

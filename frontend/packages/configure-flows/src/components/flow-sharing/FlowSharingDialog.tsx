@@ -35,7 +35,8 @@ import VariableChangeDialog from '../variables-dialog/VariableChangeDialog';
 export interface SharedFlow {
   id: string;
   /**
-   * Whether a resource file declares the flow, which leaves its sharing as it is.
+   * Whether the flow's sharing can't be changed here: a resource file declares the flow, it is shared in, or the
+   * admin may not change its sharing policies.
    */
   isReadOnly?: boolean;
   name: string;

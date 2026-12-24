@@ -2381,7 +2381,7 @@ func (s *flowMgtService) createSharingPolicy(
 	if initiatingOUID == "" {
 		initiatingOUID = flow.OUID
 	}
-	if svcErr := s.authorizeFlowAction(ctx, security.ActionUpdateFlow, initiatingOUID); svcErr != nil {
+	if svcErr := s.authorizeFlowAction(ctx, security.ActionManageFlowSharing, initiatingOUID); svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
 	if svcErr := s.refuseManaged(ctx, flowID); svcErr != nil {
@@ -2403,15 +2403,15 @@ func (s *flowMgtService) GetSharingPolicy(
 	if svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
-	if svcErr := sysauthz.CheckActionInAnyOU(ctx, s.authzService, s.logger, security.ActionReadFlow,
+	if svcErr := sysauthz.CheckActionInAnyOU(ctx, s.authzService, s.logger, security.ActionReadFlowSharing,
 		security.ResourceTypeFlow, flow.OUID, policy.InitiatingOUID); svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
 	return policy, nil
 }
 
-// ListSharingPolicies returns one page of a flow's sharing policies. A caller who may read flows in the owning
-// organization unit sees them all; any other caller sees the ones its own organization units made.
+// ListSharingPolicies returns one page of a flow's sharing policies. A caller who may read flow sharing policies
+// in the owning organization unit sees them all; any other caller sees the ones its own organization units made.
 func (s *flowMgtService) ListSharingPolicies(
 	ctx context.Context, flowID string, limit, offset int,
 ) (sharing.PolicyList, *tidcommon.ServiceError) {
@@ -2421,7 +2421,7 @@ func (s *flowMgtService) ListSharingPolicies(
 	}
 	return sharing.ListReadablePolicies(ctx, s.sharingSvc, FlowSharingType, flowID, flow.OUID, limit,
 		offset, func(ouID string) *tidcommon.ServiceError {
-			return s.authorizeFlowAction(ctx, security.ActionReadFlow, ouID)
+			return s.authorizeFlowAction(ctx, security.ActionReadFlowSharing, ouID)
 		}, translateSharingError)
 }
 
@@ -2444,7 +2444,7 @@ func (s *flowMgtService) updateSharingPolicy(
 	if svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
-	if svcErr := s.authorizeFlowAction(ctx, security.ActionUpdateFlow, policy.InitiatingOUID); svcErr != nil {
+	if svcErr := s.authorizeFlowAction(ctx, security.ActionManageFlowSharing, policy.InitiatingOUID); svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
 	if svcErr := s.refuseManaged(ctx, flowID); svcErr != nil {
@@ -2481,7 +2481,7 @@ func (s *flowMgtService) deleteSharingPolicy(ctx context.Context, flowID, policy
 		}
 		return svcErr
 	}
-	if svcErr := s.authorizeFlowAction(ctx, security.ActionUpdateFlow, policy.InitiatingOUID); svcErr != nil {
+	if svcErr := s.authorizeFlowAction(ctx, security.ActionManageFlowSharing, policy.InitiatingOUID); svcErr != nil {
 		return svcErr
 	}
 	if svcErr := s.refuseManaged(ctx, flowID); svcErr != nil {

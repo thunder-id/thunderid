@@ -23,6 +23,8 @@ tags:
       Record which organization units may act for an application, and resolve what one organization
       unit may do with it.
 
+      Reading sharing policies needs `system:app:sharing:view` on a Control Plane, and creating, replacing or deleting one needs `system:app:sharing:manage`. A Data Plane needs `org` for both.
+
 security:
   - OAuth2: [system]
 

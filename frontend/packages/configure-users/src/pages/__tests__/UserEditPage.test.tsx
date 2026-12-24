@@ -197,7 +197,9 @@ vi.mock('@/components/edit-user/EditUserAttributes', () => ({
 
 // The Affiliations tab has its own tests. The page holds its access state and saves it through its own bar.
 vi.mock('@/components/edit-user/organization-access/EditOrganizationAccessSettings', () => ({
-  default: () => <div data-testid="user-organization-access" />,
+  default: ({readOnly}: {readOnly: boolean}) => (
+    <div data-testid="user-organization-access" data-read-only={String(readOnly)} />
+  ),
 }));
 
 const mockAccess: {
@@ -208,8 +210,11 @@ const mockAccess: {
   reset: ReturnType<typeof vi.fn>;
 } = {hasChanges: false, isSaving: false, saveError: null, save: vi.fn(), reset: vi.fn()};
 
-vi.mock('@thunderid/configure-resource-sharing', () => ({
-  useOrganizationAccess: () => mockAccess,
+const mockUseOrganizationAccess = vi.fn<(options: unknown) => typeof mockAccess>(() => mockAccess);
+
+vi.mock('@thunderid/configure-resource-sharing', async (importOriginal) => ({
+  useOrganizationAccess: (options: unknown) => mockUseOrganizationAccess(options),
+  useSharingAccess: (await importOriginal<typeof import('@thunderid/configure-resource-sharing')>()).useSharingAccess,
 }));
 
 vi.mock('@/components/edit-user/CredentialsTabPanel', () => ({
@@ -717,7 +722,7 @@ describe('UserEditPage', () => {
       expect(screen.getByTestId('user-roles')).toHaveAttribute('data-user-id', 'user123');
     });
 
-    it('omits the Advanced tab and disables Save when the admin may only view users', async () => {
+    it('omits the Advanced tab and offers no Save when the admin may only view users', async () => {
       const user = userEvent.setup();
       render(
         <CapabilitiesProvider capabilities={viewOnly}>
@@ -729,7 +734,7 @@ describe('UserEditPage', () => {
 
       await user.click(screen.getByRole('tab', {name: 'Attributes'}));
       await user.click(screen.getByText('Edit an attribute'));
-      expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+      expect(screen.queryByRole('button', {name: 'Save'})).not.toBeInTheDocument();
     });
 
     it('shows the sessions the host app renders on the Sessions tab', async () => {
@@ -1266,6 +1271,78 @@ describe('UserEditPage', () => {
       mockAccess.save.mockResolvedValue(undefined);
 
       render(<UserEditPage />);
+      await user.click(screen.getByRole('button', {name: 'Save'}));
+
+      expect(mockAccess.save).toHaveBeenCalled();
+      expect(mockUpdateMutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('hides the Affiliations tab from an admin who may not read sharing policies', () => {
+      render(
+        <CapabilitiesProvider
+          capabilities={{can: (_resource: string, action = 'view') => !action.startsWith('sharing:'), isLoading: false}}
+        >
+          <UserEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      expect(screen.queryByRole('tab', {name: 'Affiliations'})).not.toBeInTheDocument();
+      expect(mockUseOrganizationAccess).toHaveBeenLastCalledWith(expect.objectContaining({enabled: false}));
+    });
+
+    it('shows the affiliations read-only to an admin who may update the user but not change its sharing', async () => {
+      const user = userEvent.setup();
+      render(
+        <CapabilitiesProvider
+          capabilities={{
+            can: (_resource: string, action = 'view') => !action.startsWith('sharing:') || action === 'sharing:view',
+            isLoading: false,
+          }}
+        >
+          <UserEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      await user.click(screen.getByRole('tab', {name: 'Affiliations'}));
+
+      expect(screen.getByTestId('user-organization-access')).toHaveAttribute('data-read-only', 'true');
+    });
+
+    const sharingOnly = {
+      can: (_resource: string, action = 'view') => action === 'view' || action.startsWith('sharing:'),
+      isLoading: false,
+    };
+
+    it('lets an admin who may only change the sharing save it', async () => {
+      const user = userEvent.setup();
+      mockAccess.hasChanges = true;
+      mockAccess.save.mockResolvedValue(undefined);
+      render(
+        <CapabilitiesProvider capabilities={sharingOnly}>
+          <UserEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      await user.click(screen.getByRole('tab', {name: 'Affiliations'}));
+      expect(screen.getByTestId('user-organization-access')).toHaveAttribute('data-read-only', 'false');
+      await user.click(screen.getByRole('button', {name: 'Save'}));
+
+      expect(mockAccess.save).toHaveBeenCalled();
+      expect(mockUpdateMutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('saves the sharing without the user when read-only attributes were staged', async () => {
+      const user = userEvent.setup();
+      mockAccess.hasChanges = true;
+      mockAccess.save.mockResolvedValue(undefined);
+      render(
+        <CapabilitiesProvider capabilities={sharingOnly}>
+          <UserEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      await user.click(screen.getByRole('tab', {name: 'Attributes'}));
+      await user.click(screen.getByRole('button', {name: 'Edit an attribute'}));
       await user.click(screen.getByRole('button', {name: 'Save'}));
 
       expect(mockAccess.save).toHaveBeenCalled();

@@ -116,26 +116,44 @@ const (
 	catalogActionCreate = "create"
 	catalogActionUpdate = "update"
 	catalogActionDelete = "delete"
+	catalogActionManage = "manage"
 )
 
 // crudActions are the actions declared on a catalog resource unless it lists its own.
 var crudActions = []string{catalogActionView, catalogActionCreate, catalogActionUpdate, catalogActionDelete}
 
+// sharingCatalogActions are the actions declared on a sharing child resource. Managing covers creating,
+// updating and deleting a sharing policy.
+var sharingCatalogActions = []string{catalogActionView, catalogActionManage}
+
+// sharingResource is the child resource that governs how a catalog resource is shared with other
+// organization units.
+const sharingResource = "sharing"
+
 // catalogResource is a resource declared under a root resource on the System resource server, with the
-// actions declared on it.
+// actions declared on it and on its sharing child resource. sharingActions is nil for a resource that
+// declares no sharing child.
 type catalogResource struct {
-	resource ResourceType
-	actions  []string
+	resource       ResourceType
+	actions        []string
+	sharingActions []string
 }
 
 // buildCatalog returns, in declaration order, the permission of each resource under root followed by
-// the permissions of its actions.
+// the permissions of its actions, then of its sharing child resource and that resource's actions.
 func buildCatalog(handle, root string, resources []catalogResource) []string {
 	var catalog []string
 	for _, entry := range resources {
 		catalog = append(catalog, buildPermission(handle, root, string(entry.resource)))
 		for _, action := range entry.actions {
 			catalog = append(catalog, buildPermission(handle, root, string(entry.resource), action))
+		}
+		if entry.sharingActions == nil {
+			continue
+		}
+		catalog = append(catalog, buildPermission(handle, root, string(entry.resource), sharingResource))
+		for _, action := range entry.sharingActions {
+			catalog = append(catalog, buildPermission(handle, root, string(entry.resource), sharingResource, action))
 		}
 	}
 	return catalog
@@ -170,6 +188,10 @@ const (
 	ActionDeleteUser Action = "user:delete"
 	// ActionListUsers lists users.
 	ActionListUsers Action = "user:list"
+	// ActionReadUserSharing reads the sharing policies of a user.
+	ActionReadUserSharing Action = "user:sharing:read"
+	// ActionManageUserSharing creates, updates and deletes the sharing policies of a user.
+	ActionManageUserSharing Action = "user:sharing:manage"
 
 	// ActionCreateGroup creates a new group.
 	ActionCreateGroup Action = "group:create"
@@ -236,6 +258,10 @@ const (
 	ActionDeleteApplication Action = "app:delete"
 	// ActionListApplications lists applications.
 	ActionListApplications Action = "app:list"
+	// ActionReadApplicationSharing reads the sharing policies of an application.
+	ActionReadApplicationSharing Action = "app:sharing:read"
+	// ActionManageApplicationSharing creates, updates and deletes the sharing policies of an application.
+	ActionManageApplicationSharing Action = "app:sharing:manage"
 
 	// ActionCreateFlow creates a new flow.
 	ActionCreateFlow Action = "flow:create"
@@ -247,6 +273,10 @@ const (
 	ActionDeleteFlow Action = "flow:delete"
 	// ActionListFlows lists flows.
 	ActionListFlows Action = "flow:list"
+	// ActionReadFlowSharing reads the sharing policies of a flow.
+	ActionReadFlowSharing Action = "flow:sharing:read"
+	// ActionManageFlowSharing creates, updates and deletes the sharing policies of a flow.
+	ActionManageFlowSharing Action = "flow:sharing:manage"
 
 	// ActionCreateRole creates a new role.
 	ActionCreateRole Action = "role:create"
@@ -258,6 +288,10 @@ const (
 	ActionDeleteRole Action = "role:delete"
 	// ActionListRoles lists roles.
 	ActionListRoles Action = "role:list"
+	// ActionReadRoleSharing reads the sharing policies of a role.
+	ActionReadRoleSharing Action = "role:sharing:read"
+	// ActionManageRoleSharing creates, updates and deletes the sharing policies of a role.
+	ActionManageRoleSharing Action = "role:sharing:manage"
 
 	// ActionCreateResourceServer creates a new resource server.
 	ActionCreateResourceServer Action = "rs:create"
@@ -269,6 +303,10 @@ const (
 	ActionDeleteResourceServer Action = "rs:delete"
 	// ActionListResourceServers lists resource servers.
 	ActionListResourceServers Action = "rs:list"
+	// ActionReadResourceServerSharing reads the sharing policies of a resource server.
+	ActionReadResourceServerSharing Action = "rs:sharing:read"
+	// ActionManageResourceServerSharing creates, updates and deletes the sharing policies of a resource server.
+	ActionManageResourceServerSharing Action = "rs:sharing:manage"
 
 	// ActionCreateConnection creates a new connection.
 	ActionCreateConnection Action = "connection:create"
@@ -280,6 +318,10 @@ const (
 	ActionDeleteConnection Action = "connection:delete"
 	// ActionListConnections lists connections.
 	ActionListConnections Action = "connection:list"
+	// ActionReadConnectionSharing reads the sharing policies of a connection.
+	ActionReadConnectionSharing Action = "connection:sharing:read"
+	// ActionManageConnectionSharing creates, updates and deletes the sharing policies of a connection.
+	ActionManageConnectionSharing Action = "connection:sharing:manage"
 
 	// ActionCreateVC creates a new verifiable credential configuration.
 	ActionCreateVC Action = "vc:create"
@@ -463,8 +505,22 @@ type SystemPermissions struct {
 	AppDelete                  string
 	SessionView                string
 	SessionDelete              string
+
+	// The permissions of each shareable resource's sharing child resource.
+	UserSharingView             string
+	UserSharingManage           string
+	AppSharingView              string
+	AppSharingManage            string
+	FlowSharingView             string
+	FlowSharingManage           string
+	RoleSharingView             string
+	RoleSharingManage           string
+	ResourceServerSharingView   string
+	ResourceServerSharingManage string
+	ConnectionSharingView       string
+	ConnectionSharingManage     string
 	// Catalog holds every permission the plane declares besides Root, in declaration order: each
-	// resource followed by its actions.
+	// resource followed by its actions, then its sharing child resource and that resource's actions.
 	Catalog []string
 }
 
@@ -504,6 +560,10 @@ func activatePermissions(p *SystemPermissions) {
 		ActionUpdateUser: p.UserUpdate,
 		ActionDeleteUser: p.UserDelete,
 		ActionListUsers:  p.UserView,
+
+		// User sharing policy actions.
+		ActionReadUserSharing:   p.UserSharingView,
+		ActionManageUserSharing: p.UserSharingManage,
 
 		// Group actions.
 		ActionCreateGroup: p.GroupCreate,
@@ -547,12 +607,20 @@ func activatePermissions(p *SystemPermissions) {
 		ActionDeleteApplication: p.AppDelete,
 		ActionListApplications:  p.AppView,
 
+		// Application sharing policy actions.
+		ActionReadApplicationSharing:   p.AppSharingView,
+		ActionManageApplicationSharing: p.AppSharingManage,
+
 		// Flow actions.
 		ActionCreateFlow: p.FlowCreate,
 		ActionReadFlow:   p.FlowView,
 		ActionUpdateFlow: p.FlowUpdate,
 		ActionDeleteFlow: p.FlowDelete,
 		ActionListFlows:  p.FlowView,
+
+		// Flow sharing policy actions.
+		ActionReadFlowSharing:   p.FlowSharingView,
+		ActionManageFlowSharing: p.FlowSharingManage,
 
 		// Role actions.
 		ActionCreateRole: p.RoleCreate,
@@ -561,6 +629,10 @@ func activatePermissions(p *SystemPermissions) {
 		ActionDeleteRole: p.RoleDelete,
 		ActionListRoles:  p.RoleView,
 
+		// Role sharing policy actions.
+		ActionReadRoleSharing:   p.RoleSharingView,
+		ActionManageRoleSharing: p.RoleSharingManage,
+
 		// Resource server actions.
 		ActionCreateResourceServer: p.ResourceServerCreate,
 		ActionReadResourceServer:   p.ResourceServerView,
@@ -568,12 +640,20 @@ func activatePermissions(p *SystemPermissions) {
 		ActionDeleteResourceServer: p.ResourceServerDelete,
 		ActionListResourceServers:  p.ResourceServerView,
 
+		// Resource server sharing policy actions.
+		ActionReadResourceServerSharing:   p.ResourceServerSharingView,
+		ActionManageResourceServerSharing: p.ResourceServerSharingManage,
+
 		// Connection actions.
 		ActionCreateConnection: p.ConnectionCreate,
 		ActionReadConnection:   p.ConnectionView,
 		ActionUpdateConnection: p.ConnectionUpdate,
 		ActionDeleteConnection: p.ConnectionDelete,
 		ActionListConnections:  p.ConnectionView,
+
+		// Connection sharing policy actions.
+		ActionReadConnectionSharing:   p.ConnectionSharingView,
+		ActionManageConnectionSharing: p.ConnectionSharingManage,
 
 		// Verifiable credential actions.
 		ActionCreateVC: p.VCCreate,
@@ -651,16 +731,21 @@ func activatePermissions(p *SystemPermissions) {
 		{"PUT /organization-units/**", p.OUUpdate},
 		{"DELETE /organization-units/**", p.OUDelete},
 
-		// User APIs. Credentials and sharing policies are part of the user they belong to, so changing
-		// one updates the user. "/tree/{path...}" creates a user in the organization unit at that path.
-		// The units a user can access span the deployment, so listing them needs the root permission.
+		// User APIs. Credentials are part of the user they belong to, so changing them updates the user.
+		// Sharing policies have their own permissions. "/tree/{path...}" lists or creates users in the
+		// organization unit at that path, and is listed before the other per-user rules so "tree" never reads
+		// as a user ID, nor an organization unit handle as a sharing policy path. The units a user can access span the
+		// deployment, so listing them needs the root permission.
 		{"GET /users", p.UserView},
+		{"GET /users/tree/**", p.UserView},
 		{"GET /users/*/ous", p.Root},
 		{"POST /users", p.UserCreate},
 		{"POST /users/tree/**", p.UserCreate},
 		{"POST /users/*/update-credentials", p.UserUpdate},
-		{"POST /users/*/sharing-policies", p.UserUpdate},
-		{"DELETE /users/*/sharing-policies/**", p.UserUpdate},
+		{"GET /users/*/sharing-policies/**", p.UserSharingView},
+		{"POST /users/*/sharing-policies", p.UserSharingManage},
+		{"PUT /users/*/sharing-policies/*", p.UserSharingManage},
+		{"DELETE /users/*/sharing-policies/*", p.UserSharingManage},
 		{"GET /users/**", p.UserView},
 		{"PUT /users/**", p.UserUpdate},
 		{"DELETE /users/**", p.UserDelete},
@@ -719,34 +804,42 @@ func activatePermissions(p *SystemPermissions) {
 		{"PUT /agent-types/**", p.AgentTypeUpdate},
 		{"DELETE /agent-types/**", p.AgentTypeDelete},
 
-		// Flow APIs. Restoring a version, sharing policies, and flow variables are part of the flow they
-		// belong to, so changing one updates the flow. These rules are listed before the "**" rules.
+		// Flow APIs. Restoring a version and flow variables are part of the flow they belong to, so changing
+		// one updates the flow. Sharing policies have their own permissions. These rules are listed before
+		// the "**" rules.
 		{"GET /flows", p.FlowView},
 		{"POST /flows", p.FlowCreate},
 		{"POST /flows/*/restore", p.FlowUpdate},
-		{"POST /flows/*/sharing-policies", p.FlowUpdate},
-		{"DELETE /flows/*/sharing-policies/**", p.FlowUpdate},
+		{"GET /flows/*/sharing-policies/**", p.FlowSharingView},
+		{"POST /flows/*/sharing-policies", p.FlowSharingManage},
+		{"PUT /flows/*/sharing-policies/*", p.FlowSharingManage},
+		{"DELETE /flows/*/sharing-policies/*", p.FlowSharingManage},
 		{"GET /flows/**", p.FlowView},
 		{"PUT /flows/**", p.FlowUpdate},
 		{"DELETE /flows/**", p.FlowDelete},
 
-		// Role APIs. Assignments and sharing policies are part of the role they belong to, so changing
-		// one updates the role. These rules are listed before the "**" rules.
+		// Role APIs. Assignments are part of the role they belong to, so changing one updates the role.
+		// Sharing policies have their own permissions. These rules are listed before the "**" rules.
 		{"GET /roles", p.RoleView},
 		{"POST /roles", p.RoleCreate},
 		{"POST /roles/*/assignments/**", p.RoleUpdate},
-		{"POST /roles/*/sharing-policies", p.RoleUpdate},
-		{"DELETE /roles/*/sharing-policies/**", p.RoleUpdate},
+		{"GET /roles/*/sharing-policies/**", p.RoleSharingView},
+		{"POST /roles/*/sharing-policies", p.RoleSharingManage},
+		{"PUT /roles/*/sharing-policies/*", p.RoleSharingManage},
+		{"DELETE /roles/*/sharing-policies/*", p.RoleSharingManage},
 		{"GET /roles/**", p.RoleView},
 		{"PUT /roles/**", p.RoleUpdate},
 		{"DELETE /roles/**", p.RoleDelete},
 
-		// Resource server APIs. Resources, actions and sharing policies are part of the resource server they
-		// belong to, so changing one updates the resource server. These rules are listed before the "**" rules.
+		// Resource server APIs. Resources and actions are part of the resource server they belong to, so
+		// changing one updates the resource server. Sharing policies have their own permissions. These rules
+		// are listed before the "**" rules.
 		{"GET /resource-servers", p.ResourceServerView},
 		{"POST /resource-servers", p.ResourceServerCreate},
-		{"POST /resource-servers/*/sharing-policies", p.ResourceServerUpdate},
-		{"DELETE /resource-servers/*/sharing-policies/**", p.ResourceServerUpdate},
+		{"GET /resource-servers/*/sharing-policies/**", p.ResourceServerSharingView},
+		{"POST /resource-servers/*/sharing-policies", p.ResourceServerSharingManage},
+		{"PUT /resource-servers/*/sharing-policies/*", p.ResourceServerSharingManage},
+		{"DELETE /resource-servers/*/sharing-policies/*", p.ResourceServerSharingManage},
 		{"POST /resource-servers/*/actions", p.ResourceServerUpdate},
 		{"POST /resource-servers/*/resources", p.ResourceServerUpdate},
 		{"POST /resource-servers/*/resources/*/actions", p.ResourceServerUpdate},
@@ -756,12 +849,13 @@ func activatePermissions(p *SystemPermissions) {
 		{"PUT /resource-servers/**", p.ResourceServerUpdate},
 		{"DELETE /resource-servers/**", p.ResourceServerDelete},
 
-		// Connection APIs. Each vendor has its own collection, "/connections/{vendor}". A sharing policy is
-		// part of the connection it governs, so changing one updates the connection. Sharing policy rules
-		// are listed before the "**" rules.
+		// Connection APIs. Each vendor has its own collection, "/connections/{vendor}". Sharing policies
+		// have their own permissions, and their rules are listed before the "**" rules.
 		{"GET /connections", p.ConnectionView},
-		{"POST /connections/*/*/sharing-policies", p.ConnectionUpdate},
-		{"DELETE /connections/*/*/sharing-policies/**", p.ConnectionUpdate},
+		{"GET /connections/*/*/sharing-policies/**", p.ConnectionSharingView},
+		{"POST /connections/*/*/sharing-policies", p.ConnectionSharingManage},
+		{"PUT /connections/*/*/sharing-policies/*", p.ConnectionSharingManage},
+		{"DELETE /connections/*/*/sharing-policies/*", p.ConnectionSharingManage},
 		{"POST /connections/*", p.ConnectionCreate},
 		{"GET /connections/**", p.ConnectionView},
 		{"PUT /connections/**", p.ConnectionUpdate},
@@ -836,12 +930,14 @@ func activatePermissions(p *SystemPermissions) {
 		{"PUT /authorization-detail-types/**", p.AuthzDetailUpdate},
 		{"DELETE /authorization-detail-types/**", p.AuthzDetailDelete},
 
-		// Application APIs. A sharing policy is part of the application it governs, so changing one
-		// updates the application. Sharing policy rules are listed before the "**" rules.
+		// Application APIs. Sharing policies have their own permissions, and their rules are listed before
+		// the "**" rules.
 		{"GET /applications", p.AppView},
 		{"POST /applications", p.AppCreate},
-		{"POST /applications/*/sharing-policies", p.AppUpdate},
-		{"DELETE /applications/*/sharing-policies/**", p.AppUpdate},
+		{"GET /applications/*/sharing-policies/**", p.AppSharingView},
+		{"POST /applications/*/sharing-policies", p.AppSharingManage},
+		{"PUT /applications/*/sharing-policies/*", p.AppSharingManage},
+		{"DELETE /applications/*/sharing-policies/*", p.AppSharingManage},
 		{"POST /applications/*/client-secret/regenerate", p.AppUpdate},
 		{"GET /applications/**", p.AppView},
 		{"PUT /applications/**", p.AppUpdate},

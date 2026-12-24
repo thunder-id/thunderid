@@ -1,7 +1,7 @@
 # Resource sharing across OUs
 
 - **Status:** Draft
-- **Version:** 0.7
+- **Version:** 0.9
 - **Related documents:** [Discussion #3310: Architectural First Principles for Resource Modeling in B2B Context](https://github.com/thunder-id/thunderid/discussions/3310), [Issue #3346: Build core modules to support the common resource architecture in B2B context](https://github.com/thunder-id/thunderid/issues/3346)
 
 ## Summary
@@ -541,11 +541,12 @@ Each resource type's API adds these rules:
 - Decode strictly. Unknown fields are refused.
 - Refuse `allUnits`, and `otherTreeRoots` in `mode: all`, on create. An edit may restate them to change exclusions.
 - Take no `initiatingOuId` on edit.
-- Authorize a policy write in its issuing OU, with the type's own update permission: on create in the OU the request names (the owner when it names none), and on edit and delete in the policy's issuing OU. Permission on the resource alone is not enough.
+- Authorize a policy write in its issuing OU, with the type's sharing manage permission, such as `system:app:sharing:manage`: on create in the OU the request names (the owner when it names none), and on edit and delete in the policy's issuing OU. The type's update permission does not reach it. On a Data Plane only users declare sharing permissions, so the other types need `org`.
 - Authorize resolving an OU's rules with the type's read permission in the owner's OU or in the requested OU.
 - For a declared resource, refuse an owner policy (it comes from the file). When the type loads from files only, refuse every sharing write.
 - For a resource a control plane deployed, refuse a write to the owner's policy. An OU the resource reaches may still reshare.
-- List every policy for a caller who may read the resource in its owner's OU. Any other caller sees only the policies its own OUs issued, and is refused when there are none.
+- List every policy for a caller holding the type's sharing read permission, such as `system:app:sharing:view`, in its owner's OU. Any other caller sees only the policies its own OUs issued, and is refused when there are none.
+- In the Console, show the type's sharing settings (the Organization Access tab, Affiliations for a user, Share for a flow) only when the capabilities report the type's `sharing:view`, and as read-only without its `sharing:manage`. A caller holding `sharing:manage` can save them without the permission to update the resource.
 - Answer a delete of a policy the resource does not have with success, changing nothing.
 - Publish an audit event for each create, update and delete.
 - Answer in the type's own error codes, carrying the framework's description.
@@ -753,3 +754,5 @@ Sharing sideways between OUs that are not parent and child (partners, sibling di
 | 0.5 | 2026-12-07 | Adds the resource types that can be shared today, with their overlay fields, those planned, those not in the immediate plan, and those never shared. `OverlayCleaner` may refuse the change. Explains each capability and adds `ReferenceHolder`. Sharing into a direct child is a validate call and a share call. Adds resource servers to the API, agents as file-only, and the common API rules. A value saved under an editable default is dropped on the next policy write. Exports carry resolved rules. Fixes the configuration default's source. |
 | 0.6 | 2026-12-09 | Aligns with the implementation after review of #5511. Adds revoking around a change and `UnshareRevoker`, the revocations `PolicyWriteHooks` and `OverlayCleaner` return, the permissions a policy write and an overlay rules read need, the `404` for an OU no policy reaches, the flow variables endpoint for overlay values, and the share a sign-in or registration flow applies without validate. States that `allUnits` from an inner OU reaches upward and sideways. Adds known limitations for declarations changed or removed between starts and for forced import edits (#7294). Lists `idx_resource_overlay_value_ou`, and notes the `UPDATED_AT` (#7292) and index (#7293) follow-ups. Renumbers AC11 and AC12. |
 | 0.7 | 2026-12-16 | `UPDATED_AT` on a sharing policy and an overlay value is set on every write ([Issue #7292](https://github.com/thunder-id/thunderid/issues/7292)). |
+| 0.8 | 2026-12-21 | A policy write and a policy read need the type's own sharing permission, such as `system:app:sharing:manage` or `system:app:sharing:view`, in place of the type's update and read permissions (#6585). On a Data Plane only users declare them; the other types need `org`. |
+| 0.9 | 2026-12-22 | States when the Console shows a type's sharing settings and when they are read-only. |

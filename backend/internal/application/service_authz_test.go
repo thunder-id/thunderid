@@ -103,6 +103,13 @@ func (s *ApplicationAuthzTestSuite) storedApplication(ouID string) {
 	s.entities.On("GetEntityProfile", mock.Anything, authzAppID).Return(entity, nil).Maybe()
 }
 
+// storedPolicy makes the sharing policy readable as one of the stored application's, made by the given
+// organization unit.
+func (s *ApplicationAuthzTestSuite) storedPolicy(initiatingOUID string) {
+	s.sharing.On("GetPolicy", mock.Anything, "p1").Return(sharing.Policy{ID: "p1",
+		ResourceType: ApplicationSharingType, ResourceID: authzAppID, InitiatingOUID: initiatingOUID}, nil)
+}
+
 func (s *ApplicationAuthzTestSuite) TestGetApplication_OtherOU() {
 	expectOwnOUOnly(s.authz, security.ActionReadApplication)
 	s.authz.On("GetBoundary", mock.Anything).Return(sysauthz.Boundary{Type: sysauthz.BoundaryTypeDeployment}).Maybe()
@@ -126,7 +133,7 @@ func (s *ApplicationAuthzTestSuite) TestDeleteApplication_OtherOU() {
 }
 
 func (s *ApplicationAuthzTestSuite) TestCreateSharingPolicy_InitiatedByOtherOU() {
-	expectOwnOUOnly(s.authz, security.ActionUpdateApplication)
+	expectOwnOUOnly(s.authz, security.ActionManageApplicationSharing)
 	s.storedApplication(authzOwnOU)
 
 	_, svcErr := s.svc.CreateSharingPolicy(context.Background(), authzAppID,
@@ -138,7 +145,7 @@ func (s *ApplicationAuthzTestSuite) TestCreateSharingPolicy_InitiatedByOtherOU()
 }
 
 func (s *ApplicationAuthzTestSuite) TestListSharingPolicies_OnlyOwnInitiated() {
-	expectOwnOUOnly(s.authz, security.ActionReadApplication)
+	expectOwnOUOnly(s.authz, security.ActionReadApplicationSharing)
 	s.storedApplication(authzOtherOU)
 	s.sharing.On("ListPolicies", mock.Anything, ApplicationSharingType, authzAppID).Return([]sharing.Policy{
 		{ID: "p-other", InitiatingOUID: authzOtherOU},
@@ -150,6 +157,38 @@ func (s *ApplicationAuthzTestSuite) TestListSharingPolicies_OnlyOwnInitiated() {
 	s.Equal(1, list.TotalResults)
 	s.Require().Len(list.Policies, 1)
 	s.Equal("p-own", list.Policies[0].ID)
+}
+
+func (s *ApplicationAuthzTestSuite) TestGetSharingPolicy_InitiatedByOwnOU() {
+	expectOwnOUOnly(s.authz, security.ActionReadApplicationSharing)
+	s.storedApplication(authzOtherOU)
+	s.storedPolicy(authzOwnOU)
+
+	policy, svcErr := s.svc.GetSharingPolicy(context.Background(), authzAppID, "p1")
+	s.Require().Nil(svcErr)
+	s.Equal("p1", policy.ID)
+}
+
+func (s *ApplicationAuthzTestSuite) TestUpdateSharingPolicy_InitiatedByOtherOU() {
+	expectOwnOUOnly(s.authz, security.ActionManageApplicationSharing)
+	s.storedApplication(authzOwnOU)
+	s.storedPolicy(authzOtherOU)
+
+	_, svcErr := s.svc.UpdateSharingPolicy(context.Background(), authzAppID, "p1", sharing.PolicyRequest{})
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+	s.sharing.AssertNotCalled(s.T(), "UpdatePolicy", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (s *ApplicationAuthzTestSuite) TestDeleteSharingPolicy_InitiatedByOtherOU() {
+	expectOwnOUOnly(s.authz, security.ActionManageApplicationSharing)
+	s.storedApplication(authzOwnOU)
+	s.storedPolicy(authzOtherOU)
+
+	svcErr := s.svc.DeleteSharingPolicy(context.Background(), authzAppID, "p1")
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+	s.sharing.AssertNotCalled(s.T(), "DeletePolicy", mock.Anything, mock.Anything)
 }
 
 func (s *ApplicationAuthzTestSuite) TestGetApplicationList_OwnOUOnly() {

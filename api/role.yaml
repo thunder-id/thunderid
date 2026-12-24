@@ -19,7 +19,10 @@ tags:
   - name: Roles
     description: Create roles, define their permission scopes, and assign them to users or groups.
   - name: Role Sharing
-    description: Share a role with other organization units.
+    description: |
+      Share a role with other organization units.
+
+      Reading sharing policies needs `system:role:sharing:view` on a Control Plane, and creating, replacing or deleting one needs `system:role:sharing:manage`. A Data Plane needs `org` for both.
 
 security:
   - OAuth2: [system]

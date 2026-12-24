@@ -1908,7 +1908,7 @@ func (rs *roleService) createSharingPolicy(
 	if initiatingOUID == "" {
 		initiatingOUID = owningOUID
 	}
-	if svcErr := checkRoleAccess(ctx, rs.authzService, rs.logger, security.ActionUpdateRole,
+	if svcErr := checkRoleAccess(ctx, rs.authzService, rs.logger, security.ActionManageRoleSharing,
 		initiatingOUID); svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
@@ -1937,16 +1937,16 @@ func (rs *roleService) GetSharingPolicy(
 	if svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
-	if svcErr := sysauthz.CheckActionInAnyOU(ctx, rs.authzService, rs.logger, security.ActionReadRole,
+	if svcErr := sysauthz.CheckActionInAnyOU(ctx, rs.authzService, rs.logger, security.ActionReadRoleSharing,
 		security.ResourceTypeRole, owningOUID, policy.InitiatingOUID); svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
 	return policy, nil
 }
 
-// ListSharingPolicies returns one page of the role's sharing policies. A caller who may read roles in
-// the owning organization unit sees them all; any other caller sees the ones its own organization
-// units made.
+// ListSharingPolicies returns one page of the role's sharing policies. A caller who may read role
+// sharing policies in the owning organization unit sees them all; any other caller sees the ones its
+// own organization units made.
 func (rs *roleService) ListSharingPolicies(
 	ctx context.Context, roleID string, limit, offset int,
 ) (sharing.PolicyList, *tidcommon.ServiceError) {
@@ -1956,7 +1956,7 @@ func (rs *roleService) ListSharingPolicies(
 	}
 	return sharing.ListReadablePolicies(ctx, rs.sharingService, RoleSharingType, roleID, owningOUID, limit,
 		offset, func(ouID string) *tidcommon.ServiceError {
-			return checkRoleAccess(ctx, rs.authzService, rs.logger, security.ActionReadRole, ouID)
+			return checkRoleAccess(ctx, rs.authzService, rs.logger, security.ActionReadRoleSharing, ouID)
 		}, translateSharingError)
 }
 
@@ -1979,7 +1979,7 @@ func (rs *roleService) updateSharingPolicy(
 	if svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
-	if svcErr := checkRoleAccess(ctx, rs.authzService, rs.logger, security.ActionUpdateRole,
+	if svcErr := checkRoleAccess(ctx, rs.authzService, rs.logger, security.ActionManageRoleSharing,
 		policy.InitiatingOUID); svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
@@ -2022,7 +2022,7 @@ func (rs *roleService) deleteSharingPolicy(
 		}
 		return svcErr
 	}
-	if svcErr := checkRoleAccess(ctx, rs.authzService, rs.logger, security.ActionUpdateRole,
+	if svcErr := checkRoleAccess(ctx, rs.authzService, rs.logger, security.ActionManageRoleSharing,
 		policy.InitiatingOUID); svcErr != nil {
 		return svcErr
 	}

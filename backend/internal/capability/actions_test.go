@@ -25,14 +25,17 @@ func (s *ActionsTestSuite) SetupTest() {
 }
 
 // catalogActions reads each catalog resource and the actions declared on it from the catalog
-// permissions, such as "system:app:view".
+// permissions, such as "system:app:view", and the actions of its sharing child resource, such as
+// "system:app:sharing:view", which it reports as "sharing:view".
 func catalogActions() map[security.ResourceType][]string {
 	catalog := map[security.ResourceType][]string{}
 	for _, perm := range security.GetSystemPermissions().Catalog {
-		if parts := strings.Split(perm, ":"); len(parts) == 3 {
-			resource := security.ResourceType(parts[1])
-			catalog[resource] = append(catalog[resource], parts[2])
+		parts := strings.Split(perm, ":")
+		if len(parts) < 3 || (len(parts) == 3 && parts[2] == "sharing") {
+			continue
 		}
+		resource := security.ResourceType(parts[1])
+		catalog[resource] = append(catalog[resource], strings.Join(parts[2:], ":"))
 	}
 	return catalog
 }

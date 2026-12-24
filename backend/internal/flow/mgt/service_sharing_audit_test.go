@@ -39,7 +39,7 @@ type FlowSharingAuditTestSuite struct {
 	sharing   *sharingmock.SharingServiceInterfaceMock
 	published func() []publishedEvent
 	service   *flowMgtService
-	// allowedOU is the one organization unit the caller may change flows of.
+	// allowedOU is the one organization unit the caller may change sharing policies of flows in.
 	allowedOU string
 }
 
@@ -47,8 +47,8 @@ func TestFlowSharingAuditTestSuite(t *testing.T) {
 	suite.Run(t, new(FlowSharingAuditTestSuite))
 }
 
-// SetupTest wires a flow owned by ownerOU that declares one variable, and a caller who may change flows of
-// ownerOU only.
+// SetupTest wires a flow owned by ownerOU that declares one variable, and a caller who may change sharing
+// policies of flows in ownerOU only.
 func (s *FlowSharingAuditTestSuite) SetupTest() {
 	s.allowedOU = ownerOU
 	s.store = newFlowStoreInterfaceMock(s.T())

@@ -4,17 +4,18 @@
 package security
 
 // dataPlaneOrgCatalog lists, in declaration order, each resource declared under the org root resource
-// on the System resource server and the actions declared on it. These are the resources whose services
-// confine a caller to the organization unit its token names. The System resource server in the
-// bootstrap bundle (cmd/server/bootstrap/01-default-resources.yaml) declares it.
+// on the System resource server, the actions declared on it, and those of its sharing child resource.
+// These are the resources whose services confine a caller to the organization unit its token names. The
+// System resource server in the bootstrap bundle (cmd/server/bootstrap/01-default-resources.yaml)
+// declares it.
 var dataPlaneOrgCatalog = []catalogResource{
-	{ResourceTypeOU, crudActions},
-	{ResourceTypeUser, crudActions},
-	{ResourceTypeGroup, crudActions},
-	{ResourceTypeAgent, crudActions},
-	{ResourceTypeUserType, crudActions},
-	{ResourceTypeAgentType, crudActions},
-	{ResourceTypeSession, sessionActions},
+	{ResourceTypeOU, crudActions, nil},
+	{ResourceTypeUser, crudActions, sharingCatalogActions},
+	{ResourceTypeGroup, crudActions, nil},
+	{ResourceTypeAgent, crudActions, nil},
+	{ResourceTypeUserType, crudActions, nil},
+	{ResourceTypeAgentType, crudActions, nil},
+	{ResourceTypeSession, sessionActions, nil},
 }
 
 // sessionActions are the actions declared on SSO sessions, which can only be read and revoked.
@@ -37,6 +38,9 @@ func InitDataPlanePermissions(handle string) {
 	org := buildPermission(handle, "org")
 	orgChild := func(resource ResourceType, action string) string {
 		return buildPermission(handle, "org", string(resource), action)
+	}
+	userSharing := func(action string) string {
+		return buildPermission(handle, "org", string(ResourceTypeUser), sharingResource, action)
 	}
 
 	p := &SystemPermissions{
@@ -78,6 +82,9 @@ func InitDataPlanePermissions(handle string) {
 		SessionView:     orgChild(ResourceTypeSession, catalogActionView),
 		SessionDelete:   orgChild(ResourceTypeSession, catalogActionDelete),
 
+		UserSharingView:   userSharing(catalogActionView),
+		UserSharingManage: userSharing(catalogActionManage),
+
 		NotificationTemplate:       org,
 		NotificationTemplateView:   org,
 		NotificationTemplateCreate: org,
@@ -107,6 +114,17 @@ func InitDataPlanePermissions(handle string) {
 		VCCreate:                   org,
 		VCUpdate:                   org,
 		VCDelete:                   org,
+
+		AppSharingView:              org,
+		AppSharingManage:            org,
+		RoleSharingView:             org,
+		RoleSharingManage:           org,
+		ResourceServerSharingView:   org,
+		ResourceServerSharingManage: org,
+		ConnectionSharingView:       org,
+		ConnectionSharingManage:     org,
+		FlowSharingView:             org,
+		FlowSharingManage:           org,
 
 		DesignView:        org,
 		DesignCreate:      system,

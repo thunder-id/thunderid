@@ -80,10 +80,13 @@ const mockOrganizationAccess = vi.hoisted(() => ({
   isSaving: false,
   saveError: null as Error | null,
 }));
+const mockUseOrganizationAccess = vi.hoisted(() =>
+  vi.fn<(options: unknown) => typeof mockOrganizationAccess>(() => mockOrganizationAccess),
+);
 
 vi.mock('@thunderid/configure-resource-sharing', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/configure-resource-sharing')>()),
-  useOrganizationAccess: () => mockOrganizationAccess,
+  useOrganizationAccess: mockUseOrganizationAccess,
 }));
 
 vi.mock('../../components/edit-application/organization-access/EditOrganizationAccessSettings', () => ({
@@ -3007,6 +3010,11 @@ describe('ApplicationEditPage', () => {
   });
 
   describe('Organization Access', () => {
+    const sharingOnly = {
+      can: (_resource: string, action = 'view') => action === 'view' || action.startsWith('sharing:'),
+      isLoading: false,
+    };
+
     const m2mApplication: Application = {
       ...mockApplication,
       inboundAuthConfig: [
@@ -3070,6 +3078,157 @@ describe('ApplicationEditPage', () => {
       expect(vi.mocked(EditOrganizationAccessSettings).mock.calls.at(-1)?.[0]).toEqual(
         expect.objectContaining({application: m2mApplication, readOnly: false, access: mockOrganizationAccess}),
       );
+    });
+
+    it.each([
+      ['a standard', undefined],
+      ['an MCP', 'mcp-client'],
+    ])('hides the tab of %s application from an admin who may not read sharing policies', (_kind, template) => {
+      mockUseGetApplication.mockReturnValue({
+        data: {...m2mApplication, template},
+        isLoading: false,
+        isError: false,
+        error: null,
+      } as unknown as UseQueryResult<Application>);
+      render(
+        <CapabilitiesProvider
+          capabilities={{can: (_resource: string, action = 'view') => !action.startsWith('sharing:'), isLoading: false}}
+        >
+          <ApplicationEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      expect(screen.queryByRole('tab', {name: 'Organization Access'})).not.toBeInTheDocument();
+      expect(mockUseOrganizationAccess).toHaveBeenLastCalledWith(expect.objectContaining({enabled: false}));
+    });
+
+    it('shows the access read-only to an admin who may update the application but not change its sharing', async () => {
+      const user = userEvent.setup();
+      render(
+        <CapabilitiesProvider
+          capabilities={{
+            can: (_resource: string, action = 'view') => !action.startsWith('sharing:') || action === 'sharing:view',
+            isLoading: false,
+          }}
+        >
+          <ApplicationEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      await mountSectionTab(user, 'Organization Access', 'organization-access-settings');
+
+      expect(vi.mocked(EditOrganizationAccessSettings).mock.calls.at(-1)?.[0]).toEqual(
+        expect.objectContaining({readOnly: true}),
+      );
+    });
+
+    it.each([
+      ['a standard', undefined],
+      ['an MCP', 'mcp-client'],
+    ])('lets an admin change the access of %s application they may not update', async (_kind, template) => {
+      const user = userEvent.setup();
+      mockUseGetApplication.mockReturnValue({
+        data: {...m2mApplication, template},
+        isLoading: false,
+        isError: false,
+        error: null,
+      } as unknown as UseQueryResult<Application>);
+      render(
+        <CapabilitiesProvider capabilities={sharingOnly}>
+          <ApplicationEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      await mountSectionTab(user, 'Organization Access', 'organization-access-settings');
+
+      expect(vi.mocked(EditOrganizationAccessSettings).mock.calls.at(-1)?.[0]).toEqual(
+        expect.objectContaining({readOnly: false}),
+      );
+    });
+
+    it('lets an admin who may only change the access save it', async () => {
+      const user = userEvent.setup();
+      const mockMutateAsync = vi.fn();
+      mockUseUpdateApplication.mockReturnValue({
+        mutateAsync: mockMutateAsync,
+        isPending: false,
+        error: null,
+        reset: vi.fn(),
+      } as unknown as UseMutationResult<Application, Error, unknown>);
+      mockOrganizationAccess.hasChanges = true;
+      render(
+        <CapabilitiesProvider capabilities={sharingOnly}>
+          <ApplicationEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      await user.click(screen.getByRole('button', {name: /save changes/i}));
+
+      await waitFor(() => expect(mockOrganizationAccess.save).toHaveBeenCalled());
+      expect(mockMutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('lets an admin who may only change the access save it when the stored configuration is invalid', async () => {
+      const user = userEvent.setup();
+      mockUseGetApplication.mockReturnValue({
+        data: {
+          ...m2mApplication,
+          inboundAuthConfig: [
+            {
+              type: 'oauth2',
+              config: {
+                ...m2mApplication.inboundAuthConfig![0].config,
+                responseTypes: ['code'],
+                grantTypes: ['authorization_code'],
+              },
+            },
+          ],
+        },
+        isLoading: false,
+        isError: false,
+        error: null,
+      } as unknown as UseQueryResult<Application>);
+      mockOrganizationAccess.hasChanges = true;
+      render(
+        <CapabilitiesProvider capabilities={sharingOnly}>
+          <ApplicationEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      expect(screen.queryByText('A redirect URI is required.')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', {name: /save changes/i}));
+
+      await waitFor(() => expect(mockOrganizationAccess.save).toHaveBeenCalled());
+    });
+
+    it('saves the access without the application when a read-only section staged a change', async () => {
+      const user = userEvent.setup();
+      const mockMutateAsync = vi.fn();
+      mockUseUpdateApplication.mockReturnValue({
+        mutateAsync: mockMutateAsync,
+        isPending: false,
+        error: null,
+        reset: vi.fn(),
+      } as unknown as UseMutationResult<Application, Error, unknown>);
+      mockUseGetApplication.mockReturnValue({
+        data: mockApplication,
+        isLoading: false,
+        isError: false,
+        error: null,
+      } as unknown as UseQueryResult<Application>);
+      mockOrganizationAccess.hasChanges = true;
+      render(
+        <CapabilitiesProvider capabilities={sharingOnly}>
+          <ApplicationEditPage />
+        </CapabilitiesProvider>,
+      );
+
+      await mountSectionTab(user, 'Flows', 'edit-flows-settings');
+      await user.click(screen.getByTestId('change-flow-draft'));
+      await user.click(screen.getByRole('button', {name: /save changes/i}));
+
+      await waitFor(() => expect(mockOrganizationAccess.save).toHaveBeenCalled());
+      expect(mockMutateAsync).not.toHaveBeenCalled();
     });
 
     it('saves only the organization access when nothing else changed', async () => {

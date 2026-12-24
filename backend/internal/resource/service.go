@@ -2529,7 +2529,7 @@ func (rs *resourceService) createSharingPolicy(
 	if initiatingOUID == "" {
 		initiatingOUID = owningOUID
 	}
-	if svcErr := rs.checkResourceServerAccess(ctx, security.ActionUpdateResourceServer,
+	if svcErr := rs.checkResourceServerAccess(ctx, security.ActionManageResourceServerSharing,
 		initiatingOUID); svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
@@ -2550,7 +2550,7 @@ func (rs *resourceService) GetSharingPolicy(
 	if svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
-	if svcErr := sysauthz.CheckActionInAnyOU(ctx, rs.authzService, &rs.logger, security.ActionReadResourceServer,
+	if svcErr := sysauthz.CheckActionInAnyOU(ctx, rs.authzService, &rs.logger, security.ActionReadResourceServerSharing,
 		security.ResourceTypeResourceServer, owningOUID, policy.InitiatingOUID); svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
@@ -2558,8 +2558,8 @@ func (rs *resourceService) GetSharingPolicy(
 }
 
 // ListSharingPolicies returns one page of the resource server's sharing policies. A caller who may read
-// resource servers in the owning organization unit sees them all; any other caller sees the ones its own
-// organization units made.
+// resource server sharing policies in the owning organization unit sees them all; any other caller sees the
+// ones its own organization units made.
 func (rs *resourceService) ListSharingPolicies(
 	ctx context.Context, resourceServerID string, limit, offset int,
 ) (sharing.PolicyList, *tidcommon.ServiceError) {
@@ -2569,7 +2569,7 @@ func (rs *resourceService) ListSharingPolicies(
 	}
 	return sharing.ListReadablePolicies(ctx, rs.sharingService, ResourceServerSharingType, resourceServerID,
 		owningOUID, limit, offset, func(ouID string) *tidcommon.ServiceError {
-			return rs.checkResourceServerAccess(ctx, security.ActionReadResourceServer, ouID)
+			return rs.checkResourceServerAccess(ctx, security.ActionReadResourceServerSharing, ouID)
 		}, translateSharingError)
 }
 
@@ -2592,7 +2592,7 @@ func (rs *resourceService) updateSharingPolicy(
 	if svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
-	if svcErr := rs.checkResourceServerAccess(ctx, security.ActionUpdateResourceServer,
+	if svcErr := rs.checkResourceServerAccess(ctx, security.ActionManageResourceServerSharing,
 		policy.InitiatingOUID); svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
@@ -2630,7 +2630,7 @@ func (rs *resourceService) deleteSharingPolicy(
 		}
 		return svcErr
 	}
-	if svcErr := rs.checkResourceServerAccess(ctx, security.ActionUpdateResourceServer,
+	if svcErr := rs.checkResourceServerAccess(ctx, security.ActionManageResourceServerSharing,
 		policy.InitiatingOUID); svcErr != nil {
 		return svcErr
 	}

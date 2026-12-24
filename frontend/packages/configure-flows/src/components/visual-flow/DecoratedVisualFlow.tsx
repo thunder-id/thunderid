@@ -142,6 +142,10 @@ export interface DecoratedVisualFlowPropsInterface extends Omit<VisualFlowPropsI
   onFlowTitleChange: (newTitle: string) => void;
   onSave?: (canvasData: {nodes: Node[]; edges: Edge[]; viewport: {x: number; y: number; zoom: number}}) => void;
   /**
+   * Whether the flow itself is never sent on Save, so its validation errors don't disable it.
+   */
+  isReadOnly?: boolean;
+  /**
    * When true, triggers auto-layout on initial render if nodes lack proper layout data.
    * This is useful when loading flows that don't have saved canvas positions.
    */
@@ -209,6 +213,7 @@ function DecoratedVisualFlow({
   onWidgetLoad,
   onStepLoad,
   onSave = undefined,
+  isReadOnly = false,
   flowTitle,
   flowStatus = undefined,
   flowHandle,
@@ -304,7 +309,7 @@ function DecoratedVisualFlow({
     return {errorCount: errors, warningCount: warnings};
   }, [notifications]);
 
-  const hasErrors = errorCount > 0;
+  const hasErrors = errorCount > 0 && !isReadOnly;
 
   // Fetch identity, SMS and email providers to compute executor connections
   const {data: identityProviders} = useIdentityProviders();

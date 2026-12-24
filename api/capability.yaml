@@ -36,7 +36,11 @@ paths:
         token allows each action declared on it. An action is allowed only when the token also
         allows what the Console needs to offer it: for example, creating an application also
         needs flows and connections to be readable and a sign-in flow to be creatable. Every action
-        other than `view` also needs what the resource's `view` needs. The APIs no catalog action
+        other than `view` also needs what the resource's `view` needs. The resources whose sharing
+        policies have their own permissions (`app`, `user`, `role`, `rs`, `connection` and `flow`)
+        also report the actions of those policies as `sharing:view` and `sharing:manage`:
+        `sharing:view` also needs organization units to be readable, and `sharing:manage` also
+        needs what `sharing:view` needs. The APIs no catalog action
         covers are reported the same way, each answered by the permission the server requires for its
         routes: `import`, `export`, `variable`, `secret`, `gatewayvariable`, `gatewaysecret` and
         `session`. A route the server doesn't serve reports `false`, so `session` is `false` on the
@@ -62,6 +66,8 @@ paths:
                     create: true
                     update: true
                     delete: true
+                    sharing:view: true
+                    sharing:manage: false
                   serverconfig:
                     view: false
                     update: false
@@ -114,7 +120,9 @@ components:
           description: >-
             Each catalog resource (for example `app`, `user`, `serverconfig` or `export`), mapped to
             each action declared on it (`view`, `create`, `update` or `delete`) and whether the
-            caller may perform it. Of the resources answered from their routes, `import` reports
+            caller may perform it. A shareable resource also reports the actions of its sharing
+            policies (`sharing:view` and `sharing:manage`). Of the
+            resources answered from their routes, `import` reports
             `create` and `delete`, `export` reports `create`, `variable`, `secret`,
             `gatewayvariable` and `gatewaysecret` report `view`, `create`, `update` and `delete`, and
             `session` reports `view` and `delete`.

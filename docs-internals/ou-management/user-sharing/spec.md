@@ -1,7 +1,7 @@
 # User Sharing and Mandatory Access Delegation Specification
 
 - **Status:** Draft
-- **Version:** 0.1
+- **Version:** 0.3
 - **Related documents:** [Issue #5625: Support a single user identity with access to multiple organization units](https://github.com/thunder-id/thunderid/issues/5625), [Issue #5926: Share users into organization units through a management API](https://github.com/thunder-id/thunderid/issues/5926), [Issue #5985: Manage a user's organization access from the Console](https://github.com/thunder-id/thunderid/issues/5985), [Issue #6256: Mandate roles on a shared user's organization units](https://github.com/thunder-id/thunderid/issues/6256), [Issue #6617: List the organization units a user can access, for root administrators](https://github.com/thunder-id/thunderid/issues/6617), [Discussion #3310: Architectural First Principles for Resource Modeling in B2B Context](https://github.com/thunder-id/thunderid/discussions/3310), [Resource sharing across OUs](../resource-sharing/spec.md), the OU-bounded sign-in and org switch specification (#7211, in review), the Invitation flow specification (#7212, in review), [the M2M access across organization units specification](../m2m-access-across-ous/spec.md), [the Hierarchical permissions specification](../../hierarchical-permissions/spec.md), User sharing threat model (#7282, in review)
 
 ## Summary
@@ -114,7 +114,7 @@ A policy's ID is a UUIDv7 the server generates; a declared policy carries the ID
 
 Every route is mounted under the user it governs, because a policy has no life of its own: it is one unit's decision about one user.
 
-**Authorization.** A policy is authorized against its initiating organization unit: the owner for a share, the reached unit for a reshare. Creating, editing and deleting a policy needs the right to update users in that unit (`org:user:update` on a Data Plane), with a token naming the unit; root `system` reaches every unit. The service authorizes with no resource ID, so the rule that lets a user act on its own record never grants a sharing call: sharing a user is an administrator's decision, never the user's own. An edit or a delete is authorized against the stored policy's initiating unit, not against anything in the body.
+**Authorization.** A policy is authorized against its initiating organization unit: the owner for a share, the reached unit for a reshare. Creating, editing and deleting a policy needs `org:user:sharing:manage` in that unit on a Data Plane, with a token naming the unit; `org:user` covers it and the read permission, and root `system` reaches every unit. Reading a policy needs `org:user:sharing:view`. `org:user:update` and `org:user:view` don't reach sharing policies. Reading the overlay rules reads the user, so it needs `org:user:view`. The service authorizes with no resource ID, so the rule that lets a user act on its own record never grants a sharing call: sharing a user is an administrator's decision, never the user's own. An edit or a delete is authorized against the stored policy's initiating unit, not against anything in the body.
 
 The service reads the user as the runtime, because the unit to authorize against is found from the user. A user that does not exist answers `404` `USR-1003`.
 
@@ -125,7 +125,7 @@ The service reads the user as the runtime, because the unit to authorize against
 | 1 | The body decodes strictly: a field the schema does not declare, at any level, is refused | `400` `USR-1001` |
 | 2 | The body states no deployment-wide section | `400` `USR-1037` |
 | 3 | The user exists | `404` `USR-1003` |
-| 4 | The caller may update users in the initiating unit (`initiatingOuId`, or the owner when absent) | `403` `SSE-4030` |
+| 4 | The caller holds `org:user:sharing:manage` in the initiating unit (`initiatingOuId`, or the owner when absent) | `403` `SSE-4030` |
 | 5 | Users do not load from resource files only (`user.store: declarative`) | `400` `USR-1025` |
 | 6 | For the owner's policy: the user is not declared in a file, and a Control Plane did not deploy it | `400` `USR-1025`, `400` `USR-1044` |
 | 7 | The framework accepts the policy: one policy per unit, one-hop targets, owner-only sections, the frontier rule, cross-tree reach, exclusions, narrowing | `409` `USR-1031` for a second policy from the unit; `400` `USR-1029` otherwise |
@@ -133,7 +133,7 @@ The service reads the user as the runtime, because the unit to authorize against
 
 A `version` in a create body is ignored, and the policy starts at version 1. The response is `201` with the policy.
 
-**Edit.** `PUT /users/{id}/sharing-policies/{policyId}` replaces the policy's sections. The body carries the sections and the `version` it was read at, and no `initiatingOuId`, since whose decision a policy is cannot change; one that states it is refused by strict decoding (`USR-1001`). Once the body's sections are built, a version other than the current one is refused with `409` `USR-1032`, and so is a body without one. A section left out of the body is removed, except one that reaches a whole group, which an edit cannot drop (`USR-1029`): an edit that stops naming a unit takes the user from it, and the cleanup removes the reshares that unit wrote. The service refuses, in order: a policy of another user or none (`404` `USR-1030`), a caller who may not update users in the policy's initiating unit (`403` `SSE-4030`), the `declarative` store mode (`USR-1025`), the owner's policy of a deployed user (`USR-1044`), and a declared policy (`400` `USR-1033`).
+**Edit.** `PUT /users/{id}/sharing-policies/{policyId}` replaces the policy's sections. The body carries the sections and the `version` it was read at, and no `initiatingOuId`, since whose decision a policy is cannot change; one that states it is refused by strict decoding (`USR-1001`). Once the body's sections are built, a version other than the current one is refused with `409` `USR-1032`, and so is a body without one. A section left out of the body is removed, except one that reaches a whole group, which an edit cannot drop (`USR-1029`): an edit that stops naming a unit takes the user from it, and the cleanup removes the reshares that unit wrote. The service refuses, in order: a policy of another user or none (`404` `USR-1030`), a caller without `org:user:sharing:manage` in the policy's initiating unit (`403` `SSE-4030`), the `declarative` store mode (`USR-1025`), the owner's policy of a deployed user (`USR-1044`), and a declared policy (`400` `USR-1033`).
 
 **Delete.** `DELETE /users/{id}/sharing-policies/{policyId}` removes the policy, the reshares that stood on it, and the roles it mandated, in one config database transaction, with the unshare revocation run [around it](../resource-sharing/spec.md#revoking-around-a-change). It runs the same checks as an edit, without the version. A policy ID the user does not hold, including one that exists for another user, answers `204` and removes nothing, so a delete is idempotent.
 
@@ -154,7 +154,7 @@ The refusals the user's own hooks raise keep their codes: `USR-1039`, `USR-1040`
 
 A unit a policy reaches and stops at is a frontier unit: a child named with reach `unit`, or the root of another tree. That unit may pass the user one level on, with a policy of its own whose `initiatingOuId` is itself:
 
-- The administrator must be allowed to update users in that unit.
+- The administrator must hold the `org:user:sharing:manage` permission in that unit.
 - The framework requires that the unit sees the user and is a frontier unit. A unit reached through reach `subtree`, `childUnits` with `mode: all` or `allUnits` already has everything beneath it reached, and a reshare from it is refused with `USR-1029`.
 - A reshare states `childUnits` only, naming the unit's own direct children. `allUnits` and `otherTreeRoots` are the owner's.
 - When the unit holds a mandate, the roles its reshare mandates must be among the roles mandated to it (`USR-1029`). A later narrowing of the owner's policy narrows the reshare's stored terms again, and the reshare's mandated rows follow.
@@ -164,9 +164,9 @@ A reshare is the reached unit's own decision, so the owner's policy is unchanged
 
 ### Reading policies and overlay rules
 
-`GET /users/{id}/sharing-policies` returns every policy of the user, reshares included, to a caller who may read users in the owning unit. Any other caller gets the policies its own units issued, filtered and paged in memory, and a caller who may read users in none of them gets `403` `SSE-4030`. `limit` is 1 to 100 and defaults to 30 (`USR-1011`); `offset` is non-negative, and one so large that it would overflow the page is refused (`USR-1012`). A caller who may read users in the owning unit cannot list a user with more than 1000 policies across both stores (`400` `USR-1029`).
+`GET /users/{id}/sharing-policies` returns every policy of the user, reshares included, to a caller holding `org:user:sharing:view` in the owning unit. Any other caller gets the policies its own units issued, filtered and paged in memory. A caller holding `org:user:sharing:view` in none of them gets `403` `SSE-4030`. `limit` is 1 to 100 and defaults to 30 (`USR-1011`); `offset` is non-negative, and one so large that it would overflow the page is refused (`USR-1012`). A caller holding `org:user:sharing:view` in the owning unit cannot list a user with more than 1000 policies across both stores (`400` `USR-1029`).
 
-`GET /users/{id}/sharing-policies/{policyId}` returns one policy to a caller who may read users in the owning unit or in the policy's initiating unit. A policy of another user answers `404` `USR-1030`.
+`GET /users/{id}/sharing-policies/{policyId}` returns one policy to a caller holding `org:user:sharing:view` in the owning unit or in the policy's initiating unit. A policy of another user answers `404` `USR-1030`.
 
 `GET /users/{id}/overlay-rules?ouId={ouId}` answers the terms one unit holds the user on: whether it owns the user, whether it sees it, the policies that reached it, and, when a share mandates roles there, the `roles` rule. The caller must be able to read users in the owning unit or in the named unit. A user that does not exist answers `404` `USR-1003` whether or not `ouId` is present; a missing `ouId` is refused with `400` `USR-1035`. After the read check, a unit that does not exist, or that no policy reaches, answers `404` `USR-1034`.
 
@@ -201,7 +201,7 @@ Role assignment responses carry `isReadOnly: true` on a mandated row and `false`
 
 **Startup.** After the declared roles and role sharing policies load, `role.Initialize` reconciles mandated rows: a row whose policy no longer exists, or whose role no longer reaches its unit, is deleted, with a warning naming the policy, the role and the unit. A server error during the reconcile stops startup. Declared mandates are applied after that, once the role service is wired into the user service (`SetRoleAssignmentService`), as the runtime.
 
-**Authority.** Mandating needs only the right to update users in the initiating unit, not the right to manage roles in the receiving unit. The grant check is what bounds it.
+**Authority.** Mandating needs only `org:user:sharing:manage` in the initiating unit, not the right to manage roles in the receiving unit. The grant check is what bounds it.
 
 ### A shared user in a reached unit
 
@@ -295,7 +295,7 @@ Two request-level fields serve a Control Plane publishing to a Data Plane:
 
 ### Control Plane publication
 
-A Control Plane serves the user sharing policies API across the deployment, with `system:user:update` for writes and `system:user:view` for reads. It issues no tokens and runs no revocation flows, so a change made there revokes nothing on the Control Plane itself.
+A Control Plane serves the user sharing policies API across the deployment, with `system:user:sharing:manage` for writes and `system:user:sharing:view` for reads. It issues no tokens and runs no revocation flows, so a change made there revokes nothing on the Control Plane itself.
 
 When a configuration version is applied to a Data Plane, each user document carries its policies from the Control Plane's export. For a resource sent again, the Control Plane compares the initiating units of the policies in its own record of what that Data Plane holds with those it now sends; each initiating unit that disappeared becomes a `sharingRemovals` entry. A resource whose policies cannot be read, in that record or in the document sent, sends none, with a warning. Dropped policies count toward the gateway's removal confirmation threshold, past which an apply is refused with `GTW-1030` until confirmed. This covers users, applications, roles, flows, connections and resource servers; agents declare their policies in their own files on each deployment. The request is sent to `POST /import/managed` with the management API key and `forceSharingEdits` on, falling back to `POST /import` with the same body when the managed route is absent. On a Data Plane, `/import/managed` accepts the management API key alone (`403` `IMP-1008` otherwise) and marks what it writes as deployed.
 
@@ -387,18 +387,18 @@ Reused without change: the framework's `RESOURCE_SHARING_POLICY`, `RESOURCE_SHAR
 
 | Method and path | Caller, Data Plane | Behaviour |
 |---|---|---|
-| `POST /users/{id}/sharing-policies` | `org:user:update` in the initiating unit | Create a share or a reshare |
-| `GET /users/{id}/sharing-policies` | `org:user:view` | List: all to a reader in the owning unit, the caller's own units' otherwise |
-| `GET /users/{id}/sharing-policies/{policyId}` | `org:user:view` in the owning or the initiating unit | Get one policy |
-| `PUT /users/{id}/sharing-policies/{policyId}` | `org:user:update` in the initiating unit | Replace a policy at its version |
-| `DELETE /users/{id}/sharing-policies/{policyId}` | `org:user:update` in the initiating unit | Delete a policy and what stood on it |
+| `POST /users/{id}/sharing-policies` | `org:user:sharing:manage` in the initiating unit | Create a share or a reshare |
+| `GET /users/{id}/sharing-policies` | `org:user:sharing:view` | List: all to a reader in the owning unit, the caller's own units' otherwise |
+| `GET /users/{id}/sharing-policies/{policyId}` | `org:user:sharing:view` in the owning or the initiating unit | Get one policy |
+| `PUT /users/{id}/sharing-policies/{policyId}` | `org:user:sharing:manage` in the initiating unit | Replace a policy at its version |
+| `DELETE /users/{id}/sharing-policies/{policyId}` | `org:user:sharing:manage` in the initiating unit | Delete a policy and what stood on it |
 | `GET /users/{id}/overlay-rules?ouId=` | `org:user:view` in the owning or the named unit | Terms the unit holds the user on |
 | `GET /users/{id}?ouId=` | `org:user:view` in the named unit | The user as that unit sees it |
 | `GET /users?filter=ouId eq "..."` | `org:user:view` in the named unit | Owned users, then shared ones |
 | `GET /users/{id}/ous` | Root `system` | The units the user reaches |
 | `GET /users/me/ous` | Any token whose subject is a user | The units the caller reaches, with `current` |
 
-On a Control Plane, the sharing routes need `system:user:update` and `system:user:view` across the deployment, and `GET /users/{id}/ous` the Control Plane's root `system`.
+On a Control Plane, the sharing routes need the matching `system:user:sharing:*` permission across the deployment, and `GET /users/{id}/ous` the Control Plane's root `system`.
 
 **Sample.** A share naming one child with a mandated role and another child with its subtree:
 
@@ -501,7 +501,7 @@ The Console labels a user's sharing **Affiliations**, the same editor that appli
 
 ![Alice's Affiliations tab: Customer A with two mandated roles, Customer B, and Partner from another tree](assets/user-affiliations-tab.png)
 
-The **Grant access** dialog lists only the owner's direct children, and a picked unit's reach defaults to "Include all OUs below". The mandated roles picker shows only under a unit set to "Only this OU", for users only. It offers the roles the owner owns whose own sharing policy reaches that unit, since a mandated role must be one the issuer sees and the receiving unit can use; when none qualifies it reads "No roles of yours are shared with this organization unit." Switching a unit to "Include all OUs below" drops its roles.
+The **Grant access** dialog lists only the owner's direct children, and a picked unit's reach defaults to "Include all OUs below". The mandated roles picker shows only under a unit set to "Only this OU", for users only. It offers the roles the owner owns whose own sharing policy reaches that unit, since a mandated role must be one the issuer sees and the receiving unit can use; when none qualifies it reads "No roles of yours are shared with this organization unit." Reading those roles and their sharing policies takes `system:role:view` and `system:role:sharing:view` on a Control Plane, and `org` on a Data Plane. Switching a unit to "Include all OUs below" drops its roles.
 
 **Every organization unit.** A policy that holds `allUnits`, from a resource file or an import, shows only that option; an imported one has its exceptions editable, while a declared one is read-only. Change scope deletes the policy and starts again from all child units of the owner; once saved, the option cannot be chosen again in the Console.
 
@@ -513,7 +513,7 @@ The **Grant access** dialog lists only the owner's direct children, and a picked
 
 The other variants are "Change the scope?" (leaving Every organization unit, confirmed with "Delete policy and change scope") and "Switch to {choice}?" (confirmed with "Switch and clear"); when saving replaces the policy, the warning reads "Saving this replaces the sharing policy, so the tokens issued for Alice in every organization unit it reached are revoked, including the ones this choice reaches again."
 
-**Read-only.** The tab is read-only, with Save disabled, for a user the caller's unit does not own, a declared or deployed user, and a caller without the right to update users. Choices stay visible and the controls that change them are hidden or disabled. A declared or deployed user also shows the page banner "This resource is read-only and cannot be modified."
+**Visibility and read-only.** The tab shows only when the capabilities report `user` `sharing:view`, which also needs organization units to be readable. It is read-only, with nothing on it to save, for a user the caller's unit does not own, a declared or deployed user, and a caller without `sharing:manage` on users. A caller without `sharing:manage` who may update the user can still save the other tabs, and a caller with `sharing:manage` who may not update the user can save this tab alone. Choices stay visible and the controls that change them are hidden or disabled. A declared or deployed user also shows the page banner "This resource is read-only and cannot be modified."
 
 **Errors.** A refused save shows the API's error, mapped to Console text for `USR-1025`, `USR-1029` to `USR-1034`, `USR-1037`, `USR-1039`, `USR-1040`, `ROL-1035`, `ROL-1038` and `SAZ-4030`, as well as any code the Console's user or common error text covers, such as `USR-1003` and `SSE-4030`; any other code shows a generic message.
 
@@ -544,12 +544,12 @@ The feature adds no key. These existing settings govern it:
 
 **Acceptance criteria:**
 
-- **AC1.1:** Given a user owned by P and a caller holding `org:user:update` in P, when it creates a policy naming P's direct child C with reach `unit`, then it gets `201` with `stage: share` and `version: 1`, and a caller holding `org:user:view` in C gets the user from `GET /users/{id}?ouId=C` with `isOwnedByOU: false`.
+- **AC1.1:** Given a user owned by P and a caller holding `org:user:sharing:manage` in P, when it creates a policy naming P's direct child C with reach `unit`, then it gets `201` with `stage: share` and `version: 1`, and a caller holding `org:user:view` in C gets the user from `GET /users/{id}?ouId=C` with `isOwnedByOU: false`.
 - **AC1.2:** Given the same caller, when the policy's `childUnits` names a unit that is not a direct child of P, then it gets `400` `USR-1029` and nothing is stored.
 - **AC1.3:** Given P already holds a policy for the user, when the caller creates another for P, then it gets `409` `USR-1031`.
 - **AC1.4:** Given a create body stating `allUnits`, or `otherTreeRoots` with `mode: all`, when it is posted, then it gets `400` `USR-1037` and no audit event is published.
 - **AC1.5:** Given a body with a misspelled field such as `excludedOuId`, or an edit body carrying `initiatingOuId`, when it is sent, then it gets `400` `USR-1001`.
-- **AC1.6:** Given a caller holding `org:user:update` only in a unit other than P, or a token for the user itself that holds no user permission, when it creates the owner's policy, then it gets `403` and nothing is stored.
+- **AC1.6:** Given a caller holding `org:user:sharing:manage` only in a unit other than P, a caller holding `org:user:update` but no sharing permission in P, or a token for the user itself that holds no user permission, when it creates the owner's policy, then it gets `403` and nothing is stored.
 - **AC1.7:** Given a policy at version 2, when an otherwise valid edit carries `version: 1` or none, then it gets `409` `USR-1032` and the policy is unchanged.
 - **AC1.8:** Given a policy naming C1 and C2, when an edit names C1 only, then C2 no longer sees the user and the reshares C2 issued are removed.
 - **AC1.9:** Given a policy with `childUnits` in `mode: selected`, when an edit sets `mode: all`, then it gets `400` `USR-1029` and the policy is unchanged.
@@ -566,7 +566,7 @@ The feature adds no key. These existing settings govern it:
 - **AC2.2:** Given P's policy naming C with reach `subtree`, or reaching C through `childUnits` in `mode: all`, when C creates a reshare, then it gets `400` `USR-1029`.
 - **AC2.3:** Given C may reshare, when its policy states `otherTreeRoots` or `allUnits`, or names a unit that is not C's direct child, then it gets `400` `USR-1029`, except that a create stating `allUnits`, or `otherTreeRoots` with `mode: all`, gets `400` `USR-1037` (AC1.4).
 - **AC2.4:** Given C's reshare reaching D, when P's policy stops naming C, then C's reshare is removed in the same transaction and D no longer sees the user.
-- **AC2.5:** Given a caller who may read users in C but not in P, when it lists the user's policies, then only the policies C issued are returned; given a caller who may read users in P, then every policy is returned.
+- **AC2.5:** Given a caller holding `org:user:sharing:view` in C but not in P, when it lists the user's policies, then only the policies C issued are returned; given a caller holding it in P, then every policy is returned.
 - **AC2.6:** Given C holds a mandate of role R1, when its reshare mandates R2 in D, then it gets `400` `USR-1029`.
 
 ### R3. A share mandates roles in a child unit it names
@@ -662,7 +662,7 @@ The feature adds no key. These existing settings govern it:
 **Acceptance criteria:**
 
 - **AC9.1:** Given a successful create, when it commits, then a `user.sharing_policy.create` event is published with outcome `succeeded`, the new policy's ID as target and the user's ID as subject.
-- **AC9.2:** Given a caller holding `org:user:update` only in a unit other than the initiating unit, when it edits a policy, then a `user.sharing_policy.update` event is published with outcome `denied` and reason `forbidden`.
+- **AC9.2:** Given a caller holding `org:user:sharing:manage` only in a unit other than the initiating unit, when it edits a policy, then a `user.sharing_policy.update` event is published with outcome `denied` and reason `forbidden`.
 - **AC9.3:** Given a create refused with `USR-1037`, or a delete of a policy the user does not hold, when it is answered, then no event is published.
 - **AC9.4:** Given an audit bus that refuses the event, when a create commits, then the response is still `201`.
 
@@ -681,14 +681,14 @@ The feature adds no key. These existing settings govern it:
 
 ### R11. The Console edits the owner's share
 
-**Requirement:** As an administrator of the owning unit I want to see and change where a user is affiliated, and which roles its share mandates, from the user's page.
+**Requirement:** As an administrator of the owning unit who holds the user sharing permissions, I want to see and change where a user is affiliated, and which roles its share mandates, from the user's page.
 
 **Acceptance criteria:**
 
-- **AC11.1:** Given a caller with the right to update users in the owning unit and a user with no policy, when it opens the user's Affiliations tab, picks a child unit and saves, then the Console sends `POST /users/{id}/sharing-policies` and shows "Affiliations updated."
+- **AC11.1:** Given a caller holding `org:user:view`, `org:usertype:view`, `org:user:sharing:view`, `org:user:sharing:manage` and `org:ou:view` in the owning unit, and a user with no policy, when it opens the user's Affiliations tab, picks a child unit and saves, then the Console sends `POST /users/{id}/sharing-policies` and shows "Affiliations updated."
 - **AC11.2:** Given a saved policy naming child units, when the caller adds a unit and saves, then the Console sends `PUT` with the version the edit started from; when it changes child units from Selected to All, then it sends `DELETE` and then `POST`, after a confirmation that names the revoked tokens.
-- **AC11.3:** Given a unit set to "Only this OU", when the caller opens the Mandated roles picker, then it offers the owner's roles whose sharing reaches that unit, and the saved body carries them under that unit's `overlayRules.roles` with `editable: false`; given "Include all OUs below", then no picker is shown.
-- **AC11.4:** Given a user the caller's unit does not own, a declared or deployed user, or a caller without the right to update users, when the tab opens, then it is read-only and Save is disabled.
+- **AC11.3:** Given a unit set to "Only this OU" and a caller who may read roles and their sharing policies, when the caller opens the Mandated roles picker, then it offers the owner's roles whose sharing reaches that unit, and the saved body carries them under that unit's `overlayRules.roles` with `editable: false`; given "Include all OUs below", then no picker is shown.
+- **AC11.4:** Given a user the caller's unit does not own, a declared or deployed user, or a caller without `org:user:sharing:manage`, when the tab opens, then it is read-only; given a caller who holds `org:user:sharing:manage` but may not update the user, then the tab can be saved while the user's other fields stay read-only; given a caller without `org:user:sharing:view` or `org:ou:view`, then the tab is not shown.
 - **AC11.5:** Given an imported policy holding `allUnits`, when the tab opens, then only "Every organization unit" is shown with its exceptions editable, and Change scope deletes the policy on save.
 - **AC11.6:** Given a mandated assignment, when the role's Assignments table is shown, then the row has the "Read only" marker and no remove action; given a role the user holds only through a mandate, when the user's Roles tab is shown, then the same holds.
 
@@ -708,3 +708,5 @@ The feature adds no key. These existing settings govern it:
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-12-02 | Initial specification, as built in #5945, #5989, #6046, #6132, #6257, #6339, #6408, #6517, #6560, #6618, #6644, #6647 and #7087. |
+| 0.2 | 2026-12-21 | User sharing policies have their own permissions, `org:user:sharing:view` and `org:user:sharing:manage` on a Data Plane and `system:user:sharing:view` and `system:user:sharing:manage` on a Control Plane, in place of the user's `view` and `update` (#6585). The Console shows the Affiliations tab only with `sharing:view`, and makes it editable only with `sharing:manage` (R11). |
+| 0.3 | 2026-12-22 | AC11.4 no longer disables Save for a caller who only lacks `org:user:sharing:manage`, and states that the tab can be saved without the permission to update the user. The mandated roles picker names the role permissions it needs (AC11.3). |

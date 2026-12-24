@@ -12,30 +12,30 @@ var serverConfigActions = []string{catalogActionView, catalogActionUpdate}
 var configVersionActions = []string{catalogActionView, catalogActionCreate}
 
 // controlPlaneCatalog lists, in declaration order, each resource declared under the system root
-// resource on the Control Plane resource server and the actions declared on it. That resource server
-// (cmd/cpserver/idp-bootstrap/control-plane-resource-server.yaml) is imported into the identity
-// provider that signs operators into the Control Plane.
+// resource on the Control Plane resource server, the actions declared on it, and those of its sharing
+// child resource. That resource server (cmd/cpserver/idp-bootstrap/control-plane-resource-server.yaml)
+// is imported into the identity provider that signs operators into the Control Plane.
 var controlPlaneCatalog = []catalogResource{
-	{ResourceTypeOU, crudActions},
-	{ResourceTypeUser, crudActions},
-	{ResourceTypeGroup, crudActions},
-	{ResourceTypeAgent, crudActions},
-	{ResourceTypeUserType, crudActions},
-	{ResourceTypeAgentType, crudActions},
-	{ResourceTypeNotificationTemplate, crudActions},
-	{ResourceTypeApplication, crudActions},
-	{ResourceTypeRole, crudActions},
-	{ResourceTypeResourceServer, crudActions},
-	{ResourceTypeConnection, crudActions},
-	{ResourceTypeFlow, crudActions},
-	{ResourceTypeVerifiableCredential, crudActions},
-	{ResourceTypeProject, crudActions},
-	{ResourceTypeDesign, crudActions},
-	{ResourceTypeI18n, crudActions},
-	{ResourceTypeGateway, crudActions},
-	{ResourceTypeAuthorizationDetailType, crudActions},
-	{ResourceTypeServerConfig, serverConfigActions},
-	{ResourceTypeConfigurationVersion, configVersionActions},
+	{ResourceTypeOU, crudActions, nil},
+	{ResourceTypeUser, crudActions, sharingCatalogActions},
+	{ResourceTypeGroup, crudActions, nil},
+	{ResourceTypeAgent, crudActions, nil},
+	{ResourceTypeUserType, crudActions, nil},
+	{ResourceTypeAgentType, crudActions, nil},
+	{ResourceTypeNotificationTemplate, crudActions, nil},
+	{ResourceTypeApplication, crudActions, sharingCatalogActions},
+	{ResourceTypeRole, crudActions, sharingCatalogActions},
+	{ResourceTypeResourceServer, crudActions, sharingCatalogActions},
+	{ResourceTypeConnection, crudActions, sharingCatalogActions},
+	{ResourceTypeFlow, crudActions, sharingCatalogActions},
+	{ResourceTypeVerifiableCredential, crudActions, nil},
+	{ResourceTypeProject, crudActions, nil},
+	{ResourceTypeDesign, crudActions, nil},
+	{ResourceTypeI18n, crudActions, nil},
+	{ResourceTypeGateway, crudActions, nil},
+	{ResourceTypeAuthorizationDetailType, crudActions, nil},
+	{ResourceTypeServerConfig, serverConfigActions, nil},
+	{ResourceTypeConfigurationVersion, configVersionActions, nil},
 }
 
 // InitControlPlanePermissions activates the control plane's permissions: the system root permission and
@@ -44,6 +44,9 @@ var controlPlaneCatalog = []catalogResource{
 // ("mgmt:system", "mgmt:system:ou" and so on). The control plane enforces no organization permission.
 // It must be called once at startup before any service or middleware uses permissions.
 func InitControlPlanePermissions(handle string) {
+	sharing := func(resource ResourceType, action string) string {
+		return buildPermission(handle, "system", string(resource), sharingResource, action)
+	}
 	p := &SystemPermissions{
 		Root:                       buildPermission(handle, "system"),
 		OU:                         buildPermission(handle, "system", "ou"),
@@ -130,6 +133,19 @@ func InitControlPlanePermissions(handle string) {
 		AppCreate:                  buildPermission(handle, "system", "app", catalogActionCreate),
 		AppUpdate:                  buildPermission(handle, "system", "app", catalogActionUpdate),
 		AppDelete:                  buildPermission(handle, "system", "app", catalogActionDelete),
+
+		AppSharingView:              sharing(ResourceTypeApplication, catalogActionView),
+		AppSharingManage:            sharing(ResourceTypeApplication, catalogActionManage),
+		UserSharingView:             sharing(ResourceTypeUser, catalogActionView),
+		UserSharingManage:           sharing(ResourceTypeUser, catalogActionManage),
+		RoleSharingView:             sharing(ResourceTypeRole, catalogActionView),
+		RoleSharingManage:           sharing(ResourceTypeRole, catalogActionManage),
+		ResourceServerSharingView:   sharing(ResourceTypeResourceServer, catalogActionView),
+		ResourceServerSharingManage: sharing(ResourceTypeResourceServer, catalogActionManage),
+		ConnectionSharingView:       sharing(ResourceTypeConnection, catalogActionView),
+		ConnectionSharingManage:     sharing(ResourceTypeConnection, catalogActionManage),
+		FlowSharingView:             sharing(ResourceTypeFlow, catalogActionView),
+		FlowSharingManage:           sharing(ResourceTypeFlow, catalogActionManage),
 	}
 	p.AdministrationFlow = p.Root
 	p.Catalog = buildCatalog(handle, "system", controlPlaneCatalog)

@@ -62,7 +62,10 @@ tags:
   - name: Flow Versioning
     description: Operations for listing and activating flow versions.
   - name: Flow Sharing
-    description: Share a flow with child organization units, and see what was shared.
+    description: |
+      Share a flow with child organization units, and see what was shared.
+
+      Reading sharing policies needs `system:flow:sharing:view` on a Control Plane, and creating, replacing or deleting one needs `system:flow:sharing:manage`. A Data Plane needs `org` for both.
   - name: Flow Variables
     description: Read and override the variables of a flow for an organization unit.
 

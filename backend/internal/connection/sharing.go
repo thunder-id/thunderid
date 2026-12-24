@@ -218,7 +218,7 @@ func (s *service) recordSharingPolicy(
 	if initiatingOUID == "" {
 		initiatingOUID = owningOUID
 	}
-	if svcErr := s.checkConnectionAccess(ctx, security.ActionUpdateConnection, initiatingOUID); svcErr != nil {
+	if svcErr := s.checkConnectionAccess(ctx, security.ActionManageConnectionSharing, initiatingOUID); svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
 	if svcErr := declarativeresource.CheckDeclarativeCreate(); svcErr != nil {
@@ -247,7 +247,7 @@ func (s *service) getSharingPolicy(
 	if svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
-	if svcErr := sysauthz.CheckActionInAnyOU(ctx, s.authzService, s.logger, security.ActionReadConnection,
+	if svcErr := sysauthz.CheckActionInAnyOU(ctx, s.authzService, s.logger, security.ActionReadConnectionSharing,
 		security.ResourceTypeConnection, connection.ouID, policy.InitiatingOUID); svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
@@ -255,8 +255,8 @@ func (s *service) getSharingPolicy(
 }
 
 // listSharingPolicies returns one page of the connection's sharing policies. A caller who may read
-// connections in the owning organization unit sees them all; any other caller sees the ones its own
-// organization units made.
+// connection sharing policies in the owning organization unit sees them all; any other caller sees the
+// ones its own organization units made.
 func (s *service) listSharingPolicies(
 	ctx context.Context, owner ownerLookup, connectionID string, limit, offset int,
 ) (sharing.PolicyList, *tidcommon.ServiceError) {
@@ -266,7 +266,7 @@ func (s *service) listSharingPolicies(
 	}
 	return sharing.ListReadablePolicies(ctx, s.sharingService, ConnectionSharingType, connectionID, connection.ouID,
 		limit, offset, func(ouID string) *tidcommon.ServiceError {
-			return s.checkConnectionAccess(ctx, security.ActionReadConnection, ouID)
+			return s.checkConnectionAccess(ctx, security.ActionReadConnectionSharing, ouID)
 		}, translateSharingError)
 }
 
@@ -294,7 +294,7 @@ func (s *service) replaceSharingPolicy(
 	if svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
-	if svcErr := s.checkConnectionAccess(ctx, security.ActionUpdateConnection,
+	if svcErr := s.checkConnectionAccess(ctx, security.ActionManageConnectionSharing,
 		policy.InitiatingOUID); svcErr != nil {
 		return sharing.Policy{}, svcErr
 	}
@@ -340,7 +340,7 @@ func (s *service) removeSharingPolicy(
 		}
 		return svcErr
 	}
-	if svcErr := s.checkConnectionAccess(ctx, security.ActionUpdateConnection,
+	if svcErr := s.checkConnectionAccess(ctx, security.ActionManageConnectionSharing,
 		policy.InitiatingOUID); svcErr != nil {
 		return svcErr
 	}
