@@ -404,11 +404,16 @@ type ConditionDefinition struct {
 // AuthnMetadata contains metadata for authentication.
 type AuthnMetadata struct {
 	RuntimeMetadata map[string][]string `json:"runtimeMetadata,omitempty"`
+<<<<<<< HEAD
 	// DeferSync asks the authn provider manager not to sync a federated sign-in to the account holding its
 	// link yet, and to keep it pending for a later authentication by entity ID instead. Providers ignore it.
 	DeferSync bool `json:"deferSync,omitempty"`
 	// Created marks the authentication of an entity the flow has just created.
 	Created bool `json:"created,omitempty"`
+=======
+	// CredentialType is the credential type the provider must verify. Empty when the executor does not fix one.
+	CredentialType string `json:"credentialType,omitempty"`
+>>>>>>> d989d0d56 (added credential type metadata to CredentialAuthExecutor)
 }
 
 // AuthenticatedClaims holds claims produced by an authentication mechanism.
@@ -1601,6 +1606,22 @@ type ExecutorMeta struct {
 	SupportedFlowTypes []FlowType `json:"supportedFlowTypes"`
 	// SupportedProperties lists NodeDefinition.Properties keys that must be non-empty.
 	SupportedProperties []ExecutorSupportedProperties `json:"supportedProperties"`
+}
+
+// ExecutorInstanceConfig holds the fixed configuration an extended executor passes to its base executor.
+type ExecutorInstanceConfig struct {
+	// CredentialType is the credential type the authn provider must verify.
+	CredentialType string
+}
+
+// ExtendedExecutor declares an executor instance built from an extensible base executor with a fixed configuration.
+type ExtendedExecutor struct {
+	// Name is the name flow definitions use to reference the instance.
+	Name string
+	// Extends is the name of the extensible base executor.
+	Extends string
+	// Config is the fixed configuration passed to the base executor.
+	Config ExecutorInstanceConfig
 }
 
 // ExecutorResponse represents the response from an executor

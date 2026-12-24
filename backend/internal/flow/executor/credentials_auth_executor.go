@@ -25,17 +25,21 @@ type credentialsAuthExecutor struct {
 	identifyingExecutorInterface
 	entityProvider entityprovider.EntityProviderInterface
 	authnProvider  providers.AuthnProviderManager
+	config         providers.ExecutorInstanceConfig
 	logger         *log.Logger
 }
 
 var _ providers.Executor = (*credentialsAuthExecutor)(nil)
 var _ identifyingExecutorInterface = (*credentialsAuthExecutor)(nil)
 
-// newCredentialsAuthExecutor creates a new instance of CredentialsAuthExecutor.
+// newCredentialsAuthExecutor creates a new instance of CredentialsAuthExecutor that reports name from GetName.
+// A non-empty config.CredentialType is sent to the authn provider as the only credential type it must verify.
 func newCredentialsAuthExecutor(
+	name string,
 	flowFactory core.FlowFactoryInterface,
 	entityProvider entityprovider.EntityProviderInterface,
 	authnProvider providers.AuthnProviderManager,
+	config providers.ExecutorInstanceConfig,
 ) *credentialsAuthExecutor {
 	defaultInputs := []providers.Input{
 		{
@@ -51,11 +55,17 @@ func newCredentialsAuthExecutor(
 	}
 
 	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "CredentialsAuthExecutor"),
-		log.String(log.LoggerKeyExecutorName, ExecutorNameCredentialsAuth))
+		log.String(log.LoggerKeyExecutorName, name))
 
+<<<<<<< HEAD
 	identifyExec := newIdentifyingExecutor(ExecutorNameCredentialsAuth, defaultInputs, []providers.Input{},
 		flowFactory, entityProvider, nil, nil)
 	base := flowFactory.CreateExecutor(ExecutorNameCredentialsAuth, providers.ExecutorTypeAuthentication,
+=======
+	identifyExec := newIdentifyingExecutor(name, defaultInputs, []providers.Input{},
+		flowFactory, entityProvider)
+	base := flowFactory.CreateExecutor(name, providers.ExecutorTypeAuthentication,
+>>>>>>> d989d0d56 (added credential type metadata to CredentialAuthExecutor)
 		defaultInputs, []providers.Input{}, &providers.ExecutorMeta{})
 
 	return &credentialsAuthExecutor{
@@ -63,6 +73,7 @@ func newCredentialsAuthExecutor(
 		identifyingExecutorInterface: identifyExec,
 		entityProvider:               entityProvider,
 		authnProvider:                authnProvider,
+		config:                       config,
 		logger:                       logger,
 	}
 }
@@ -209,6 +220,7 @@ func (b *credentialsAuthExecutor) authenticateUser(ctx *providers.NodeContext,
 
 	// For authentication flows, call Authenticate directly.
 	metadata := core.BuildProviderMetadata(ctx)
+	metadata.CredentialType = b.config.CredentialType
 	authUser, authenticatedClaims, svcErr := b.authnProvider.AuthenticateUser(ctx.Context, userIdentifiers,
 		userCredentials, nil, metadata, execResp.AuthUser)
 	execResp.AuthUser = authUser

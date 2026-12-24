@@ -325,6 +325,12 @@ components:
           type: object
           additionalProperties: true
           description: Application metadata
+        credentialType:
+          type: string
+          description: >-
+            The only credential type the provider must verify. When set, the provider returns an
+            error if that credential is missing. Omitted when
+            the executor does not fix a credential type.
 
     GetAttributesMetadata:
       type: object
