@@ -227,7 +227,7 @@ A **TASK EXECUTION** node runs a named executor, a discrete unit of server-side 
 | `mode` | No | Operational mode passed to the executor. Use when an executor supports multiple steps or variants (e.g. `send`, `verify`). |
 | `inputs` | No | Override the executor's default inputs for this node. When omitted, the executor's own default inputs are used. |
 | `onSuccess` | No | ID of the node to advance to when the executor completes successfully. |
-| `onFailure` | No | ID of the node to forward to when the executor reports a failure. The failure reason is stored in runtime data so the target node (typically a PROMPT) can display it. |
+| `onFailure` | No | ID of the PROMPT node to forward to when the executor reports a failure. Flow validation rejects a target of any other type with `FLM-1021`. The failure reason is stored in runtime data so the prompt can display it. Without `onFailure`, the flow ends with the error. |
 | `onIncomplete` | No | ID of the PROMPT node to forward to when the executor needs additional user input. |
 
 When a node declares its own `inputs`, those replace the executor's defaults for that specific node instance. This lets the same executor be used in different parts of a flow with different field sets. See [Providing Inputs to the Executor](#providing-inputs-to-executor). An input can also carry a default or constant value. See [Default and Constant Input Values](#default-and-constant-input-values).
@@ -307,6 +307,7 @@ Widgets are pre-built, reusable flow segments that combine a View node and one o
 | **Self Sign Up Link** | A rich text link wired to a CALL node that invokes a registration flow. |
 | **Sign In Link** | A rich text link wired to a CALL node that invokes an authentication flow. |
 | **Recovery Link** | A rich text link wired to a CALL node that invokes a recovery flow. |
+| **Continue with EUDI Wallet** | A Verifiable Presentation executor wired to a view that shows the wallet QR code and polls until the wallet responds. |
 
 ### Steps
 
@@ -384,7 +385,7 @@ Every flow you deploy must reference only executors that are registered on the s
 | **Suspend Identity** | Suspends the account that Validate and Plan Suspension planned. | Administration flows only. Validate and Plan Suspension must have run. See [Suspend and Restore Accounts](../../account-protection/suspend-and-restore-accounts) |
 | **Unsuspend Identity** | Lifts a suspension. A user is left locked until recovery or an unlock. | Administration flows only |
 | **Unlock Identity** | Clears every lock on a user or agent. In a recovery flow, releases the account whose credential the flow set. In an administrator-initiated flow, releases that account only when it is the user the flow was started for. | In a recovery or administrator-initiated flow, Set Credentials must have run |
-| **OpenID4VP Verify** | Initiates an OpenID4VP credential presentation request, returns a QR code and deep link for the user's wallet, and polls until the credential is verified. | OpenID4VP service configured in <ProductName /> |
+| **Verifiable Presentation** (OpenID4VP Verify) | Initiates an OpenID4VP credential presentation request, returns a QR code and deep link for the user's wallet, and polls until the credential is verified. | A verification profile that can sign users in |
 | **Authorization** | Evaluates authorization policies for the current user. | - |
 | **Check Intents** | Runs the processors of the requested authorization details before User Consent. | User authenticated |
 | **User Consent** | Records explicit user consent for defined scopes or terms. | - |
@@ -470,7 +471,7 @@ Each View node (Step or Widget) collects user input that must be read by a speci
 | **Owner Resolution** | Owner Resolver | Administration flow for agent onboarding | Use `owner` with type `USER_SELECT`; the executor verifies the submitted user ID. |
 | **Delegated Agent Details** | Provisioning | Agent type and OU resolved | Collect `redirectUris`, `authFlowId`, and `allowedUserTypes` before provisioning with `delegated: true`. |
 | **Choose Agent Mode** | Provisioning | Agent type and OU resolved | Also collect `delegated` as `BOOLEAN_INPUT`. Delegation settings are required only when it is true. |
-| **EUDI Wallet View** (Widget) | OpenID4VP Verify | OpenID4VP service configured | The executor initiates the request and surfaces QR code data. The view renders the QR code and polls until the wallet responds. |
+| **Continue with EUDI Wallet** (Widget) | Verifiable Presentation | A verification profile that can sign users in | The executor initiates the request and surfaces QR code data. The view renders the QR code and polls until the wallet responds. |
 
 Some Executors run entirely in the background and do not need a preceding View to gather user input.
 
@@ -654,7 +655,7 @@ Authenticates users via a generic OAuth 2.0 provider. After the OAuth redirect, 
     "name": "OAuthExecutor"
   },
   "onSuccess": "auth_assert",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -703,7 +704,7 @@ Authenticates users via a generic OIDC provider. After the OIDC redirect, <Produ
     "name": "OIDCAuthExecutor"
   },
   "onSuccess": "auth_assert",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -752,7 +753,7 @@ Authenticates users via Google OIDC. After the OAuth redirect, <ProductName /> e
     "name": "GoogleOIDCAuthExecutor"
   },
   "onSuccess": "auth_assert",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -801,7 +802,7 @@ Authenticates users via GitHub OAuth 2.0. After the redirect, <ProductName /> ex
     "name": "GithubOAuthExecutor"
   },
   "onSuccess": "auth_assert",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -872,7 +873,7 @@ Issues a WebAuthn authentication challenge. The browser forwards it to the user'
     "mode": "challenge"
   },
   "onSuccess": "passkey_view",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -914,7 +915,7 @@ Validates the cryptographic response returned by the user's authenticator agains
     "mode": "verify"
   },
   "onSuccess": "auth_assert",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -964,7 +965,7 @@ Begins the WebAuthn credential registration ceremony and returns `PublicKeyCrede
     "mode": "register_start"
   },
   "onSuccess": "finish_passkey_reg",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -1004,7 +1005,7 @@ Completes the WebAuthn registration ceremony and stores the new credential in th
     "mode": "register_finish"
   },
   "onSuccess": "auth_assert",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -1098,7 +1099,7 @@ Validates the OTP code the user entered against the session token stored by Gene
     "mode": "verify"
   },
   "onSuccess": "auth_assert",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -1145,7 +1146,7 @@ Generates a time-limited magic link token and forwards it to a delivery executor
     "mode": "generate"
   },
   "onSuccess": "send_email",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -1179,7 +1180,7 @@ Validates the magic link token the user received and authenticates them. Runs in
     "mode": "verify"
   },
   "onSuccess": "auth_assert",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -1360,7 +1361,7 @@ The executor only adds attributes the user doesn't have. A submitted value for a
     ]
   },
   "onSuccess": "next_step",
-  "onFailure": "end",
+  "onFailure": "error_prompt",
   "onIncomplete": "attr_form"
 }
 ```
@@ -1462,7 +1463,7 @@ Looks up an existing user in the store by a submitted identifier (email, usernam
     ]
   },
   "onSuccess": "credentials_auth",
-  "onFailure": "end",
+  "onFailure": "error_prompt",
   "onIncomplete": "prompt_identifier"
 }
 ```
@@ -1524,7 +1525,7 @@ Resolves an ambiguous user match by presenting disambiguation options to the use
     ]
   },
   "onSuccess": "prompt_password",
-  "onFailure": "end",
+  "onFailure": "error_prompt",
   "onIncomplete": "prompt_disambiguate"
 }
 ```
@@ -1596,7 +1597,7 @@ Flow validation rejects any other wiring, since the account that verified is che
     "name": "AccountLinkingExecutor"
   },
   "onSuccess": "provisioning",
-  "onFailure": "end",
+  "onFailure": "error_prompt",
   "onIncomplete": "prompt_link_account"
 }
 ```
@@ -1650,7 +1651,7 @@ Determines the user type and default OU for the flow. When it resolves a type, i
     "name": "UserTypeResolver"
   },
   "onSuccess": "provisioning",
-  "onFailure": "end",
+  "onFailure": "error_prompt",
   "onIncomplete": "user_type_form"
 }
 ```
@@ -1733,7 +1734,7 @@ Resolves or selects an organizational unit based on a configured strategy. Overw
     "name": "OUResolverExecutor"
   },
   "onSuccess": "provisioning",
-  "onFailure": "end",
+  "onFailure": "error_prompt",
   "onIncomplete": "ou_selector"
 }
 ```
@@ -1870,7 +1871,7 @@ Checks whether the authenticated user has active consent records for the require
     "name": "ConsentExecutor"
   },
   "onSuccess": "auth_assert",
-  "onFailure": "end",
+  "onFailure": "error_prompt",
   "onIncomplete": "consent_view"
 }
 ```
@@ -1925,7 +1926,7 @@ The step refuses an unauthorized caller early. In administration and user onboar
     "name": "PermissionValidator"
   },
   "onSuccess": "next_step",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -2105,7 +2106,7 @@ Sends a transactional email using a configured template. Runs in the background:
     "mode": "send"
   },
   "onSuccess": "next_step",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -2171,7 +2172,7 @@ The number is read from the attribute named by the node's phone-type input, `mob
     "name": "SMSExecutor"
   },
   "onSuccess": "next_step",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -2230,7 +2231,7 @@ Recovery, sign-in, administrator-initiated and other flows never return the link
     "mode": "generate"
   },
   "onSuccess": "send_invite_email",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -2279,7 +2280,7 @@ Validates an invite token provided by the user and completes the invite verifica
     ]
   },
   "onSuccess": "provisioning",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -2704,7 +2705,7 @@ A redirect response (3xx) is not followed, since the step's headers can carry a 
     "name": "HTTPRequestExecutor"
   },
   "onSuccess": "next_step",
-  "onFailure": "end"
+  "onFailure": "error_prompt"
 }
 ```
 
@@ -2717,21 +2718,23 @@ A redirect response (3xx) is not followed, since the step's headers can carry a 
 
 Initiates an OpenID4VP presentation request and, on each subsequent poll, checks whether the user's wallet has responded with a verified credential. The executor handles the full initiate-and-poll lifecycle: on first execution it generates a QR code and deep link; on each re-entry it checks the request state until the credential is verified or the request expires.
 
+In the flow builder, this executor is **Verifiable Presentation**.
+
 **When to use:** Any authentication flow that accepts a credential from a digital wallet (for example, an EUDI Wallet Personal Identification Data presentation). Place this executor in a TASK EXECUTION node and route its `onIncomplete` path to a View that renders the QR code and polls back.
 
 **Prerequisites:**
-- The OpenID4VP service must be configured in <ProductName /> with at least one presentation definition (see the [OpenID4VP protocol guide](../../protocols/openid4vc/openid4vp)).
-- A certificate-backed signing key and an ephemeral encryption key must be registered in the key store.
-- The presentation definition must be able to sign users in. Every credential issuer connection in its trusted issuers must share one subject claim, and that claim must be a mandatory claim of the definition. The definition's `canSignIn` field shows whether this holds.
+- A verification profile, called a presentation definition in the management API (see the [OpenID4VP protocol guide](../../protocols/openid4vc/openid4vp#presentation-definitions)).
+- The verification profile must be able to sign users in. Every credential issuer connection in its trusted issuers must share one subject claim, and that claim must be a mandatory claim of the profile. The profile's `canSignIn` field shows whether this holds.
+- A certificate-backed signing key (`openid4vp.signing_key_id`). <ProductName /> generates the response encryption key for each request.
 
-**View pairing:** Use the **EUDI Wallet** widget (or manually pair with a custom View that renders `openid4vpWalletUri` as a QR code). The View must post back to the same TASK EXECUTION node to trigger the poll step.
+**View pairing:** Use the **Continue with EUDI Wallet** widget (or manually pair with a custom View that renders `openid4vpWalletUri` as a QR code). The View must post back to the same TASK EXECUTION node to trigger the poll step.
 
 **Executor properties:**
 
 | Property | UI Label | Required | Default | Description |
 |---|---|---|---|---|
-| `presentation_definition_id` | Presentation Definition | No | `eudi-pid` | The identifier of the presentation definition to request. Must match a definition registered in the server configuration. |
-| `allowAuthenticationWithoutLocalUser` | Allow Auth Without Local User | No | `false` | When `true` in an authentication flow, sets the `userEligibleForProvisioning` runtime flag on completion so a downstream Provisioning executor can create the account. |
+| `presentation_definition_id` | Verification profile | Yes | - | The handle of the verification profile to request. A node without it fails with `FET-1076`. |
+| `allowAuthenticationWithoutLocalUser` | Allow authentication without a local user | No | `false` (`true` on a node added in the flow builder) | When `true` in an authentication flow, sets the `userEligibleForProvisioning` runtime flag on completion so a downstream Provisioning executor can create the account. |
 
 **Input Configuration:** None. The executor generates the request internally; no user inputs are required.
 
@@ -2760,23 +2763,26 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
     "name": "OpenID4VPVerifyExecutor"
   },
   "onSuccess": "auth_assert",
-  "onFailure": "end",
+  "onFailure": "error_prompt",
   "onIncomplete": "eudi_wait_view"
 }
 ```
 
 **Failure conditions:**
-- OpenID4VP service not configured in the server
-- Presentation definition ID not registered
-- Presentation definition cannot sign users in (`FET-1143`)
-- Presentation definition references no credential issuer connection, or a referenced connection no longer exists or is no longer shared with its organization unit (`FET-1144`)
-- Request expired before the wallet responded (state TTL elapsed)
-- Credential issuer not trusted for sign-in: no credential issuer connection matches the credential's `iss` and signing certificate
-- Subject claim value missing from the presentation or not a string
-- Wallet presented an untrusted credential (issuer not in the trust store)
-- Credential signature or key binding verification failed
-- Mandatory claim missing from the presentation
-- Wallet disclosed a claim that was not in the requested claims list
+- No `presentation_definition_id` on the node (`FET-1076`)
+- The request cannot be initiated, for example because no verification profile has that handle (`FET-1077`)
+- The verification profile cannot sign users in (`FET-1143`)
+- The verification profile references no credential issuer connection, or a referenced connection no longer exists or is no longer shared with its organization unit (`FET-1144`)
+- The request expired before the wallet responded, or is no longer known (`FET-1078`)
+- The presentation failed verification (`FET-1079`, with the reason in the error description), for example:
+  - No credential issuer connection matches the credential's `iss` and signing certificate
+  - The subject claim value is missing from the presentation or is not a string
+  - The credential signature or key binding verification failed
+  - A mandatory claim is missing from the presentation
+  - The wallet disclosed a claim that was not in the requested claims list
+  - A credential issuer connection stopped resolving while the request was in progress
+- A user was already signed in earlier in the flow, and the credential identifies another account (`FET-1014`)
+- The resolved account is locked or suspended, or syncing it from the credential issuer connection fails
 
 </details>
 
