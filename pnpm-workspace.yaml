@@ -81,6 +81,12 @@ catalog:
   zod: 4.6.6
 
 overrides:
+  # JUSTIFICATION: Fixes GHSA-wp8c-jm64-5g84, a crash on consecutive low surrogates.
+  # Transitive via docs -> Docusaurus -> cheerio, hast-util-raw and hast-util-from-html,
+  # and frontend tests -> jsdom. Cheerio's latest release still requires parse5 7.x,
+  # which has no patched release. Node 24 supports requiring the new ESM entry point.
+  # Added 2026-12-24. Remove once these consumers require parse5 >=8.1.1.
+  parse5@>=7.0.0 <8.1.1: 8.1.1
   # JUSTIFICATION: Fixes GHSA-w7jw-789q-3m8p and GHSA-395f-4hp3-45gv (quadratic-complexity DoS in
   # shell-quote parse()), and GHSA-pqg4-j6r4-53mv (command injection in quote() via a line terminator
   # in a token after a `{ comment }` token, fixed in 1.11.0). Transitive via docusaurus dev server
@@ -306,6 +312,21 @@ peerDependencyRules:
 
 auditConfig:
   ignoreGhsas:
+    # JUSTIFICATION: GHSA-42h4-gpjh-8xhf causes removeSubsets CPU exhaustion;
+    # GHSA-67qx-9g9r-35qr amplifies media objects in getFeed. Transitive via docs ->
+    # Docusaurus -> cheerio and html-webpack-plugin -> pretty-error -> renderkid ->
+    # css-select, plus SVGO -> css-select. No patched domutils 2.x or 3.x exists.
+    # Three tested fixes break selectors: domutils 4.1.0 removes isTag, adding
+    # css-select 7 removes _compileToken, and updating cheerio to 1.2.0 with
+    # css-select 6 still fails on missing isTag. Latest cheerio-select and renderkid
+    # still require incompatible domutils or css-select versions, so consumer
+    # upgrades cannot fix all paths.
+    # Not exploitable here: removeSubsets processes only this repo's own HTML/SVG
+    # in docs builds; the repository and renderkid never call getFeed/parseFeed.
+    # No product dependency reaches domutils on this branch.
+    # Added 2026-12-24. Revisit once cheerio-select and renderkid support domutils >=4.1.0.
+    - GHSA-42h4-gpjh-8xhf
+    - GHSA-67qx-9g9r-35qr
     # JUSTIFICATION: image-size ICNS parser infinite-loop DoS, transitive via docusaurus mdx-loader.
     # No patched release exists on npm yet (advisory lists "Patched: None"); revisit and add an
     # override once image-size ships a fix.
@@ -331,7 +352,7 @@ auditConfig:
     # JUSTIFICATION: http-cache-semantics max-stale handling can disclose a cached response to
     # another user of a shared cache. Transitive via docs -> @docusaurus/core -> update-notifier ->
     # latest-version -> package-json -> got -> cacheable-request. No patched release exists on npm
-    # yet (the advisory lists "Patched: None"; 4.2.0 is the latest), and the latest Docusaurus
+    # yet (the advisory lists "Patched: None"; 4.3.0 is the latest), and the latest Docusaurus
     # (3.10.2) still depends on update-notifier, so neither an upgrade nor an override can fix it.
     # Not exploitable here: the only use is the Docusaurus CLI's own update check on a developer
     # machine or CI runner, never a cache shared between users. Revisit once http-cache-semantics
