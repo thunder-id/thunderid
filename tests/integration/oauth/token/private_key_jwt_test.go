@@ -588,7 +588,7 @@ func (ts *PrivateKeyJWTTestSuite) TestExpiredAssertion() {
 	ts.assertTokenError(resp, http.StatusUnauthorized, "invalid_client")
 }
 
-// Assertions violating the configured iat/exp policy (max_lifetime of 300s, max_iat_age of 60s) are rejected.
+// Assertions with an iat beyond the leeway in the future, or without exp, are rejected.
 func (ts *PrivateKeyJWTTestSuite) TestAssertionTimestampPolicyViolations() {
 	now := time.Now().Unix()
 	cases := []struct {
@@ -598,8 +598,6 @@ func (ts *PrivateKeyJWTTestSuite) TestAssertionTimestampPolicyViolations() {
 		omitExp bool
 	}{
 		{name: "IatInFuture", iat: now + 3600, exp: now + 3700},
-		{name: "IatTooOld", iat: now - 3600, exp: now + 60},
-		{name: "LifetimeExceedsMax", exp: now + 3600},
 		{name: "MissingExp", omitExp: true},
 	}
 
@@ -629,6 +627,47 @@ func (ts *PrivateKeyJWTTestSuite) TestAssertionTimestampPolicyViolations() {
 			defer resp.Body.Close()
 
 			ts.assertTokenError(resp, http.StatusUnauthorized, "invalid_client")
+		})
+	}
+}
+
+// Assertions with an old iat or a long gap between iat and exp are accepted while unexpired.
+func (ts *PrivateKeyJWTTestSuite) TestAssertionTimestampsAccepted() {
+	now := time.Now().Unix()
+	cases := []struct {
+		name string
+		iat  int64
+		exp  int64
+	}{
+		{name: "IatInPast", iat: now - 3600, exp: now + 60},
+		{name: "LongLifetime", exp: now + 3600},
+	}
+
+	for _, tc := range cases {
+		ts.Run(tc.name, func() {
+			assertion := createClientAssertion(clientAssertionOptions{
+				sub: pkjRSAClientID,
+				aud: pkjIssuer,
+				kid: pkjRSAKid,
+				alg: "RS256",
+				key: ts.rsaKey.Private,
+				iat: tc.iat,
+				exp: tc.exp,
+			})
+
+			req, err := makeTokenRequest(map[string]string{
+				"grant_type":            "client_credentials",
+				"resource":              pkjResourceIdentifier,
+				"client_assertion_type": clientAssertionTypeJWTBearer,
+				"client_assertion":      assertion,
+			})
+			ts.Require().NoError(err)
+
+			resp, err := ts.rawClient.Do(req)
+			ts.Require().NoError(err)
+			defer resp.Body.Close()
+
+			ts.assertTokenSuccess(resp)
 		})
 	}
 }

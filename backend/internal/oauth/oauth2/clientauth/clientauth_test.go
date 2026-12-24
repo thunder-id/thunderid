@@ -19,7 +19,6 @@ import (
 	"time"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
-	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
 	"github.com/stretchr/testify/assert"
@@ -43,11 +42,6 @@ const (
 	testClientSecret = "test-secret"
 	testIssuer       = "https://localhost:9443"
 )
-
-var testAssertionCfg = engineconfig.ClientAssertionConfig{
-	MaxLifetime: 300,
-	MaxIatAge:   300,
-}
 
 var testJWTLeeway int64 = 30
 
@@ -111,7 +105,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_Success_ClientSecretPost() {
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.Nil(suite.T(), authErr)
 	assert.NotNil(suite.T(), clientInfo)
@@ -140,7 +134,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_Success_ClientSecretBasic() {
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.Nil(suite.T(), authErr)
 	assert.NotNil(suite.T(), clientInfo)
@@ -172,7 +166,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_Success_ClientSecretBasic_URL
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.Nil(suite.T(), authErr)
 	assert.NotNil(suite.T(), clientInfo)
@@ -191,7 +185,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_InvalidBasicAuth_BadPercentEn
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -207,7 +201,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_InvalidBasicAuth_BadPercentEn
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -235,7 +229,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_Success_PublicClient() {
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.Nil(suite.T(), authErr)
 	assert.NotNil(suite.T(), clientInfo)
@@ -252,7 +246,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_MissingClientID() {
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -269,7 +263,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_EmptyClientIDInBasicAuth() {
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -285,7 +279,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_EmptyClientIDAndSecretInBasic
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -309,7 +303,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_MissingClientSecret() {
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -323,7 +317,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_InvalidBasicAuth() {
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -337,7 +331,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_InvalidAuthorizationHeader() 
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -357,7 +351,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_BothHeaderAndBody() {
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -380,7 +374,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_ClientNotFound() {
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -421,7 +415,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_InvalidClientSecret() {
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), failAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -446,7 +440,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_WrongAuthMethod() {
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -477,7 +471,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PublicClientWithSecret() {
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -506,7 +500,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PublicClientMissingSecret() {
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.Nil(suite.T(), authErr)
 	assert.NotNil(suite.T(), clientInfo)
@@ -534,7 +528,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_ClientIDMismatch_HeaderVsBody
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -556,7 +550,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_ServiceError() {
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -643,7 +637,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_Success_PrivateKeyJWT() {
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.Nil(suite.T(), authErr)
 	assert.NotNil(suite.T(), clientInfo)
@@ -687,7 +681,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_Success_PrivateKeyJWT_WithCli
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.Nil(suite.T(), authErr)
 	assert.NotNil(suite.T(), clientInfo)
@@ -708,7 +702,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PrivateKeyJWT_UnsupportedAsse
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -728,7 +722,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PrivateKeyJWT_OnlyAssertionTy
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -753,7 +747,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PrivateKeyJWT_OnlyAssertionPr
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -785,7 +779,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PrivateKeyJWT_InvalidAssertio
 			clientInfo, authErr := authenticate(
 				req.Context(), req,
 				suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-				testIssuer, testAssertionCfg, testJWTLeeway)
+				testIssuer, testJWTLeeway)
 
 			assert.NotNil(suite.T(), authErr)
 			assert.Nil(suite.T(), clientInfo)
@@ -813,7 +807,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PrivateKeyJWT_ClientNotFound(
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -843,7 +837,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PrivateKeyJWT_AuthMethodNotAl
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -874,7 +868,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PrivateKeyJWT_AssertionValida
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -898,7 +892,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PrivateKeyJWT_ClientIDMismatc
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -921,7 +915,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PrivateKeyJWT_WithBasicAuth_M
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -945,7 +939,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PrivateKeyJWT_WithClientSecre
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -970,7 +964,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PrivateKeyJWT_ServiceError() 
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -994,7 +988,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PrivateKeyJWT_InvalidBase64Pa
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -1021,7 +1015,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PrivateKeyJWT_InvalidJSONPayl
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -1050,7 +1044,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PrivateKeyJWT_MissingClientAu
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
@@ -1068,7 +1062,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_NilCertificate() {
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client",
-		"some.jwt.token", testAssertionCfg, testJWTLeeway)
+		"some.jwt.token", testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "no certificate configured")
 }
@@ -1091,7 +1085,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_JWKSURI_Success() 
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", assertion,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.Nil(suite.T(), err)
 }
 
@@ -1113,7 +1107,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_JWKSURI_Verificati
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", assertion,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "client assertion verification with JWKS URI failed")
 }
@@ -1132,7 +1126,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_InvalidJWKSJSON() 
 			"iat": time.Now().Unix(), "exp": time.Now().Add(time.Minute).Unix()})
 
 	err := validateClientAssertion(context.Background(), oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer,
-		"test-client", fakeJWT, testAssertionCfg, testJWTLeeway)
+		"test-client", fakeJWT, testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "invalid JWKS certificate format")
 }
@@ -1155,7 +1149,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_InvalidJWTFormat()
 	fakeJWT := "!!!." + payloadB64 + ".fake-signature"
 
 	err := validateClientAssertion(context.Background(), oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer,
-		"test-client", fakeJWT, testAssertionCfg, testJWTLeeway)
+		"test-client", fakeJWT, testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "failed to decode header")
 }
@@ -1170,7 +1164,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_UndecodablePayload
 	}
 
 	err := validateClientAssertion(context.Background(), oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer,
-		"test-client", "not-a-decodable-jwt", testAssertionCfg, testJWTLeeway)
+		"test-client", "not-a-decodable-jwt", testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "failed to decode client assertion payload")
 }
@@ -1191,7 +1185,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_MissingKidInHeader
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", fakeJWT,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "JWT header missing 'kid' claim")
 }
@@ -1212,7 +1206,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_EmptyKidInHeader()
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", fakeJWT,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "JWT header missing 'kid' claim")
 }
@@ -1233,7 +1227,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_KidNotAString() {
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", fakeJWT,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "JWT header missing 'kid' claim")
 }
@@ -1254,7 +1248,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_NoMatchingKidInJWK
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", fakeJWT,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "no matching key found in JWKS")
 }
@@ -1296,7 +1290,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_InvalidJWKCannotCo
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", fakeJWT,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "client assertion verification failed")
 }
@@ -1330,7 +1324,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_VerificationFails(
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", fakeJWT,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "client assertion verification failed")
 }
@@ -1360,7 +1354,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_Success() {
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", fakeJWT,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.Nil(suite.T(), err)
 }
 
@@ -1380,32 +1374,41 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_IatFarInFuture_Rej
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", fakeJWT,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "'iat' claim is too far in the future")
 }
 
-func (suite *ClientAuthTestSuite) TestValidateClientAssertion_ExpExceedsMaxLifetime_Rejected() {
+func (suite *ClientAuthTestSuite) TestValidateClientAssertion_LongLifetime_Success() {
 	oauthApp := &providers.OAuthClient{
 		ClientID:    "test-client",
 		Certificate: &providers.Certificate{Type: "jwks", Value: buildTestRSAJWKS("test-kid")},
 	}
 
+	exp := time.Now().Add(24 * time.Hour).Unix()
 	fakeJWT := buildTestJWT(map[string]any{"alg": "RS256", "kid": "test-kid", "typ": "JWT"},
 		map[string]any{
 			"sub": "test-client", "aud": testIssuer, "jti": "test-jti",
 			"iat": time.Now().Unix(),
-			"exp": time.Now().Add(24 * time.Hour).Unix(),
+			"exp": exp,
 		})
 
+	suite.mockJwtService.EXPECT().
+		VerifyJWTWithPublicKey(mock.Anything, fakeJWT, mock.Anything, testIssuer, "test-client").
+		Return(nil)
+
+	jtiStore := jtimock.NewJTIStoreInterfaceMock(suite.T())
+	jtiStore.EXPECT().
+		RecordJTI(mock.Anything, jtiNamespace, "test-jti", time.Unix(exp+testJWTLeeway, 0)).
+		Return(true, nil).Once()
+
 	err := validateClientAssertion(context.Background(),
-		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", fakeJWT,
-		testAssertionCfg, testJWTLeeway)
-	assert.NotNil(suite.T(), err)
-	assert.Contains(suite.T(), err.Error(), "lifetime exceeds the maximum allowed duration")
+		oauthApp, suite.mockJwtService, jtiStore, testIssuer, "test-client", fakeJWT,
+		testJWTLeeway)
+	assert.Nil(suite.T(), err)
 }
 
-func (suite *ClientAuthTestSuite) TestValidateClientAssertion_IatFarInPast_Rejected() {
+func (suite *ClientAuthTestSuite) TestValidateClientAssertion_IatFarInPast_Success() {
 	oauthApp := &providers.OAuthClient{
 		ClientID:    "test-client",
 		Certificate: &providers.Certificate{Type: "jwks", Value: buildTestRSAJWKS("test-kid")},
@@ -1418,11 +1421,14 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_IatFarInPast_Rejec
 			"exp": time.Now().Add(time.Minute).Unix(),
 		})
 
+	suite.mockJwtService.EXPECT().
+		VerifyJWTWithPublicKey(mock.Anything, fakeJWT, mock.Anything, testIssuer, "test-client").
+		Return(nil)
+
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", fakeJWT,
-		testAssertionCfg, testJWTLeeway)
-	assert.NotNil(suite.T(), err)
-	assert.Contains(suite.T(), err.Error(), "unreasonably far in the past")
+		testJWTLeeway)
+	assert.Nil(suite.T(), err)
 }
 
 func (suite *ClientAuthTestSuite) TestValidateClientAssertion_InvalidIatType_Rejected() {
@@ -1440,30 +1446,54 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_InvalidIatType_Rej
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", fakeJWT,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "'iat' claim is not a number")
 }
 
-func (suite *ClientAuthTestSuite) TestValidateClientAssertion_IatWithinBounds_Success() {
+func (suite *ClientAuthTestSuite) TestValidateAssertionIat() {
 	now := time.Unix(1700000000, 0)
-	payload := map[string]any{
-		"iat": float64(now.Unix()),
-		"exp": float64(now.Add(time.Minute).Unix()),
-	}
-	err := validateAssertionTimestamps(payload, testAssertionCfg, now, testJWTLeeway)
-	assert.Nil(suite.T(), err)
-}
 
-func (suite *ClientAuthTestSuite) TestValidateClientAssertion_IatWithinLeeway_Success() {
-	now := time.Unix(1700000000, 0)
-	// iat is exactly at the Leeway boundary (10s in the future); the check is exclusive so it passes.
-	payload := map[string]any{
-		"iat": float64(now.Add(10 * time.Second).Unix()),
-		"exp": float64(now.Add(time.Minute).Unix()),
+	leeway := time.Duration(testJWTLeeway) * time.Second
+
+	testCases := []struct {
+		name    string
+		payload map[string]any
+		wantErr string
+	}{
+		{
+			name:    "iat at now passes",
+			payload: map[string]any{"iat": float64(now.Unix())},
+		},
+		{
+			name:    "iat at leeway boundary passes",
+			payload: map[string]any{"iat": float64(now.Add(leeway).Unix())},
+		},
+		{
+			name:    "iat beyond leeway fails",
+			payload: map[string]any{"iat": float64(now.Add(leeway + time.Second).Unix())},
+			wantErr: "'iat' claim is too far in the future",
+		},
+		{
+			name:    "iat far in the past passes",
+			payload: map[string]any{"iat": float64(now.Add(-24 * time.Hour).Unix())},
+		},
+		{
+			name:    "missing iat passes",
+			payload: map[string]any{},
+		},
 	}
-	err := validateAssertionTimestamps(payload, testAssertionCfg, now, testJWTLeeway)
-	assert.Nil(suite.T(), err)
+
+	for _, tc := range testCases {
+		suite.T().Run(tc.name, func(t *testing.T) {
+			err := validateAssertionIat(tc.payload, now, testJWTLeeway)
+			if tc.wantErr == "" {
+				assert.NoError(t, err)
+				return
+			}
+			assert.ErrorContains(t, err, tc.wantErr)
+		})
+	}
 }
 
 func (suite *ClientAuthTestSuite) TestValidateClientAssertion_EmptyJWKSKeys() {
@@ -1484,7 +1514,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_EmptyJWKSKeys() {
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", fakeJWT,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "no matching key found in JWKS")
 }
@@ -1527,7 +1557,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_MultipleKeysMatche
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", fakeJWT,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.Nil(suite.T(), err)
 }
 
@@ -1546,7 +1576,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_ArrayAudSingleElem
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", fakeJWT,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "'aud' claim must be a single string")
 }
@@ -1566,7 +1596,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_ArrayAudMultiEleme
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", fakeJWT,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "'aud' claim must be a single string")
 }
@@ -1586,7 +1616,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_StringAudMismatch_
 
 	err := validateClientAssertion(context.Background(),
 		oauthApp, suite.mockJwtService, suite.mockJtiStore, testIssuer, "test-client", fakeJWT,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "does not match the issuer")
 }
@@ -1622,7 +1652,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_Success_PrivateKeyJWT_IssuerA
 	clientInfo, authErr := authenticate(
 		req.Context(), req,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, testAssertionCfg, testJWTLeeway)
+		testIssuer, testJWTLeeway)
 
 	assert.Nil(suite.T(), authErr)
 	assert.NotNil(suite.T(), clientInfo)
@@ -1673,7 +1703,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PrivateKeyJWT_ReplayRejected(
 	req1 := buildReq()
 	clientInfo, authErr := authenticate(req1.Context(), req1,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, replayStore, testIssuer,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.Nil(suite.T(), authErr)
 	assert.NotNil(suite.T(), clientInfo)
 
@@ -1681,7 +1711,7 @@ func (suite *ClientAuthTestSuite) TestAuthenticate_PrivateKeyJWT_ReplayRejected(
 	req2 := buildReq()
 	clientInfo, authErr = authenticate(req2.Context(), req2,
 		suite.actorProvider(), suite.mockAuthnProvider, suite.mockJwtService, replayStore, testIssuer,
-		testAssertionCfg, testJWTLeeway)
+		testJWTLeeway)
 	assert.NotNil(suite.T(), authErr)
 	assert.Nil(suite.T(), clientInfo)
 	assert.Equal(suite.T(), errInvalidClientAssertion, authErr)
@@ -1711,7 +1741,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_ReplayRejected() {
 		Return(false, nil).Once()
 
 	err := validateClientAssertion(context.Background(), oauthApp, suite.mockJwtService, replayStore,
-		testIssuer, "test-client", fakeJWT, testAssertionCfg, testJWTLeeway)
+		testIssuer, "test-client", fakeJWT, testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "replay detected")
 }
@@ -1735,7 +1765,7 @@ func (suite *ClientAuthTestSuite) TestValidateClientAssertion_MissingJTI() {
 		Return(nil)
 
 	err := validateClientAssertion(context.Background(), oauthApp, suite.mockJwtService, suite.mockJtiStore,
-		testIssuer, "test-client", fakeJWT, testAssertionCfg, testJWTLeeway)
+		testIssuer, "test-client", fakeJWT, testJWTLeeway)
 	assert.NotNil(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "missing 'jti'")
 }
