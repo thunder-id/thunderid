@@ -110,7 +110,7 @@ func (suite *GroupProjectTestSuite) TestPageGroupsWithTheSameName() {
 		query string
 		want  []string
 	}{
-		{"Unfiltered", "", ids},
+		{"AllGroups", "&includeAll=true", ids},
 		{"Project", "&projectId=" + url.QueryEscape(projectID), ids},
 		{"OrganizationUnit", projectGroupOUFilter(declGroupOUID), []string{second.ID}},
 	} {
