@@ -8,6 +8,7 @@ import {
   Box,
   Button,
   FormControl,
+  FormControlLabel,
   FormHelperText,
   FormLabel,
   IconButton,
@@ -15,6 +16,7 @@ import {
   MenuItem,
   Select,
   Stack,
+  Switch,
   Tab,
   Tabs,
   TextField,
@@ -42,7 +44,23 @@ import {
   type ClaimRow,
 } from '../models/credential-claims';
 import type {CreateVerifiableCredentialRequest} from '../models/credential-requests';
-import type {VerifiableCredential} from '../models/vc';
+import {
+  DEFAULT_TX_CODE,
+  TX_CODE_OPTION_LABELS,
+  TX_CODE_SETTINGS,
+  type TxCodeSetting,
+  type VerifiableCredential,
+} from '../models/vc';
+
+/** The value, or the fallback when it is missing or empty. */
+function orDefault<T extends string>(value: T | undefined, fallback: T): T {
+  return value !== undefined && value !== '' ? value : fallback;
+}
+
+/** The PIN setting a credential configuration shows: a stored empty value (it follows the server configuration) shows the default of a new one, so that saving writes an explicit value. */
+function txCodeOf(initial: VerifiableCredential | undefined): TxCodeSetting {
+  return orDefault<TxCodeSetting>(initial?.txCode, DEFAULT_TX_CODE);
+}
 
 export interface VerifiableCredentialFormProps {
   initial?: VerifiableCredential;
@@ -111,6 +129,11 @@ export default function VerifiableCredentialForm({
   const [ouId, setOuId] = useState<string>(initial?.ouId ?? '');
   const [vct, setVct] = useState<string>(initial?.vct ?? '');
   const [format, setFormat] = useState<string>(initial?.format ?? 'dc+sd-jwt');
+  // Credentials loaded without the setting, and new ones, allow pre-authorized offers.
+  const initialPreAuthorizedEnabled = initial?.preAuthorizedEnabled ?? true;
+  const [preAuthorizedEnabled, setPreAuthorizedEnabled] = useState<boolean>(initialPreAuthorizedEnabled);
+  const initialTxCode = txCodeOf(initial);
+  const [txCode, setTxCode] = useState<TxCodeSetting>(initialTxCode);
   const [locale, setLocale] = useState<string>(initial?.display?.locale ?? '');
   const [logoUri, setLogoUri] = useState<string>(initial?.display?.logoUri ?? '');
   const [claims, setClaims] = useState<ClaimRow[]>(credentialToClaimRows(initial));
@@ -127,6 +150,14 @@ export default function VerifiableCredentialForm({
   const handleFormatChange = (v: string): void => {
     onErrorClear?.();
     setFormat(v);
+  };
+  const handlePreAuthorizedEnabledChange = (v: boolean): void => {
+    onErrorClear?.();
+    setPreAuthorizedEnabled(v);
+  };
+  const handleTxCodeChange = (v: TxCodeSetting): void => {
+    onErrorClear?.();
+    setTxCode(v);
   };
   const handleLocaleChange = (v: string): void => {
     onErrorClear?.();
@@ -184,6 +215,8 @@ export default function VerifiableCredentialForm({
       description: description.trim() || undefined,
       vct: vct.trim(),
       format: format.trim() || undefined,
+      preAuthorizedEnabled,
+      txCode,
       claims: claimRowsToRequest(claims),
       display,
     };
@@ -200,10 +233,12 @@ export default function VerifiableCredentialForm({
       description: (initial?.description ?? '').trim() || undefined,
       vct: (initial?.vct ?? '').trim(),
       format: (initial?.format ?? '').trim() || undefined,
+      preAuthorizedEnabled: initialPreAuthorizedEnabled,
+      txCode: initialTxCode,
       claims: claimRowsToRequest(credentialToClaimRows(initial)),
       display: loc || logo ? {locale: loc || undefined, logoUri: logo || undefined} : undefined,
     });
-  }, [initial]);
+  }, [initial, initialTxCode, initialPreAuthorizedEnabled]);
   const dirty = snapshot(buildRequest()) !== initialSnapshot;
 
   const handleReset = (): void => {
@@ -213,6 +248,8 @@ export default function VerifiableCredentialForm({
     onDescriptionChange(initial?.description ?? '');
     setVct(initial?.vct ?? '');
     setFormat(initial?.format ?? 'dc+sd-jwt');
+    setPreAuthorizedEnabled(initialPreAuthorizedEnabled);
+    setTxCode(initialTxCode);
     setLocale(initial?.display?.locale ?? '');
     setLogoUri(initial?.display?.logoUri ?? '');
     setClaims(credentialToClaimRows(initial));
@@ -443,6 +480,62 @@ export default function VerifiableCredentialForm({
               'https://example.com/logo.png',
               false,
               t('form.display.logoHint'),
+            )}
+          </Stack>
+        </SettingsCard>
+
+        <SettingsCard
+          title={t('form.offer.title', 'Pre-authorized credential')}
+          description={t(
+            'form.offer.description',
+            'Whether offers that skip the wallet sign-in may be created for this credential, and whether they ask for a PIN. It applies to this credential only.',
+          )}
+        >
+          <Stack spacing={3}>
+            <FormControl fullWidth>
+              <FormControlLabel
+                control={
+                  <Switch
+                    id="vc-pre-authorized-enabled"
+                    checked={preAuthorizedEnabled}
+                    disabled={readOnly}
+                    onChange={(e): void => handlePreAuthorizedEnabledChange(e.target.checked)}
+                  />
+                }
+                label={t('form.offer.enabled.label', 'Allow pre-authorized credential')}
+              />
+              <FormHelperText>
+                {t(
+                  'form.offer.enabled.hint',
+                  'On: your application can ask ThunderID for a pre-authorized offer. ThunderID returns an offer link, which your application turns into a QR code or a button, and the wallet gets the credential without signing in again. Off: ThunderID refuses to create that offer, and wallets sign in to ThunderID to get this credential.',
+                )}
+              </FormHelperText>
+            </FormControl>
+            {preAuthorizedEnabled && (
+              <FormControl fullWidth>
+                <FormLabel htmlFor="vc-tx-code">{t('form.offer.txCode.label', 'PIN')}</FormLabel>
+                <Select
+                  id="vc-tx-code"
+                  inputProps={{'aria-label': t('form.offer.txCode.label', 'PIN')}}
+                  value={txCode}
+                  disabled={readOnly}
+                  onChange={(e): void => handleTxCodeChange(e.target.value as TxCodeSetting)}
+                >
+                  {TX_CODE_SETTINGS.map(
+                    (setting): JSX.Element => (
+                      <MenuItem key={setting} value={setting}>
+                        {t(`form.offer.txCode.options.${setting}`, TX_CODE_OPTION_LABELS[setting])}
+                      </MenuItem>
+                    ),
+                  )}
+                </Select>
+                <FormHelperText>
+                  {t(
+                    'form.offer.txCode.hint',
+                    'ThunderID returns the PIN to your application when it creates the offer. Your application gives it to the user, by a channel other than the QR code.',
+                  )}
+                </FormHelperText>
+              </FormControl>
             )}
           </Stack>
         </SettingsCard>

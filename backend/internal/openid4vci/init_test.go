@@ -54,7 +54,15 @@ func (s *InitTestSuite) TestInitializeDisabledWithoutSigningKey() {
 	s.Require().NoError(config.InitializeServerRuntime("", &config.Config{}))
 	defer config.ResetServerRuntime()
 
-	svc, err := Initialize(http.NewServeMux(), nil, nil, nil, nil, nil, nil, nil)
+	svc, err := Initialize(http.NewServeMux(), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	s.Require().NoError(err)
 	s.Nil(svc)
+}
+
+func (s *InitTestSuite) TestCheckTxCodeLength() {
+	s.NoError(checkTxCodeLength(0), "zero uses the default length")
+	s.NoError(checkTxCodeLength(minTxCodeLength))
+	s.NoError(checkTxCodeLength(maxTxCodeLength))
+	s.ErrorIs(checkTxCodeLength(minTxCodeLength-1), ErrPolicy)
+	s.ErrorIs(checkTxCodeLength(maxTxCodeLength+1), ErrPolicy)
 }

@@ -318,3 +318,50 @@ func (s *OpenID4VCIHandlerTestSuite) TestVerifyDPoPBoundTokenVerifyFails() {
 	req.Header.Set("DPoP", "proof")
 	s.ErrorIs(h.verifyDPoP(req, token), ErrInvalidDPoP)
 }
+
+func (s *OpenID4VCIHandlerTestSuite) TestHandleCreatePreAuthorizedOffer() {
+	post := func(svc OpenID4VCIServiceInterface, body string) *httptest.ResponseRecorder {
+		h := newOpenID4VCIHandler(svc, nil, "", time.Minute)
+		rr := httptest.NewRecorder()
+		h.HandleCreatePreAuthorizedOffer(rr, httptest.NewRequest(http.MethodPost, preAuthorizedOfferPath,
+			strings.NewReader(body)))
+		return rr
+	}
+
+	s.Run("Created", func() {
+		svc := NewOpenID4VCIServiceInterfaceMock(s.T())
+		svc.EXPECT().CreatePreAuthorizedOffer(mock.Anything, PreAuthorizedOfferRequest{
+			CredentialConfigurationIDs: []string{"pid"}, UserID: "u1"}).
+			Return(&PreAuthorizedOfferResponse{CredentialOfferURI: "openid-credential-offer://x", TxCode: "1234"}, nil)
+		rr := post(svc, `{"credential_configuration_ids":["pid"],"user_id":"u1"}`)
+		s.Equal(http.StatusCreated, rr.Code)
+		s.Equal("no-store", rr.Header().Get("Cache-Control"))
+		s.Contains(rr.Body.String(), `"tx_code":"1234"`)
+	})
+
+	s.Run("MalformedBody", func() {
+		rr := post(NewOpenID4VCIServiceInterfaceMock(s.T()), "{")
+		s.Equal(http.StatusBadRequest, rr.Code)
+	})
+
+	cases := []struct {
+		name   string
+		err    error
+		status int
+		code   string
+	}{
+		{"UnknownUser", ErrUnknownOfferUser, http.StatusBadRequest, errCodeInvalidRequest},
+		{"InvalidRequest", ErrInvalidRequest, http.StatusBadRequest, errCodeInvalidRequest},
+		{"UnknownCredential", ErrUnsupportedCredential, http.StatusBadRequest, errCodeUnsupportedCredentialType},
+		{"ServerError", ErrIssuance, http.StatusInternalServerError, errCodeServerError},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			svc := NewOpenID4VCIServiceInterfaceMock(s.T())
+			svc.EXPECT().CreatePreAuthorizedOffer(mock.Anything, mock.Anything).Return(nil, tc.err)
+			rr := post(svc, `{}`)
+			s.Equal(tc.status, rr.Code)
+			s.Contains(rr.Body.String(), `"error":"`+tc.code+`"`)
+		})
+	}
+}

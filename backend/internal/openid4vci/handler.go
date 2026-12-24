@@ -23,6 +23,8 @@ const (
 	credentialOfferPath = "/openid4vci/credential-offer" //nolint:gosec
 	noncePath           = "/openid4vci/nonce"
 	credentialPath      = "/openid4vci/credential" //nolint:gosec
+	// preAuthorizedOfferPath is the API an issuer backend calls to create a pre-authorized credential offer.
+	preAuthorizedOfferPath = "/openid4vci/pre-authorized-offers"
 )
 
 // offerConfigParam is the query parameter naming the credential configuration to offer.
@@ -205,4 +207,22 @@ func writeOID4VCIError(w http.ResponseWriter, e oid4vciError) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(e.Status)
 	_ = json.NewEncoder(w).Encode(e)
+}
+
+// HandleCreatePreAuthorizedOffer creates a pre-authorized credential offer for a user the caller identified.
+func (h *openID4VCIHandler) HandleCreatePreAuthorizedOffer(w http.ResponseWriter, r *http.Request) {
+	var req PreAuthorizedOfferRequest
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxPreAuthorizedOfferRequestBytes))
+	if err != nil || json.Unmarshal(body, &req) != nil {
+		writeOID4VCIError(w, oid4vciError{Status: http.StatusBadRequest, Code: errCodeInvalidRequest,
+			Description: "The request body is not a valid JSON offer request"})
+		return
+	}
+	resp, err := h.service.CreatePreAuthorizedOffer(r.Context(), req)
+	if err != nil {
+		writeOID4VCIError(w, toPreAuthorizedOfferError(r.Context(), err))
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	sysutils.WriteSuccessResponse(r.Context(), w, http.StatusCreated, resp)
 }

@@ -462,6 +462,12 @@ openid4vci:
   credential_validity_seconds: {{ .Values.configuration.openid4vci.credentialValiditySeconds | int64 }}
   batch_size: {{ .Values.configuration.openid4vci.batchSize }}
   enforce_scope: {{ .Values.configuration.openid4vci.enforceScope }}
+  pre_authorized_code:
+    code_ttl_seconds: {{ .Values.configuration.openid4vci.preAuthorizedCode.codeTtlSeconds }}
+    anonymous_client_id: {{ .Values.configuration.openid4vci.preAuthorizedCode.anonymousClientId | quote }}
+    tx_code_max_attempts: {{ .Values.configuration.openid4vci.preAuthorizedCode.txCodeMaxAttempts }}
+    tx_code_required: {{ .Values.configuration.openid4vci.preAuthorizedCode.txCodeRequired }}
+    tx_code_length: {{ .Values.configuration.openid4vci.preAuthorizedCode.txCodeLength | int }}
   {{- if .Values.configuration.openid4vci.store }}
   store: {{ include "thunderid.validateStoreMode" (dict "value" .Values.configuration.openid4vci.store "field" "configuration.openid4vci.store") | quote }}
   {{- end }}

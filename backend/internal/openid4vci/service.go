@@ -9,22 +9,30 @@ import (
 	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/url"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/preauthcode"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/tokenservice"
+	"github.com/thunder-id/thunderid/internal/ou"
+	"github.com/thunder-id/thunderid/internal/system/eventbus"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	"github.com/thunder-id/thunderid/internal/system/jose/jws"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/internal/system/jose/sdjwt"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/security"
+	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 	"github.com/thunder-id/thunderid/internal/user"
 	"github.com/thunder-id/thunderid/internal/vc/credential"
+	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
@@ -36,6 +44,7 @@ type OpenID4VCIServiceInterface interface {
 	GetCredentialOffer(ctx context.Context, id string) (map[string]interface{}, error)
 	GenerateNonce(ctx context.Context) (string, error)
 	IssueCredential(ctx context.Context, accessToken string, body []byte) (*CredentialResponse, error)
+	CreatePreAuthorizedOffer(ctx context.Context, req PreAuthorizedOfferRequest) (*PreAuthorizedOfferResponse, error)
 }
 
 var _ OpenID4VCIServiceInterface = (*openid4vciService)(nil)
@@ -47,6 +56,12 @@ const templateProperty = "template"
 // walletTemplates are the application template identifiers assigned to OpenID4VCI wallet
 // applications. Credential issuance is restricted to clients registered under one of these.
 var walletTemplates = []string{"wallet", "wallet-embedded"}
+
+// ouProjectReader reads the project of an organization unit; the OU service satisfies it.
+type ouProjectReader interface {
+	GetOrganizationUnitProjectID(ctx context.Context, id string) (string, *tidcommon.ServiceError)
+	GetSystemOUID(ctx context.Context) (string, *tidcommon.ServiceError)
+}
 
 // openid4vciService drives the OpenID4VCI issuer: it advertises issuer metadata, issues
 // c_nonces, and issues SD-JWT VCs bound to the holder key after validating the
@@ -63,6 +78,13 @@ type openid4vciService struct {
 	userService    user.UserServiceInterface
 	creds          credential.CredentialConfigurationServiceInterface
 	actors         providers.ActorProvider
+	authz          sysauthz.SystemAuthorizationServiceInterface
+	// ous decides whether an organization unit belongs to the project of a credential configuration.
+	ous ouProjectReader
+	// preAuthCodes holds pre-authorized codes; nil when the pre-authorized_code grant is not allowed.
+	preAuthCodes preauthcode.StoreInterface
+	// bus receives the audit events of offer creation.
+	bus eventbus.EventBusInterface
 }
 
 // newOpenID4VCIService creates an OpenID4VCI issuer engine.
@@ -74,9 +96,13 @@ func newOpenID4VCIService(
 	tokenValidator tokenservice.TokenValidatorInterface, userService user.UserServiceInterface,
 	creds credential.CredentialConfigurationServiceInterface,
 	actors providers.ActorProvider,
+	authz sysauthz.SystemAuthorizationServiceInterface,
+	ous ouProjectReader,
+	preAuthCodes preauthcode.StoreInterface,
+	bus eventbus.EventBusInterface,
 ) (OpenID4VCIServiceInterface, error) {
 	if cryptoProvider == nil || store == nil ||
-		tokenValidator == nil || userService == nil || creds == nil || actors == nil {
+		tokenValidator == nil || userService == nil || creds == nil || actors == nil || authz == nil || ous == nil {
 		return nil, fmt.Errorf("%w: required issuer dependencies are missing", ErrPolicy)
 	}
 	if cfg.CredentialIssuer == "" {
@@ -94,6 +120,10 @@ func newOpenID4VCIService(
 		userService:    userService,
 		creds:          creds,
 		actors:         actors,
+		authz:          authz,
+		ous:            ous,
+		preAuthCodes:   preAuthCodes,
+		bus:            bus,
 	}, nil
 }
 
@@ -196,6 +226,8 @@ func (s *openid4vciService) IssueCredential(
 	if err := s.verifyWalletClient(ctx, claims.ClientID); err != nil {
 		return nil, err
 	}
+	// The grant type that minted the token: a pre-authorized token holds the credentials of its offer only.
+	grantType, _ := claims.Claims["grant_type"].(string)
 	scopes := claims.Scopes
 
 	var req CredentialRequest
@@ -203,7 +235,11 @@ func (s *openid4vciService) IssueCredential(
 		return nil, fmt.Errorf("%w: %w", ErrInvalidRequest, err)
 	}
 
-	cred, err := s.authorizedCredential(ctx, req.CredentialConfigurationID, scopes)
+	// A pre-authorized token always holds the credentials of its offer only, as its scopes: the issuer backend
+	// vouched for the user for those credentials, not for any other configuration the user could receive.
+	enforceScope := s.cfg.EnforceScope || grantType == string(providers.GrantTypePreAuthorizedCode)
+	preAuthorized := grantType == string(providers.GrantTypePreAuthorizedCode)
+	cred, err := s.authorizedCredential(ctx, req.CredentialConfigurationID, scopes, enforceScope, preAuthorized)
 	if err != nil {
 		return nil, err
 	}
@@ -391,10 +427,10 @@ func (s *openid4vciService) verifyWalletClient(ctx context.Context, clientID str
 
 // authorizedCredential resolves the credential configuration the request is
 // authorized for. When a credential_configuration_id is supplied it must match a
-// managed credential; scope binding is enforced only when configured. Without a
+// managed credential, and be in the token's scopes when enforceScope is set. Without a
 // configuration id, the first managed credential whose scope is in the token is used.
 func (s *openid4vciService) authorizedCredential(
-	ctx context.Context, configID string, scopes []string,
+	ctx context.Context, configID string, scopes []string, enforceScope, preAuthorized bool,
 ) (credentialConfig, error) {
 	scopeSet := make(map[string]bool, len(scopes))
 	for _, sc := range scopes {
@@ -406,8 +442,11 @@ func (s *openid4vciService) authorizedCredential(
 		if svcErr != nil {
 			return credentialConfig{}, fmt.Errorf("%w: %s", ErrUnsupportedCredential, configID)
 		}
-		if s.cfg.EnforceScope && !scopeSet[dto.Handle] {
+		if enforceScope && !scopeSet[dto.Handle] {
 			return credentialConfig{}, fmt.Errorf("%w: scope %q not authorized", ErrInvalidToken, dto.Handle)
+		}
+		if preAuthorized && !dto.PreAuthorizedAllowed() {
+			return credentialConfig{}, errPreAuthorizedNotAllowed(dto.Handle)
 		}
 		return dtoToCredentialConfig(*dto), nil
 	}
@@ -417,11 +456,18 @@ func (s *openid4vciService) authorizedCredential(
 		return credentialConfig{}, fmt.Errorf("%w: failed to resolve credential configurations", ErrIssuance)
 	}
 	for _, dto := range configs {
-		if scopeSet[dto.Handle] {
+		if scopeSet[dto.Handle] && (!preAuthorized || dto.PreAuthorizedAllowed()) {
 			return dtoToCredentialConfig(dto), nil
 		}
 	}
 	return credentialConfig{}, fmt.Errorf("%w: no authorized credential scope present", ErrInvalidToken)
+}
+
+// errPreAuthorizedNotAllowed is the refusal of a pre-authorized token for a credential configuration that no
+// longer allows pre-authorized offers: switching the setting off also stops the offers already created.
+func errPreAuthorizedNotAllowed(handle string) error {
+	return fmt.Errorf("%w: pre-authorized offers are not allowed for the credential configuration %q",
+		ErrInvalidToken, handle)
 }
 
 // dtoToCredentialConfig maps a managed credential DTO to the issuer's internal config.
@@ -647,4 +693,339 @@ func ecdsaDERToJWS(derSig []byte, alg string) []byte {
 	sig.R.FillBytes(raw[:coordLen])
 	sig.S.FillBytes(raw[coordLen:])
 	return raw
+}
+
+// CreatePreAuthorizedOffer creates a credential offer with a Pre-Authorized Code grant (OpenID4VCI 1.0
+// section 4.1.1) for a user the caller already identified. The wallet redeems the code at the token
+// endpoint without a login, then requests the offered credentials, which describe that user.
+//
+// The caller vouches for who the user is, so it needs the permission to issue verifiable credentials in
+// the user's organization unit. A user outside those units reads as unknown, so the endpoint reveals no
+// user of another unit. The code and the transaction code are random, single use and short-lived. The code
+// store keeps only their digests; the offer served by reference carries the code until the code is first
+// redeemed or expires.
+func (s *openid4vciService) CreatePreAuthorizedOffer(
+	ctx context.Context, req PreAuthorizedOfferRequest,
+) (*PreAuthorizedOfferResponse, error) {
+	resp, handles, err := s.createPreAuthorizedOffer(ctx, req)
+	s.publishOfferCreate(ctx, req.UserID, handles, err)
+	return resp, err
+}
+
+// publishOfferCreate audits an attempt to create a pre-authorized offer. Only a created offer names its user
+// and credential configurations, so no unchecked text the caller sent reaches the event; the code, the
+// transaction code and the offer id never do.
+func (s *openid4vciService) publishOfferCreate(ctx context.Context, userID string, handles []string, err error) {
+	if s.bus == nil {
+		return
+	}
+	outcome := audit.OutcomeSucceeded
+	switch {
+	case err == nil:
+	case errors.Is(err, ErrUnknownOfferUser):
+		outcome = audit.OutcomeDenied(oauth2const.ErrorAccessDenied)
+	case errors.Is(err, ErrInvalidRequest):
+		outcome = audit.OutcomeFailed(oauth2const.ErrorInvalidRequest)
+	case errors.Is(err, ErrUnsupportedCredential):
+		outcome = audit.OutcomeFailed(errCodeUnsupportedCredentialType)
+	default:
+		outcome = audit.OutcomeFailed(oauth2const.ErrorServerError)
+	}
+	payload := audit.NewPayload(ctx, audit.Ref{Type: audit.TargetTypeCredentialOffer}, audit.ActionCreate, outcome)
+	if err == nil {
+		payload = payload.WithSubject(audit.Ref{Type: audit.TargetTypeUser, ID: userID}).
+			WithDetails(map[string]string{audit.DetailCredentialConfigurationIDs: strings.Join(handles, ",")})
+	}
+	eventbus.TryPublish(ctx, s.bus, eventbus.NewEvent(ctx, audit.EventCredentialOfferCreate).With(payload))
+}
+
+// createPreAuthorizedOffer creates the offer and returns it with the handles of the credentials it grants.
+func (s *openid4vciService) createPreAuthorizedOffer(
+	ctx context.Context, req PreAuthorizedOfferRequest,
+) (*PreAuthorizedOfferResponse, []string, error) {
+	if s.preAuthCodes == nil {
+		return nil, nil, fmt.Errorf("%w: pre-authorized credential offers are not served", ErrPolicy)
+	}
+	if req.UserID == "" || len(req.CredentialConfigurationIDs) == 0 ||
+		len(req.CredentialConfigurationIDs) > maxOfferedCredentialConfigurations {
+		return nil, nil, fmt.Errorf("%w: user_id and up to %d credential_configuration_ids are required",
+			ErrInvalidRequest, maxOfferedCredentialConfigurations)
+	}
+
+	handles, projectID, prefs, err := s.offeredCredentials(ctx, req.CredentialConfigurationIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	offerUser, err := s.authorizeOfferUser(ctx, req.UserID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.checkOfferProject(ctx, offerUser.OUID, projectID); err != nil {
+		return nil, nil, err
+	}
+	// Checked after the project, so that the handle of a configuration of another project is not revealed.
+	if prefs.notAllowed != "" {
+		return nil, nil, fmt.Errorf("%w: pre-authorized offers are not allowed for the credential configuration %q",
+			ErrInvalidRequest, prefs.notAllowed)
+	}
+	if req.ClientID != "" {
+		if err := s.verifyWalletClient(ctx, req.ClientID); err != nil {
+			return nil, nil, fmt.Errorf("%w: client_id is not a wallet application", ErrInvalidRequest)
+		}
+	}
+
+	code, err := randomToken()
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: failed to generate pre-authorized code: %w", ErrIssuance, err)
+	}
+	ttl := s.cfg.PreAuthorizedCodeTTL
+	if ttl <= 0 {
+		ttl = defaultPreAuthorizedCodeTTL
+	}
+	if err := applyTxCodePolicy(&req, s.cfg, prefs); err != nil {
+		return nil, nil, err
+	}
+	expiresAt := time.Now().Add(ttl)
+	grant := map[string]interface{}{"pre-authorized_code": code}
+	rec := &preauthcode.Record{
+		UserID:                     req.UserID,
+		CredentialConfigurationIDs: handles,
+		ClientID:                   req.ClientID,
+		ExpiresAt:                  expiresAt,
+	}
+
+	var txCode string
+	if req.TxCode != nil {
+		spec, value, txErr := newTxCode(*req.TxCode)
+		if txErr != nil {
+			return nil, nil, txErr
+		}
+		grant["tx_code"] = spec
+		txCode = value
+		rec.TxCodeHash = preauthcode.Digest(value)
+		// Only an explicit request is stored: no value follows the server's limit at redemption.
+		rec.MaxAttempts = req.TxCode.MaxAttempts
+	}
+
+	// The offer is passed by reference, so the QR code stays small. It lives as long as its code, or until
+	// the code is first redeemed, which removes it.
+	id, err := randomToken()
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: failed to generate offer id: %w", ErrIssuance, err)
+	}
+	rec.OfferID = id
+	if err := s.preAuthCodes.Save(ctx, code, rec); err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", ErrIssuance, err)
+	}
+
+	offer := map[string]interface{}{
+		"credential_issuer":            s.cfg.CredentialIssuer,
+		"credential_configuration_ids": handles,
+		"grants": map[string]interface{}{
+			string(providers.GrantTypePreAuthorizedCode): grant,
+		},
+	}
+
+	if err := s.store.SaveOffer(ctx, id, &offerRecord{Offer: offer, ExpiresAt: expiresAt}); err != nil {
+		return nil, nil, fmt.Errorf("%w: failed to store credential offer: %w", ErrIssuance, err)
+	}
+	offerURI := s.cfg.BaseURL + credentialOfferPath + "/" + id
+
+	return &PreAuthorizedOfferResponse{
+		CredentialOffer:    offer,
+		CredentialOfferURI: credentialOfferScheme + "?credential_offer_uri=" + url.QueryEscape(offerURI),
+		TxCode:             txCode,
+		ExpiresIn:          int64(ttl.Seconds()),
+	}, handles, nil
+}
+
+// offeredCredentials resolves the credential configurations an offer grants to their handles, without
+// duplicates, failing on an unknown one.
+// The configurations must belong to one project: an offer mixing projects is refused, so the check that the
+// user is in that project covers every credential of the offer.
+func (s *openid4vciService) offeredCredentials(
+	ctx context.Context, ids []string,
+) ([]string, string, offerPreferences, error) {
+	handles := make([]string, 0, len(ids))
+	seen := make(map[string]bool, len(ids))
+	projectID := ""
+	var prefs offerPreferences
+	allNone := true
+	for i, id := range ids {
+		cred, svcErr := s.creds.GetCredentialConfigurationByHandle(security.WithRuntimeContext(ctx), id)
+		if svcErr != nil || cred == nil {
+			return nil, "", offerPreferences{}, ErrUnsupportedCredential
+		}
+		if i == 0 {
+			projectID = cred.ProjectID
+		} else if cred.ProjectID != projectID {
+			return nil, "", offerPreferences{}, fmt.Errorf(
+				"%w: the credential configurations of an offer must belong to one project", ErrInvalidRequest)
+		}
+		if !seen[cred.Handle] {
+			seen[cred.Handle] = true
+			handles = append(handles, cred.Handle)
+		}
+		if !cred.PreAuthorizedAllowed() && prefs.notAllowed == "" {
+			prefs.notAllowed = cred.Handle
+		}
+		if cred.TxCode == credential.TxCodeRequired {
+			prefs.txCode = credential.TxCodeRequired
+		}
+		allNone = allNone && cred.TxCode == credential.TxCodeNone
+	}
+	// One credential that asks for a code is enough; the offer goes without only when all of them agree to.
+	if prefs.txCode == "" && allNone && len(handles) > 0 {
+		prefs.txCode = credential.TxCodeNone
+	}
+	return handles, projectID, prefs, nil
+}
+
+// offerPreferences are what the credentials of an offer ask of its transaction code, in place of the server
+// configuration's.
+type offerPreferences struct {
+	// txCode is credential.TxCodeRequired or credential.TxCodeNone, or empty to follow the server configuration.
+	txCode string
+	// notAllowed is the handle of a credential configuration of the offer that does not allow pre-authorized
+	// offers, or empty when all of them do.
+	notAllowed string
+}
+
+// authorizeOfferUser checks the user exists and the caller may issue verifiable credentials in the user's
+// organization unit. Both failures return ErrUnknownOfferUser.
+func (s *openid4vciService) authorizeOfferUser(ctx context.Context, userID string) (*providers.User, error) {
+	u, svcErr := s.userService.GetUser(security.WithRuntimeContext(ctx), userID, false)
+	if svcErr != nil || u == nil {
+		return nil, ErrUnknownOfferUser
+	}
+	allowed, svcErr := s.authz.IsActionAllowed(ctx, security.ActionIssueVC,
+		&sysauthz.ActionContext{ResourceType: security.ResourceTypeVerifiableCredential, OUID: u.OUID})
+	if svcErr != nil {
+		return nil, fmt.Errorf("%w: failed to check the permission to issue credentials", ErrIssuance)
+	}
+	if !allowed {
+		return nil, ErrUnknownOfferUser
+	}
+	return u, nil
+}
+
+// checkOfferProject checks that the credentials of an offer belong to a project the user's organization unit is in,
+// so that a caller allowed to issue in one project cannot issue the credentials of another. A credential of another
+// project is refused as an unknown one, so its handle is not revealed. A failure to decide is a refusal too.
+func (s *openid4vciService) checkOfferProject(ctx context.Context, ouID, projectID string) error {
+	inProject, err := s.ouInProject(ctx, ouID, projectID)
+	if err != nil {
+		return fmt.Errorf("%w: failed to check the project of the credential configurations: %w", ErrIssuance, err)
+	}
+	if !inProject {
+		return ErrUnsupportedCredential
+	}
+	return nil
+}
+
+// newTxCode validates a transaction code request and generates the code, returning the tx_code object
+// placed in the offer and the code value.
+func newTxCode(req TxCodeRequest) (map[string]interface{}, string, error) {
+	length := req.Length
+	if length == 0 {
+		length = defaultTxCodeLength
+	}
+	if length < minTxCodeLength || length > maxTxCodeLength {
+		return nil, "", fmt.Errorf("%w: tx_code length must be between %d and %d",
+			ErrInvalidRequest, minTxCodeLength, maxTxCodeLength)
+	}
+	if utf8.RuneCountInString(req.Description) > maxTxCodeDescriptionLength {
+		return nil, "", fmt.Errorf("%w: tx_code description must not exceed %d characters",
+			ErrInvalidRequest, maxTxCodeDescriptionLength)
+	}
+	mode := req.InputMode
+	if mode == "" {
+		mode = txCodeInputModeNumeric
+	}
+	var alphabet string
+	switch mode {
+	case txCodeInputModeNumeric:
+		alphabet = txCodeNumericAlphabet
+	case txCodeInputModeText:
+		alphabet = txCodeTextAlphabet
+	default:
+		return nil, "", fmt.Errorf("%w: tx_code input_mode must be numeric or text", ErrInvalidRequest)
+	}
+
+	value := make([]byte, length)
+	for i := range value {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
+		if err != nil {
+			return nil, "", fmt.Errorf("%w: failed to generate tx_code: %w", ErrIssuance, err)
+		}
+		value[i] = alphabet[n.Int64()]
+	}
+
+	spec := map[string]interface{}{"input_mode": mode, "length": length}
+	if req.Description != "" {
+		spec["description"] = req.Description
+	}
+	return spec, string(value), nil
+}
+
+// applyTxCodePolicy settles the transaction code of an offer request: whether it has one and how long it is.
+// The credentials of the offer can ask for a code, or go without one, in place of the server configuration's; a
+// request cannot ask for a code when they all say none. The configured length is a floor, as a shorter code would
+// be easier to guess than the policy allows, and the configured attempts are a ceiling, so a request can only be
+// stricter.
+func applyTxCodePolicy(req *PreAuthorizedOfferRequest, policy serviceConfig, prefs offerPreferences) error {
+	required := policy.TxCodeRequired
+	switch prefs.txCode {
+	case credential.TxCodeRequired:
+		required = true
+	case credential.TxCodeNone:
+		if req.TxCode != nil {
+			return fmt.Errorf("%w: the credential configuration says no PIN, so the request cannot ask for a tx_code",
+				ErrInvalidRequest)
+		}
+		required = false
+	}
+	if req.TxCode != nil {
+		ceiling := policy.TxCodeMaxAttempts
+		if ceiling <= 0 {
+			ceiling = defaultTxCodeMaxAttempts
+		}
+		if req.TxCode.MaxAttempts < 0 || req.TxCode.MaxAttempts > ceiling {
+			return fmt.Errorf("%w: tx_code max_attempts must be at most %d", ErrInvalidRequest, ceiling)
+		}
+	}
+	switch {
+	case req.TxCode == nil && required:
+		req.TxCode = &TxCodeRequest{Length: policy.TxCodeLength}
+	case req.TxCode != nil && req.TxCode.Length == 0:
+		req.TxCode.Length = policy.TxCodeLength
+	case req.TxCode != nil && req.TxCode.Length < policy.TxCodeLength:
+		return fmt.Errorf("%w: tx_code length must be at least %d", ErrInvalidRequest, policy.TxCodeLength)
+	}
+	return nil
+}
+
+// ouInProject reports whether an organization unit is one the project includes: the system organization unit,
+// which every project includes, or one that belongs to the project. A credential configuration in no project
+// matches every organization unit. This is the rule the Control Plane applies when it places a resource in a
+// project, and an organization unit that does not exist is in no project.
+func (s *openid4vciService) ouInProject(ctx context.Context, ouID, projectID string) (bool, error) {
+	if projectID == "" {
+		return true, nil
+	}
+	ouProject, svcErr := s.ous.GetOrganizationUnitProjectID(ctx, ouID)
+	switch {
+	case svcErr == nil:
+		if ouProject == projectID {
+			return true, nil
+		}
+	case svcErr.Code != ou.ErrorOrganizationUnitNotFound.Code:
+		return false, fmt.Errorf("read the project of organization unit %s: %s", ouID, svcErr.Code)
+	}
+	// Only now is the system organization unit read: most organization units are decided above.
+	systemOUID, svcErr := s.ous.GetSystemOUID(ctx)
+	if svcErr != nil {
+		return false, fmt.Errorf("read the system organization unit: %s", svcErr.Code)
+	}
+	return ouID != "" && ouID == systemOUID, nil
 }

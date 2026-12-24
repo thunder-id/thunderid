@@ -109,6 +109,8 @@ func (th *tokenHandler) HandleTokenRequest(w http.ResponseWriter, r *http.Reques
 		Audiences:            r.Form[constants.RequestParamAudience],
 		AuthReqID:            r.FormValue(constants.RequestParamAuthReqID),
 		DeviceCode:           r.FormValue(constants.RequestParamDeviceCode),
+		PreAuthorizedCode:    r.FormValue(constants.RequestParamPreAuthorizedCode),
+		TxCode:               r.FormValue(constants.RequestParamTxCode),
 		Assertion:            r.FormValue(constants.RequestParamAssertion),
 		AuthorizationDetails: r.FormValue(constants.RequestParamAuthorizationDetails),
 	}

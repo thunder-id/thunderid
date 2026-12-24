@@ -2,7 +2,7 @@
 title: OpenID for Verifiable Credential Issuance (OpenID4VCI)
 docType: reference
 sidebar_position: 1
-description: OpenID4VCI in {{ProductName}}, issue SD-JWT VCs to digital wallets via the authorization code grant and generate credential offers for wallet onboarding.
+description: OpenID4VCI in {{ProductName}}, issue SD-JWT VCs to digital wallets via the authorization code or pre-authorized code grant and generate credential offers for wallet onboarding.
 ---
 
 # OpenID for Verifiable Credential Issuance (OpenID4VCI)
@@ -13,7 +13,10 @@ Credential configurations are managed resources you create through the <ProductN
 
 ## How It Works
 
-<ProductName /> uses the authorization code grant as the issuance flow. The wallet acts as an OAuth client; the user signs in through the normal <ProductName /> login pages.
+<ProductName /> supports two issuance flows:
+
+- **Authorization code**: the wallet acts as an OAuth client and the user signs in through the normal <ProductName /> login pages. The steps below describe this flow.
+- **Pre-authorized code**: an issuer backend that has already identified the user creates an offer for them, and the wallet redeems it without a login. See [Pre-Authorized Code Offers](#pre-authorized-code-offers).
 
 1. An operator creates a **credential configuration** in the <ProductName /> Console, specifying the credential type (`vct`) and which user profile claims to include as selectively disclosable attributes.
 2. <ProductName /> advertises the credential configuration in its issuer metadata at `GET /.well-known/openid-credential-issuer`.
@@ -37,7 +40,7 @@ Credential configurations are managed resources you create through the <ProductN
 | **DPoP** | When the access token carries `cnf.jkt`, the credential request must include a matching DPoP proof header (RFC 9449). |
 | **Claim sourcing** | Claims are resolved from the user's profile attributes. Missing attributes are silently omitted from the issued credential. Every configured claim is advertised in the metadata `claims` array, each with its own `path`; a claim carries a `display` entry only when it has a `displayName`. |
 | **Signing** | Signed with the key set as `signing_key_id`. The certificate chain is included in the SD-JWT VC `x5c` header. Omitting `signing_key_id` disables the issuer engine at startup. |
-| **Scope enforcement** | When `enforce_scope` is enabled, the access token must carry a scope matching the `credential_configuration_id`. |
+| **Scope enforcement** | When `enforce_scope` is enabled, the access token must carry a scope matching the `credential_configuration_id`. A token from a pre-authorized code always must: it is limited to the credential configurations of its offer. |
 
 </details>
 
@@ -54,6 +57,8 @@ Manage configurations in **Verifiable credentials → Issuance** in the <Product
 | **Claims** | Each entry maps a user profile attribute name to an optional wallet display name. The attribute value is sourced from the user's profile at issuance. Every entry is advertised in the metadata `claims` array, and one with a display name also carries a `display` entry. |
 | **Display** | Wallet presentation display settings: locale (BCP 47 tag, e.g. `en-US`) and `logoUri` (a hosted image URL shown as the credential logo in the wallet). |
 | **Validity** | Lifetime of issued credentials in seconds. Overrides the server-level `credential_validity_seconds` when set. |
+| **Allow pre-authorized credential** | `preAuthorizedEnabled`, on by default (an absent value in the API or a declarative file means on). On, your application can ask {{ProductName}} for a pre-authorized offer for this credential: the server returns an offer link, your application shows it as a QR code or a button, and the wallet gets the credential without signing in again. {{ProductName}} does not draw the QR code. Off, the server refuses to create that offer, and a token from a pre-authorized code does not issue the credential, including for offers already created; wallets then sign in to {{ProductName}} (authorization code flow) to get it. The PIN setting is kept. |
+| **PIN** | Whether pre-authorized offers of this credential ask for a PIN (`txCode`: `required` or `none`); shown only when **Allow pre-authorized credential** is on. Left empty through the API or a declarative file, the server configuration (`pre_authorized_code.tx_code_required`) decides. An offer with several credentials asks for a PIN as soon as one of them requires it, and goes without only when all of them say `none`. {{ProductName}} generates the PIN and returns it to your application, which delivers it to the user. Optional. |
 
 ### Credential Configurations in Projects
 
@@ -81,7 +86,12 @@ Configure the issuer engine under the `openid4vci:` key in `deployment.yaml`. Al
 | `proof_max_age_seconds` | `300` | Maximum age of the holder proof JWT `iat` claim. |
 | `credential_validity_seconds` | `2592000` | Lifetime of issued SD-JWT VCs (seconds; default is 30 days). |
 | `batch_size` | `5` | Maximum number of proofs per credential request. Values above `1` enable batch issuance. |
-| `enforce_scope` | `false` | When `true`, the access token must carry a scope matching the `credential_configuration_id`. |
+| `enforce_scope` | `false` | When `true`, the access token must carry a scope matching the `credential_configuration_id`. Always applied to tokens from a pre-authorized code. |
+| `pre_authorized_code.code_ttl_seconds` | `300` | Lifetime of a pre-authorized code and of its credential offer (seconds). |
+| `pre_authorized_code.anonymous_client_id` | `""` | Client ID of the wallet application that redeems pre-authorized codes sent without a `client_id` (OpenID4VCI 1.0 section 6.1). Empty requires a `client_id`. When set, the authorization server metadata advertises `pre-authorized_grant_anonymous_access_supported`. |
+| `pre_authorized_code.tx_code_max_attempts` | `3` | Wrong transaction codes after which a pre-authorized code is withdrawn; also the most an offer request may allow with `tx_code.max_attempts`. This and `tx_code_length` are defaults of the server configuration, not settings of the console. |
+| `pre_authorized_code.tx_code_required` | `true` | Give every pre-authorized offer a transaction code (PIN), even when the issuer backend asks none. Set it to `false` only when the offer link reaches nobody but the user. |
+| `pre_authorized_code.tx_code_length` | `6` | Length of the transaction code the server generates when the backend sets no length (4 to 12). |
 
 ## Issuer Metadata
 
@@ -169,6 +179,149 @@ Response:
 ```
 
 For batch issuance, pass multiple proof JWTs in `proofs.jwt`: one SD-JWT VC is returned per proof.
+
+## Pre-Authorized Code Offers
+
+With the pre-authorized code grant (OpenID4VCI 1.0 section 4.1.1), an issuer backend that has already identified the user, for example at a counter or in its own portal, creates an offer for that user. The wallet redeems the offer at the token endpoint without a login, optionally after the user types a transaction code (PIN) that {{ProductName}} returns to the caller, which gives it to the user through another channel.
+
+Offers are served while `urn:ietf:params:oauth:grant-type:pre-authorized_code` is in the allowed OAuth grant types.
+
+### Permission
+
+The caller needs the **Issue** action on the **Verifiable Credentials** resource (`org:vc:issue`, granted by `org`), and its token must name the user's organization unit in `ouId`. A user who does not exist and a user outside the caller's organization units return the same error, so the endpoint does not reveal users of other units.
+
+The caller is an application, not the user: it authenticates with an access token of its own, for example with the client credentials grant (see [Client credentials](../oauth-oidc/client-credentials)), and the token must carry the permission above.
+
+```bash
+curl -X POST https://<product>.example.com/oauth2/token \
+  -u "$CLIENT_ID:$CLIENT_SECRET" \
+  -d "grant_type=client_credentials"
+```
+
+### Create an Offer
+
+```http
+POST /openid4vci/pre-authorized-offers
+Authorization: Bearer <access-token>
+Content-Type: application/json
+```
+
+The request body is limited to 64 KiB. Some parameters come from OpenID4VCI 1.0, whose `tx_code` object only has `input_mode`, `length` and `description` (section 4.1.1). The others are parameters of this API: they are not part of the specification, and the wallet never sees them.
+
+| Field | Type and bounds | Default | Description |
+|---|---|---|---|
+| `credential_configuration_ids` | Array of 1 to 16 strings. Required. | | Handles of the credential configurations to offer, which become the `credential_configuration_ids` of the offer (OpenID4VCI 1.0). They must belong to one project, and the user's organization unit must be in it. |
+| `user_id` | String. Required. | | The user the credentials describe. This API's parameter. |
+| `client_id` | String. | None | Binds the code to this wallet application; a code presented by another client is withdrawn. This API's parameter. |
+| `tx_code` | Object. | See below | Asks for a transaction code (PIN). Omit it to let the server decide. |
+| `tx_code.length` | Integer 4 to 12. | `pre_authorized_code.tx_code_length`, else 6 | Number of characters (OpenID4VCI 1.0). The server value is a floor: a shorter length is refused. |
+| `tx_code.input_mode` | `numeric` or `text`. | `numeric` | Characters the wallet accepts (OpenID4VCI 1.0). |
+| `tx_code.description` | String, at most 300 characters. | None | Text the wallet shows next to the input (OpenID4VCI 1.0). |
+| `tx_code.max_attempts` | Integer 1 to `pre_authorized_code.tx_code_max_attempts` (3 when none is configured). | `pre_authorized_code.tx_code_max_attempts` | Wrong codes after which the code is withdrawn. This API's parameter: the server value is the ceiling, so a request can only be stricter, and the value is not part of the offer sent to the wallet. |
+
+Whether the offer has a PIN is **not** a request parameter. It comes from the credential configurations of the offer and then from the server configuration:
+
+- **PIN required:** if any credential configuration says `txCode: required`, the offer has a PIN; if all of them say `none`, it has none, and a request that carries `tx_code` is refused; otherwise `pre_authorized_code.tx_code_required` decides. When a PIN is required and the request has no `tx_code`, the server creates one. When none is required and the request has `tx_code`, the offer has a PIN.
+- A credential configuration with **Allow pre-authorized credential** off refuses the whole offer.
+
+The bounds of `tx_code.length` and `tx_code.max_attempts` come from `default.json` (`tx_code_length`, `tx_code_max_attempts`). If they need to be set per project or per credential, engineering can make them configurable, which needs a place to configure them (a server or project setting in the console).
+
+Response (`201 Created`, `Cache-Control: no-store`):
+
+```json
+{
+  "credential_offer": {
+    "credential_issuer": "https://auth.example.com",
+    "credential_configuration_ids": ["example-pid"],
+    "grants": {
+      "urn:ietf:params:oauth:grant-type:pre-authorized_code": {
+        "pre-authorized_code": "<code>",
+        "tx_code": { "input_mode": "numeric", "length": 6, "description": "Code given at the counter" }
+      }
+    }
+  },
+  "credential_offer_uri": "openid-credential-offer://?credential_offer_uri=https%3A%2F%2Fauth.example.com%2Fopenid4vci%2Fcredential-offer%2Fabc123",
+  "tx_code": "482915",
+  "expires_in": 300
+}
+```
+
+| Field | Description |
+|---|---|
+| `credential_offer` | The offer object (OpenID4VCI 1.0), carrying the code and, when there is a PIN, the `tx_code` object with `input_mode`, `length` and `description` only. |
+| `credential_offer_uri` | An `openid-credential-offer` link that passes the offer by reference, for a QR code or a link. |
+| `tx_code` | The PIN, present when the offer has one. Returned once and never stored (only its digest is). |
+| `expires_in` | Seconds until the code and the offer expire (`pre_authorized_code.code_ttl_seconds`). |
+
+Show `credential_offer_uri` to the user as a QR code or link, and hand `tx_code` over through another channel.
+
+Example:
+
+```bash
+curl -X POST https://auth.example.com/openid4vci/pre-authorized-offers \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "credential_configuration_ids": ["example-pid"],
+    "user_id": "<user-id>",
+    "tx_code": { "length": 6, "description": "Code given at the counter", "max_attempts": 2 }
+  }'
+```
+
+#### Errors
+
+Errors are JSON bodies with `error` and `error_description`, sent with `Cache-Control: no-store`.
+
+| Status | `error` | When |
+|---|---|---|
+| 400 | `invalid_request` | The body is not valid JSON; `user_id` is missing; there are no or more than 16 credential configurations. |
+| 400 | `invalid_request` | The user does not exist, or the caller may not issue credentials to the user's organization unit (the same answer for both). |
+| 400 | `invalid_request` | The credential configurations belong to different projects. |
+| 400 | `invalid_request` | A credential configuration has **Allow pre-authorized offers** off. The error names it, and nothing is stored or sent. |
+| 400 | `invalid_request` | `client_id` is not a wallet application. |
+| 400 | `invalid_request` | `tx_code` is present although all the credential configurations say `txCode: none`; `max_attempts` is above the server ceiling (or negative); `length` is outside 4 to 12 or below the server floor; `input_mode` is not `numeric` or `text`; `description` is over 300 characters. |
+| 400 | `unsupported_credential_type` | A credential configuration does not exist, or belongs to a project the user's organization unit is not in. |
+| 401 | | The request has no valid access token. |
+| 403 | | The caller lacks `org:vc:issue`. |
+| 500 | `server_error` | The offer could not be stored. No offer is created. |
+
+### Deliver the PIN
+
+OpenID4VCI recommends giving the transaction code to the user through another channel than the offer: someone who sees or intercepts the QR code then cannot redeem it. {{ProductName}} returns the PIN to your application in the offer response and does not deliver it. Your application decides how the user gets it, for example by an SMS or an email it sends to a contact it has verified, or in the user's authenticated session. Other issuers, such as Keycloak, Microsoft Entra Verified ID and walt.id, also leave this to the application, as far as their public documentation shows.
+
+A same-device offer, where the user opens the wallet from the page they are signed in to, does not need a PIN: set `txCode` to `none` for that credential, or use credentials that your application offers only to the signed-in user.
+
+### Security
+
+- The code is 256 random bits, single use, and expires after `code_ttl_seconds`. The code store keeps only its SHA-256 digest. The offer served by reference at `credential_offer_uri` carries the code, so it is removed when the code is redeemed at the token endpoint, withdrawn (too many wrong transaction codes, or presented by another client), or expires. After a wrong transaction code the user can read the offer again.
+- Redeeming a code withdraws it at once, so two parallel requests cannot both obtain a token. A wrong transaction code puts it back until `tx_code_max_attempts` wrong codes have been tried, or fewer when the request asked for a smaller `tx_code.max_attempts`.
+- A code bound to a `client_id` and presented by another client is withdrawn.
+- Anyone who holds the offer link can redeem an offer without a transaction code, so request a `tx_code` unless the link reaches only the user, for example on a screen in front of them.
+- Every attempt to create an offer writes a `credential_offer.create` audit event with the caller, the outcome and, when the offer is created, the user and the credential configurations. It never records the code, the transaction code or the offer id. Redeeming the code writes the usual `token.issue` event.
+
+### Who vouches for the user
+
+The offer API does not receive a token of the user: it trusts its caller, an application with the `org:vc:issue` permission, to have identified the user it names with `user_id`. A compromised or faulty backend can therefore create an offer for any user of its organization unit. Grant `org:vc:issue` only to the issuer backends that authenticate the user, and read the `credential_offer.create` audit events.
+
+What ties an offer to the person who gets it is the transaction code:
+
+- It is returned to your application, so it is as safe as the way the application passes it on. Show it in the user's authenticated session, or send it to a contact the application has verified, apart from the QR code. Shown next to the QR code on one screen, it protects little, which suits a demonstration or a credential of low value.
+- Without a transaction code, the offer is a bearer token: whoever holds it receives the credential.
+
+### Implementing pre-authorized offers strictly
+
+The grant lets an issuer give a credential to a user it already authenticated, without a second sign-in in the wallet. The standard leaves the safeguards to the issuer, so apply them:
+
+1. **Authenticate before you offer.** Create an offer only for a user who is signed in to your own application, at the assurance level the credential needs, and name that user in `user_id`. Never create offers for a user chosen by anything the user can edit.
+2. **Restrict who can create offers.** Grant `org:vc:issue` only to the backends that do step 1, one client per application, and review the `credential_offer.create` audit events.
+3. **Choose the credentials.** Turn **Allow pre-authorized credential** off for every credential that must be obtained only with a sign-in in the wallet, and keep it on only where your application authenticates the user first.
+4. **Always ask for a transaction code**, unless the link reaches only the user. Pass the PIN to the user on a channel other than the QR code, for example an SMS or an email sent to a contact your application has verified.
+5. **Keep the code short lived.** Lower `code_ttl_seconds` and `tx_code_max_attempts` to what your application needs, and show the QR code or link only to the user it was created for.
+6. **Do not rely on it for interoperability.** Offer the authorization code flow too: wallets that follow HAIP or the EUDI profile are only guaranteed to support that flow.
+
+### Relation to the standards
+
+OpenID4VCI 1.0 defines the pre-authorized code grant and leaves the user authentication before the offer, and the API that creates the offer, to the issuer. The HAIP 1.0 profile requires the authorization code flow and does not mention the pre-authorized code, and the European digital identity wallet architecture reference framework (ARF 3.0.0) requires OpenID4VCI as profiled by HAIP. A wallet that follows those profiles is therefore only guaranteed to support the authorization code flow, where the user authenticates at the issuer in a browser. The pre-authorized code grant is an addition to it: both flows work on the same server and the same credential configuration.
 
 ## Related Guides
 

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/thunder-id/thunderid/internal/ou"
@@ -1107,4 +1108,17 @@ func (s *ConfigurationServiceTestSuite) TestListByProject() {
 	_, err = limitSvc.ListCredentialConfigurationSummariesByProject(context.Background(), testProjectID)
 	s.Require().NotNil(err)
 	s.Equal(ErrorConfigurationResultLimitExceeded.Code, err.Code)
+}
+
+func TestValidateConfigurationTxCodeSettings(t *testing.T) {
+	for _, ok := range []string{"", "required", "none"} {
+		dto := &CredentialConfigurationDTO{Handle: "h", VCT: "v", TxCode: ok}
+		require.Nil(t, validateConfiguration(dto), ok)
+	}
+	for _, bad := range []string{"maybe", "Required"} {
+		dto := &CredentialConfigurationDTO{Handle: "h", VCT: "v", TxCode: bad}
+		svcErr := validateConfiguration(dto)
+		require.NotNil(t, svcErr, bad)
+		require.Equal(t, ErrorConfigurationInvalidRequest.Code, svcErr.Code)
+	}
 }

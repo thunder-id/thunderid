@@ -33,6 +33,10 @@ var (
 	ErrInvalidNonce = errors.New("openid4vci: invalid or expired c_nonce")
 	// ErrUserNotFound indicates the access-token subject resolves to no user.
 	ErrUserNotFound = errors.New("openid4vci: subject user not found")
+	// ErrUnknownOfferUser indicates the user of a pre-authorized offer does not exist or is outside the
+	// organization units the caller may issue credentials in. Both read the same, so the endpoint does not
+	// reveal users of other organization units.
+	ErrUnknownOfferUser = errors.New("openid4vci: unknown offer user")
 	// ErrIssuance indicates the credential could not be signed/assembled.
 	ErrIssuance = errors.New("openid4vci: credential issuance failed")
 )
@@ -47,6 +51,14 @@ type serviceConfig struct {
 	CredentialValidity   time.Duration
 	BatchSize            int
 	EnforceScope         bool
+	// PreAuthorizedCodeTTL bounds how long a pre-authorized code can be redeemed.
+	PreAuthorizedCodeTTL time.Duration
+	// TxCodeRequired gives every pre-authorized offer a transaction code.
+	TxCodeRequired bool
+	// TxCodeLength sizes a transaction code the issuer backend does not size; 0 uses the default.
+	TxCodeLength int
+	// TxCodeMaxAttempts is the most wrong transaction codes a request may allow a code; 0 uses the default.
+	TxCodeMaxAttempts int
 }
 
 // credentialConfig is a resolved credential configuration the issuer can serve.
@@ -120,4 +132,40 @@ type IssuedCredential struct {
 // NonceResponse is the POST /nonce response body.
 type NonceResponse struct {
 	CNonce string `json:"c_nonce"`
+}
+
+// PreAuthorizedOfferRequest is the body of POST /openid4vci/pre-authorized-offers.
+type PreAuthorizedOfferRequest struct {
+	// CredentialConfigurationIDs are the credential configurations offered; at least one is required.
+	CredentialConfigurationIDs []string `json:"credential_configuration_ids"`
+	// UserID is the user the caller identified; every credential issued for the offer describes them.
+	UserID string `json:"user_id"`
+	// ClientID, when set, restricts redemption to that wallet application.
+	ClientID string `json:"client_id,omitempty"`
+	// TxCode, when set, makes the wallet ask the user for a transaction code, which the issuer generates and
+	// returns to the caller, to hand to the user out of band.
+	TxCode *TxCodeRequest `json:"tx_code,omitempty"`
+}
+
+// TxCodeRequest describes the transaction code the wallet asks the user for.
+type TxCodeRequest struct {
+	// Length is the number of characters, 4 to 12; 6 when omitted.
+	Length int `json:"length,omitempty"`
+	// InputMode is "numeric" (default) or "text".
+	InputMode string `json:"input_mode,omitempty"`
+	// Description tells the user where to find the code; the wallet shows it. At most 300 characters.
+	Description string `json:"description,omitempty"`
+	// MaxAttempts is the number of wrong codes that withdraws the pre-authorized code, 1 to the server's
+	// tx_code_max_attempts; 0 uses the server's. A parameter of this API, not of the OpenID4VCI tx_code object.
+	MaxAttempts int `json:"max_attempts,omitempty"`
+}
+
+// PreAuthorizedOfferResponse is the response of POST /openid4vci/pre-authorized-offers.
+type PreAuthorizedOfferResponse struct {
+	CredentialOffer    map[string]interface{} `json:"credential_offer"`
+	CredentialOfferURI string                 `json:"credential_offer_uri"`
+	// TxCode is the transaction code the user must enter, present only when the offer has one. It is returned
+	// once and never stored.
+	TxCode    string `json:"tx_code,omitempty"`
+	ExpiresIn int64  `json:"expires_in"`
 }

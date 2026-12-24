@@ -153,6 +153,24 @@ func (suite *DiscoveryTestSuite) TestCIBAMetadataAdvertised() {
 	assert.False(suite.T(), metadata.BackchannelUserCodeParameterSupported)
 }
 
+func (suite *DiscoveryTestSuite) TestPreAuthorizedGrantAnonymousAccess() {
+	ctx := context.Background()
+	metadata := suite.discoveryService.GetOAuth2AuthorizationServerMetadata(ctx)
+	assert.Contains(suite.T(), metadata.GrantTypesSupported, string(providers.GrantTypePreAuthorizedCode))
+	assert.False(suite.T(), metadata.PreAuthorizedGrantAnonymousAccessSupported,
+		"no anonymous wallet application is configured")
+
+	cfg := suite.oauthCfg
+	cfg.PreAuthorizedCode.AnonymousClientID = "wallet"
+	svc := newDiscoveryService(suite.cryptoMock, newTestJWEService(suite.cryptoMock), nil, cfg)
+	assert.True(suite.T(), svc.GetOAuth2AuthorizationServerMetadata(ctx).PreAuthorizedGrantAnonymousAccessSupported)
+
+	cfg.OAuth.AllowedGrantTypes = []string{string(providers.GrantTypeAuthorizationCode)}
+	svc = newDiscoveryService(suite.cryptoMock, newTestJWEService(suite.cryptoMock), nil, cfg)
+	assert.False(suite.T(), svc.GetOAuth2AuthorizationServerMetadata(ctx).PreAuthorizedGrantAnonymousAccessSupported,
+		"the grant is not served")
+}
+
 func (suite *DiscoveryTestSuite) TestOIDCDiscovery() {
 	suite.cryptoMock.EXPECT().GetPublicKeys(mock.Anything, providers.PublicKeyFilter{}).
 		Return([]providers.PublicKeyInfo{{KeyID: "k1", Algorithm: string(cryptolib.AlgorithmRS256)}}, nil)

@@ -635,10 +635,17 @@ func validateConfiguration(dto *CredentialConfigurationDTO) *tidcommon.ServiceEr
 	if dto.Format == "" {
 		dto.Format = DefaultCredentialFormat
 	}
+	if dto.PreAuthorizedEnabled == nil {
+		allowed := true
+		dto.PreAuthorizedEnabled = &allowed
+	}
 	if dto.Format != DefaultCredentialFormat {
 		return &ErrorConfigurationUnsupportedFormat
 	}
 	if dto.ValiditySeconds != nil && *dto.ValiditySeconds <= 0 {
+		return &ErrorConfigurationInvalidRequest
+	}
+	if !validTxCodeSettings(dto) {
 		return &ErrorConfigurationInvalidRequest
 	}
 	return validateClaims(dto.Claims)
@@ -730,4 +737,14 @@ func (s *configurationService) GetResourceDependencies(
 		})
 	}
 	return deps, nil
+}
+
+// validTxCodeSettings checks the transaction code setting of a configuration: required, none or empty.
+func validTxCodeSettings(dto *CredentialConfigurationDTO) bool {
+	switch dto.TxCode {
+	case "", TxCodeRequired, TxCodeNone:
+		return true
+	default:
+		return false
+	}
 }

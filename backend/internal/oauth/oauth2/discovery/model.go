@@ -33,6 +33,9 @@ type OAuth2AuthorizationServerMetadata struct {
 	DPoPSigningAlgValuesSupported              []string `json:"dpop_signing_alg_values_supported,omitempty"`
 	AuthorizationGrantProfilesSupported        []string `json:"authorization_grant_profiles_supported,omitempty"`
 	ClientIDMetadataDocumentSupported          bool     `json:"client_id_metadata_document_supported,omitempty"`
+	// PreAuthorizedGrantAnonymousAccessSupported tells wallets they may redeem an OpenID4VCI
+	// pre-authorized code without a client_id (OpenID4VCI 1.0 section 12.3).
+	PreAuthorizedGrantAnonymousAccessSupported bool     `json:"pre-authorized_grant_anonymous_access_supported,omitempty"` //nolint:lll // struct tag forces the length
 	AuthorizationDetailsTypesSupported         []string `json:"authorization_details_types_supported,omitempty"`
 	AuthorizationDetailsTypesEndpoint          string   `json:"authorization_details_types_endpoint,omitempty"`
 	ProtectedResources                         []string `json:"protected_resources,omitempty"`

@@ -67,4 +67,105 @@ describe('VerifiableCredentialForm', () => {
     expect(screen.queryByRole('tab', {name: 'Advanced'})).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
   });
+
+  it('lists only PIN required and No PIN', async () => {
+    render(<VerifiableCredentialForm {...props} />);
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Settings'}));
+    await userEvent.click(screen.getByRole('combobox', {name: 'PIN'}));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['PIN required', 'No PIN']);
+  });
+
+  it('shows PIN required for a credential that stored none, and writes it explicitly', async () => {
+    const onSubmit = vi.fn();
+    render(<VerifiableCredentialForm {...props} onSubmit={onSubmit} />);
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Settings'}));
+    expect(screen.getByRole('combobox', {name: 'PIN'})).toHaveTextContent('PIN required');
+    expect(screen.getByText(/gives it to the user, by a channel other than the QR code/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({txCode: 'required'}));
+  });
+
+  it('saves No PIN', async () => {
+    const onSubmit = vi.fn();
+    render(<VerifiableCredentialForm {...props} onSubmit={onSubmit} />);
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Settings'}));
+    await userEvent.click(screen.getByRole('combobox', {name: 'PIN'}));
+    await userEvent.click(await screen.findByRole('option', {name: 'No PIN'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({txCode: 'none'}));
+  });
+
+  it('shows the stored PIN setting', async () => {
+    render(<VerifiableCredentialForm {...props} initial={{...credential, txCode: 'none'}} />);
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Settings'}));
+    expect(screen.getByRole('combobox', {name: 'PIN'})).toHaveTextContent('No PIN');
+  });
+
+  it('offers no delivery setting', async () => {
+    render(<VerifiableCredentialForm {...props} />);
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Settings'}));
+    expect(screen.queryByRole('combobox', {name: 'PIN delivery'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', {name: 'Sending connection'})).not.toBeInTheDocument();
+  });
+
+  describe('Allow pre-authorized credential', () => {
+    it('is on by default, for a credential loaded without it, and always sent', async () => {
+      const onSubmit = vi.fn();
+      render(<VerifiableCredentialForm {...props} onSubmit={onSubmit} />);
+
+      await userEvent.click(screen.getByRole('tab', {name: 'Settings'}));
+      expect(screen.getByRole('switch', {name: 'Allow pre-authorized credential'})).toBeChecked();
+      expect(screen.getByText(/wallets sign in to ThunderID to get this credential/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('combobox', {name: 'PIN'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'No PIN'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({preAuthorizedEnabled: true}));
+    });
+
+    it('hides the PIN setting when off, keeps its value, and submits false', async () => {
+      const onSubmit = vi.fn();
+      render(<VerifiableCredentialForm {...props} initial={{...credential, txCode: 'none'}} onSubmit={onSubmit} />);
+
+      await userEvent.click(screen.getByRole('tab', {name: 'Settings'}));
+      await userEvent.click(screen.getByRole('switch', {name: 'Allow pre-authorized credential'}));
+
+      expect(screen.queryByRole('combobox', {name: 'PIN'})).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({preAuthorizedEnabled: false, txCode: 'none'}));
+    });
+
+    it('restores the PIN setting when switched back on', async () => {
+      render(<VerifiableCredentialForm {...props} initial={{...credential, txCode: 'none'}} />);
+
+      await userEvent.click(screen.getByRole('tab', {name: 'Settings'}));
+      const toggle = screen.getByRole('switch', {name: 'Allow pre-authorized credential'});
+      await userEvent.click(toggle);
+      await userEvent.click(toggle);
+
+      expect(screen.getByRole('combobox', {name: 'PIN'})).toHaveTextContent('No PIN');
+    });
+
+    it('shows off for a credential that stores false', async () => {
+      render(<VerifiableCredentialForm {...props} initial={{...credential, preAuthorizedEnabled: false}} />);
+
+      await userEvent.click(screen.getByRole('tab', {name: 'Settings'}));
+      expect(screen.getByRole('switch', {name: 'Allow pre-authorized credential'})).not.toBeChecked();
+      expect(screen.queryByRole('combobox', {name: 'PIN'})).not.toBeInTheDocument();
+    });
+
+    it('is disabled when the form is read-only', async () => {
+      render(<VerifiableCredentialForm {...props} readOnly />);
+
+      await userEvent.click(screen.getByRole('tab', {name: 'Settings'}));
+      expect(screen.getByRole('switch', {name: 'Allow pre-authorized credential'})).toBeDisabled();
+    });
+  });
 });
