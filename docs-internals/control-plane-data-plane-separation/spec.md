@@ -79,7 +79,7 @@ Ownership boundaries:
 - The default gateway owns authored configuration. The operator edits it there, and nothing a CP sends reaches it.
 - The CP owns versions, the gateway registry and projects. It authors no resources.
 - Every gateway owns users' runtime state: sessions, tokens, and credentials set through flows.
-- Every gateway owns its environment values: client IDs and secrets, Flow Secrets, redirect URIs, connection credentials, resource server identifiers, an agent's owner, and user credentials. A version stores only the reference. The CP never holds a value.
+- Every gateway owns its environment values: client IDs and secrets, Flow Secrets, redirect URIs, connection credentials, the token issuer each connection trusts, resource server identifiers, an agent's owner, and user credentials. A version stores only the reference. The CP never holds a value.
 - One CP administers one or more DPs (`gateway.max_gateways`, one by default). A DP does not know its CP beyond the management API key it accepts.
 
 Existing seams the design uses: the declarative export and import (`internal/system/export`, `internal/system/importer`), the variable store (`internal/variablestore`), the trusted issuer feature of the security middleware, and the declarative resource store modes (`mutable`, `declarative`, `composite`).

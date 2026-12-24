@@ -586,6 +586,39 @@ func (ts *ExportAPITestSuite) TestIdentityProviderExportWithProperties() {
 	ts.Assert().Contains(yamlContent, "- profile")
 }
 
+// TestTrustedIssuerExportYAML tests that a connection trusting tokens exports its issuer fields as variables.
+func (ts *ExportAPITestSuite) TestTrustedIssuerExportYAML() {
+	idp := IDP{
+		Name: "Trusted Issuer Export IDP",
+		Type: "OIDC",
+		Properties: []IDPProperty{
+			{Name: "client_id", Value: "trusted_issuer_client"},
+			{Name: "client_secret", Value: "trusted_issuer_secret", IsSecret: true},
+			{Name: "redirect_uri", Value: "https://localhost:3000/callback"},
+			{Name: "authorization_endpoint", Value: "https://dev.issuer.example.com/authorize"},
+			{Name: "token_endpoint", Value: "https://dev.issuer.example.com/token"},
+			{Name: "issuer", Value: "https://dev.issuer.example.com"},
+			{Name: "jwks_endpoint", Value: "https://dev.issuer.example.com/jwks"},
+			{Name: "trusted_token_audience", Value: "dev-audience"},
+		},
+	}
+
+	idpID, err := ts.createIDP(idp)
+	ts.Require().NoError(err)
+	defer ts.deleteIDP(idpID)
+
+	yamlContent, err := ts.exportResourcesYAML(ExportRequest{Connections: []string{idpID}})
+	ts.Require().NoError(err)
+
+	for field, name := range map[string]string{
+		"issuer": "ISSUER", "jwksEndpoint": "JWKS_ENDPOINT", "trustedTokenAudience": "TRUSTED_TOKEN_AUDIENCE",
+	} {
+		ts.Assert().Contains(yamlContent,
+			field+": {{."+testutils.ExportVariableName("CONNECTION", idpID, name)+"}}")
+	}
+	ts.Assert().Contains(yamlContent, "clientId: trusted_issuer_client")
+}
+
 // TestExportWithInvalidIdentityProviderID tests export with invalid IDP ID.
 func (ts *ExportAPITestSuite) TestExportWithInvalidIdentityProviderID() {
 	// Test export with invalid IDP ID
@@ -951,6 +984,7 @@ func idpToConnectionBody(idp IDP) map[string]interface{} {
 		"userinfo_endpoint":      "userInfoEndpoint",
 		"jwks_endpoint":          "jwksEndpoint",
 		"issuer":                 "issuer",
+		"trusted_token_audience": "trustedTokenAudience",
 	}
 	body := map[string]interface{}{"name": idp.Name, "description": idp.Description}
 	for _, prop := range idp.Properties {

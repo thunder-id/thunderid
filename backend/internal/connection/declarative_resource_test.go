@@ -542,6 +542,30 @@ func (s *DeclarativeResourceTestSuite) TestGetResourceRulesForResourceSecretSele
 	}
 }
 
+func (s *DeclarativeResourceTestSuite) TestGetResourceRulesForResourceTrustedIssuerVariables() {
+	enabled, disabled := true, false
+	cases := []struct {
+		name  string
+		model connectionExportModel
+		want  []string
+	}{
+		{"token exchange", connectionExportModel{Type: "oidc", TokenExchangeEnabled: &enabled, ClientID: "c",
+			Issuer: "i", JwksEndpoint: "j", TrustedTokenAudience: "aud"},
+			[]string{"Issuer", "JwksEndpoint", "TrustedTokenAudience"}},
+		{"id-jag", connectionExportModel{Type: "oidc", IDJagEnabled: &enabled, Issuer: "i", JwksEndpoint: "j"},
+			[]string{"Issuer", "JwksEndpoint"}},
+		{"sign-in only", connectionExportModel{Type: "oidc", TokenExchangeEnabled: &disabled, Issuer: "i",
+			JwksEndpoint: "j"}, nil},
+		{"google", connectionExportModel{Type: "google", TokenExchangeEnabled: &enabled, Issuer: "i",
+			JwksEndpoint: "j"}, nil},
+	}
+	for _, tc := range cases {
+		rules := s.exporter.GetResourceRulesForResource(context.Background(), &tc.model)
+		s.Require().NotNil(rules)
+		s.Equal(tc.want, rules.Variables, tc.name)
+	}
+}
+
 func (s *DeclarativeResourceTestSuite) TestGetResourceByIDFallsBackToSender() {
 	s.mockIDP.On("GetIdentityProvider", mock.Anything, "tw-1").
 		Return((*providers.IDPDTO)(nil), &idp.ErrorIDPNotFound)
