@@ -50,9 +50,11 @@ The identity layer takes the customer from their access token, so one customer c
 
 ## Keep Verification Current
 
-A month later, the customer moves to a new email address. The moment the new value is saved, the identity layer clears the old address's verification in the same write. Every way of changing the contact has to do this: the customer's own profile update, an administrator's update, and a sign-in journey that asks for missing details.
+A month later, the customer moves to a new email address. The moment the new value is saved, the identity layer clears the old address's verification in the same write. Every way of saving a new value directly has to do this: the customer's own profile update, an administrator's update, and a sign-in journey that asks for missing details.
 
 Switching back to the earlier address does not restore its status, because the record belongs to one verification of one value. Removing a contact clears its verification too.
+
+Between the save and the next verification, the account holds an address nobody has proven. [Verify a New Email Address or Mobile Number Before It Replaces the Old One](../change-a-contact) covers the alternative, where the new address is proven first.
 
 Verification shows that the user received a message at that address at a point in time. [Design Decisions & Alternatives](../architecture-decisions#decide-what-an-unverified-contact-may-do) covers what it leaves to your application.
 
@@ -62,5 +64,6 @@ Applications read the record in tokens, as the OpenID Connect `email_verified` c
 
 ## Next Steps
 
+- [Verify a New Email Address or Mobile Number Before It Replaces the Old One](../change-a-contact) covers how a signed-in user replaces a contact without losing the working one.
 - [Design Decisions & Alternatives](../architecture-decisions) explains where verification belongs in a journey, which proof to use, where applications read the status, and what to plan for in production.
 - To set this up in <ProductName />, see [Build a Flow](../../../guides/flows/build-a-flow#go-further) for the verification flows, [Users](../../../guides/users/manage-users#email-address-and-mobile-number-verification) for verification status on user records, and [Claims & Scopes](../../../guides/protocols/oauth-oidc/claims-and-scopes#verified-contact-claims) for releasing `email_verified` to an application.

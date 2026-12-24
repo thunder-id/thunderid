@@ -1,0 +1,112 @@
+---
+title: Verify a New Email Address or Mobile Number Before It Replaces the Old One
+sidebar_label: Change a Contact
+docType: use-case
+sidebar_position: 2
+description: Let signed-in users change their email address or mobile number, tell them on the current contact, and store the new value only after they prove they control it.
+---
+
+# Verify a New Email Address or Mobile Number Before It Replaces the Old One
+
+A customer of a travel-booking service is about to lose their work email address and opens their profile to replace it with a personal one. They have a trip next week. Until the new address is proven, booking confirmations and password reset codes have to keep reaching an inbox the customer can open.
+
+:::info Proposed capability
+<ProductName /> does not include this journey yet. Follow <RepoLink path="/issues/7530">issue #7530</RepoLink> for progress.
+:::
+
+## The Problem
+
+[Contact verification](../overview) proves the value an account already holds. Replacing that value raises requirements of its own:
+
+- **The new value is unproven when it is typed.** Account recovery, one-time codes, and notifications all depend on the stored contact, so a mistyped address must not take over from a working one.
+- **The change needs the account holder.** A contact can be used to recover the account, so changing it calls for fresh proof of identity, beyond being signed in.
+- **The current contact should hear about it.** A notice there reaches the account holder while the current contact is still in force.
+- **An unfinished change must not alter the account.** A customer who closes the application halfway keeps the contact they had.
+
+## How It Works
+
+The order of the steps solves this: verify first, then replace. The application hands the change to the **identity layer** that holds the account. The new value stays with that one journey, and the account keeps the current value until the customer enters the code sent to the new one.
+
+The customer replaces their work address with a personal one:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Customer
+    participant A as Booking application
+    participant IL as Identity layer
+    C->>A: Asks to change their email address
+    A->>IL: Starts the change for the signed-in customer
+    IL->>A: Asks for the customer's password
+    C->>A: Enters the password
+    A->>IL: Submits the password
+    IL->>A: Asks for the new address
+    C->>A: Enters the new address
+    A->>IL: Submits the new address
+    IL->>C: Sends a notice to the current address
+    IL->>C: Sends a code to the new address
+    alt The customer enters the code
+        C->>A: Enters the code
+        A->>IL: Submits the code
+        IL->>IL: Replaces the address and records it as verified
+        IL->>A: Reports that the change is complete
+    else The customer never enters the code
+        IL->>IL: Keeps the current address
+    end
+```
+
+The application can show these steps in its own screens, or send the customer to a page that the identity layer hosts. A mobile number changes the same way, with the notice and the code sent by SMS. A customer who adds a first mobile number has no current one to notify, so only the code is sent.
+
+:::tip Not Your Pattern?
+- If you need to prove the contact an account already holds, see [Confirm Users Control Their Email Address and Mobile Number](../overview).
+- If you are building sign-up, sign-in, and recovery for a consumer application from the start, see [Secure Consumer Access to Your Application](../../b2c/).
+:::
+
+## Confirm the Customer First
+
+The identity layer takes the customer from their access token and asks that customer to prove who they are again. Nothing is sent to either address until they do. A password is a sensible default. If some customers sign in only with a passkey, let the journey ask for the passkey instead, so every customer has a proof they can give.
+
+Start the change with the customer's own token. The identity layer refuses a token issued to an agent or service acting for the customer.
+
+## Tell the Current Contact
+
+The notice goes to the current address before the code goes to the new one. It names the contact that is changing, shows the new value partly hidden, and says what to do if the customer did not ask for the change. It carries no code and no link that acts on the account.
+
+The notice informs the customer and does not ask for approval. A customer who has already lost the old mailbox can therefore still finish the change. If the email or SMS provider does not accept the notice, the change stops before any code is sent. A notice that is accepted but never read does not stop it.
+
+## Replace the Value Only After Proof
+
+The code goes only to the address the customer entered in this journey, and it proves that address alone. A later request cannot send it elsewhere.
+
+When the customer enters the code, the identity layer stores the new address and its verification together. No moment exists when the account holds the new address unverified. Two checks run at that point:
+
+- **The current value is unchanged.** If support corrected the address after the customer entered the new one, the correction stays and the customer's change is refused.
+- **The new value is free.** If addresses must be unique and another account holds this one, the change is refused. The answer does not say that another account holds it, and it comes only after the code, so entering an address reveals nothing about other accounts.
+
+Tokens keep the old address until the customer signs in again, including tokens refreshed after the change. [Choose Where Applications Read the Status](../architecture-decisions#choose-where-applications-read-the-status) covers when to read the account instead.
+
+## Decide Which Changes Need the Journey
+
+The journey protects a contact only if customers cannot change it another way. Choose this for each group of users:
+
+- **Require the journey** when customers own their contacts and recover their accounts through them. Other self-service profile updates then refuse a new, changed, or removed email address or mobile number, and still accept a profile whose contacts are unchanged.
+- **Leave it optional** when an external identity provider or an HR system supplies the contacts, or when no email or SMS provider is set up to send the codes.
+
+When the journey is required, show a **Change** action beside the email address and mobile number instead of an editable field, and start the journey from it. The journey adds or replaces a contact, so removing one then needs an administrator.
+
+Changes by administrators, imports, and synchronization from an identity provider stay outside the journey. They store the value directly and unverified, and the customer can verify it afterward.
+
+## Handle Changes That Do Not Finish
+
+| Situation | Result |
+| --- | --- |
+| The customer enters a wrong password | Nothing is sent, and the current contact stays. |
+| The new value is the current one, or is not a valid address or number | The customer enters another value. Nothing is sent. |
+| The customer enters a wrong code, or never enters one | The current contact stays, and has already received the notice. Wrong entries, new codes, and the life of the journey are limited. |
+
+Record when a change is requested, completed, or refused, without the old value, the new value, or the code.
+
+## Next Steps
+
+- [Design Decisions & Alternatives](../architecture-decisions) explains which proof to use, what an unverified contact may do, and what to plan for in production.
+- To prepare <ProductName />, set up delivery with [Configure an Email Provider](../../../guides/notifications/email-providers) and [Configure an SMS Provider](../../../guides/notifications/sms-providers), and see how a signed-in user runs a journey on their own account in [Build a Flow](../../../guides/flows/build-a-flow#go-further).

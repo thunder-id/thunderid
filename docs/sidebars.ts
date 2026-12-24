@@ -283,6 +283,7 @@ const sidebars: SidebarsConfig = {
           key: 'use-cases-contact-verification',
           items: [
             {type: 'doc', id: 'use-cases/contact-verification/overview', label: 'Understand It', key: 'contact-verification-understand-it'},
+            {type: 'doc', id: 'use-cases/contact-verification/change-a-contact', label: 'Change a Contact', key: 'contact-verification-change-a-contact'},
             {
               type: 'doc',
               id: 'use-cases/contact-verification/architecture-decisions',
