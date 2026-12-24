@@ -25,7 +25,7 @@ import {
   IconButton,
 } from '@wso2/oxygen-ui';
 import {Lock, Trash, Plus} from '@wso2/oxygen-ui-icons-react';
-import {useState} from 'react';
+import {useState, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import useValidationReport from '../../../hooks/useValidationReport';
 import type {LoginConsentConfig} from '../../../models/application';
@@ -97,6 +97,12 @@ interface OAuth2ConfigSectionProps {
    */
   onValidationChange?: (hasErrors: boolean) => void;
   /**
+   * Callback to report whether the redirect URI or post-logout redirect URI fields hold input that
+   * differs from what was loaded, including a value too malformed to reach the draft. It reports false
+   * when the section unmounts, since the input is lost with it.
+   */
+  onUnsavedInputChange?: (hasInput: boolean) => void;
+  /**
    * The login consent configuration, shown for a client with a user-facing grant.
    */
   loginConsent?: LoginConsentConfig;
@@ -104,6 +110,77 @@ interface OAuth2ConfigSectionProps {
    * Callback to handle login consent changes. When omitted the consent validity period is read-only.
    */
   onLoginConsentChange?: (loginConsent: LoginConsentConfig) => void;
+}
+
+interface UriRows {
+  rows: string[];
+  /** Whether a row the user typed or changed holds a value that is not well-formed. */
+  hasMalformed: boolean;
+  /** Whether the non-empty rows differ from what was loaded, valid or not. */
+  hasEdits: boolean;
+  add: () => void;
+  /** Removes a row and returns the draft that results. */
+  remove: (index: number) => string[];
+  /**
+   * Applies a row edit. Returns the new draft, or undefined while the edited row holds a value that is
+   * not well-formed yet.
+   */
+  change: (index: number, value: string) => string[] | undefined;
+}
+
+/**
+ * The rows of a redirect URI list, plus the draft they publish. A row reaches the draft only once it
+ * is well-formed, and the draft keeps each row's last good value (a stored value counts as good), so a
+ * half-typed edit never deletes its URI and editing or removing another row never drops it either.
+ * Emptying a row or removing it drops its URI, so the draft always matches what the fields show.
+ */
+function useUriRows(initial: string[] | undefined): UriRows {
+  const [rows, setRows] = useState<string[]>(() => initial ?? []);
+  // Each row's value as loaded, empty for a row added since. A stored value is the server's to judge, so
+  // a row still holding its loaded value is not reported as malformed, however it moved since.
+  const [loadedRows, setLoadedRows] = useState<string[]>(() => initial ?? []);
+  // The latest rows, so two changes that land before a re-render both apply.
+  const rowsRef = useRef(rows);
+  const lastGoodRef = useRef<string[]>([...rows]);
+
+  const commitRows = (next: string[]) => {
+    rowsRef.current = next;
+    setRows(next);
+  };
+  const draft = (): string[] => lastGoodRef.current.filter((uri) => uri.trim() !== '');
+  // An empty list shows one empty row, so appending goes after that row, never turning [] into a no-op.
+  const append = (list: string[]): string[] => [...(list.length > 0 ? list : ['']), ''];
+
+  return {
+    rows,
+    hasEdits:
+      rows.filter((uri) => uri.trim() !== '').join('\n') !== loadedRows.filter((uri) => uri.trim() !== '').join('\n'),
+    hasMalformed: rows.some(
+      (uri, index) => uri.trim() !== '' && uri !== (loadedRows[index] ?? '') && !isValidRedirectUriFormat(uri),
+    ),
+    add: () => {
+      lastGoodRef.current = append(lastGoodRef.current);
+      setLoadedRows(append);
+      commitRows(append(rowsRef.current));
+    },
+    remove: (index) => {
+      lastGoodRef.current = lastGoodRef.current.filter((_, i) => i !== index);
+      setLoadedRows((current) => current.filter((_, i) => i !== index));
+      commitRows(rowsRef.current.filter((_, i) => i !== index));
+      return draft();
+    },
+    change: (index, value) => {
+      const next = [...rowsRef.current];
+      next[index] = value;
+      commitRows(next);
+      const isEmptied = value.trim() === '';
+      if (!isEmptied && !isValidRedirectUriFormat(value)) return undefined;
+      const good = [...lastGoodRef.current];
+      good[index] = isEmptied ? '' : value;
+      lastGoodRef.current = good;
+      return draft();
+    },
+  };
 }
 
 /**
@@ -133,6 +210,7 @@ export default function OAuth2ConfigSection({
   allowedGrantTypes = undefined,
   showRedirectUris = true,
   onValidationChange = undefined,
+  onUnsavedInputChange = undefined,
   loginConsent = undefined,
   onLoginConsentChange = undefined,
 }: OAuth2ConfigSectionProps) {
@@ -140,20 +218,23 @@ export default function OAuth2ConfigSection({
   const {config} = useConfig();
   const {discovery} = useThunderID();
 
-  const [redirectUris, setRedirectUris] = useState<string[]>(() => oauth2Config?.redirectUris ?? []);
+  const redirect = useUriRows(oauth2Config?.redirectUris);
+  const postLogout = useUriRows(oauth2Config?.postLogoutRedirectUris);
+  const redirectUris = redirect.rows;
+  const postLogoutRedirectUris = postLogout.rows;
   const [uriErrors, setUriErrors] = useState<Record<number, string>>({});
-
-  const [postLogoutRedirectUris, setPostLogoutRedirectUris] = useState<string[]>(
-    () => oauth2Config?.postLogoutRedirectUris ?? [],
-  );
   const [postLogoutUriErrors, setPostLogoutUriErrors] = useState<Record<number, string>>({});
   const [backchannelLogoutUriInvalid, setBackchannelLogoutUriInvalid] = useState(false);
 
-  // These errors all come from drafts, which are lost when the section unmounts, so an unmounted
-  // section has no error to report.
+  // A malformed value the user typed reports invalid before its blur validation runs; the error text
+  // itself stays blur-only. These errors all come from local rows, which are lost when the section
+  // unmounts, and so is the malformed value, so an unmounted section has no error to report.
+  const hasMalformedRedirectUri = redirect.hasMalformed || postLogout.hasMalformed;
   const hasRedirectUriErrors =
-    showRedirectUris && (Object.keys(uriErrors).length > 0 || Object.keys(postLogoutUriErrors).length > 0);
+    showRedirectUris &&
+    (hasMalformedRedirectUri || Object.keys(uriErrors).length > 0 || Object.keys(postLogoutUriErrors).length > 0);
   useValidationReport(onValidationChange, hasRedirectUriErrors || backchannelLogoutUriInvalid);
+  useValidationReport(onUnsavedInputChange, showRedirectUris && (redirect.hasEdits || postLogout.hasEdits));
 
   if (!oauth2Config) return null;
 
@@ -222,27 +303,19 @@ export default function OAuth2ConfigSection({
     return reindexed;
   };
 
-  // Appends relative to what's on screen (displayRedirectUris), not the possibly-empty backing
-  // `redirectUris` array — otherwise the first click while the list is empty turns [] into [''],
-  // which renders identically to the placeholder row already shown and looks like nothing happened.
-  const handleAddUri = () => {
-    setRedirectUris([...displayRedirectUris, '']);
-  };
+  const handleAddUri = redirect.add;
 
   const handleRemoveUri = (index: number) => {
-    const newUris = redirectUris.filter((_, i) => i !== index);
-    setRedirectUris(newUris);
+    const draft = redirect.remove(index);
     setUriErrors((prev) => reindexErrors(prev, index));
-    onOAuth2ConfigChange?.({redirectUris: newUris.filter((uri) => uri.trim() !== '')});
+    onOAuth2ConfigChange?.({redirectUris: draft});
   };
 
   const handleUriChange = (index: number, value: string) => {
-    setRedirectUris((prev) => {
-      const newUris = [...prev];
-      newUris[index] = value;
-
-      return newUris;
-    });
+    const draft = redirect.change(index, value);
+    if (draft) {
+      onOAuth2ConfigChange?.({redirectUris: draft});
+    }
 
     if (value.trim() !== '') {
       setUriErrors((prev) => {
@@ -255,31 +328,22 @@ export default function OAuth2ConfigSection({
   };
 
   const handleUriBlur = (index: number) => {
-    const uri = redirectUris[index];
-    if (validateUri(uri, index) && uri.trim() !== '') {
-      onOAuth2ConfigChange?.({redirectUris: redirectUris.filter((u) => u.trim() !== '')});
-    }
+    validateUri(redirectUris[index], index);
   };
 
-  // See handleAddUri: appends relative to the displayed array so the click is never a no-op.
-  const handleAddPostLogoutUri = () => {
-    setPostLogoutRedirectUris([...displayPostLogoutRedirectUris, '']);
-  };
+  const handleAddPostLogoutUri = postLogout.add;
 
   const handleRemovePostLogoutUri = (index: number) => {
-    const newUris = postLogoutRedirectUris.filter((_, i) => i !== index);
-    setPostLogoutRedirectUris(newUris);
+    const draft = postLogout.remove(index);
     setPostLogoutUriErrors((prev) => reindexErrors(prev, index));
-    onOAuth2ConfigChange?.({postLogoutRedirectUris: newUris.filter((uri) => uri.trim() !== '')});
+    onOAuth2ConfigChange?.({postLogoutRedirectUris: draft});
   };
 
   const handlePostLogoutUriChange = (index: number, value: string) => {
-    setPostLogoutRedirectUris((prev) => {
-      const newUris = [...prev];
-      newUris[index] = value;
-
-      return newUris;
-    });
+    const draft = postLogout.change(index, value);
+    if (draft) {
+      onOAuth2ConfigChange?.({postLogoutRedirectUris: draft});
+    }
 
     if (value.trim() !== '') {
       setPostLogoutUriErrors((prev) => {
@@ -292,10 +356,7 @@ export default function OAuth2ConfigSection({
   };
 
   const handlePostLogoutUriBlur = (index: number) => {
-    const uri = postLogoutRedirectUris[index];
-    if (validatePostLogoutUri(uri, index) && uri.trim() !== '') {
-      onOAuth2ConfigChange?.({postLogoutRedirectUris: postLogoutRedirectUris.filter((u) => u.trim() !== '')});
-    }
+    validatePostLogoutUri(postLogoutRedirectUris[index], index);
   };
 
   // A client registered from a metadata document takes its authentication settings from the document,

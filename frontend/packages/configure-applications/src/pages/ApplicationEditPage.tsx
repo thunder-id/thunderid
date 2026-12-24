@@ -4,6 +4,7 @@
 import {
   AccessStatusBanner,
   AccountStatusAction,
+  DiscardChangesDialog,
   DocumentTitle,
   PageLoadingAnimation,
   QueryErrorNotice,
@@ -34,7 +35,7 @@ import {
   DialogContent,
 } from '@wso2/oxygen-ui';
 import {ArrowLeft, Edit} from '@wso2/oxygen-ui-icons-react';
-import {useState, useCallback, useEffect, useMemo, useRef, type SyntheticEvent} from 'react';
+import {useState, useCallback, useEffect, useMemo, useRef, type MouseEvent, type SyntheticEvent} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Link, useLocation, useNavigate, useParams} from 'react-router';
 import useGetApplication from '../api/useGetApplication';
@@ -212,6 +213,8 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
   const [hasValidationErrors, setHasValidationErrors] = useState(false);
   const [mcpAccessInvalid, setMcpAccessInvalid] = useState(false);
   const [advancedSettingsInvalid, setAdvancedSettingsInvalid] = useState(false);
+  // Redirect URI input that never reached the draft, such as a half-typed value, is still lost on leaving.
+  const [hasUnsavedUriInput, setHasUnsavedUriInput] = useState(false);
   const [customizationSettingsInvalid, setCustomizationSettingsInvalid] = useState(false);
   const [accessSettingsInvalid, setAccessSettingsInvalid] = useState(false);
   const [credentialsSettingsInvalid, setCredentialsSettingsInvalid] = useState(false);
@@ -219,6 +222,8 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
   const handleBack = async () => {
     await navigate(routes.applications.list());
   };
+
+  const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
 
   const createTabChangeHandler = (tabs: TabConfig[]) => (_event: SyntheticEvent, newValue: number) => {
     const tab = tabs[newValue];
@@ -294,7 +299,7 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
       ),
     [editedApp, application],
   );
-  const hasChanges = hasApplicationChanges || organizationAccess.hasChanges;
+  const hasChanges = hasApplicationChanges || organizationAccess.hasChanges || hasUnsavedUriInput;
 
   // One flag over the whole save (application update, refetch, then access save), so the bar's Save and
   // Reset stay disabled between the steps. The ref also drops a second click before the re-render lands.
@@ -591,6 +596,7 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
                 showRedirectUris={false}
                 sectionResetKey={sectionResetKey}
                 onValidationChange={setAdvancedSettingsInvalid}
+                onUriInputChange={setHasUnsavedUriInput}
                 onDeleteSuccess={() => {
                   handleBack().catch(() => null);
                 }}
@@ -767,6 +773,7 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
               showRedirectUris={userAccessUnlocked && !isCimdClient}
               sectionResetKey={sectionResetKey}
               onValidationChange={setAdvancedSettingsInvalid}
+              onUriInputChange={setHasUnsavedUriInput}
               onDeleteSuccess={() => {
                 handleBack().catch(() => null);
               }}
@@ -794,7 +801,21 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
       <ResourceDeployStatus resourceType="application" id={application.id} variant="notice" sx={{mb: 2}} />
       {/* Header */}
       <PageTitle>
-        <PageTitle.BackButton component={<Link to={routes.applications.list()} />}>
+        <PageTitle.BackButton
+          component={
+            <Link
+              to={routes.applications.list()}
+              onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+                // A modified click opens the list in a new tab and leaves this page's draft in place.
+                const isModifiedClick = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+                if (hasChanges && !isModifiedClick && event.button === 0) {
+                  event.preventDefault();
+                  setDiscardDialogOpen(true);
+                }
+              }}
+            />
+          }
+        >
           {t('applications:edit.page.back')}
         </PageTitle.BackButton>
         <PageTitle.Avatar variant="rounded" sx={{overflow: 'visible'}}>
@@ -979,6 +1000,15 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
           </TabPanel>
         ))}
       </>
+
+      <DiscardChangesDialog
+        open={discardDialogOpen}
+        onClose={() => setDiscardDialogOpen(false)}
+        onConfirm={() => {
+          setDiscardDialogOpen(false);
+          handleBack().catch(() => null);
+        }}
+      />
 
       {/* Floating Action Bar */}
       {hasChanges && (
