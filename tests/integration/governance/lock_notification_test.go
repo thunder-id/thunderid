@@ -521,6 +521,26 @@ func (ts *LockNotificationTestSuite) TestUnsuspendEmailsTheHolder() {
 	ts.Contains(email.Body, "Your account is still locked.")
 }
 
+// The shipped suspend flow names no email provider, so its notice goes through the default sender.
+func (ts *LockNotificationTestSuite) TestTheShippedSuspendFlowEmailsThroughTheDefaultSender() {
+	ts.useDefaultSender(ts.senderID)
+	userID, _, address, _ := ts.newUser("suspended_default_sender")
+	runAdministrationFlow(ts.T(), suspendFlowHandle, userID)
+
+	email := awaitDelivered(ts.T(), ts.smtp.GetLastEmail, "suspend must email the holder through the default sender")
+	ts.Equal([]string{address}, email.To)
+	ts.Contains(email.Body, "Your account has been suspended by an administrator.")
+}
+
+// Without a default sender, the shipped suspend flow still suspends and sends nothing.
+func (ts *LockNotificationTestSuite) TestTheShippedSuspendFlowWithoutADefaultSenderSendsNothing() {
+	userID, _, _, _ := ts.newUser("suspended_no_sender")
+	runAdministrationFlow(ts.T(), suspendFlowHandle, userID)
+
+	ts.Equal("SUSPENDED", readStatus(ts.T(), userID).Value, "the suspension must hold without a sender")
+	ts.requireNoEmail("no email is sent without a sender on the node or a default sender")
+}
+
 // An administrator unlock tells the holder they can sign in again.
 func (ts *LockNotificationTestSuite) TestUnlockEmailsTheHolder() {
 	ts.useDefaultSender(ts.senderID)

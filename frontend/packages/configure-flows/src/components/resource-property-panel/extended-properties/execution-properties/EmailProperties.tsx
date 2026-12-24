@@ -1,7 +1,7 @@
 // Copyright 2025 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {useEmailProviders} from '@thunderid/configure-connections';
+import {useEmailProviders, useGetNotificationConfig} from '@thunderid/configure-connections';
 import {
   Alert,
   Autocomplete,
@@ -34,6 +34,11 @@ function EmailProperties({resource, onChange}: CommonResourcePropertiesPropsInte
     isLoading: isLoadingEmailProviders,
     isError: isEmailProvidersError,
   } = useEmailProviders();
+  const {
+    data: notificationConfig,
+    isLoading: isLoadingNotificationConfig,
+    isError: isNotificationConfigError,
+  } = useGetNotificationConfig();
 
   const properties = useMemo<EmailStepProperties>(() => {
     const stepData = resource?.data as {properties?: EmailStepProperties} | undefined;
@@ -43,6 +48,21 @@ function EmailProperties({resource, onChange}: CommonResourcePropertiesPropsInte
   const hasSenders = (emailProviders?.length ?? 0) > 0;
   const emailSenderId = typeof properties.senderId === 'string' ? properties.senderId : '';
   const isSenderPlaceholder = emailSenderId === '' || emailSenderId === '{{SENDER_ID}}';
+
+  // A step without a provider sends through the default email sender.
+  const defaultSenderId = notificationConfig?.merged?.defaultEmailSenderId ?? '';
+  const defaultSender = emailProviders?.find((sender) => sender.id === defaultSenderId);
+  const isDefaultSenderUnset = !isLoadingNotificationConfig && !isNotificationConfigError && defaultSenderId === '';
+  const isMissingDefaultSender = isDefaultSenderUnset && hasSenders && isSenderPlaceholder;
+
+  let defaultSenderLabel: string = t('flows:core.executions.email.sender.default', 'Default email sender');
+  if (defaultSender) {
+    defaultSenderLabel = t('flows:core.executions.email.sender.defaultNamed', 'Default email sender ({{name}})', {
+      name: defaultSender.name,
+    });
+  } else if (isDefaultSenderUnset) {
+    defaultSenderLabel = t('flows:core.executions.email.sender.defaultNotSet', 'Default email sender (not set)');
+  }
 
   const emailTemplate = typeof properties.emailTemplate === 'string' ? properties.emailTemplate : '';
 
@@ -104,9 +124,7 @@ function EmailProperties({resource, onChange}: CommonResourcePropertiesPropsInte
           fullWidth
           disabled={isLoadingEmailProviders || !hasSenders}
         >
-          <MenuItem value="" disabled>
-            {isLoadingEmailProviders ? t('common:status.loading') : t('flows:core.executions.email.sender.placeholder')}
-          </MenuItem>
+          <MenuItem value="">{isLoadingEmailProviders ? t('common:status.loading') : defaultSenderLabel}</MenuItem>
           {emailProviders?.map((sender) => (
             <MenuItem key={sender.id} value={sender.id}>
               {sender.name}
@@ -115,6 +133,21 @@ function EmailProperties({resource, onChange}: CommonResourcePropertiesPropsInte
         </Select>
         <FormHelperText>{t('flows:core.executions.email.sender.hint')}</FormHelperText>
       </div>
+
+      {isMissingDefaultSender && (
+        <Alert severity="warning">
+          {t(
+            'flows:core.executions.email.sender.noDefaultSender',
+            'No default email sender is set, so this step sends no email. Select an email provider, or set a default email sender in Connections.',
+          )}
+        </Alert>
+      )}
+
+      {isNotificationConfigError && isSenderPlaceholder && (
+        <Alert severity="error">
+          {t('flows:core.executions.email.sender.defaultLoadError', 'Failed to load the default email sender.')}
+        </Alert>
+      )}
     </Stack>
   );
 }

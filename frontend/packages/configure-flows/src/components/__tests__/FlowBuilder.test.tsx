@@ -6939,11 +6939,11 @@ describe('Connection auto-assignment', () => {
     mockProviderQueries.email = mockProviderQueries.settled();
   });
 
-  // A failed email provider read leaves no email data, which must not hold back the SMS and
-  // identity provider assignment that does not depend on it.
-  it('still assigns the only SMS sender when the email provider read fails', () => {
+  // A failed identity provider read leaves no identity provider data, which must not hold back the SMS
+  // assignment that does not depend on it.
+  it('still assigns the only SMS sender when the identity provider read fails', () => {
     mockProviderQueries.sms = {data: [{id: 'sms-sender-1'}], isPending: false, isError: false};
-    mockProviderQueries.email = {data: undefined, isPending: false, isError: true};
+    mockProviderQueries.identity = {data: undefined, isPending: false, isError: true};
     const nodes: Node[] = [smsNode()];
     mockUseNodesState.mockReturnValue([nodes, mockSetNodes, vi.fn()]);
 
@@ -6952,9 +6952,35 @@ describe('Connection auto-assignment', () => {
     expect(assignedSenderId(nodes)).toBe('sms-sender-1');
   });
 
+  it.each([
+    ['no provider', {}, undefined],
+    ['the sender placeholder', {senderId: '{{SENDER_ID}}'}, ''],
+  ])('leaves an email step with %s on the default email sender', (_label, properties, expectedSenderId) => {
+    mockProviderQueries.email = {data: [{id: 'email-1'}, {id: 'email-2'}], isPending: false, isError: false};
+    const nodes: Node[] = [
+      {
+        id: 'email-step',
+        type: StepTypes.Execution,
+        position: {x: 0, y: 0},
+        data: {action: {executor: {name: ExecutionTypes.EmailExecutor}}, properties},
+      },
+    ];
+    mockUseNodesState.mockReturnValue([nodes, mockSetNodes, vi.fn()]);
+
+    render(<FlowBuilder />);
+
+    const senderIds = mockSetNodes.mock.calls
+      .filter((call: unknown[]) => typeof call[0] === 'function')
+      .map((call: unknown[]) => (call[0] as (prev: Node[]) => Node[])(nodes))
+      .map((updated: Node[]) => updated.find((node: Node) => node.id === 'email-step'))
+      .map((node?: Node) => (node?.data as {properties?: {senderId?: string}} | undefined)?.properties?.senderId);
+    expect(senderIds).not.toContain('email-1');
+    expect(senderIds).toContain(expectedSenderId);
+  });
+
   it('waits while a provider read is still pending', () => {
     mockProviderQueries.sms = {data: [{id: 'sms-sender-1'}], isPending: false, isError: false};
-    mockProviderQueries.email = {data: undefined, isPending: true, isError: false};
+    mockProviderQueries.identity = {data: undefined, isPending: true, isError: false};
     const nodes: Node[] = [smsNode()];
     mockUseNodesState.mockReturnValue([nodes, mockSetNodes, vi.fn()]);
 

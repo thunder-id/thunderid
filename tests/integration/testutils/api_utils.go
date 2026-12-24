@@ -3286,8 +3286,8 @@ func CreateNotificationSender(sender NotificationSender) (string, error) {
 
 // CreateSMTPEmailProvider creates an email provider via /connections/email-smtp pointed at the
 // given host and port, and returns its ID. Suites that deliver mail through the mock SMTP server
-// use it to obtain the sender ID an EmailExecutor node names in its senderId property: providers
-// are configured only through this API, so a flow has no deployment-wide default to fall back to.
+// use it to obtain the sender ID an EmailExecutor node names in its senderId property, or the
+// default email sender of the notification section.
 // The returned ID is deletable through DeleteNotificationSender.
 func CreateSMTPEmailProvider(name, host string, port int, fromAddress string) (string, error) {
 	return createSMTPEmailProvider(map[string]interface{}{

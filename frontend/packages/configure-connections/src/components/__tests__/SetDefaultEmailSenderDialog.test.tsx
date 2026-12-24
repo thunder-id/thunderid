@@ -35,7 +35,7 @@ describe('SetDefaultEmailSenderDialog', () => {
     expect(screen.getByText('Set default email sender')).toBeInTheDocument();
     expect(screen.getByText('Corp SMTP').tagName).toBe('STRONG');
     expect(screen.getByText(/will be used as the default sender/)).toHaveTextContent(
-      'Corp SMTP will be used as the default sender for system-generated emails, such as account lock notifications.',
+      'Corp SMTP will be used as the default sender for system-generated emails, such as account lock notifications, and for flow steps that select no email provider.',
     );
     expect(screen.queryByText('This will replace the current default email sender.')).not.toBeInTheDocument();
   });

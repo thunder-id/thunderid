@@ -1,14 +1,14 @@
 # Email Provider Configuration Specification
 
 - **Status:** Draft
-- **Version:** 0.6
+- **Version:** 0.8
 - **Related documents:** [Design discussion #3277](https://github.com/thunder-id/thunderid/discussions/3277), [Feature issue #5415](https://github.com/thunder-id/thunderid/issues/5415), [Feature issue #3276](https://github.com/thunder-id/thunderid/issues/3276)
 
 ## Summary
 
 ThunderID sends email for account recovery, user invitation, magic link, and email OTP steps. It configured the mail server that carries them in a single `email.smtp` block in `deployment.yaml`. That block described one server for the whole deployment, was read once at startup, and kept its password in plaintext in a configuration file. A deployment could not send different mail through different servers, could not change a server without a restart, and could not keep its SMTP credential out of the file system.
 
-This specification replaces that block with an **email provider**, a stored connection managed at runtime through the connections API and the Console, whose credential is encrypted at rest and masked on read. Each email step in a flow names the provider it sends through.
+This specification replaces that block with an **email provider**, a stored connection managed at runtime through the connections API and the Console, whose credential is encrypted at rest and masked on read. Each email step in a flow names the provider it sends through, or sends through the deployment's default email sender when it names none.
 
 Email providers reuse the notification sender store that already backs SMS providers, and the connections API that already exposes them. Every provider is owned by exactly one organization unit, recorded when it is created. One provider type ships, an SMTP server, under the vendor name `email-smtp`. The vendor carries the channel in its name because the protocol alone does not identify the contract, since a carrier gateway that turns email into SMS speaks the same SMTP to a different channel.
 
@@ -190,9 +190,9 @@ Resolved clients are not cached. Each dispatch reads the sender from the store a
 
 ### Provider selection in flows
 
-The email executor gains a `senderId` node property naming the provider that step sends through. There is no default for the whole deployment to fall back to, so a dispatch that names no provider is refused.
+The email executor gains a `senderId` node property naming the provider that step sends through. A step whose `senderId` is absent or blank sends through the default email sender, `defaultEmailSenderId` in the `notification` server-config section, read each time the step runs. A step that names a provider never falls back to the default, even when that provider does not resolve.
 
-The property is declared as supported but **not** required. The shipped default flows declare their email steps with no `senderId` at all, because no provider can exist before installation. The declaration check rejects a required property that is absent or empty, so marking it required would make a fresh installation's own recovery and invite flows fail that check. The server enforces the requirement at execution instead.
+The property is declared as supported but **not** required. The shipped default flows declare their email steps with no `senderId` at all, because no provider can exist before installation. The declaration check rejects a required property that is absent or empty, so marking it required would make a fresh installation's own recovery and invite flows fail that check. Those steps send through the default email sender.
 
 The SMS executor does mark `senderId` required, and nothing breaks, because no shipped default flow has an SMS step. The declaration check accepts any value that is not empty, so a `{{SENDER_ID}}` placeholder also passes it.
 
@@ -200,12 +200,12 @@ A `senderId` that is not a string fails the step with an error reporting the typ
 
 | Dispatch outcome | Flow result |
 |---|---|
-| Empty `senderId`, or a sender that does not resolve | A flow failure carrying "email provider not configured", recording that no email was sent. In a user onboarding or invitation flow, the failure also carries the invite link the email would have carried, for the administrator's screen that shows it instead; every other flow returns no link. |
+| No `senderId` and no default email sender, or a sender that does not resolve | A flow failure carrying "email provider not configured", recording that no email was sent. In a user onboarding or invitation flow, the failure also carries the invite link the email would have carried, for the administrator's screen that shows it instead; every other flow returns no link. |
 | The provider cannot deliver the email | A flow failure carrying "email could not be delivered", recording that no email was sent. The cause is logged for diagnosis, and nothing about the provider is returned to the caller. In a user onboarding or invitation flow, the failure carries the invite link, as above. |
 | Any other server failure, such as reading the sender or building its client | A server error. |
 | Success | The step continues, recording that the email was sent. |
 
-Both flow failures go to the step's failure path, so a flow can offer a fallback such as the invite link screen. A missing or unnamed provider is reported as a configuration problem. A provider that cannot deliver is a delivery problem whose cause is logged rather than described to the caller.
+Both flow failures go to the step's failure path, so a flow can offer a fallback such as the invite link screen. A missing or unnamed provider is reported as a configuration problem. A step with neither its own provider nor a default email sender also logs a warning, including a best-effort step, which completes without sending. A provider that cannot deliver is a delivery problem whose cause is logged rather than described to the caller.
 
 ### Declarative configuration
 
@@ -347,25 +347,13 @@ A stored provider opens on a General tab carrying its connection identifier for 
 
 #### Selecting a provider on a flow step
 
-The email executor's property panel gains an **Email Provider** select listing the configured providers. With no providers configured, the select is disabled and a warning explains that a provider must be created first.
+The email executor's property panel gains an **Email Provider** select listing the configured providers. Its first option, **Default email sender**, leaves `senderId` empty and names the provider that is the default, or says it is not set. When the step uses the default and none is set, a warning says the step sends no email until a provider is selected or a default is set. With no providers configured, the select is disabled and a warning explains that a provider must be created first.
 
 ![Flow builder with a Send Email step selected and its Execution Properties panel open, showing an Email Template select set to OTP Verification above an Email Provider select set to Custom email provider.](assets/flow-email-provider-selection.png)
 
-#### Assigning a provider automatically
+#### Template placeholders
 
-When at least one provider exists, the Console fills in any email step that names none, whether the step comes from a template or from a flow opened in the builder. It takes the first configured provider even when several exist, and the operator can switch it in the property panel. A flow created from a template in the flow create wizard is saved with the provider already filled in. A flow opened in the builder changes in the builder only, and the assignment persists when the operator saves.
-
-This departs from the SMS and IDP executors, which assign only when exactly one matching connection makes the choice unambiguous. An email step cannot send without a provider and there is no deployment default to fall back to, so leaving the step empty is never the better outcome.
-
-#### Flagging a step with no provider
-
-An email step whose `senderId` is absent, blank, or still the unresolved template placeholder is flagged in flow validation. Because of automatic assignment, this happens in practice only while no provider exists.
-
-It is an **error**, so the Console does not save the flow until the step names a provider, matching the SMS and IDP executors. A step that cannot send is a broken flow, and the property panel already shows the operator how to fix it. On a fresh installation, this means the shipped recovery and invite flows cannot be saved from the Console until a provider exists. The check runs only in the Console. The server still accepts the declaration, as AC6.4 states.
-
-The check covers both the absent property and the placeholder. This is stricter than the SMS and IDP rules, which only require a value and so pass on the placeholder.
-
-![Flow builder with the Send Email step outlined in red and carrying an error badge, the Notifications panel open on its Errors tab reporting that the email executor has no email provider selected and that one must be selected so the step can send, and the Save action disabled.](assets/flow-no-email-provider-error.png)
+The Console does not fill in an email step's provider. A template's `{{SENDER_ID}}` placeholder on an email step is cleared when a flow is created from the template or opened in the builder, so the step sends through the default email sender. The flow validation does not flag an email step without a provider.
 
 ### Configuration
 
@@ -376,7 +364,6 @@ The feature removes configuration rather than adding it. There is no configurati
 This specification does not define the following.
 
 - Email providers other than SMTP, such as a vendor HTTP API provider.
-- A default provider for the whole deployment, or any fallback for a step that names none.
 - Automatic migration of a removed `email.smtp` block.
 - A connect or send test action on a provider.
 - Outbound transport hardening that is not authentication, such as trust store configuration, egress proxying, or SSRF policy.
@@ -450,16 +437,17 @@ This specification does not define the following.
 - **AC5.5:** Given BCC recipients, when the message is built, then they appear in the envelope only and in no header.
 - **AC5.6:** Given a payload with no recipient after trimming, when a send is attempted, then it is rejected.
 
-### R6. Explicit provider selection per email step
+### R6. Provider selection per email step
 
-**Requirement:** Every email step names the provider it sends through, with no fallback for the whole deployment.
+**Requirement:** Every email step sends through the provider it names, or through the default email sender when it names none.
 
 **Acceptance criteria:**
 
-- **AC6.1:** Given an email step with no `senderId`, when it runs, then the dispatch is refused and the step reports that no email provider is configured.
+- **AC6.1:** Given an email step with no `senderId` and a default email sender set, when it runs, then the email is sent through the default email sender.
 - **AC6.2:** Given an email step naming a provider that does not resolve, when it runs, then the step reports that no email provider is configured rather than a delivery failure.
 - **AC6.3:** Given an email step naming a resolvable provider, when the provider cannot deliver the email, then the step fails with "email could not be delivered" and takes its failure path, the cause is logged, and nothing about the provider is returned to the caller.
-- **AC6.4:** Given a shipped default flow whose email step names no provider, when the flow is loaded or saved, then the declaration is accepted and the executor still refuses the dispatch at execution.
+- **AC6.4:** Given a shipped default flow whose email step names no provider, when the flow is loaded or saved, then the declaration is accepted and the step sends through the default email sender at execution.
+- **AC6.5:** Given an email step with no `senderId` and no default email sender, when it runs, then nothing is dispatched, a warning is logged, and the step reports that no email provider is configured, or completes without sending when it is best effort.
 
 ### R7. Channel isolation across senders
 
@@ -519,3 +507,5 @@ This specification does not define the following.
 | 0.4 | 2026-11-09 | The flow create wizard fills in a template's email provider before it saves the flow, rather than leaving the assignment to the builder, as implemented in #6669. |
 | 0.5 | 2026-11-21 | A failed email step returns the invite link only in user onboarding and invitation flows; other flows deliver their link by email only. |
 | 0.6 | 2026-12-11 | A provider that cannot deliver fails the step with "email could not be delivered" and takes its failure path, rather than failing as a server error. |
+| 0.7 | 2026-12-18 | An email step that names no provider sends through the default email sender. |
+| 0.8 | 2026-12-21 | The Console names the default in the step's provider select, stops filling in the first provider, and no longer flags a step without one. |

@@ -129,24 +129,17 @@ describe('autoAssignConnections', () => {
       expect((nodes[0].data['properties'] as {senderId: string}).senderId).toBe('sms-sender-1');
     });
 
-    it('should auto-assign senderId for the Email executor', () => {
-      const nodes = [createNode('node-1', StepTypes.Execution, ExecutionTypes.EmailExecutor)];
-      const connections = [{executorName: ExecutionTypes.EmailExecutor, connections: ['email-sender-1']}];
+    it.each([
+      ['no senderId', undefined],
+      ['the placeholder', {senderId: '{{SENDER_ID}}'}],
+      ['an empty senderId', {senderId: ''}],
+    ])('should leave the Email executor on the default sender with %s', (_label, properties) => {
+      const nodes = [createNode('node-1', StepTypes.Execution, ExecutionTypes.EmailExecutor, properties)];
+      const connections = [{executorName: ExecutionTypes.EmailExecutor, connections: ['email-1', 'email-2']}];
 
       autoAssignConnections(nodes, connections);
 
-      expect((nodes[0].data['properties'] as {senderId: string}).senderId).toBe('email-sender-1');
-    });
-
-    it('should auto-assign senderId for the Email executor when the placeholder is present', () => {
-      const nodes = [
-        createNode('node-1', StepTypes.Execution, ExecutionTypes.EmailExecutor, {senderId: '{{SENDER_ID}}'}),
-      ];
-      const connections = [{executorName: ExecutionTypes.EmailExecutor, connections: ['email-sender-1']}];
-
-      autoAssignConnections(nodes, connections);
-
-      expect((nodes[0].data['properties'] as {senderId: string}).senderId).toBe('email-sender-1');
+      expect(nodes[0].data['properties']).toEqual(properties);
     });
 
     it('should not overwrite an existing senderId on the Email executor', () => {
@@ -158,15 +151,6 @@ describe('autoAssignConnections', () => {
       autoAssignConnections(nodes, connections);
 
       expect((nodes[0].data['properties'] as {senderId: string}).senderId).toBe('chosen-sender');
-    });
-
-    it('should auto-assign the first provider to the Email executor when several exist', () => {
-      const nodes = [createNode('node-1', StepTypes.Execution, ExecutionTypes.EmailExecutor)];
-      const connections = [{executorName: ExecutionTypes.EmailExecutor, connections: ['email-1', 'email-2']}];
-
-      autoAssignConnections(nodes, connections);
-
-      expect((nodes[0].data['properties'] as {senderId: string}).senderId).toBe('email-1');
     });
 
     it('should not auto-assign the Email executor when no providers exist', () => {

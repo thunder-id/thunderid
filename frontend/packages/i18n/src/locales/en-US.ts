@@ -1730,7 +1730,7 @@ const translations = {
     // Raised by a flow the agent pages start, such as owner verification; scoped here so other features keep
     // their own copy.
     'errors.FET-1038':
-      'The flow has no usable email provider on its Send Email step. Select one in the flow, then try again.',
+      'The flow has no usable email provider on its Send Email step. Select one in the flow or set a default email sender, then try again.',
     'errors.FET-1042':
       'The flow has no usable notification sender on its Send SMS step. Select one in the flow, then try again.',
     'errors.FET-1114': 'This agent is suspended. Unsuspend the agent and try again.',
@@ -2573,7 +2573,7 @@ const translations = {
     'detail.dangerZone.delete.description':
       'Permanently delete this connection and all associated data. Any application relying on it will stop accepting logins through this provider. This action cannot be undone.',
     'detail.dangerZone.delete.emailDescription':
-      'Permanently delete this email provider and all associated data. It cannot be deleted while a flow sends email through it. If it is the default email sender, system-generated emails are not sent until another sender is set as the default. This action cannot be undone.',
+      'Permanently delete this email provider and all associated data. It cannot be deleted while a flow step selects it. If it is the default email sender, system-generated emails and flow steps that select no provider send nothing until another sender is set as the default. This action cannot be undone.',
     'detail.dangerZone.delete.smsDescription':
       'Permanently delete this SMS provider and all associated data. It cannot be deleted while a flow sends SMS through it. This action cannot be undone.',
     'detail.dangerZone.delete.pdpDescription':
@@ -2896,7 +2896,7 @@ const translations = {
     'delete.usages.more': '+{{count}} more',
     'delete.blocking.title': 'This connection cannot be deleted until the following resources are updated or removed:',
     'delete.defaultEmailSender':
-      'This is the default email sender. After you delete it, system-generated emails, such as account lock notifications, are not sent until another sender is set as the default.',
+      'This is the default email sender. After you delete it, system-generated emails, such as account lock notifications, and email from flow steps that select no provider are not sent until another sender is set as the default.',
 
     // Toasts
     'create.success': 'Connection created successfully.',
@@ -2911,7 +2911,7 @@ const translations = {
     'setDefault.action': 'Set as default',
     'setDefault.title': 'Set default email sender',
     'setDefault.message':
-      '<bold>{{name}}</bold> will be used as the default sender for system-generated emails, such as account lock notifications.',
+      '<bold>{{name}}</bold> will be used as the default sender for system-generated emails, such as account lock notifications, and for flow steps that select no email provider.',
     'setDefault.replaces': 'This will replace the current default email sender.',
     'setDefault.confirm': 'Set as default',
     'setDefault.setting': 'Setting…',
@@ -5100,10 +5100,16 @@ const translations = {
       'No email templates available. Please create an email template first.',
     'core.executions.email.emailTemplate.loadError': 'Failed to load email templates. Please try again.',
     'core.executions.email.sender.label': 'Email provider',
-    'core.executions.email.sender.placeholder': 'Select an email provider',
-    'core.executions.email.sender.hint': 'The email provider used to deliver this email.',
+    'core.executions.email.sender.default': 'Default email sender',
+    'core.executions.email.sender.defaultNamed': 'Default email sender ({{name}})',
+    'core.executions.email.sender.defaultNotSet': 'Default email sender (not set)',
+    'core.executions.email.sender.hint':
+      'The email provider used to deliver this email. Without a selection, the default email sender is used.',
+    'core.executions.email.sender.noDefaultSender':
+      'No default email sender is set, so this step sends no email. Select an email provider, or set a default email sender in Connections.',
     'core.executions.email.sender.noSenders': 'No email providers available. Please create an email provider first.',
     'core.executions.email.sender.loadError': 'Failed to load email providers',
+    'core.executions.email.sender.defaultLoadError': 'Failed to load the default email sender.',
 
     // SMS executor
     'core.executions.sms.description': 'Configure the SMS executor settings.',
@@ -5401,10 +5407,6 @@ const translations = {
     // Validation messages - phone number input
     'core.validation.fields.phoneNumberInput.label': 'Phone number label is required',
     'core.validation.fields.phoneNumberInput.ref': 'Phone number attribute is required',
-
-    // Validation messages - email
-    'core.validation.fields.email.noSender':
-      'Email executor <code>{{id}}</code> has no email provider selected. Select an email provider so the step can send.',
 
     // Validation messages - form
     'core.validation.fields.form.noSubmitButton':

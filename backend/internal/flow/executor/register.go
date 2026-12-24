@@ -32,6 +32,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/resource"
 	"github.com/thunder-id/thunderid/internal/revocation"
 	"github.com/thunder-id/thunderid/internal/role"
+	"github.com/thunder-id/thunderid/internal/serverconfig"
 	"github.com/thunder-id/thunderid/internal/sharing"
 	httpservice "github.com/thunder-id/thunderid/internal/system/http"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
@@ -256,6 +257,7 @@ type ExecutorDependencies struct {
 	AuthzDetailProvider    providers.AuthorizationDetailProvider
 	SharingService         sharing.SharingServiceInterface
 	PermissionResolver     entityPermissionResolver
+	ServerConfig           serverconfig.ServerConfigService
 	tokenLeeway            time.Duration
 	gateHostname           string
 	sessionTracking        bool
@@ -359,7 +361,7 @@ func newBuiltInExecutorRegistrars() map[string]builtInExecutorRegistrar {
 		ExecutorNameEmailExecutor: func(reg ExecutorRegistryInterface, deps ExecutorDependencies) {
 			reg.RegisterExecutor(ExecutorNameEmailExecutor, newEmailExecutor(
 				deps.FlowFactory, deps.NotifSenderSvc, deps.TemplateRenderer, deps.EntityProvider,
-				deps.AuthnProvider))
+				deps.AuthnProvider, deps.ServerConfig))
 		},
 		ExecutorNameCredentialSetter: func(reg ExecutorRegistryInterface, deps ExecutorDependencies) {
 			reg.RegisterExecutor(ExecutorNameCredentialSetter, newCredentialSetter(

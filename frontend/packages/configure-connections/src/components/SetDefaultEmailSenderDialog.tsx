@@ -61,7 +61,7 @@ export default function SetDefaultEmailSenderDialog({
         <Typography variant="body2" sx={{color: 'text.secondary'}}>
           <Trans
             i18nKey="connections:setDefault.message"
-            defaults="<bold>{{name}}</bold> will be used as the default sender for system-generated emails, such as account lock notifications."
+            defaults="<bold>{{name}}</bold> will be used as the default sender for system-generated emails, such as account lock notifications, and for flow steps that select no email provider."
             values={{name: senderName}}
             components={{bold: <strong />}}
           />
