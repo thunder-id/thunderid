@@ -53,6 +53,13 @@ func NewRejectingMockSMTPServer(port int) *MockSMTPServer {
 	return m
 }
 
+// Accept makes a rejecting server deliver from now on.
+func (m *MockSMTPServer) Accept() {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	m.rejecting = false
+}
+
 // Start begins accepting SMTP connections in a background goroutine.
 func (m *MockSMTPServer) Start() error {
 	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", m.port))
@@ -141,7 +148,10 @@ func (m *MockSMTPServer) handleConnection(conn net.Conn) {
 		w.Flush()
 	}
 
-	if m.rejecting {
+	m.mutex.RLock()
+	rejecting := m.rejecting
+	m.mutex.RUnlock()
+	if rejecting {
 		writeLine("554 localhost Mock SMTP Server rejects all mail")
 		return
 	}

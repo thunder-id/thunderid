@@ -43,19 +43,20 @@ const translate = (key: string, options?: Record<string, unknown>): string => {
       'The first lockout lasts {{from}}, increasing to {{to}} for subsequent lockouts.',
     'accountLock.summary.duration.permanentOnly.user':
       'Each lockout lasts until account recovery or administrator intervention.',
-    'accountLock.summary.duration.permanentOnly.agent': 'Each lockout lasts until administrator intervention.',
+    'accountLock.summary.duration.permanentOnly.agent':
+      'Each lockout lasts until a credential reset or administrator intervention.',
     'accountLock.summary.duration.permanentRange.user':
       'The first lockout lasts {{from}}. Subsequent lockouts last until account recovery or administrator intervention.',
     'accountLock.summary.duration.permanentRange.agent':
-      'The first lockout lasts {{from}}. Subsequent lockouts last until administrator intervention.',
+      'The first lockout lasts {{from}}. Subsequent lockouts last until a credential reset or administrator intervention.',
     'accountLock.summary.duration.rangeThenPermanent.user':
       'The first {{count}} lockouts end on their own, starting at {{from}}. Subsequent lockouts last until account recovery or administrator intervention.',
     'accountLock.summary.duration.rangeThenPermanent.agent':
-      'The first {{count}} lockouts end on their own, starting at {{from}}. Subsequent lockouts last until administrator intervention.',
+      'The first {{count}} lockouts end on their own, starting at {{from}}. Subsequent lockouts last until a credential reset or administrator intervention.',
     'accountLock.summary.duration.mixed.user':
       'Some lockouts last until account recovery or administrator intervention, and the others end on their own.',
     'accountLock.summary.duration.mixed.agent':
-      'Some lockouts last until administrator intervention, and the others end on their own.',
+      'Some lockouts last until a credential reset or administrator intervention, and the others end on their own.',
   };
   const name: string | undefined = key.startsWith('settings:') ? key.slice('settings:'.length) : undefined;
   return Object.entries(options ?? {}).reduce<string>(
@@ -163,7 +164,7 @@ describe('describePolicy', () => {
     );
     // An agent has no account recovery, so only an administrator ends a held lockout.
     expect(describePolicy(form({lockDurationsSeconds: [60, 0]}), 'agent', t)).toContain(
-      'Subsequent lockouts last until administrator intervention.',
+      'Subsequent lockouts last until a credential reset or administrator intervention.',
     );
     expect(describePolicy(form({failureWindowSeconds: 0}), 'agent', t)).toContain(
       'without a successful authentication, the affected authentication method is locked.',

@@ -1081,7 +1081,7 @@ The runtime currently uses these providers for user and agent creation in flows.
 | `user_mgt_provider.type` | Calls the user management service | `default`, `disabled` |
 | `agent_mgt_provider.type` | Calls the agent management service | `default`, `disabled` |
 
-Configure the built-in providers in `deployment.yaml`. Setting a provider to `disabled` makes runtime creation of users or agents, respectively, fail. A disabled user management provider also fails a credential set in a flow, such as a password reset in a recovery flow. It does not disable the direct management API.
+Configure the built-in providers in `deployment.yaml`. Setting a provider to `disabled` makes runtime creation of users or agents, respectively, fail. A disabled user management provider also fails a credential set in a flow, such as a password reset in a recovery flow. A disabled agent management provider also fails every administrator-initiated reset of an agent's credential, which is refused with `AGP-1004` before anything is sent; other flows set an agent's credential without it. It does not disable the direct management API.
 
 ```yaml
 user_mgt_provider:
@@ -1090,7 +1090,7 @@ agent_mgt_provider:
   type: default
 ```
 
-For an embedded runtime, implement `providers.UserMgtProvider` or `providers.AgentMgtProvider` and pass the implementation through `thunderidengine.WithUserMgtProvider` or `thunderidengine.WithAgentMgtProvider`. The user provider implements `CreateUser` and `UpdateUserCredentials`, and the agent provider implements `CreateAgent`. Custom implementations are supplied through these Go options, not through a custom `type` value in `deployment.yaml`.
+For an embedded runtime, implement `providers.UserMgtProvider` or `providers.AgentMgtProvider` and pass the implementation through `thunderidengine.WithUserMgtProvider` or `thunderidengine.WithAgentMgtProvider`. The user provider implements `CreateUser`, `UpdateUserCredentials` and, for administrator-initiated credential resets, `ValidateRemoveUserCredential`, `RemoveUserCredential` and `IsUserCredentialUnchangedSince`. The agent provider implements `CreateAgent`, `UpdateAgentCredentials` and, for those resets, `ValidateRemoveAgentCredential`, `RemoveAgentCredential` and `IsAgentCredentialResetCurrent`. Custom implementations are supplied through these Go options, not through a custom `type` value in `deployment.yaml`.
 
 `providers.Agent` carries schema values in its `Attributes` JSON, including `name`. The default agent type requires a unique name. A custom provider receives these values through `Attributes`, not a separate `Name` field. The Console label is resolved from the [agent type's display setting](../../guides/agents/agent-schema#display-attribute).
 
@@ -1283,7 +1283,7 @@ Flow configuration uses the following fields. `selfFlow` uses only `expirySecond
 | `<type>.expirySeconds` | How long (in seconds) a started flow context remains valid before it expires. Must be a positive integer. |
 | `defaultReturnUrl` | Where the sign-in page sends the user when it has no flow to continue and no application URL to return to, such as a bookmarked sign-in page. Must be an absolute `http` or `https` URL without credentials, otherwise the update is rejected with `SCF-1003`. It can't be the sign-in page itself, which ignores such a URL to avoid a redirect loop. When no value is in effect, the page asks the user to return to the application. A writable value overrides the one in `flow.yaml`, so clearing the writable value keeps a `flow.yaml` value in effect. |
 
-Flow configuration keys include `authFlow`, `registrationFlow`, `userOnboardingFlow`, `recoveryFlow`, `signOutFlow`, `selfFlow`, `adminInitiatedFlow`, `agentOnboardingFlow`, `adminAttributeVerificationFlow`, `adminUserCredentialResetFlow`, `adminAgentOwnerVerificationFlow`, and `selfAttributeVerificationFlow`.
+Flow configuration keys include `authFlow`, `registrationFlow`, `userOnboardingFlow`, `recoveryFlow`, `signOutFlow`, `selfFlow`, `adminInitiatedFlow`, `agentOnboardingFlow`, `adminAttributeVerificationFlow`, `adminUserCredentialResetFlow`, `adminAgentCredentialResetFlow`, `adminAgentOwnerVerificationFlow`, and `selfAttributeVerificationFlow`.
 
 `selfFlow` sets the execution expiry of every `SELF` flow, 30 minutes by default. It has no `defaultHandle`: each start request names its flow by `handle`, such as the shipped `default-self-attribute-verification-flow` or the handle of a custom `SELF` flow. A start without a `handle`, or with one that names no `SELF` flow, is refused before any node runs.
 
@@ -1293,9 +1293,13 @@ Flow configuration keys include `authFlow`, `registrationFlow`, `userOnboardingF
 
 `adminUserCredentialResetFlow.defaultHandle` names the `ADMIN_INITIATED` flow the Console starts when an administrator sends a user a credential reset link. Bootstrap sets it to `default-admin-user-credential-reset-flow`. Set it to any saved `ADMIN_INITIATED` flow to reset credentials through a custom flow; a handle that names no such flow is refused. With no handle set, the Console reset dialog does not offer the link. See [Ask a User to Reset a Credential](../../guides/users/manage-users#ask-a-user-to-reset-a-credential).
 
+`adminAgentCredentialResetFlow.defaultHandle` names the `ADMIN_INITIATED` flow that resets an agent's credential through its owner. Like `adminUserCredentialResetFlow`, the Console starts it when an administrator sends an agent's owner a reset link, and other clients can read it and start that flow. Bootstrap sets it to `default-admin-agent-credential-reset-flow`. `PUT /server-config/flow` refuses a handle that names no saved `ADMIN_INITIATED` flow; a handle in a declarative `flow.yaml` is not checked when it loads. See [Reset an Agent's Credential Through Its Owner](../../guides/agents/manage-agents#reset-an-agents-credential-through-its-owner).
+
 `adminAgentOwnerVerificationFlow.defaultHandle` names the `ADMIN_INITIATED` flow the Console starts when an administrator sends an agent's external owner a verification link. Bootstrap sets it to `default-admin-agent-owner-verification-flow`. Set it to any saved `ADMIN_INITIATED` flow to send the link through a custom flow; a handle that names no such flow is refused. With no handle set, the Console does not offer the action and says which setting to set. See [Verify an external owner](../../guides/agents/manage-agents#verify-an-external-owner).
 
 `selfAttributeVerificationFlow.defaultHandle` names the `SELF` flow applications start when a signed-in user verifies their own email address or mobile number. Bootstrap sets it to `default-self-attribute-verification-flow` on a new deployment; a deployment upgraded from an earlier release has none until you set it. Set it to any saved `SELF` flow to verify through a custom flow; a server configuration API write that names no such flow is refused with `SCF-1003`, while a value in `flow.yaml` is not checked against the saved flows. It takes no `expirySeconds`: the flow expires on `selfFlow.expirySeconds`. Applications read it from `GET /users/me/meta` as `flows.attributeVerification.handle` with the user's own access token, and a change applies without a restart. With no handle set, that response has no `attributeVerification` entry, and the application starts its own default, usually the shipped flow. The server still starts only the flow a request names by `handle`, and the SDKs still start the shipped flow unless the application passes another handle. See [Replace the Self-Service Verification Flow](../../guides/users/manage-users#replace-the-self-service-verification-flow).
+
+`adminAttributeVerificationFlow`, `adminUserCredentialResetFlow`, `adminAgentCredentialResetFlow`, and `adminAgentOwnerVerificationFlow` accept `expirySeconds` but do not read it: the link a flow they name sends lasts as long as `adminInitiatedFlow.expirySeconds` allows.
 
 `agentOnboardingFlow.defaultHandle` selects the Administration flow used when creating an agent in the Console. Bootstrap sets it to `default-agent-onboarding-flow`, which creates agents using their own identity. Set it to any saved agent onboarding Administration flow, including a custom flow, using the runtime API described below. For OBO creation, that flow collects delegation inputs and sets `delegated` through the Provisioning node or an administrator's selection. This Console action reads the server setting directly; it does not use the application and organization-unit fallback below. Direct `POST /agents` requests do not run the onboarding flow. See [Configure agent onboarding](../../guides/agents/manage-agents#configure-agent-onboarding).
 
@@ -1482,7 +1486,7 @@ A policy has these fields:
 | `failureWindowSeconds` | A failure more than this long after the previous one restarts the count. `0` never restarts it on time. Required while the policy is enabled. |
 | `lockDurationsSeconds` | The lock duration for each consecutive lock, in seconds. The last value repeats. `0` locks until an administrator unlocks or the user completes account recovery. Must have at least one entry while the policy is enabled. |
 | `lockDecaySeconds` | How long after a lock ends the consecutive lock count resets. `0` never resets it. |
-| `maxConsecutiveFailures` | Consecutive failed attempts after which the lock does not expire. Only a successful sign-in with that method (any method with `account` granularity), a completed recovery, or an unlock resets the count. `0` sets no limit; otherwise it must be at least `threshold`. |
+| `maxConsecutiveFailures` | Consecutive failed attempts after which the lock does not expire. Only a successful sign-in with that method (any method with `account` granularity), a completed recovery, a completed credential reset that an administrator started, or an unlock resets the count. `0` sets no limit; otherwise it must be at least `threshold`. |
 
 Every seconds value must be a whole number from `0` to `9223372036`.
 

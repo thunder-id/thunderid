@@ -54,6 +54,13 @@ Each value is supplied only to the messages listed with it. A template that refe
 | `{{ctx(inviteLink)}}` | The invitation or recovery link. |
 | `{{ctx(bindingMessage)}}` | The CIBA binding message shown for approval. |
 
+**Administrator-initiated credential reset messages:**
+
+| Token | Value |
+| :--- | :--- |
+| `{{ctx(userID)}}` | The ID of the user or agent whose credential is reset. |
+| `{{ctx(agentName)}}` | The agent's name, the value of its agent type's display attribute, or its ID when the type has none. Supplied only for an agent's reset, whose email goes to the agent's owner. |
+
 **The email sent when an account locks.** It is not sent from a flow, so only these values are available. See [Email Users When a Lock Forms](../../account-protection/configure-account-lockout#email-users-when-a-lock-forms).
 
 | Token | Value |

@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {QueryErrorNotice, SettingsCard} from '@thunderid/components';
-import {useGetAdministrationFlowHandle, useGetUsers} from '@thunderid/configure-users';
+import {useGetUsers} from '@thunderid/configure-users';
 import {AdministrationModes, useAdministrationOperation, useCapabilitiesContext} from '@thunderid/contexts';
+import {useGetAdministrationFlowHandle} from '@thunderid/hooks';
 import {AdministrationFlowConfigKey, isForbidden} from '@thunderid/utils';
 import {Box, MenuItem, Select, Typography} from '@wso2/oxygen-ui';
 import {useMemo, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import OwnerVerificationPanel from './OwnerVerificationPanel';
-import {PERSONAL_AGENT_KIND, type Agent, type AgentOwner} from '../../../models/agent';
-import {isVerifiableOwner} from '../../../utils/externalOwner';
+import {PERSONAL_AGENT_KIND, type Agent} from '../../../models/agent';
+import {isOwnerUnsaved, isVerifiableOwner} from '../../../utils/externalOwner';
 import AgentOwnerField from '../../AgentOwnerField';
 import OwnerVerificationStatus from '../../OwnerVerificationStatus';
 
@@ -24,11 +25,6 @@ interface OwnerSectionProps {
 
 /** The claim that carries the owner's verification in the agent's own access token. */
 const OWNER_VERIFIED_CLAIM = 'owner_verified';
-
-/** Whether the edited owner differs from the saved one, so it would be lost by verifying the saved owner. */
-const isOwnerUnsaved = (saved?: AgentOwner, edited?: AgentOwner): boolean =>
-  edited !== undefined &&
-  (edited.id !== saved?.id || edited.idType !== saved?.idType || edited.isLocal !== saved?.isLocal);
 
 interface UserOption {
   id: string;

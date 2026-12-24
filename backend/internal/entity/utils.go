@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	entitytypemodel "github.com/thunder-id/thunderid/internal/entitytype/model"
 	"github.com/thunder-id/thunderid/internal/system/valueref"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -104,4 +105,17 @@ func ReadRecordedAttributeVerifications(systemAttributes json.RawMessage) (
 	}
 
 	return entries, nil
+}
+
+// ReadCredentialMarker reads the credential marker the last write of a declared credential stamped, or "" when
+// none was stamped.
+func ReadCredentialMarker(systemAttributes json.RawMessage) (string, error) {
+	var attributes map[string]any
+	if len(systemAttributes) > 0 {
+		if err := json.Unmarshal(systemAttributes, &attributes); err != nil {
+			return "", fmt.Errorf("failed to read the credential marker: %w", err)
+		}
+	}
+	marker, _ := attributes[authnprovidercm.SystemAttrCredentialUpdatedAt].(string)
+	return marker, nil
 }

@@ -333,7 +333,7 @@ describe('AccountLockCard', () => {
       render(<AccountLockCard category="agent" form={form()} errors={{}} onChange={vi.fn()} />);
       await userEvent.click(screen.getByTestId('advanced-agent'));
 
-      expect(screen.getByText(/Require administrator intervention when/)).toBeVisible();
+      expect(screen.getByText(/Require a credential reset or administrator intervention when/)).toBeVisible();
       expect(screen.queryByText(/account recovery/)).not.toBeInTheDocument();
     });
 
@@ -346,8 +346,14 @@ describe('AccountLockCard', () => {
       expect(screen.queryByText(/sign-in method/)).not.toBeInTheDocument();
 
       await userEvent.click(screen.getByTestId('advanced-agent'));
-      expect(screen.getByRole('radio', {name: /^Require administrator intervention/})).toBeInTheDocument();
-      expect(screen.getByText('Keep the lockout in place until an administrator unlocks the agent.')).toBeVisible();
+      expect(
+        screen.getByRole('radio', {name: /^Require a credential reset or administrator intervention/}),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Keep the lockout in place until the agent's owner completes a credential reset or an administrator unlocks the agent.",
+        ),
+      ).toBeVisible();
     });
 
     it('holds the advanced settings open while the limit is invalid', () => {

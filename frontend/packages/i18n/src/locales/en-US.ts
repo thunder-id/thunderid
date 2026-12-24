@@ -25,15 +25,16 @@ const translations = {
     'accountStatus.locked.label': 'Locked',
     'accountStatus.locked.hint.user':
       'The account is locked and cannot sign in. The user can complete account recovery, or an administrator can unlock the account.',
-    'accountStatus.locked.hint.agent': 'The agent is locked and cannot authenticate. An administrator can unlock it.',
+    'accountStatus.locked.hint.agent':
+      'The agent is locked and cannot authenticate. A credential reset its owner completes, or an administrator unlock, removes the lock.',
     'accountStatus.locked.hint.failedAttempts.user':
       'The account was locked after too many failed sign-in attempts. It unlocks automatically at the time shown below. Account recovery or an administrator unlock also removes the lock.',
     'accountStatus.locked.hint.failedAttempts.agent':
-      'The agent was locked after too many failed authentication attempts. It unlocks automatically at the time shown below. An administrator unlock also removes the lock.',
+      'The agent was locked after too many failed authentication attempts. It unlocks automatically at the time shown below. A credential reset its owner completes, or an administrator unlock, also removes the lock.',
     'accountStatus.locked.hint.failedAttemptsPermanent.user':
       'The account was locked after too many failed sign-in attempts. It stays locked until the user completes account recovery or an administrator unlocks it.',
     'accountStatus.locked.hint.failedAttemptsPermanent.agent':
-      'The agent was locked after too many failed authentication attempts. It stays locked until an administrator unlocks it.',
+      'The agent was locked after too many failed authentication attempts. It stays locked until its owner completes a credential reset or an administrator unlocks it.',
     'accountStatus.locked.hint.suspensionReleased.user':
       'Suspension removed. The account remains locked until the user completes account recovery or an administrator unlocks it.',
     'accountStatus.locked.title.someMethods.user': 'Sign-in locked for some methods',
@@ -41,7 +42,7 @@ const translations = {
     'accountStatus.locked.hint.someMethods.user':
       'Some sign-in methods were locked after too many failed attempts. Other sign-in methods are not affected. Each lock below shows when it ends. Account recovery or an administrator unlock removes them.',
     'accountStatus.locked.hint.someMethods.agent':
-      'Some authentication methods were locked after too many failed attempts. Other authentication methods are not affected. Each lock below shows when it ends. An administrator unlock removes them.',
+      'Some authentication methods were locked after too many failed attempts. Other authentication methods are not affected. Each lock below shows when it ends. A credential reset its owner completes, or an administrator unlock, removes them.',
     'accountStatus.locked.until': 'Locked until {{expiresAt}}',
     'accountStatus.locked.method.until': '{{method}}: locked until {{expiresAt}}',
     'accountStatus.locked.method.untilReleased': '{{method}}: locked until released',
@@ -1776,10 +1777,39 @@ const translations = {
     'errors.AGT-1053': "The organization unit must be the agent type's organization unit or one of its descendants.",
     'errors.AGT-1060': 'The request needs a user access token.',
     'errors.AGT-1061': "A token issued to a client acting for the user cannot manage the user's agents.",
+    'errors.AGT-1063': 'This agent was deployed from the control plane, so it can only be changed there.',
     'errors.AGT-1065': 'Assign a Device Grant flow before enabling the Device Code grant type.',
     'errors.AGT-1066': 'The assigned flow must be a valid Device Grant flow.',
     'errors.AGT-1067': 'The configured flow references do not match.',
     'errors.AGT-1071': 'Assign a CIBA flow before enabling the CIBA grant type.',
+    'errors.FET-1146': 'The email provider could not deliver the email. Try again later.',
+    'errors.AGT-1073':
+      "The agent's owner has no email address the reset link can go to, so it was not sent. Check the owner's primary email, or change the owner, and try again.",
+    'errors.AGT-1074':
+      "The agent's owner is suspended or their account has expired, so they cannot be sent a reset link. Change the owner, or set a new value here.",
+    'errors.AGT-1075':
+      "The agent's external owner has not verified their email address, so the reset link was not sent. Send them a verification link from the Advanced tab first.",
+    // Raised by the credential reset flow; scoped here so other flows keep their own copy.
+    'errors.FET-1139': 'The reset link was not sent, so the current credential still works.',
+    'errors.FET-1140':
+      "The reset failed after the email was sent. The emailed link will not work, and the agent's current credential may already be removed. Send a new reset link.",
+
+    // Credential reset link
+    'credentialResetLink.sent':
+      "Reset link sent to the agent's owner. {{credential}} no longer works until the owner sets a new one.",
+    'credentialResetLink.error': 'Could not send the reset link. Please try again.',
+    'credentialResetLink.heldSuspended': 'Unsuspend the agent to send a reset link.',
+    'credentialResetLink.option': "Email the agent's owner a link to set a new {{label}}",
+    'credentialResetLink.message':
+      "The agent's owner will receive an email with a link to set a new {{label}}. The link never goes to the agent.",
+    'credentialResetLink.warning':
+      "{{label}} stops working once the email is sent, and the agent's tokens are revoked. It stays unusable until the owner sets a new value from the link and gives it to the agent.",
+    'credentialResetLink.heldExpired': "This agent's lifespan has ended, so a reset link cannot be sent.",
+    'credentialResetLink.heldNoOwnerAddress':
+      "The reset link goes to the agent's owner, and this agent has no owner with an email address to send it to.",
+    'credentialResetLink.heldOwnerUnsaved': 'Save the new owner before you send a reset link.',
+    'credentialResetLink.heldOwnerUnverified':
+      "The agent's external owner has not verified their email address. Send them a verification link from the Advanced tab first.",
   },
 
   // ============================================================================
@@ -5017,14 +5047,19 @@ const translations = {
     'core.executions.identityGovernance.mode.hint':
       'Suspend and unlock act on different holds, so releasing one leaves the other in place. Suspend acts on the identity a Pre Suspend Executor planned.',
     'core.executions.identityGovernance.description': 'Run one lifecycle operation on the identity the flow resolved.',
-    'core.executions.credentialSetter.description': "Sets, validates or removes a user's credential.",
+    'core.executions.credentialSetter.description': "Sets, validates or removes a user's or agent's credential.",
     'core.executions.credentialSetter.mode.label': 'Operation',
     'core.executions.credentialSetter.mode.placeholder': 'Select an operation',
     'core.executions.credentialSetter.mode.set': 'Set credentials',
     'core.executions.credentialSetter.mode.validate': 'Validate credential reset',
     'core.executions.credentialSetter.mode.invalidate': 'Remove credential',
     'core.executions.credentialSetter.mode.hint':
-      'In an administrator-initiated flow, Validate credential reset runs before the link is sent, Remove credential after it is emailed, and Set credentials when the user submits the new value.',
+      "In an administrator-initiated flow, Validate credential reset runs before the link is sent, Remove credential after it is emailed, and Set credentials when the user, or the agent's owner, submits the new value.",
+    'core.executions.credentialSetter.subjectCategory.label': 'Resets',
+    'core.executions.credentialSetter.subjectCategory.user': 'User',
+    'core.executions.credentialSetter.subjectCategory.agent': 'Agent',
+    'core.executions.credentialSetter.subjectCategory.hint':
+      "A user reset emails the user. An agent reset emails the agent's owner. The flow refuses a subject of the other kind.",
 
     // Passkey executor modes
     'core.executions.passkey.mode.challenge': 'Challenge',
@@ -6584,6 +6619,8 @@ const translations = {
     'editor.tokens.labels.context.expiryTime': 'Expiry time',
     'editor.tokens.labels.context.magicLink': 'Magic link',
     'editor.tokens.labels.context.inviteLink': 'Invite link',
+    'editor.tokens.labels.context.userID': 'User or agent ID',
+    'editor.tokens.labels.context.agentName': 'Agent name',
     'editor.tokens.labels.context.lockedAuthenticationMethod': 'Locked sign-in method',
     'editor.tokens.labels.context.lockDuration': 'Lock duration',
     'editor.tokens.labels.context.unlockTime': 'Unlock time',
@@ -8780,19 +8817,20 @@ const translations = {
       'The first lockout lasts {{from}}, increasing to {{to}} for subsequent lockouts.',
     'accountLock.summary.duration.permanentOnly.user':
       'Each lockout lasts until account recovery or administrator intervention.',
-    'accountLock.summary.duration.permanentOnly.agent': 'Each lockout lasts until administrator intervention.',
+    'accountLock.summary.duration.permanentOnly.agent':
+      'Each lockout lasts until a credential reset or administrator intervention.',
     'accountLock.summary.duration.permanentRange.user':
       'The first lockout lasts {{from}}. Subsequent lockouts last until account recovery or administrator intervention.',
     'accountLock.summary.duration.permanentRange.agent':
-      'The first lockout lasts {{from}}. Subsequent lockouts last until administrator intervention.',
+      'The first lockout lasts {{from}}. Subsequent lockouts last until a credential reset or administrator intervention.',
     'accountLock.summary.duration.rangeThenPermanent.user':
       'The first {{count}} lockouts end on their own, starting at {{from}}. Subsequent lockouts last until account recovery or administrator intervention.',
     'accountLock.summary.duration.rangeThenPermanent.agent':
-      'The first {{count}} lockouts end on their own, starting at {{from}}. Subsequent lockouts last until administrator intervention.',
+      'The first {{count}} lockouts end on their own, starting at {{from}}. Subsequent lockouts last until a credential reset or administrator intervention.',
     'accountLock.summary.duration.mixed.user':
       'Some lockouts last until account recovery or administrator intervention, and the others end on their own.',
     'accountLock.summary.duration.mixed.agent':
-      'Some lockouts last until administrator intervention, and the others end on their own.',
+      'Some lockouts last until a credential reset or administrator intervention, and the others end on their own.',
 
     'accountLock.granularity.label': 'Lockout applies to',
     'accountLock.granularity.authenticationMethod.user': 'Only the affected sign-in method',
@@ -8828,16 +8866,16 @@ const translations = {
     'accountLock.ladder.addFirstEscalation': 'Add a longer duration for subsequent lockouts',
     'accountLock.ladder.remove': 'Remove the {{position}} duration',
     'accountLock.ladder.untilUnlocked.user': 'Until account recovery or an administrator unlocks',
-    'accountLock.ladder.untilUnlocked.agent': 'Until an administrator unlocks',
+    'accountLock.ladder.untilUnlocked.agent': 'Until a credential reset or an administrator unlocks',
     'accountLock.ladder.end.label': 'After the final duration',
     'accountLock.ladder.end.repeat': 'Continue using the final duration',
     'accountLock.ladder.end.repeatHint': 'Apply the same duration to all subsequent lockouts.',
     'accountLock.ladder.end.untilUnlocked.user': 'Require account recovery or administrator intervention',
-    'accountLock.ladder.end.untilUnlocked.agent': 'Require administrator intervention',
+    'accountLock.ladder.end.untilUnlocked.agent': 'Require a credential reset or administrator intervention',
     'accountLock.ladder.end.untilUnlockedHint.user':
       'Keep the lockout in place until the user completes account recovery or an administrator unlocks the account.',
     'accountLock.ladder.end.untilUnlockedHint.agent':
-      'Keep the lockout in place until an administrator unlocks the agent.',
+      "Keep the lockout in place until the agent's owner completes a credential reset or an administrator unlocks the agent.",
 
     'accountLock.notify.label': 'Notify user by email',
     'accountLock.notify.hint':
@@ -8853,7 +8891,7 @@ const translations = {
     'accountLock.ceiling.hint.user':
       'Require account recovery or administrator intervention when the number of consecutive failed sign-in attempts reaches this limit.',
     'accountLock.ceiling.hint.agent':
-      'Require administrator intervention when the number of consecutive failed authentication attempts reaches this limit.',
+      'Require a credential reset or administrator intervention when the number of consecutive failed authentication attempts reaches this limit.',
     'accountLock.ceiling.ariaLabel': 'Consecutive failure limit',
 
     'accountLock.units.short.second': '{{count}} second',

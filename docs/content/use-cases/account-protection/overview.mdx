@@ -110,7 +110,7 @@ If support has already replaced the exposed credentials, **Unsuspend and unlock*
 
 ## Protect Agents and Applications
 
-The travel-booking service also runs a reservation agent. If the agent or application has exposed credentials, support can suspend it while replacing them. This blocks the agent's authentication or sign-ins through the application.
+The travel-booking service also runs a reservation agent. If the agent or application has exposed credentials, support can suspend it while replacing them. This blocks the agent's authentication or sign-ins through the application. Set the agent's new credential directly while it is suspended: a [reset link for its owner](../../../guides/agents/manage-agents#reset-an-agents-credential-through-its-owner) cannot be sent until it is unsuspended.
 
 The default suspend flow revokes tokens issued to the agent or application, or through its OAuth client, including tokens obtained on behalf of users. It also takes the agent or application out of every session it took part in. Each session continues for the customer's other applications, and a session it was the only application in ends. Suspending the application leaves its user accounts active.
 

@@ -56,7 +56,7 @@ const OFF_FALLBACKS: Record<AccountLockCategory, string> = {
   agent: 'Automatic locking is off. Failed authentication attempts do not lock agents.',
 };
 
-/** Fallback copy for the held-lockout sentences, matching en-US. An agent has no account recovery. */
+/** Fallback copy for the held-lockout sentences, matching en-US. An agent has a credential reset, not account recovery. */
 const HELD_FALLBACKS: Record<
   AccountLockCategory,
   {permanentOnly: string; mixed: string; permanentRange: string; rangeThenPermanent: string}
@@ -70,11 +70,13 @@ const HELD_FALLBACKS: Record<
       'The first {{count}} lockouts end on their own, starting at {{from}}. Subsequent lockouts last until account recovery or administrator intervention.',
   },
   agent: {
-    permanentOnly: 'Each lockout lasts until administrator intervention.',
-    mixed: 'Some lockouts last until administrator intervention, and the others end on their own.',
-    permanentRange: 'The first lockout lasts {{from}}. Subsequent lockouts last until administrator intervention.',
+    permanentOnly: 'Each lockout lasts until a credential reset or administrator intervention.',
+    mixed:
+      'Some lockouts last until a credential reset or administrator intervention, and the others end on their own.',
+    permanentRange:
+      'The first lockout lasts {{from}}. Subsequent lockouts last until a credential reset or administrator intervention.',
     rangeThenPermanent:
-      'The first {{count}} lockouts end on their own, starting at {{from}}. Subsequent lockouts last until administrator intervention.',
+      'The first {{count}} lockouts end on their own, starting at {{from}}. Subsequent lockouts last until a credential reset or administrator intervention.',
   },
 };
 

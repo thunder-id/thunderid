@@ -49,7 +49,7 @@ A locked user can still recover the account through a recovery flow that verifie
 
 Completing recovery releases the user's locks only when the recovery flow runs **Unlock Identity** after **Set Credentials**. The default recovery flows do. Add the same sequence to a custom recovery flow; without it, resetting a password leaves the lock in place. See [Account Lifecycle Executors](../../flows/advanced-configurations#account-lifecycle).
 
-An agent cannot recover. Its timed locks expire; a lock that does not expire needs an [administrator unlock](../suspend-and-restore-accounts#unlock-an-account).
+An agent cannot recover. Its timed locks expire; a lock that does not expire needs an [administrator unlock](../suspend-and-restore-accounts#unlock-an-account), or a [credential reset](../../agents/manage-agents#reset-an-agents-credential-through-its-owner) that the agent's owner completes.
 
 ## Email Users When a Lock Forms
 

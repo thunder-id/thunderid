@@ -18,8 +18,8 @@ Account protection is how <ProductName /> withholds access from an account witho
 | Placed by | Repeated failed attempts with a password, a PIN, or another stored credential, or with a one-time password | An administrator |
 | New sign-ins | Refused through the locked sign-in method, or through every method when the lock covers the whole account | Refused through every method |
 | Existing sessions and tokens | Kept | Ended and revoked |
-| Account recovery | Allowed for users, and completing it releases the lock | Refused |
-| Ends | When a timed lock expires, when the user completes recovery, or when an administrator unlocks the account | When an administrator unsuspends the account |
+| Account recovery | Allowed for users, and completing it releases the lock. For an agent, its owner completing a [credential reset](../../agents/manage-agents#reset-an-agents-credential-through-its-owner) does | Refused |
+| Ends | When a timed lock expires, when the user completes recovery or a credential reset an administrator started, when an agent's owner completes one, or when an administrator unlocks the account | When an administrator unsuspends the account |
 
 ## How the Holds Interact
 
@@ -27,7 +27,7 @@ A lock never ends sessions or stops token refresh. Anyone who knows an identifie
 
 Unsuspending a user leaves a lock on every sign-in method that does not expire. It stays until the user completes recovery or an administrator unlocks the account. Unsuspending an agent leaves any automatic lock that is still in force. Applications are never locked.
 
-While an account is suspended, its record stays editable, so an administrator can rotate a credential or correct an attribute during an investigation. Changing a credential does not clear a lock or lift a suspension.
+While an account is suspended, its record stays editable, so an administrator can rotate a credential or correct an attribute during an investigation. Changing a credential directly does not clear a lock or lift a suspension.
 
 ## Account Status
 

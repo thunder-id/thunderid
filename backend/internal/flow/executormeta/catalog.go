@@ -48,6 +48,9 @@ var catalog = map[string]providers.ExecutorMeta{
 	ExecutorNameCredentialSetter: {
 		DefaultMode:    ExecutorModeSet,
 		SupportedModes: []string{ExecutorModeInvalidate, ExecutorModeSet, ExecutorModeValidate},
+		SupportedProperties: []providers.ExecutorSupportedProperties{
+			{Property: "subjectCategory"},
+		},
 	},
 	ExecutorNameCredentialsAuth: {},
 	ExecutorNameDeviceCode: {

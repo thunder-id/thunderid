@@ -678,7 +678,7 @@ var (
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.credential_set_failed_desc",
-			DefaultValue: "An error occurred while setting the user credentials",
+			DefaultValue: "An error occurred while setting the credentials",
 		},
 	}
 
@@ -1801,7 +1801,7 @@ var (
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.credential_reset_not_delivered_desc",
-			DefaultValue: "The credential is invalidated only after its reset link is sent to the user",
+			DefaultValue: "The credential is invalidated only after its reset link is sent to its recipient",
 		},
 	}
 
@@ -1815,7 +1815,7 @@ var (
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key: "flows.executor.errors.credential_invalidation_failed_desc",
-			DefaultValue: "The current credential may already be removed, and the link sent to the user will not " +
+			DefaultValue: "The current credential may already be removed, and the link that was sent will not " +
 				"work. Start the reset again",
 		},
 	}

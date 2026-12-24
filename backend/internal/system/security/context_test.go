@@ -496,6 +496,15 @@ func (s *SecurityContextTestSuite) TestIsSelfIssued() {
 	s.False(IsSelfIssued(WithRuntimeContext(context.Background())), "a runtime context")
 }
 
+func (s *SecurityContextTestSuite) TestWithProvenBy() {
+	ctx := WithProvenBy(WithRuntimeContext(context.Background()), "owner-1")
+	s.Equal("owner-1", GetProvenBy(ctx))
+	s.True(IsRuntimeContext(ctx), "recording the user keeps the runtime mark")
+	s.Empty(GetProvenBy(context.Background()), "a context with none")
+	s.Empty(GetProvenBy(nil), "a nil context")                    //nolint:staticcheck // Testing nil context handling
+	s.Equal("owner-1", GetProvenBy(WithProvenBy(nil, "owner-1"))) //nolint:staticcheck // Testing nil context handling
+}
+
 func (s *SecurityContextTestSuite) TestWithRuntimeContext() {
 	s.T().Run("Marks context as runtime", func(t *testing.T) {
 		ctx := WithRuntimeContext(context.Background())

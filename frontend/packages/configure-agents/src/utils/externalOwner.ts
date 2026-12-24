@@ -41,3 +41,11 @@ export function isInvalidExternalOwner(owner?: AgentOwner): boolean {
 export function isVerifiableOwner(owner?: AgentOwner): boolean {
   return owner?.verified !== undefined;
 }
+
+/** Whether the edited owner differs from the saved one, which is the one the server emails. */
+export function isOwnerUnsaved(saved?: AgentOwner, edited?: AgentOwner): boolean {
+  return (
+    edited !== undefined &&
+    (edited.id !== saved?.id || edited.idType !== saved?.idType || edited.isLocal !== saved?.isLocal)
+  );
+}
