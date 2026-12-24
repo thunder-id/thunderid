@@ -42,7 +42,7 @@ When several users hold the link, a **Resolve User** step asks the user which ac
 2. On the **Attribute configuration** tab, under **Account linking**, click **Add attribute** and enter an external attribute, such as `email`. Every attribute the provider sends a value for must match. An attribute the provider omits is skipped.
 3. Click **Save changes**.
 
-Use attributes the provider verifies and that identify one person. If more than 10 users match, the sign-in fails. The [Account Linking](../add-oidc-provider#account-linking) section of the OIDC guide has the matching rules, and they apply to every connection type.
+Use attributes the provider verifies and that identify one person. If more than 10 users match, the sign-in fails. See [Account Linking](../../key-concepts/authentication/attribute-configuration.mdx#account-linking) for the matching rules.
 
 ## Step 2: Add Linking to the Flow
 
@@ -90,5 +90,5 @@ A link cannot be removed without deleting the user, so verify the provider befor
 
 ## Next Steps
 
-- [Add an OIDC Identity Provider](../add-oidc-provider#account-linking): How linking attributes match.
+- [Account Linking Rules](../../key-concepts/authentication/attribute-configuration.mdx#account-linking)
 - [Identity Sources](../../../use-cases/b2c/identity-sources#account-linking): Decide whether linking fits your consumer application.

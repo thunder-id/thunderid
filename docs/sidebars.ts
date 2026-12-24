@@ -1311,6 +1311,11 @@ const sidebars: SidebarsConfig = {
               id: 'key-concepts/authentication/sessions',
               label: 'Sessions and Single Sign-On',
             },
+            {
+              type: 'doc',
+              id: 'key-concepts/authentication/attribute-configuration',
+              label: 'Attribute Configuration',
+            },
           ],
         },
         {

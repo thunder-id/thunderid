@@ -1,0 +1,57 @@
+---
+title: Attribute Configuration
+docType: concept
+sidebar_position: 3
+description: Understand how identity provider claims determine user types, map to local attributes, and match existing accounts for linking.
+---
+
+# Attribute Configuration
+
+Attribute configuration controls how <ProductName /> interprets claims from an external identity provider. It determines the local user type, how incoming claims map to local attributes, and which existing accounts the user can link.
+
+## User Type Resolution
+
+A federated identity uses the connection's **Default user type** when claim-based resolution is off. **Resolve user type from an attribute** accepts a claim name such as `user_type` or a nested claim such as `profile.role`.
+
+A connection with claim-based resolution uses the incoming value in one of two ways.
+
+- Without a value mapping, the connection uses a nonblank claim value directly as the user-type handle. A missing or blank value falls back to the default.
+- With at least one value mapping, the connection uses the mapped user-type handle, for example `employee` for the external value `staff`. A missing or unmatched value falls back to the default.
+
+The resolved user type determines which set of **Attribute mappings** applies.
+
+## Attribute Mappings
+
+Each mapping in a user type's set has an **External attribute** and a **Local attribute**. The external attribute is the provider's claim name, such as `given_name`. Dot notation reads a nested value, so `email.work` reads the `work` field from the `email` object. The local attribute must be a non-credential field in the user type's schema, such as `firstName`. <ProductName /> validates that field when you save the connection.
+
+Mappings copy claim values to their local names and keep the incoming claims under their original names. If a mapping targets a name that already exists in the incoming claims, the mapped value takes precedence at that name.
+
+The mappings apply during federated sign-in. An OIDC connection with token exchange enabled can also use them in [Token Exchange with External Identity Providers](../../guides/identity-providers/token-exchange-idp.mdx#attribute-configuration). The application's `userAttributes` configuration controls which resulting attributes appear in its issued tokens.
+
+## Account Linking
+
+A recorded link takes priority over attribute matching. It identifies the external identity by both its connection and its subject. A subject alone does not resolve a user.
+
+An external identity can link to several local users, for example a person with an account in each of two organization units. When several users hold the link, a sign-in flow with a **Resolve User** node prompts the user to choose an account. The **Account Linking with Verification and Account Selection** widget adds this node. A sign-in flow without that node and the direct federated authentication API both fail when they cannot select a single account.
+
+In a registration or onboarding flow with cross-organization-unit provisioning enabled, the **Provisioning** step considers only linked users in the target organization unit. If there are none, provisioning can create a new user with the link. If exactly one linked user exists and the flow allows registration with an existing user, registration completes as that user. Otherwise, a link in the target organization unit causes a "User already exists" error.
+
+When there is no recorded link, every configured linking attribute that has a value must match. The matching users become candidates. The account linking flow asks the user to verify a candidate account before recording the link. The direct federated authentication API signs in recorded links only. If the flow finds no match, its provisioning configuration determines whether to create a user.
+
+### How Linking Attributes Match
+
+- A linking attribute can match the local targets it maps to and a local attribute of the same name. For example, with `email` mapped to `username`, linking on `email` can match either local field. Each field is matched against the value that provisioning would store there.
+- A linking attribute can name a local mapping target. For example, if `cost_centre` maps to `costCenter`, linking on `costCenter` matches the incoming `cost_centre` value.
+- Only names made of letters, digits, and underscores match a local attribute by name. A nested claim such as `address.email` matches only through a mapping. Saving the connection requires a mapping for that claim in every configured user-type mapping set.
+- If a linking attribute is mapped and another claim supplies the same-named local field, matching uses the mapped targets only. For example, if `email` maps to `contactEmail` and `mail` maps to `email`, linking on `email` matches only `contactEmail`.
+- If a linking attribute has a value and no local field to match against, the connection finds no candidates. This can happen when a nested claim is present but the resolved user type has no mapping set.
+- `userID`, `federatedIdpId`, `credentialUpdatedAt`, and `linkedIds` are reserved, including nested fields under `linkedIds`. Saving rejects a linking attribute with a reserved name or one that maps to a reserved name.
+- If different local fields match different users, every match is a candidate. The flow links only the account the user verifies.
+- Matching combines a local field from each linking attribute into a lookup. For example, two linking attributes that each match three fields with no overlap need nine lookups. Saving rejects a configuration that needs more than 10 lookups for any user type. If more than 10 users match at sign-in, the sign-in fails.
+
+After the flow records a link, later sign-ins through the same connection use the link without checking the linking attributes again.
+
+## Related
+
+- [Link Federated Accounts](../../guides/identity-providers/link-accounts.mdx)
+- [Flow Executor Reference](../../guides/flows/advanced-configurations.mdx#executor-reference)
