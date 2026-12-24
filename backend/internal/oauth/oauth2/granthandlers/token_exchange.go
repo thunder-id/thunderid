@@ -775,7 +775,8 @@ func (h *tokenExchangeGrantHandler) resolveExchangeParties(ctx context.Context,
 		return "", "", errResp
 	}
 	if actorClaims != nil {
-		actorClaims.EntityID, _, errResp = h.resolveExchangedEntity(ctx, actorClaims, "actor_token", logger)
+		actorClaims.EntityID, actorClaims.EntityCategory, errResp = h.resolveExchangedEntity(
+			ctx, actorClaims, "actor_token", logger)
 		if errResp != nil {
 			return "", "", errResp
 		}
