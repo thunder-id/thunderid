@@ -61,4 +61,8 @@ func (suite *DisabledUserMgtProviderTestSuite) TestCredentialInvalidationIsRejec
 	suite.False(current)
 	suite.Require().NotNil(svcErr)
 	suite.Equal(ErrorUserManagementDisabled.Code, svcErr.Code)
+
+	svcErr = suite.provider.ValidateUserRevocation(context.Background(), testUserID)
+	suite.Require().NotNil(svcErr)
+	suite.Equal(ErrorUserManagementDisabled.Code, svcErr.Code)
 }

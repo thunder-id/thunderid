@@ -130,6 +130,24 @@ The revocation cutoff is the time **Validate and Plan Suspension** runs, plus `j
 
 An automatic account lock revokes nothing: it refuses new sign-ins only.
 
+### Self Flows
+
+A Self flow can sign out the user who runs it. Add **Revoke Tokens** to the flow to revoke every token issued to that user up to the time the node runs, and **Revoke Sessions** to end the user's sessions and revoke the tokens issued through them. A flow without the nodes revokes nothing, unless it replaces a credential, which revokes as described under [Credential Update](#credential-update).
+
+Place the nodes after the step that changes the user's account, with no prompt in between. For such a change, use both: **Revoke Sessions** signs the user out everywhere, and **Revoke Tokens** adds the tokens that were issued without a session.
+
+The nodes act only for a user whose own access token started the flow. **Revoke Tokens** revokes that token too, and **Revoke Sessions** revokes it when it was issued through a session. A flow that a delegated token started, or that was called in an execution a flow of another type started, fails at the node and revokes nothing. A token's issue time is in whole seconds, so a token issued in the same second as **Revoke Tokens** runs is revoked too. A token issued after that is valid.
+
+See the **Revoke Tokens** and **Revoke Sessions** entries under [Account Lifecycle](../../../flows/advanced-configurations#account-lifecycle) for the node configuration.
+
+### Administrator-Initiated Flows
+
+An Administrator-initiated flow can sign out the user it was started for. Add **Revoke Tokens** to revoke every token issued to that user up to the time the node runs, and **Revoke Sessions** to end the user's sessions and revoke the tokens issued through them.
+
+Before either node acts, it checks that the administrator who started the flow may update the user in the user's organization unit and holds every permission the user holds. When the user continues the flow from a link, the request carries no token, so the check runs with the permissions the administrator still holds, and the administrator must still belong to, or be shared into, the organization unit they started the flow in. If the check fails, the flow fails at the node with `FET-1155` and nothing is revoked. The administrator's own tokens and sessions stay valid.
+
+See the **Revoke Tokens** and **Revoke Sessions** entries under [Account Lifecycle](../../../flows/advanced-configurations#account-lifecycle) for the node configuration.
+
 ## Client Deletion and Secret Regeneration
 
 Removing an OAuth client revokes every token issued through its client ID, including user tokens issued to it on behalf of users, and detaches it from the sessions it took part in. Deleting an application or an agent removes its client, whichever way it is deleted, as listed under [Deletion](#deletion). So does an update that leaves an agent no inbound client settings.

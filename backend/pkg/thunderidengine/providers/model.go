@@ -1820,9 +1820,10 @@ type CurrentRequest struct {
 // TODO: fields on NodeContext are currently exposed directly. Convert to unexported
 // fields accessed via getters and setters so that mutation can be encapsulated.
 type NodeContext struct {
-	Context          context.Context
-	initiatorRequest *InitiatorRequest
-	boundSubject     string
+	Context            context.Context
+	initiatorRequest   *InitiatorRequest
+	boundSubject       string
+	boundSubjectSource BoundSubjectSource
 
 	ExecutionID   string
 	FlowType      FlowType
@@ -1896,6 +1897,16 @@ func (nc *NodeContext) GetBoundSubject() string {
 // SetBoundSubject sets the bound subject the engine copies in. The engine never reads it back.
 func (nc *NodeContext) SetBoundSubject(subject string) {
 	nc.boundSubject = subject
+}
+
+// GetBoundSubjectSource returns how the engine established the bound subject, or "" when that was not recorded.
+func (nc *NodeContext) GetBoundSubjectSource() BoundSubjectSource {
+	return nc.boundSubjectSource
+}
+
+// SetBoundSubjectSource sets how the bound subject was established. The engine copies it in and never reads it back.
+func (nc *NodeContext) SetBoundSubjectSource(source BoundSubjectSource) {
+	nc.boundSubjectSource = source
 }
 
 // NodeExecutionRecord represents a record of a node execution in the flow.

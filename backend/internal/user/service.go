@@ -80,6 +80,8 @@ type UserServiceInterface interface {
 	UpdateSelfUserCredential(ctx context.Context, request UpdateSelfUserCredentialRequest) *tidcommon.ServiceError
 	// ValidateRemoveUserCredential runs the checks of RemoveUserCredential, changing nothing.
 	ValidateRemoveUserCredential(ctx context.Context, userID, credentialType string) *tidcommon.ServiceError
+	// ValidateUserRevocation checks whether the caller may revoke the user's tokens and end their sessions.
+	ValidateUserRevocation(ctx context.Context, userID string) *tidcommon.ServiceError
 	// RemoveUserCredential removes one credential the user's type declares, so its value no longer
 	// authenticates, and returns the credential marker the removal wrote.
 	RemoveUserCredential(ctx context.Context, userID, credentialType string) (string, *tidcommon.ServiceError)
@@ -1453,6 +1455,15 @@ func (us *userService) ValidateRemoveUserCredential(ctx context.Context, userID,
 	return us.checkCredentialRemoval(ctx, us.logger, userID, credentialType)
 }
 
+// ValidateUserRevocation checks, changing nothing, whether the caller may update and control the user. A caller
+// rebuilt from a recorded authority must also still belong to, or be shared into, its recorded unit.
+func (us *userService) ValidateUserRevocation(ctx context.Context, userID string) *tidcommon.ServiceError {
+	if _, svcErr := us.checkUserControl(ctx, us.logger, userID); svcErr != nil {
+		return svcErr
+	}
+	return us.checkRecordedCallerOU(ctx, us.logger)
+}
+
 // RemoveUserCredential removes the user's credential the way a direct change replaces one: the entity service
 // revokes what the user was given before it and ends their sessions. When revoking after the removal fails, the
 // credential is already removed.
@@ -1544,6 +1555,20 @@ func (us *userService) checkCredentialRemoval(ctx context.Context, logger *log.L
 // outside any transaction, so a refusal is returned without a rollback.
 func (us *userService) checkCredentialWrite(ctx context.Context, logger *log.Logger,
 	userID string) (*providers.Entity, *tidcommon.ServiceError) {
+	existingEntity, controlErr := us.checkUserControl(ctx, logger, userID)
+	if controlErr != nil {
+		return nil, controlErr
+	}
+	if svcErr := us.checkUserMutable(ctx, userID, logger); svcErr != nil {
+		return nil, svcErr
+	}
+	return existingEntity, nil
+}
+
+// checkUserControl returns the user the caller is about to act on, refusing an unknown user and a user the caller
+// may not update or control.
+func (us *userService) checkUserControl(ctx context.Context, logger *log.Logger,
+	userID string) (*providers.Entity, *tidcommon.ServiceError) {
 	existingEntity, err := us.entityService.GetEntityProfile(ctx, userID)
 	if err != nil {
 		if errors.Is(err, entity.ErrEntityNotFound) {
@@ -1562,10 +1587,45 @@ func (us *userService) checkCredentialWrite(ctx context.Context, logger *log.Log
 	if svcErr := us.authzService.CanControlEntity(ctx, userID); svcErr != nil {
 		return nil, svcErr
 	}
-	if svcErr := us.checkUserMutable(ctx, userID, logger); svcErr != nil {
-		return nil, svcErr
-	}
 	return existingEntity, nil
+}
+
+// checkRecordedCallerOU refuses a caller rebuilt from a recorded authority that left its recorded unit and is not
+// shared into it, since the flow engine refreshes that caller's permissions but not the unit.
+func (us *userService) checkRecordedCallerOU(ctx context.Context, logger *log.Logger) *tidcommon.ServiceError {
+	ouID := security.GetOUID(ctx)
+	if !security.IsRecordedCaller(ctx) || ouID == "" {
+		return nil
+	}
+	callerID := security.GetSubject(ctx)
+	caller, err := us.entityService.GetEntityProfile(ctx, callerID)
+	if err != nil {
+		if errors.Is(err, entity.ErrEntityNotFound) {
+			return &tidcommon.ErrorUnauthorized
+		}
+		return logErrorAndReturnServerError(ctx, logger, "Failed to retrieve the caller", err,
+			log.MaskedString(log.LoggerKeyUserID, callerID))
+	}
+	if caller.OUID == ouID {
+		return nil
+	}
+	if caller.Category != providers.EntityCategoryUser {
+		return &tidcommon.ErrorUnauthorized
+	}
+	// Asked as the runtime, as the caller may not read the organization units above its own.
+	visible, svcErr := us.sharingService.IsVisible(security.WithRuntimeContext(ctx), UserSharingType, callerID, ouID)
+	if svcErr != nil {
+		if svcErr.Code == oupkg.ErrorOrganizationUnitNotFound.Code {
+			return &tidcommon.ErrorUnauthorized
+		}
+		logger.Error(ctx, "Failed to check whether the caller is shared into its recorded organization unit",
+			log.MaskedString(log.LoggerKeyUserID, callerID), log.String("ouID", ouID), log.Any("error", svcErr))
+		return &tidcommon.InternalServerError
+	}
+	if !visible {
+		return &tidcommon.ErrorUnauthorized
+	}
+	return nil
 }
 
 // checkDeclaredCredential refuses a credential the user's type does not declare as a string. A number credential

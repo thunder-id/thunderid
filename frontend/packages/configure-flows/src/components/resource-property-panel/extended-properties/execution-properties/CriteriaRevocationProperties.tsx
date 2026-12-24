@@ -22,7 +22,7 @@ function CriteriaRevocationProperties({resource, onChange}: CommonResourceProper
       fallbackLabel="Revoke Tokens"
       description={t(
         'flows:core.executions.criteriaRevocation.description',
-        'Persist every token criterion from the trusted revocation plan.',
+        'Persist every token criterion from the trusted revocation plan. In a self flow, revoke the tokens issued to the signed-in user, and in an administrator-initiated flow, those of the user it was started for.',
       )}
       label={t('flows:core.executions.criteriaRevocation.mode.label', 'Mode')}
       placeholder={t('flows:core.executions.criteriaRevocation.mode.placeholder', 'Select a mode')}

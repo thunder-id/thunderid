@@ -1707,6 +1707,40 @@ func (s *ValidatorTestSuite) TestValidateModeFlowTypes_CredentialSetter() {
 	}
 }
 
+// The criteria revocation executor advances a cutoff only where a planning node publishes the plan it advances.
+func (s *ValidatorTestSuite) TestValidateModeFlowTypes_CriteriaRevocation() {
+	type modeCase struct {
+		mode     string
+		flowType providers.FlowType
+		allowed  bool
+	}
+	cases := []modeCase{
+		{"", providers.FlowTypeSelf, true},
+		{executor.ExecutorModeRevoke, providers.FlowTypeSelf, true},
+		{executor.ExecutorModeAdvanceCutoff, providers.FlowTypeSelf, false},
+		{executor.ExecutorModeRevoke, providers.FlowTypeAdminInitiated, true},
+		{executor.ExecutorModeAdvanceCutoff, providers.FlowTypeAdminInitiated, false},
+		{executor.ExecutorModeAdvanceCutoff, providers.FlowTypeAdministration, true},
+		{executor.ExecutorModeAdvanceCutoff, providers.FlowTypeSystem, true},
+	}
+	for _, tc := range cases {
+		s.Run(tc.mode+"/"+string(tc.flowType), func() {
+			nodes := companionNodes(executor.ExecutorNameCriteriaRevocation)
+			nodes[1].Executor.Mode = tc.mode
+
+			err := s.v.validateModeFlowTypes(tc.flowType, nodes)
+
+			if tc.allowed {
+				s.Nil(err)
+				return
+			}
+			s.Require().NotNil(err)
+			s.Equal(ErrorInvalidExecutorConfig.Code, err.Code)
+			s.Equal("error.flowmgtservice.unsupported_executor_mode_flow_type_description", err.ErrorDescription.Key)
+		})
+	}
+}
+
 // The access change validator plans a role permission change, a role unshare, a resource server unshare or a mandate
 // removal only in a system flow.
 func (s *ValidatorTestSuite) TestValidateModeFlowTypes_AccessChangeValidator() {
@@ -1925,6 +1959,15 @@ func (s *ValidatorTestSuite) TestValidateCompanionExecutors_SystemFlowWithoutCri
 func (s *ValidatorTestSuite) TestValidateCompanionExecutors_CriteriaRevocationAlone() {
 	s.Nil(s.v.validateCompanionExecutors(providers.FlowTypeAdministration,
 		companionNodes(executor.ExecutorNameCriteriaRevocation)))
+}
+
+// In a self or administrator-initiated flow the session executor revokes the token families of the sessions it
+// ends, so it stands alone.
+func (s *ValidatorTestSuite) TestValidateCompanionExecutors_SelfFlowSessionRevocationAlone() {
+	for _, flowType := range []providers.FlowType{providers.FlowTypeSelf, providers.FlowTypeAdminInitiated} {
+		s.Nil(s.v.validateCompanionExecutors(flowType, companionNodes(executor.ExecutorNameSessionRevocation)),
+			string(flowType))
+	}
 }
 
 func (s *ValidatorTestSuite) TestValidateCompanionExecutors_UnrelatedFlowUnaffected() {
@@ -3994,6 +4037,29 @@ func (s *ValidatorTestSuite) TestValidateTaskExecutionNode_ChecksExecutorInputDe
 
 	node.Executor.Inputs[0].DefaultValue = "en-US"
 	s.Nil(s.v.validateTaskExecutionNode(node, index))
+}
+
+// Either revocation executor fits a self flow on its own, and neither fits a flow type that is not listed for it.
+func (s *ValidatorTestSuite) TestRevocationExecutorsFitASelfFlow() {
+	for _, name := range []string{executor.ExecutorNameCriteriaRevocation, executor.ExecutorNameSessionRevocation} {
+		s.Run(name, func() {
+			meta, ok := executormeta.MetaFor(name)
+			s.Require().True(ok)
+			node := companionNodes(name)[1]
+
+			for _, flowType := range []providers.FlowType{providers.FlowTypeAdministration,
+				providers.FlowTypeSystem, providers.FlowTypeSelf, providers.FlowTypeAdminInitiated} {
+				s.Nil(s.v.validateExecutorFlowType(&node, &meta, flowType), string(flowType))
+			}
+			for _, flowType := range []providers.FlowType{providers.FlowTypeRegistration, providers.FlowTypeSignOut} {
+				err := s.v.validateExecutorFlowType(&node, &meta, flowType)
+				s.Require().NotNil(err, string(flowType))
+				s.Equal(ErrorInvalidExecutorConfig.Code, err.Code)
+			}
+			s.Nil(s.v.validateFlowTypeBasedConstraints(providers.FlowTypeSelf, companionNodes(name)))
+			s.Nil(s.v.validateFlowTypeBasedConstraints(providers.FlowTypeAdminInitiated, companionNodes(name)))
+		})
+	}
 }
 
 // The executor is allowed in every flow type, and no flow type requires it.

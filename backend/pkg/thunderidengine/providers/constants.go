@@ -82,6 +82,18 @@ var ValidFlowTypes = []FlowType{
 	FlowTypeCIBA,
 }
 
+// BoundSubjectSource is how the engine established the bound subject of a flow execution.
+type BoundSubjectSource string
+
+const (
+	// BoundSubjectSourceOwnToken marks a bound subject taken from the access token the user presented themselves.
+	BoundSubjectSourceOwnToken BoundSubjectSource = "OWN_TOKEN"
+	// BoundSubjectSourceDelegatedToken marks a bound subject taken from a token a client holds to act for the user.
+	BoundSubjectSourceDelegatedToken BoundSubjectSource = "DELEGATED_TOKEN"
+	// BoundSubjectSourceAdministrator marks a bound subject an administrator named when starting the flow.
+	BoundSubjectSourceAdministrator BoundSubjectSource = "ADMINISTRATOR"
+)
+
 // NodeVariant identifies a PROMPT node sub-type that activates a variant-specific code path.
 type NodeVariant string
 
