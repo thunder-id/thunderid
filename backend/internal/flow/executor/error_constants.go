@@ -1993,6 +1993,21 @@ var (
 			DefaultValue: "An authenticator app cannot be set up for this account. Contact your administrator",
 		},
 	}
+
+	// errFederatedAuthRefused is returned when the identity provider ends the sign-in with an error
+	// instead of an authorization code.
+	errFederatedAuthRefused = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1153",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.federated_auth_refused",
+			DefaultValue: "Sign-in with the identity provider did not complete",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.federated_auth_refused_description",
+			DefaultValue: "The sign-in was cancelled or refused at the identity provider",
+		},
+	}
 )
 
 // errForEntityCategory returns a copy of err whose messages name the entity category they are

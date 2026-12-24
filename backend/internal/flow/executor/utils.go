@@ -512,6 +512,25 @@ func consumeFederatedCallbackInputs(ctx *providers.NodeContext) string {
 	return returnedState
 }
 
+// failOnProviderError fails the step when the identity provider answered the callback with an error
+// instead of a code, and removes the callback inputs. It returns the provider's error, or empty when there is none.
+func failOnProviderError(ctx *providers.NodeContext, execResp *providers.ExecutorResponse) string {
+	providerError := ctx.UserInputs[oauth2const.RequestParamError]
+	if providerError == "" {
+		return ""
+	}
+	delete(ctx.UserInputs, oauth2const.RequestParamError)
+	delete(ctx.UserInputs, oauth2const.RequestParamErrorDescription)
+	execResp.Status = providers.ExecFailure
+	execResp.Error = &errFederatedAuthRefused
+	// A returned state must match the one this node sent, as on the code path.
+	if returnedState := consumeFederatedCallbackInputs(ctx); returnedState != "" &&
+		returnedState != ctx.RuntimeData[common.RuntimeKeyOAuthState] {
+		execResp.Error = &ErrInvalidOAuthState
+	}
+	return providerError
+}
+
 // federatedIdentityFrom returns nil when no federated connection set an external identity.
 func federatedIdentityFrom(ctx *providers.NodeContext) *core.ExternalIdentity {
 	extIdentity := core.GetExternalIdentity(ctx.RuntimeData)
