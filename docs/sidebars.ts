@@ -6,6 +6,7 @@
 import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
 import androidSdkSidebar from './content/sdks-and-tools/android/sidebar';
 import browserSdkSidebar from './content/sdks-and-tools/browser/sidebar';
+import devtoolsSidebar from './content/sdks-and-tools/devtools/sidebar';
 import expressSdkSidebar from './content/sdks-and-tools/express/sidebar';
 import flutterSdkSidebar from './content/sdks-and-tools/flutter/sidebar';
 import iosSdkSidebar from './content/sdks-and-tools/ios/sidebar';
@@ -1461,6 +1462,7 @@ const sidebars: SidebarsConfig = {
   nodeSdkSidebar,
   vueSdkSidebar,
   browserSdkSidebar,
+  devtoolsSidebar,
   nextjsSdkSidebar,
   javascriptSdkSidebar,
   iosSdkSidebar,

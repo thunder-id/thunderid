@@ -1,0 +1,178 @@
+---
+title: DevTools Overview
+docType: concept
+displayed_sidebar: devtoolsSidebar
+sidebar_position: 1
+sidebar_label: Overview
+description: Open a panel in your app during development to see and change the SDK's connection, sign-in, theme and language settings without editing code.
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# DevTools
+
+<ProductName /> DevTools (`@thunderid/devtools`) adds a button to the corner of your app during development. It opens a panel that shows the configuration the SDK is running with and lets you change it, so you can try another scope, theme or language, or point the app at another server, without editing your configuration and restarting.
+
+The panel works with the React, Vue, Next.js and Nuxt SDKs. It never renders in a production build.
+
+## Installation
+
+Install it as a development dependency:
+
+<CodeGroup>
+  <CodeBlock lang="bash" label="npm">
+    npm install --save-dev @thunderid/devtools
+  </CodeBlock>
+
+  <CodeBlock lang="bash" label="Yarn">
+    yarn add --dev @thunderid/devtools
+  </CodeBlock>
+
+  <CodeBlock lang="bash" label="pnpm">
+    pnpm add -D @thunderid/devtools
+  </CodeBlock>
+
+  <CodeBlock lang="bash" label="Bun">
+    bun add -d @thunderid/devtools
+  </CodeBlock>
+</CodeGroup>
+
+## Add the Panel
+
+Render `<ThunderIDDevtools />` inside the SDK's provider. Import it from the entry for your framework.
+
+<Tabs>
+<TabItem value="react" label="React" default>
+
+Pass your configuration through `applyDevtoolsOverrides`, so that changes that need a reload are in place when the SDK starts.
+
+```tsx title="src/main.tsx" showLineNumbers
+import {applyDevtoolsOverrides} from '@thunderid/devtools';
+import {ThunderIDDevtools} from '@thunderid/devtools/react';
+import {ThunderIDProvider} from '@thunderid/react';
+import {createRoot} from 'react-dom/client';
+import App from './App';
+
+const config = applyDevtoolsOverrides({
+  baseUrl: 'https://localhost:8090',
+  clientId: '<your-client-id>',
+  afterSignInUrl: 'http://localhost:5173',
+});
+
+createRoot(document.getElementById('root')!).render(
+  <ThunderIDProvider {...config}>
+    <App />
+    <ThunderIDDevtools />
+  </ThunderIDProvider>,
+);
+```
+
+</TabItem>
+<TabItem value="vue" label="Vue">
+
+Pass your configuration through `applyDevtoolsOverrides`, so that changes that need a reload are in place when the SDK starts.
+
+```vue title="src/App.vue" showLineNumbers
+<script setup lang="ts">
+import {applyDevtoolsOverrides} from '@thunderid/devtools';
+import {ThunderIDDevtools} from '@thunderid/devtools/vue';
+import {ThunderIDProvider} from '@thunderid/vue';
+
+const config = applyDevtoolsOverrides({
+  baseUrl: 'https://localhost:8090',
+  clientId: '<your-client-id>',
+  afterSignInUrl: 'http://localhost:5173',
+});
+</script>
+
+<template>
+  <ThunderIDProvider v-bind="config">
+    <RouterView />
+    <ThunderIDDevtools />
+  </ThunderIDProvider>
+</template>
+```
+
+</TabItem>
+<TabItem value="nextjs" label="Next.js">
+
+```tsx title="app/layout.tsx" showLineNumbers
+import {ThunderIDDevtools} from '@thunderid/devtools/nextjs';
+import {ThunderIDProvider} from '@thunderid/nextjs/server';
+import type {ReactNode} from 'react';
+
+export default function RootLayout({children}: {children: ReactNode}) {
+  return (
+    <html lang="en">
+      <body>
+        <ThunderIDProvider>
+          {children}
+          <ThunderIDDevtools />
+        </ThunderIDProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+</TabItem>
+<TabItem value="nuxt" label="Nuxt">
+
+```vue title="app.vue" showLineNumbers
+<script setup lang="ts">
+import {ThunderIDDevtools} from '@thunderid/devtools/nuxt';
+</script>
+
+<template>
+  <ThunderIDRoot>
+    <NuxtPage />
+    <ClientOnly>
+      <ThunderIDDevtools />
+    </ClientOnly>
+  </ThunderIDRoot>
+</template>
+```
+
+</TabItem>
+</Tabs>
+
+`<ThunderIDDevtools />` takes two optional props:
+
+| Prop | Type | Description |
+|------|------|-------------|
+| `position` | `'bottom-right'` or `'bottom-left'` | The corner the button sits in. Defaults to `'bottom-right'`. |
+| `initialOpen` | `boolean` | Opens the panel the first time it mounts. After that the panel remembers whether it was open. |
+
+## What You Can Change
+
+The panel has six sections:
+
+- **Connection**: base URL, client ID, scopes, sign-in mode, application ID, organization handle, and the sign-in, sign-up and post-sign-in URLs.
+- **Sign-in and tokens**: PKCE, pushed authorization requests, response mode, prompt, silent sign-in, token refresh and validation, and how sign-out behaves.
+- **Theme**: mode, direction, primary colour, corner radius and the other theme values.
+- **Language**: the language of the SDK's components and its fallback language, chosen from the languages configured for your application on the server. These are the same languages the SDK's language switcher offers. Until languages are configured, only the current one is offered.
+- **Endpoints**: the server endpoints the SDK calls.
+- **Everything else**: the rest of the configuration, edited as JSON.
+
+How a change takes effect depends on the setting:
+
+- Theme and language apply as soon as you change them.
+- Most other settings apply when you select **Apply**, which re-initializes the SDK with the new values.
+- Base URL, client ID, sign-in mode, application ID and organization handle apply with **Apply and reload**. The session belongs to the old value, so the panel signs you out and reloads the page.
+
+The panel also shows your changes as code, ready to copy into your configuration. **Reset to the app's own** discards every change.
+
+### Next.js and Nuxt
+
+The Next.js and Nuxt SDKs read their configuration on the server, so the browser cannot change it. In these SDKs the panel changes theme and language only, and shows the other settings for reference.
+
+## Where Changes Are Kept
+
+Changes are kept in the browser tab's session storage. They last until you close the tab or select **Reset to the app's own**, and never change your code or your configuration files.
+
+The panel treats stored changes as untrusted. It accepts only plain values, accepts only `http:` and `https:` URLs, and never stores or applies `clientSecret`, `sessionSecret`, `storage`, `http`, `extensions`, `components`, `instanceId` or `vendor`.
+
+## Production Builds
+
+The panel renders only when `process.env.NODE_ENV` is set to a value other than `production`. When the build mode cannot be read, it stays off. In a production build `<ThunderIDDevtools />` renders nothing and `applyDevtoolsOverrides` returns your configuration unchanged, so you can leave both in place.
