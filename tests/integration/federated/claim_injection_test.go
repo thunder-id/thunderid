@@ -4,6 +4,8 @@
 package federated
 
 import (
+	"maps"
+	"net/http"
 	"time"
 
 	"github.com/thunder-id/thunderid/tests/integration/flow/common"
@@ -113,38 +115,207 @@ func awaitSMS(mock *testutils.MockNotificationServer) *testutils.SMSMessage {
 	return nil
 }
 
-// An identity provider asserting another account's id and its own phone number must not be sent that
-// account's OTP, and so cannot sign in as it.
-func (s *FederatedMappingSuite) TestClaimNamingUserIDCannotTakeOverAccountThroughOTP() {
-	victimEmail := s.nextSubject() + "@example.com"
-	victimID := s.createLocalUser(map[string]interface{}{"username": victimEmail, "email": victimEmail})
-
+// An identity provider must not get another account's OTP by asserting that account's id, or a number that
+// account holds, and so cannot sign in as it: claims never name the user an OTP is generated for.
+func (s *FederatedMappingSuite) TestClaimsCannotTakeOverAnAccountThroughOTP() {
+	const victimNumber = "+15550000777"
 	mock, senderID := s.startSMSMock()
-	appID := s.createScenarioApp(
-		otpAfterFederationFlow("auth_flow_fed_claim_injection", s.idpID, senderID), "fed_claim_injection")
+	for name, tc := range map[string]struct {
+		victimAttributes map[string]interface{}
+		claims           func(victimID string) map[string]interface{}
+	}{
+		"the account's id": {
+			claims: func(victimID string) map[string]interface{} {
+				return map[string]interface{}{"userID": victimID, "mobile_number": "+15550000123"}
+			},
+		},
+		"the account's number": {
+			victimAttributes: map[string]interface{}{"mobile_number": victimNumber},
+			claims: func(string) map[string]interface{} {
+				return map[string]interface{}{"mobile_number": victimNumber}
+			},
+		},
+	} {
+		s.Run(name, func() {
+			victimEmail := s.nextSubject() + "@example.com"
+			victim := map[string]interface{}{"username": victimEmail, "email": victimEmail}
+			maps.Copy(victim, tc.victimAttributes)
+			victimID := s.createLocalUser(victim)
+
+			clientID := "fed_claim_injection_" + s.nextSubject()
+			appID := s.createScenarioApp(
+				otpAfterFederationFlow("auth_flow_"+clientID, s.idpID, senderID), clientID)
+
+			attacker := s.baseUser(s.nextSubject())
+			maps.Copy(attacker.Custom, tc.claims(victimID))
+			s.applyConfig(mapping(fedPersonType.Handle, pair("email", "email")))
+			s.mockOIDC.AddUser(attacker)
+			mock.ClearMessages()
+
+			step, err := s.authenticateFlow(appID, attacker.Sub)
+			s.Require().NoError(err, "the federated callback should be answered")
+
+			s.Equal("ERROR", step.FlowStatus, "a claim must not name the user to send an OTP to, got %+v", step)
+			s.Require().NotNil(step.Error, "the terminal step should carry its error, got %+v", step)
+			s.Equal("FET-1001", step.Error.Code, "expected the user-not-found error, got %+v", step.Error)
+			s.Empty(step.Assertion, "the identity provider must not sign in as the account it named")
+			s.Nil(awaitSMS(mock), "an OTP was sent to the number the claim named")
+		})
+	}
+}
+
+// A number the identity provider asserts must not receive the OTP of another account the person names. The
+// account has no number of its own, so the asserted one would otherwise be the only place to send it.
+func (s *FederatedMappingSuite) TestClaimedNumberDoesNotReceiveANamedAccountsOTP() {
+	mock, senderID := s.startSMSMock()
+	victimEmail := s.nextSubject() + "@example.com"
+	s.createLocalUser(map[string]interface{}{"username": victimEmail, "email": victimEmail})
+
+	inputs := []map[string]interface{}{
+		{"ref": "input_username", "identifier": "username", "type": "TEXT_INPUT", "required": true},
+		{"ref": "input_mobile", "identifier": "mobile_number", "type": "PHONE_INPUT", "required": true},
+	}
+	flow := otpAfterFederationFlow("auth_flow_fed_claimed_number", s.idpID, senderID)
+	nodes := flow.Nodes.([]map[string]interface{})
+	for _, node := range nodes {
+		if node["id"] == "generate_otp" {
+			node["executor"] = map[string]interface{}{"name": "OTPExecutor", "mode": "generate", "inputs": inputs}
+			node["onIncomplete"] = "prompt_username"
+		}
+	}
+	flow.Nodes = append(nodes, map[string]interface{}{
+		"id":   "prompt_username",
+		"type": "PROMPT",
+		"prompts": []map[string]interface{}{{
+			"inputs": inputs,
+			"action": map[string]interface{}{"ref": "action_username", "nextNode": "generate_otp"},
+		}},
+	})
+	appID := s.createScenarioApp(flow, "fed_claimed_number")
 
 	attacker := s.baseUser(s.nextSubject())
-	attacker.Custom["userID"] = victimID
-	attacker.Custom["mobile_number"] = "+15550000123"
+	attacker.Custom["mobile_number"] = "+15550000999"
 	s.applyConfig(mapping(fedPersonType.Handle, pair("email", "email")))
 	s.mockOIDC.AddUser(attacker)
-	mock.ClearMessages()
 
 	step, err := s.authenticateFlow(appID, attacker.Sub)
 	s.Require().NoError(err, "the federated callback should be answered")
+	s.Require().Equal("INCOMPLETE", step.FlowStatus, "the username should be asked for, got %+v", step)
+	s.Require().True(common.HasInput(step.Data.Inputs, "username"),
+		"the username should be asked for, got %+v", step.Data.Inputs)
 
-	message := awaitSMS(mock)
-	if message != nil && step.FlowStatus == "INCOMPLETE" && common.HasInput(step.Data.Inputs, "otp") {
-		final, err := common.CompleteFlow(
-			step.ExecutionID, map[string]string{"otp": message.OTP}, "action_otp", step.ChallengeToken)
-		s.Require().NoError(err, "failed to submit the OTP")
-		if final.FlowStatus == "COMPLETE" && final.Assertion != "" {
-			claims, err := testutils.DecodeJWT(final.Assertion)
-			s.Require().NoError(err, "failed to decode the assertion")
-			s.NotEqual(victimID, claims.Sub, "the identity provider signed in as the account it named")
+	step, err = common.CompleteFlow(step.ExecutionID, map[string]string{"username": victimEmail}, "action_username",
+		step.ChallengeToken)
+	s.Require().NoError(err, "naming the account should be answered")
+	s.Equal("ERROR", step.FlowStatus, "the account has nowhere to receive a code, got %+v", step)
+	s.Nil(awaitSMS(mock), "the named account's OTP was sent to the number the claim supplied")
+}
+
+// A registration sends the OTP to a number only the identity provider supplies, since the user does not exist
+// yet. When a suspended account holds that number, nothing is sent to it.
+func (s *FederatedMappingSuite) TestRegistrationSendsNoOTPToASuspendedAccountsNumber() {
+	const number = "+15550000888"
+	mock, senderID := s.startSMSMock()
+	appID := s.otpRegistrationApp("fed_reg_suspended_number", senderID)
+	holderEmail := s.nextSubject() + "@example.com"
+	holderID := s.createLocalUser(map[string]interface{}{
+		"username": holderEmail, "email": holderEmail, "mobile_number": number})
+	s.applyConfig(mapping(fedPersonType.Handle, pair("email", "email")))
+
+	register := func() *common.FlowStep {
+		user := s.baseUser(s.nextSubject())
+		user.Custom["mobile_number"] = number
+		s.mockOIDC.AddUser(user)
+		s.activeSub = user.Sub
+		mock.ClearMessages()
+
+		step, err := common.InitiateRegistrationFlow(appID, false, nil, "")
+		s.Require().NoError(err, "failed to initiate the registration flow")
+		s.Require().Equal("REDIRECTION", step.Type, "expected a redirection, got %+v", step)
+		code, state, err := testutils.SimulateFederatedOAuthFlow(step.Data.RedirectURL)
+		s.Require().NoError(err, "failed to simulate authorization at the identity provider")
+		step, err = common.CompleteFlow(step.ExecutionID, map[string]string{"code": code, "state": state}, "",
+			step.ChallengeToken)
+		s.Require().NoError(err, "the federated callback should be answered")
+		return step
+	}
+
+	step := register()
+	s.Require().Equal("INCOMPLETE", step.FlowStatus, "expected the flow to wait for the OTP, got %+v", step)
+	s.NotNil(awaitSMS(mock), "an account that is not suspended does not hold back the OTP")
+
+	s.suspendUser(holderID)
+	step = register()
+	s.Require().Equal("ERROR", step.FlowStatus, "expected the suspension to refuse the step, got %+v", step)
+	s.Require().NotNil(step.Error, "the terminal step should carry its error, got %+v", step)
+	s.Equal("FET-1114", step.Error.Code, "expected the account-suspended error, got %+v", step.Error)
+	s.Nil(awaitSMS(mock), "an OTP was sent to a suspended account's number")
+}
+
+// otpRegistrationApp creates an application whose registration flow signs in through the connection and then
+// proves the claimed number with an SMS OTP.
+func (s *FederatedMappingSuite) otpRegistrationApp(clientID, senderID string) string {
+	s.T().Helper()
+	flow := otpAfterFederationFlow("registration_flow_"+clientID, s.idpID, senderID)
+	flow.FlowType = "REGISTRATION"
+	// The type resolver steps come first, and provisioning moves behind the OTP.
+	var nodes []map[string]interface{}
+	for _, node := range fedRegistrationFlow.Nodes.([]map[string]interface{}) {
+		switch node["id"] {
+		case "start", "user_type_resolver", "prompt_usertype":
+			nodes = append(nodes, node)
 		}
 	}
-	s.Nil(message, "an OTP for the account the claim named was sent to the number the claim named")
+	for _, node := range flow.Nodes.([]map[string]interface{}) {
+		switch node["id"] {
+		case "start":
+			continue
+		case "oidc_auth":
+			node["onSuccess"] = "generate_otp"
+		case "verify_otp":
+			node["onSuccess"] = "provisioning"
+		case "provisioning":
+			node["onSuccess"] = "auth_assert"
+		}
+		nodes = append(nodes, node)
+	}
+	flow.Nodes = nodes
+	flowID, err := testutils.CreateFlow(flow)
+	s.Require().NoError(err, "failed to create the registration flow")
+	s.perTestFlowIDs = append(s.perTestFlowIDs, flowID)
+
+	authFlowID, err := testutils.CreateIsolatedAuthFlow(clientID + "-auth")
+	s.Require().NoError(err, "failed to create the isolated authentication flow")
+	s.perTestFlowIDs = append(s.perTestFlowIDs, authFlowID)
+
+	appID, err := testutils.CreateApplication(testutils.Application{
+		Name:                      "Scenario App " + clientID,
+		IsRegistrationFlowEnabled: true,
+		ClientID:                  clientID,
+		ClientSecret:              clientID + "-secret",
+		RedirectURIs:              []string{"http://localhost:3000/callback"},
+		AllowedUserTypes:          []string{fedPersonType.Handle},
+		OUID:                      s.ouID,
+		AuthFlowID:                authFlowID,
+		RegistrationFlowID:        flowID,
+	})
+	s.Require().NoError(err, "failed to create the scenario application")
+	s.perTestAppIDs = append(s.perTestAppIDs, appID)
+	return appID
+}
+
+// suspendUser suspends the user through the shipped suspension flow.
+func (s *FederatedMappingSuite) suspendUser(userID string) {
+	s.T().Helper()
+	flowID, err := testutils.GetFlowIDByHandle("default-user-suspend-flow", "ADMINISTRATION")
+	s.Require().NoError(err, "failed to find the suspension flow")
+	token, err := testutils.GetAccessToken()
+	s.Require().NoError(err, "failed to get the admin token")
+	result, err := common.ExecuteFlowWithToken(token,
+		map[string]interface{}{"flowId": flowID, "inputs": map[string]string{"subject": userID}})
+	s.Require().NoError(err, "failed to run the suspension flow")
+	s.Require().Equal(http.StatusOK, result.StatusCode, "the user should be suspended: %s", result.Body)
+	s.Require().Equal("COMPLETE", result.Step.FlowStatus, "the user should be suspended")
 }
 
 // conditionalPromptFlow signs in through the connection and then gates a prompt on provisioning

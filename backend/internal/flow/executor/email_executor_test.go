@@ -1872,26 +1872,61 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_AuthenticatedUserGetsT
 	}
 }
 
-func (suite *EmailExecutorTestSuite) TestExecute_SendMode_IdentifiedUserWithoutAnEmailGetsTheClaimedEmail() {
-	ctx := &providers.NodeContext{
-		ExecutionID:  "test-execution-id",
-		ExecutorMode: ExecutorModeSend,
-		UserInputs:   map[string]string{userAttributeEmail: testOtherEmail},
-		RuntimeData: map[string]string{
-			userAttributeUserID: "test-user-id",
-			common.RuntimeKeyExternalIdentity: externalIdentityEntry("idp-1", "sub-1",
-				map[string]interface{}{userAttributeEmail: "claimed@example.com"}),
+// The identity provider speaks for the user signed in through it, so its claim receives that user's code and
+// never the code of another user the flow identified.
+func (suite *EmailExecutorTestSuite) TestExecute_SendMode_ClaimedEmailReachesOnlyTheSignedInUser() {
+	const claimed = "claimed@example.com"
+	for name, test := range map[string]struct {
+		signedInAs string
+		submitted  string
+		sent       bool
+	}{
+		"signed in user": {signedInAs: "test-user-id", sent: true},
+		"signed in user, over a submitted email": {
+			signedInAs: "test-user-id", submitted: testOtherEmail, sent: true,
 		},
-		NodeProperties: map[string]interface{}{propertyKeyEmailTemplate: "otp"},
+		"user identified by input, nobody signed in":  {},
+		"user identified by input, another signed in": {signedInAs: "other-user-id"},
+	} {
+		suite.Run(name, func() {
+			suite.SetupTest()
+			authUser := newAuthenticatedAuthUser()
+			ctx := &providers.NodeContext{
+				ExecutionID:  "test-execution-id",
+				ExecutorMode: ExecutorModeSend,
+				AuthUser:     authUser,
+				UserInputs:   map[string]string{userAttributeEmail: test.submitted},
+				RuntimeData: map[string]string{
+					userAttributeUserID: "test-user-id",
+					common.RuntimeKeyExternalIdentity: externalIdentityEntry("idp-1", "sub-1",
+						map[string]interface{}{userAttributeEmail: claimed}),
+				},
+				NodeProperties: map[string]interface{}{propertyKeyEmailTemplate: "otp"},
+			}
+			suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, "test-user-id").Return(
+				&providers.Entity{ID: "test-user-id", Attributes: []byte(`{"username":"testuser"}`)}, nil)
+			// A federated sign-in with no local user is authenticated and names no entity.
+			var entityRef *providers.EntityReference
+			if test.signedInAs != "" {
+				entityRef = &providers.EntityReference{EntityID: test.signedInAs}
+			}
+			suite.mockAuthnProvider.On("GetEntityReference", mock.Anything, authUser).
+				Return(authUser, entityRef, (*tidcommon.ServiceError)(nil)).Maybe()
+			if test.sent {
+				suite.expectEmail(claimed)
+			}
+
+			resp, err := suite.executor.Execute(ctx)
+
+			suite.Require().NoError(err)
+			if test.sent {
+				suite.Equal(providers.ExecComplete, resp.Status)
+				return
+			}
+			suite.Equal(providers.ExecFailure, resp.Status)
+			suite.mockNotifSenderSvc.AssertNumberOfCalls(suite.T(), "SendEmail", 0)
+		})
 	}
-	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, "test-user-id").Return(
-		&providers.Entity{ID: "test-user-id", Attributes: []byte(`{"username":"testuser"}`)}, nil)
-	suite.expectEmail("claimed@example.com")
-
-	resp, err := suite.executor.Execute(ctx)
-
-	suite.Require().NoError(err)
-	suite.Equal(providers.ExecComplete, resp.Status)
 }
 
 // expectEmail expects one email to the given address.

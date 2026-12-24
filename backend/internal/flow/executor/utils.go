@@ -28,6 +28,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/revocation"
 	"github.com/thunder-id/thunderid/internal/role"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/observability/event"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	systemutils "github.com/thunder-id/thunderid/internal/system/utils"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -848,17 +849,20 @@ func resolveKnownRecipient(ctx *providers.NodeContext, execResp *providers.Execu
 	if recipient, attrErr := GetUserAttribute(user, attribute); attrErr == nil {
 		return recipient, true, nil
 	}
-	if claim, ok := core.GetExternalClaim(ctx.RuntimeData, attribute); ok && claim != "" {
-		return claim, true, nil
+	// A claimed or submitted value belongs to the person running the flow, so it receives a code only when
+	// that person is the user the code is for. Otherwise naming another user would redirect their code.
+	fallback, claimed := core.GetExternalClaim(ctx.RuntimeData, attribute)
+	if !claimed || fallback == "" {
+		fallback = ctx.UserInputs[attribute]
 	}
-	if submitted := ctx.UserInputs[attribute]; submitted != "" {
+	if fallback != "" {
 		if !signedInResolved {
 			if signedInUserID, err = resolveSignedInUserID(ctx, execResp, authnProvider); err != nil {
 				return "", true, err
 			}
 		}
 		if signedInUserID == userID {
-			return submitted, true, nil
+			return fallback, true, nil
 		}
 	}
 	logger.Debug(ctx.Context, "Recipient attribute not found on user entity", log.String("attribute", attribute))
@@ -885,4 +889,30 @@ func resolveSignedInUserID(ctx *providers.NodeContext, execResp *providers.Execu
 		return "", nil
 	}
 	return entityRef.EntityID, nil
+}
+
+// publishLinkingEvent reports a linking outcome. It carries the connection and the local account, and
+// never the federated subject, which observability sinks must not hold.
+func publishLinkingEvent(obs providers.ObservabilityProvider, ctx *providers.NodeContext,
+	eventType providers.EventType, entityID string, data map[string]interface{}) {
+	if obs == nil || !obs.IsEnabled() {
+		return
+	}
+	status := providers.StatusSuccess
+	if eventType == event.EventTypeAccountLinkFailed {
+		status = providers.StatusFailure
+	}
+	evt := event.NewEvent(ctx.ExecutionID, string(eventType), event.ComponentAccountLinking).
+		WithStatus(status).
+		WithData(event.DataKey.ExecutionID, ctx.ExecutionID).
+		WithData(event.DataKey.FlowType, string(ctx.FlowType)).
+		WithDataMap(data)
+	if federated := federatedIdentityFrom(ctx); federated != nil {
+		evt.WithData(event.DataKey.ConnectionID, federated.IdpID)
+	}
+	if entityID != "" {
+		evt.WithData(event.DataKey.Subject, entityID).
+			WithData(event.DataKey.SubjectType, event.PrincipalTypeUser)
+	}
+	obs.PublishEvent(ctx.Context, evt)
 }

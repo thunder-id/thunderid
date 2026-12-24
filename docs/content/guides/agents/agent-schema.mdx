@@ -39,6 +39,10 @@ Email and mobile attributes hold string values and support the **required** and 
 
 If an API request omits the pattern, the backend validates email addresses against `^[^\s@]+@[^\s@]+\.[^\s@]+$` and mobile numbers against `^\+[1-9]\d{1,14}$`. A custom pattern replaces the default. Agents do not support primary email or primary mobile mappings.
 
+### Reserved attribute names
+
+An agent schema attribute cannot use a name that flows keep account linking state under. The names and the checks are the same as for user types; see [Reserved Attribute Names](../../users/user-type-reference#reserved-attribute-names).
+
 ## The default schema
 
 The built-in schema defines a required name and two optional attributes:

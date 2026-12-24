@@ -287,6 +287,34 @@ func (suite *MagicLinkExecutorTestSuite) TestExecute_GenerateMode_Success_Regist
 	suite.mockMagicLinkService.AssertExpectations(suite.T())
 }
 
+func (suite *MagicLinkExecutorTestSuite) TestExecute_GenerateMode_RegistrationFlow_IgnoresAReservedInput() {
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{
+		userAttributeEmail: magicLinkTestEmail,
+	}).Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+	suite.mockMagicLinkService.On("GenerateMagicLink", mock.Anything, magicLinkTestEmail, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything).Return("https://example.com/verify", nil)
+
+	resp, err := suite.executor.Execute(&providers.NodeContext{
+		Context:      context.Background(),
+		ExecutionID:  magicLinkTestExecutionID,
+		FlowType:     providers.FlowTypeRegistration,
+		ExecutorMode: ExecutorModeGenerate,
+		NodeInputs: []providers.Input{
+			{Identifier: common.RuntimeKeyLinkingCandidateUserIDs, Type: providers.InputTypeText, Required: true},
+			emailInput,
+		},
+		UserInputs: map[string]string{
+			common.RuntimeKeyLinkingCandidateUserIDs: `["planted"]`, userAttributeEmail: magicLinkTestEmail,
+		},
+		RuntimeData: make(map[string]string),
+	})
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecComplete, resp.Status)
+	suite.NotContains(resp.RuntimeData, common.RuntimeKeyLinkingCandidateUserIDs)
+	suite.Equal(userAttributeEmail, resp.RuntimeData[common.RuntimeKeyMagicLinkDestinationAttribute])
+}
+
 func (suite *MagicLinkExecutorTestSuite) TestExecute_GenerateMode_AntiEnumeration_RegistrationFlow_UserExists() {
 	ctx := &providers.NodeContext{
 		Context:      context.Background(),

@@ -369,6 +369,8 @@ type FederatedMappingSuite struct {
 	perTestFlowIDs  []string
 	syncClientID    string
 	syncResource    string
+	audit           *testutils.AuditLogReader
+	events          *testutils.EventLogReader
 
 	// Authorization mapping fixtures: an application whose auth flow runs an AuthorizationExecutor
 	// after the federated login, two resource servers (to prove a mapped permission stays scoped to
@@ -389,6 +391,26 @@ func TestFederatedMappingSuite(t *testing.T) {
 
 func (s *FederatedMappingSuite) SetupSuite() {
 	s.config = &common.TestSuiteConfig{}
+
+	observability, err := testutils.ReadDeploymentConfigKey("observability")
+	s.Require().NoError(err, "failed to snapshot the observability configuration")
+	eventLog := testutils.EventLogPath("federated-events.log")
+	// Runs after TearDownSuite, so the suite's resources are gone before the restart.
+	s.T().Cleanup(func() {
+		if err := testutils.PatchDeploymentConfig(map[string]interface{}{"observability": observability}); err != nil {
+			s.T().Errorf("failed to restore the observability configuration: %v", err)
+		} else if err := testutils.RestartServer(); err != nil {
+			s.T().Errorf("failed to restart the server after restoring observability: %v", err)
+		} else if err := testutils.ObtainAdminAccessToken(); err != nil {
+			s.T().Errorf("failed to re-obtain the admin token: %v", err)
+		}
+	})
+	s.Require().NoError(testutils.PatchDeploymentConfig(testutils.ObservabilityFileSinkPatch(eventLog, true)),
+		"failed to enable the observability file sink")
+	s.Require().NoError(testutils.RestartServer(), "failed to restart the server so its audit lines are captured")
+	s.Require().NoError(testutils.ObtainAdminAccessToken(), "failed to re-obtain the admin token after restart")
+	s.audit = testutils.NewAuditLogReader()
+	s.events = testutils.NewEventLogReader(eventLog)
 
 	mock, err := testutils.NewMockOIDCServer(oidcClientID, oidcClientSecret)
 	s.Require().NoError(err, "failed to create mock OIDC server")

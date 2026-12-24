@@ -19,6 +19,7 @@ import (
 
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
+	flowcm "github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	sysContext "github.com/thunder-id/thunderid/internal/system/context"
@@ -91,7 +92,7 @@ func newHTTPRequestExecutor(
 				{Property: "headers"},
 				{Property: "body"},
 				{Property: "timeout"},
-				{Property: "responseMapping"},
+				{Property: flowcm.NodePropertyResponseMapping},
 				{Property: "errorHandling"},
 			},
 		})
@@ -245,12 +246,12 @@ func (h *httpRequestExecutor) parseHeaderAndBody(
 // parseResponseMapping parses response mapping from node properties.
 func (h *httpRequestExecutor) parseResponseMapping(
 	ctx context.Context, config *httpRequestConfig, propsMap map[string]interface{}) {
-	if mappingStr, ok := propsMap["responseMapping"].(string); ok {
+	if mappingStr, ok := propsMap[flowcm.NodePropertyResponseMapping].(string); ok {
 		if err := json.Unmarshal([]byte(mappingStr), &config.ResponseMapping); err != nil {
 			h.logger.Warn(ctx, "Failed to parse response mapping JSON string, ignoring response mapping",
 				log.Error(err))
 		}
-	} else if mappingMap, ok := propsMap["responseMapping"].(map[string]interface{}); ok {
+	} else if mappingMap, ok := propsMap[flowcm.NodePropertyResponseMapping].(map[string]interface{}); ok {
 		for k, v := range mappingMap {
 			if strVal, ok := v.(string); ok {
 				config.ResponseMapping[k] = strVal
@@ -513,6 +514,9 @@ func (h *httpRequestExecutor) processResponse(ctx *providers.NodeContext, config
 	// Apply response mapping if configured
 	if len(config.ResponseMapping) > 0 {
 		for targetKey, sourcePath := range config.ResponseMapping {
+			if flowcm.IsReservedRuntimeKey(targetKey) {
+				continue
+			}
 			value := h.extractValueFromPath(responseData, sourcePath)
 			if value != nil {
 				execResp.RuntimeData[targetKey] = fmt.Sprintf("%v", value)

@@ -314,7 +314,7 @@ func isSearchableIdentifier(identifier string) bool {
 		return false
 	}
 
-	if slices.Contains(nonSearchableInputs, identifier) {
+	if slices.Contains(nonSearchableInputs, identifier) || common.IsReservedRuntimeKey(identifier) {
 		return false
 	}
 

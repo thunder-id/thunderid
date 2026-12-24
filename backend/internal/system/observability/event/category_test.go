@@ -50,6 +50,21 @@ func TestGetCategory(t *testing.T) {
 			wantCategory: CategoryAuthentication,
 		},
 		{
+			name:         "account linked",
+			eventType:    EventTypeAccountLinked,
+			wantCategory: CategoryAuthentication,
+		},
+		{
+			name:         "account link rejected",
+			eventType:    EventTypeAccountLinkRejected,
+			wantCategory: CategoryAuthentication,
+		},
+		{
+			name:         "account link failed",
+			eventType:    EventTypeAccountLinkFailed,
+			wantCategory: CategoryAuthentication,
+		},
+		{
 			name:         "self-service unlock",
 			eventType:    EventTypeIdentitySelfUnlocked,
 			wantCategory: CategoryAuthentication,

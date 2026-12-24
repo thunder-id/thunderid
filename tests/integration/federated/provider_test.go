@@ -4,6 +4,9 @@
 package federated
 
 import (
+	"slices"
+
+	"github.com/thunder-id/thunderid/tests/integration/flow/common"
 	"github.com/thunder-id/thunderid/tests/integration/testutils"
 )
 
@@ -125,4 +128,50 @@ func (s *FederatedMappingSuite) TestGitHubLoginMappedAndUsedForLinking() {
 	// The prompt shows the login the account was matched on, under the local attribute it maps onto.
 	s.Equal(map[string]string{"Username": login}, s.githubMatchedOn(config, login),
 		"the login claim should map onto username and match the user through it")
+}
+
+// githubProvisioningApp creates an application whose flow signs in through the GitHub connection and
+// provisions an identity it does not know, recording its link.
+func (s *FederatedMappingSuite) githubProvisioningApp(clientID string) string {
+	s.T().Helper()
+	flow := fedVerifiedLinkingFlow(s.githubIDPID,
+		s.createVerifyFlow(common.VerifyPasswordFlow("verify_flow_"+clientID)))
+	for _, node := range flow.Nodes.([]map[string]interface{}) {
+		if node["id"] == "oidc_auth" {
+			node["executor"] = map[string]interface{}{"name": "GithubOAuthExecutor"}
+		}
+	}
+	return s.createScenarioApp(flow, clientID)
+}
+
+// GitHub names a user by a numeric id and sends no sub. Two ids that differ only beyond the precision of
+// a float64 are two people, so the second must not sign in through the first one's link.
+func (s *FederatedMappingSuite) TestGitHubLargeIDsStayDistinct() {
+	s.applyConfigTo("github", s.githubIDPID,
+		mapping(fedPersonType.Handle, pair("login", "username"), pair("email", "email")))
+	appID := s.githubProvisioningApp("federated-github-large-ids")
+
+	addUser := func(id int64) string {
+		login := s.nextSubject()
+		email := login + "@example.com"
+		s.mockGitHub.AddUser(&testutils.GithubUserInfo{Login: login, ID: id, Name: "GitHub Test User", Email: &email},
+			[]*testutils.GithubEmail{{Email: email, Primary: true, Verified: true}})
+		return login
+	}
+	signIn := func(login string) string {
+		step, err := s.authenticateFlow(appID, login)
+		s.Require().NoError(err, "the federated sign-in should be answered")
+		s.Require().Equal("COMPLETE", step.FlowStatus, "the identity should be signed in, got %+v", step)
+		claims, err := testutils.DecodeJWT(step.Assertion)
+		s.Require().NoError(err, "failed to decode the assertion")
+		if !slices.Contains(s.config.CreatedUserIDs, claims.Sub) {
+			s.config.CreatedUserIDs = append(s.config.CreatedUserIDs, claims.Sub)
+		}
+		return claims.Sub
+	}
+
+	firstLogin, secondLogin := addUser(1234567890123456789), addUser(1234567890123456790)
+	first := signIn(firstLogin)
+	s.NotEqual(first, signIn(secondLogin), "a neighbouring id must not resolve through the first user's link")
+	s.Equal(first, signIn(firstLogin), "the same id should resolve through its recorded link")
 }
