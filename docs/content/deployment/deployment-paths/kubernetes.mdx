@@ -384,6 +384,33 @@ configuration:
 
 When you leave it empty, the server uses `default-deployment`.
 
+### Client IP Behind the Ingress
+
+Behind an ingress controller, every request reaches <ProductName /> from the controller's address, so sessions and the access log record that address. To record the client's own IP, list the controller's range under `configuration.server.trustedProxies`, with the header it sets the client IP in:
+
+```yaml
+configuration:
+  server:
+    trustedProxies:
+      - cidr: "10.0.1.0/24"
+        header: "x-real-ip"
+```
+
+The header defaults to `x-forwarded-for`. Keep the range narrow, since any caller inside it can report any client IP. For how the header is read, see [Trusted Proxies](../../configuration#trusted-proxies).
+
+### Direct Sessions
+
+A sign-in through a flow without the session nodes records a direct session, so it can be listed and revoked. To record no session for such sign-ins, set `configuration.session.tracking.enabled` to `false`:
+
+```yaml
+configuration:
+  session:
+    tracking:
+      enabled: false
+```
+
+A flow with the session nodes still records its SSO session. See [Sign-Ins Without SSO](../../../key-concepts/authentication/sessions#sign-ins-without-sso).
+
 ### Account Lock Policy
 
 Set the deployment's automatic account lock policy under `configuration.accountAccess`, in camelCase, with one block for `user` and one for `agent`. The chart's `values.yaml` carries the product defaults, so override only the keys you need:

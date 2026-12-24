@@ -14,6 +14,21 @@ Signing out of your application alone leaves the <ProductName /> session intact,
 
 Ending the session at <ProductName /> does not clear what the other applications in that session remember. For that, <ProductName /> posts a logout token to every participating application that registered a back-channel logout URI, see [Back-Channel Logout](../backchannel-logout).
 
+:::note[Sign-Ins Without SSO]
+A sign-in through a flow without the session nodes, such as the default authentication flow, records a direct session. An administrator can turn direct sessions off by setting `session.tracking.enabled` to `false`, and such a sign-in then records no session. Either way, the browser holds no session cookie for it, so RP-Initiated Logout does not end it or revoke its tokens. If the browser still holds a cookie from an earlier sign-in through the flow, made before its session nodes were removed, RP-Initiated Logout ends that SSO session instead.
+
+To end such a sign-in, revoke its access token or refresh token through [Token Revocation](../token-revocation). By default, this revokes every token of the grant and takes the grant out of its direct session. The session ends once its last grant is revoked, though the response does not confirm it.
+
+In these cases, revoke the session instead through [Manage Sessions](../../../users/manage-sessions#revoke-sessions):
+
+- `oauth.revocation.token_family.on_explicit_revoke` is `false`, so revoking a token revokes only that token.
+- `oauth.token_revocation.enabled` is `false`, so `/oauth2/revoke` is not available.
+
+A sign-in that recorded no session has none to revoke, so revoke its access and refresh tokens. When they carry no token family (`tfid`), as after an App-Native sign-in while direct sessions are turned off, revoking one revokes only that token. The ID token cannot be revoked on its own. Since it names no session, token exchange accepts it until it expires, unless a [subject-scoped revocation](../token-revocation#subject-scoped-revocation) covers it.
+
+Adding the session nodes to the flow lets RP-Initiated Logout end later sign-ins. See [Sign-Ins Without SSO](../../../../key-concepts/authentication/sessions#sign-ins-without-sso).
+:::
+
 ## How It Works
 
 <RPInitiatedLogoutDiagram />

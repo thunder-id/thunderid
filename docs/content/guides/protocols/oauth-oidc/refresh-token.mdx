@@ -72,7 +72,7 @@ Access tokens issued earlier stay valid until they expire, except after a stored
 | Endpoint | `POST /oauth2/token` with `grant_type=refresh_token` |
 | Client authentication | Same methods as the original grant, see [Client Authentication Methods](../client-authentication-methods) |
 | Rotation | Controlled globally by `oauth.refresh_token.renew_on_grant` in `deployment.yaml`, enabled by default. Every refresh issues a new `refresh_token`; when disabled, the existing one is reused |
-| Old token after rotation | When `oauth.refresh_token.revoke_previous_on_renew` is enabled, the consumed refresh token is revoked after renewal. A revocation failure stops the rotation |
+| Old token after rotation | When `oauth.refresh_token.revoke_previous_on_renew` and `oauth.token_revocation.enabled` are both enabled, as they are by default, the consumed refresh token is revoked after renewal. A revocation failure stops the rotation |
 | Grant lifetime | A rotated refresh token inherits the expiry of the token it replaces, or ends at the session's absolute deadline when that comes first, so refreshing extends access but never the grant. Once `oauth.refresh_token.validity_period` has elapsed since the original grant, or the session the grant was issued under has ended or expired, the user must authenticate again |
 | Audience preservation | The new access token keeps the refresh token's single audience when `resource` is omitted |
 | Resource validation | When supplied, `resource` must match the refresh token's audience. A mismatch returns `invalid_target` |
@@ -94,7 +94,7 @@ Access tokens issued earlier stay valid until they expire, except after a stored
 | `cnf.jkt` (DPoP) | Preserved |
 | `authorization_details` | Details of reusable types are preserved while their type is unchanged; one-off details are dropped. Narrowed when `authorization_details` is supplied |
 | `auth_time` | Preserved in the access token, so a refresh does not make the sign-in recent again. Not carried into a refreshed ID Token |
-| `sid` (ID Token) | Unchanged. A refreshed ID Token names the same SSO session as the original |
+| `sid` (ID Token) | Unchanged. A refreshed ID Token names the same session as the original |
 
 </details>
 
@@ -128,7 +128,7 @@ Content-Type: application/json
 
 Refresh token rotation is a deployment-wide setting, not per client. It is enabled by default; disable it by setting `oauth.refresh_token.renew_on_grant: false` in `deployment.yaml`. By default, `oauth.refresh_token.revoke_previous_on_renew` is `true`, so a successful rotation revokes the consumed refresh token.
 
-Because rotation makes each refresh token single-use, a client must persist the new `refresh_token` from every response and discard the old one. Replaying a consumed token revokes the entire token family, ending the session. Clients that issue concurrent refresh requests should serialise them, since only the first will succeed.
+Because rotation makes each refresh token single-use, a client must persist the new `refresh_token` from every response and discard the old one. Rotation revokes the consumed refresh token only while `oauth.refresh_token.revoke_previous_on_renew` and `oauth.token_revocation.enabled` are both `true`, as they are by default. With either set to `false`, the consumed token keeps working until it expires, its session ends, or it is revoked another way. Replaying a consumed token revokes the entire token family but does not end the session. The grant's refresh tokens stop working, and its access tokens are refused wherever revocation is enforced, see [Where Revocation Is Enforced](../token-revocation#where-revocation-is-enforced). A resource server that validates access tokens offline accepts them until they expire. With `oauth.revocation.token_family.on_refresh_replay` set to `false`, only the replayed token is refused. The family revocation is best effort: if it fails, the replayed token is still refused, but the family's other tokens keep working. Clients that issue concurrent refresh requests should serialise them, since only the first will succeed.
 
 ## Related Guides
 

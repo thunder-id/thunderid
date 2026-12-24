@@ -107,7 +107,7 @@ A reset is refused, and the current credential keeps working, when the user has 
 
 ## Suspend or Unlock a User
 
-<ProductName /> locks a user's sign-in method automatically after repeated failed attempts, and the user's **Status** shows **Locked**. To end a user's access while you investigate, suspend the account. Suspending ends the user's sessions and revokes their tokens, and the record stays editable.
+<ProductName /> locks a user's sign-in method automatically after repeated failed attempts, and the user's **Status** shows **Locked**. To end a user's access while you investigate, suspend the account. Suspending ends the user's sessions and revokes their tokens, and the record stays editable. To end the user's sessions without suspending the account, revoke them from the user's **Sessions** tab. See [Revoke Sessions](../manage-sessions#revoke-sessions).
 
 1. Open the user from the **Users** list.
 2. Click **Actions**. Select **Suspend**, **Unsuspend**, **Unlock**, or **Unsuspend and unlock**. The menu offers only the operations that apply to the user's status.
@@ -170,6 +170,8 @@ A signed-in user reads and changes their own account through the self-service AP
 | Set a credential the user does not hold yet, such as a first PIN | `POST /users/me/update-credentials` | A recent sign-in |
 | Add, change, or remove an attribute of type `email` or `mobile` | `PUT /users/me` | A recent sign-in |
 | Set the credentials of a personal agent the user owns | `POST /users/me/agents/{id}/update-credentials` | A recent sign-in |
+
+A signed-in user can also list and revoke their own sessions. See [Let Users Manage Their Own Sessions](../manage-sessions#let-users-manage-their-own-sessions).
 
 ### Change a Credential
 

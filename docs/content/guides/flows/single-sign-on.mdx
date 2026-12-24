@@ -93,7 +93,7 @@ The timeouts are the `session` server-config section. A change applies without a
 
 Set the section in any of these ways:
 
-- **Console** - in the control plane Console, open the **Sign-in session** tab under **Organization** > **Configurations**. Each timeout shows whether it is the default or a value set here, and **Reset to default** returns a set value to its default.
+- **Console** - in the control plane Console, open **Administration** > **Platform settings**, then the **Sign-in session** tab. Each timeout shows whether it is the default or a value set here, and **Reset to default** returns a set value to its default.
 - **Runtime** - send the new value to `PUT /server-config/session` on the control plane. The request replaces the stored value:
   ```http
   PUT /server-config/session
