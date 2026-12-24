@@ -2,15 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {renderHook, waitFor} from '@thunderid/test-utils';
+import {mockHttpRequest} from '@thunderid/test-utils/mocks';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {NotificationConfigResponse} from '../../models/connection';
 import useSetDefaultEmailSender from '../useSetDefaultEmailSender';
 
-const mockHttpRequest = vi.fn();
-
-vi.mock('@thunderid/react', () => ({
-  useThunderID: () => ({http: {request: mockHttpRequest}}),
-}));
 vi.mock('@thunderid/contexts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@thunderid/contexts')>();
   return {

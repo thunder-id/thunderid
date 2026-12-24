@@ -2,15 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {waitFor, renderHook} from '@thunderid/test-utils';
+import {mockHttpRequest} from '@thunderid/test-utils/mocks';
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import type {UserRoleListResponse} from '../../models/users';
 import useGetAssignableRoles from '../useGetAssignableRoles';
-
-const mockHttpRequest = vi.fn();
-
-vi.mock('@thunderid/react', () => ({
-  useThunderID: () => ({http: {request: mockHttpRequest}}),
-}));
 
 vi.mock('@thunderid/contexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/contexts')>()),

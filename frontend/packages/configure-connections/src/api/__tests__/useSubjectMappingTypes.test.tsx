@@ -2,13 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {renderHook, waitFor} from '@thunderid/test-utils';
+import {mockHttpRequest} from '@thunderid/test-utils/mocks';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import useSubjectMappingTypes from '../useSubjectMappingTypes';
-
-const mockHttpRequest = vi.fn();
-vi.mock('@thunderid/react', () => ({
-  useThunderID: () => ({http: {request: mockHttpRequest}}),
-}));
 
 const mockGetServerUrl = vi.fn<() => string>(() => 'https://localhost:8090');
 vi.mock('@thunderid/contexts', async (importOriginal) => {

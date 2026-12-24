@@ -2,17 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {renderHook, waitFor} from '@thunderid/test-utils';
+import {mockHttpRequest} from '@thunderid/test-utils/mocks';
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import NotificationTemplateQueryKeys from '../../constants/notification-template-query-keys';
 import useDeleteNotificationTemplate from '../useDeleteNotificationTemplate';
 
-const {mockHttpRequest, mockShowToast} = vi.hoisted(() => ({
-  mockHttpRequest: vi.fn(),
+const {mockShowToast} = vi.hoisted(() => ({
   mockShowToast: vi.fn(),
-}));
-
-vi.mock('@thunderid/react', () => ({
-  useThunderID: () => ({http: {request: mockHttpRequest}}),
 }));
 
 vi.mock('@thunderid/contexts', async (importOriginal) => {

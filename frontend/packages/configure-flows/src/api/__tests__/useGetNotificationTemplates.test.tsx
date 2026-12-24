@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {renderHook, waitFor} from '@thunderid/test-utils';
+import {mockHttpRequest} from '@thunderid/test-utils/mocks';
 import {describe, it, expect, vi, beforeEach} from 'vitest';
 import type {NotificationTemplateListResponse, NotificationTemplateSummary} from '../../models/notification-templates';
 import useGetNotificationTemplates from '../useGetNotificationTemplates';
@@ -17,16 +18,6 @@ vi.mock('@thunderid/contexts', async (importOriginal) => {
     }),
   };
 });
-
-const mockHttpRequest = vi.fn();
-
-vi.mock('@thunderid/react', () => ({
-  useThunderID: () => ({
-    http: {
-      request: mockHttpRequest,
-    },
-  }),
-}));
 
 /** Builds a list envelope response for the mock HTTP client. */
 const listResponse = (

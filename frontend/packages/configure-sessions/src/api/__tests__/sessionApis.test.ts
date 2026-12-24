@@ -3,15 +3,10 @@
 
 import {QueryClient} from '@tanstack/react-query';
 import {act, renderHook, waitFor} from '@thunderid/test-utils';
+import {mockHttpRequest} from '@thunderid/test-utils/mocks';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import useGetSessions from '../useGetSessions';
 import useRevokeSessions from '../useRevokeSessions';
-
-const mockHttpRequest = vi.fn();
-
-vi.mock('@thunderid/react', () => ({
-  useThunderID: () => ({http: {request: mockHttpRequest}}),
-}));
 
 vi.mock('@thunderid/contexts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@thunderid/contexts')>();
