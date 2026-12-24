@@ -307,6 +307,109 @@ func (s *DBStoreTestSuite) TestUpdateCredentials_Success() {
 	s.NoError(err)
 }
 
+func (s *DBStoreTestSuite) TestUpdateCredentialsIfUnchanged_ProviderError() {
+	s.expectClientError()
+	_, err := s.store.UpdateCredentialsIfUnchanged(s.ctx, "e1", json.RawMessage(`{"old":1}`),
+		json.RawMessage(`{"new":1}`))
+	s.Error(err)
+}
+
+func (s *DBStoreTestSuite) TestUpdateCredentialsIfUnchanged_ExecError() {
+	s.expectClient()
+	s.onExecAny(0, s.testErr)
+	_, err := s.store.UpdateCredentialsIfUnchanged(s.ctx, "e1", json.RawMessage(`{"old":1}`),
+		json.RawMessage(`{"new":1}`))
+	s.Error(err)
+}
+
+func (s *DBStoreTestSuite) TestUpdateCredentialsIfUnchanged_Updated() {
+	s.expectClient()
+	s.client.On("ExecuteContext", mock.Anything, QueryUpdateCredentialsIfUnchanged,
+		"e1", `{"new":1}`, mock.Anything, `{"old":1}`, "dep1").Return(int64(1), nil).Once()
+	updated, err := s.store.UpdateCredentialsIfUnchanged(s.ctx, "e1", json.RawMessage(`{"old":1}`),
+		json.RawMessage(`{"new":1}`))
+	s.NoError(err)
+	s.True(updated)
+}
+
+// No row matches when the stored credentials no longer equal the expected value.
+func (s *DBStoreTestSuite) TestUpdateCredentialsIfUnchanged_Changed() {
+	s.expectClient()
+	s.onExecAny(0, nil)
+	updated, err := s.store.UpdateCredentialsIfUnchanged(s.ctx, "e1", json.RawMessage(`{"old":1}`),
+		json.RawMessage(`{"new":1}`))
+	s.NoError(err)
+	s.False(updated)
+}
+
+func (s *DBStoreTestSuite) TestUpdateAttributesIfUnchanged_ProviderError() {
+	s.expectClientError()
+	_, err := s.store.UpdateAttributesIfUnchanged(s.ctx, "e1", json.RawMessage(`{"old":1}`),
+		json.RawMessage(`{"new":1}`))
+	s.Error(err)
+}
+
+func (s *DBStoreTestSuite) TestUpdateAttributesIfUnchanged_ExecError() {
+	s.expectClient()
+	s.onExecAny(0, s.testErr)
+	_, err := s.store.UpdateAttributesIfUnchanged(s.ctx, "e1", json.RawMessage(`{"old":1}`),
+		json.RawMessage(`{"new":1}`))
+	s.Error(err)
+}
+
+// No row matches when the stored attributes no longer equal the expected value.
+func (s *DBStoreTestSuite) TestUpdateAttributesIfUnchanged_Changed() {
+	s.expectClient()
+	s.onExecAny(0, nil)
+	updated, err := s.store.UpdateAttributesIfUnchanged(s.ctx, "e1", json.RawMessage(`{"old":1}`),
+		json.RawMessage(`{"new":1}`))
+	s.NoError(err)
+	s.False(updated)
+}
+
+func (s *DBStoreTestSuite) TestUpdateAttributesIfUnchanged_UpdatedAndIdentifiersSynced() {
+	s.store.indexedAttributes = map[string]bool{"username": true}
+	s.expectClient()
+	s.expectClient()
+	s.client.On("ExecuteContext", mock.Anything, QueryUpdateAttributesIfUnchanged,
+		"e1", `{"username":"o'brien"}`, mock.Anything, `{"username":"o&#39;brien"}`, "dep1").
+		Return(int64(1), nil).Once()
+	s.client.On("ExecuteContext", mock.Anything, QueryDeleteAttributeIdentifiersByEntity, "e1", "dep1").
+		Return(int64(1), nil).Once()
+	s.onExecAny(1, nil).Once()
+
+	updated, err := s.store.UpdateAttributesIfUnchanged(s.ctx, "e1",
+		json.RawMessage(`{"username":"o&#39;brien"}`), json.RawMessage(`{"username":"o'brien"}`))
+	s.NoError(err)
+	s.True(updated)
+}
+
+func (s *DBStoreTestSuite) TestUpdateAttributesIfUnchanged_DeleteIdentifiersError() {
+	s.expectClient()
+	s.client.On("ExecuteContext", mock.Anything, QueryUpdateAttributesIfUnchanged,
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(int64(1), nil).Once()
+	s.client.On("ExecuteContext", mock.Anything, QueryDeleteAttributeIdentifiersByEntity, "e1", "dep1").
+		Return(int64(0), s.testErr).Once()
+
+	_, err := s.store.UpdateAttributesIfUnchanged(s.ctx, "e1", json.RawMessage(`{"old":1}`),
+		json.RawMessage(`{"new":1}`))
+	s.Error(err)
+}
+
+func (s *DBStoreTestSuite) TestUpdateAttributesIfUnchanged_SyncIdentifiersError() {
+	s.store.indexedAttributes = map[string]bool{"username": true}
+	s.expectClient()
+	s.expectClientError()
+	s.client.On("ExecuteContext", mock.Anything, QueryUpdateAttributesIfUnchanged,
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(int64(1), nil).Once()
+	s.client.On("ExecuteContext", mock.Anything, QueryDeleteAttributeIdentifiersByEntity, "e1", "dep1").
+		Return(int64(1), nil).Once()
+
+	_, err := s.store.UpdateAttributesIfUnchanged(s.ctx, "e1", json.RawMessage(`{"username":"a"}`),
+		json.RawMessage(`{"username":"b"}`))
+	s.Error(err)
+}
+
 func (s *DBStoreTestSuite) TestUpdateSystemCredentials_ProviderError() {
 	s.expectClientError()
 	err := s.store.UpdateSystemCredentials(s.ctx, "e1", json.RawMessage(`{}`))

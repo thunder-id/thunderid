@@ -104,6 +104,18 @@ func (f *entityFileBasedStore) UpdateCredentials(ctx context.Context, entityID s
 	return errors.New("UpdateCredentials is not supported in file-based store")
 }
 
+// UpdateAttributesIfUnchanged is not supported in file-based store.
+func (f *entityFileBasedStore) UpdateAttributesIfUnchanged(ctx context.Context, entityID string,
+	expected, attributes json.RawMessage) (bool, error) {
+	return false, errors.New("UpdateAttributesIfUnchanged is not supported in file-based store")
+}
+
+// UpdateCredentialsIfUnchanged is not supported in file-based store.
+func (f *entityFileBasedStore) UpdateCredentialsIfUnchanged(ctx context.Context, entityID string,
+	expected, creds json.RawMessage) (bool, error) {
+	return false, errors.New("UpdateCredentialsIfUnchanged is not supported in file-based store")
+}
+
 // UpdateSystemCredentials is not supported in file-based store.
 func (f *entityFileBasedStore) UpdateSystemCredentials(ctx context.Context, entityID string,
 	creds json.RawMessage) error {

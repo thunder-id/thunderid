@@ -80,6 +80,12 @@ func (c *entityCompositeStore) UpdateAttributes(
 	return c.dbStore.UpdateAttributes(ctx, entityID, attributes)
 }
 
+// UpdateAttributesIfUnchanged conditionally updates attributes in the database store only.
+func (c *entityCompositeStore) UpdateAttributesIfUnchanged(ctx context.Context, entityID string,
+	expected, attributes json.RawMessage) (bool, error) {
+	return c.dbStore.UpdateAttributesIfUnchanged(ctx, entityID, expected, attributes)
+}
+
 // UpdateSystemAttributes updates system attributes in the database store only.
 func (c *entityCompositeStore) UpdateSystemAttributes(ctx context.Context, entityID string,
 	attrs json.RawMessage) error {
@@ -90,6 +96,12 @@ func (c *entityCompositeStore) UpdateSystemAttributes(ctx context.Context, entit
 func (c *entityCompositeStore) UpdateCredentials(ctx context.Context, entityID string,
 	creds json.RawMessage) error {
 	return c.dbStore.UpdateCredentials(ctx, entityID, creds)
+}
+
+// UpdateCredentialsIfUnchanged conditionally updates credentials in the database store only.
+func (c *entityCompositeStore) UpdateCredentialsIfUnchanged(ctx context.Context, entityID string,
+	expected, creds json.RawMessage) (bool, error) {
+	return c.dbStore.UpdateCredentialsIfUnchanged(ctx, entityID, expected, creds)
 }
 
 // UpdateSystemCredentials updates system credentials in the database store only.

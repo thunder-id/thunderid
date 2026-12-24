@@ -5,6 +5,7 @@ package authentication
 
 import (
 	"encoding/json"
+	"html"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -706,4 +707,96 @@ func (ts *CredentialsAuthFlowTestSuite) TestCredentialsAuthFlow_WithEmptyUserAtt
 	ts.Require().Empty(jwtClaims.OUID, "ouId should NOT be present when user_attributes is empty")
 	ts.Require().Empty(jwtClaims.OuName, "ouName should NOT be present when user_attributes is empty")
 	ts.Require().Empty(jwtClaims.OuHandle, "ouHandle should NOT be present when user_attributes is empty")
+}
+
+// Flow inputs are no longer HTML-escaped, so a password with HTML special characters set through
+// the user API must sign in through a flow with the same value.
+func (ts *CredentialsAuthFlowTestSuite) TestCredentialsAuthFlow_PasswordWithHTMLSpecialCharacters() {
+	password := `tyy5fgh'fA"e&<x>`
+	username := ts.createFlowCredentialUser("html_chars_user", password)
+
+	flowStep := ts.signInWithFlow(username, password)
+	ts.Equal("COMPLETE", flowStep.FlowStatus, "the password must authenticate as typed")
+	ts.NotEmpty(flowStep.Assertion)
+
+	flowStep = ts.signInWithFlow(username, html.EscapeString(password))
+	ts.Equal("INCOMPLETE", flowStep.FlowStatus, "the HTML-escaped form must not authenticate")
+}
+
+// Flow inputs used to be HTML-escaped before hashing. Storing the escaped value reproduces such a
+// legacy hash: a flow sign-in with the raw password must succeed and migrate the stored hash, so
+// the escaped form no longer authenticates.
+func (ts *CredentialsAuthFlowTestSuite) TestCredentialsAuthFlow_LegacyHTMLEscapedPasswordIsMigrated() {
+	password := `tyy5fgh'fA"e&<x>`
+	username := ts.createFlowCredentialUser("legacy_escaped_user", html.EscapeString(password))
+
+	flowStep := ts.signInWithFlow(username, password)
+	ts.Equal("COMPLETE", flowStep.FlowStatus, "the raw password must authenticate against the legacy hash")
+
+	flowStep = ts.signInWithFlow(username, password)
+	ts.Equal("COMPLETE", flowStep.FlowStatus, "the raw password must keep authenticating after migration")
+
+	flowStep = ts.signInWithFlow(username, html.EscapeString(password))
+	ts.Equal("INCOMPLETE", flowStep.FlowStatus, "the escaped form must not authenticate once migrated")
+}
+
+// A user registered through a flow before the fix has the username and password stored
+// HTML-escaped. A flow sign-in with the raw values must find the user and authenticate.
+func (ts *CredentialsAuthFlowTestSuite) TestCredentialsAuthFlow_LegacyHTMLEscapedUsername() {
+	username := common.GenerateUniqueUsername("o'brien")
+	password := `tyy5fgh'fA"e&<x>`
+	attrs, err := json.Marshal(map[string]interface{}{
+		"username": html.EscapeString(username),
+		"password": html.EscapeString(password),
+	})
+	ts.Require().NoError(err)
+	userID, err := testutils.CreateUser(testutils.User{
+		OUID:       ts.ouID,
+		Type:       testUserType.Name,
+		Attributes: attrs,
+	})
+	ts.Require().NoError(err)
+	ts.config.CreatedUserIDs = append(ts.config.CreatedUserIDs, userID)
+
+	flowStep := ts.signInWithFlow(username, password)
+	ts.Equal("COMPLETE", flowStep.FlowStatus, "the raw username must find the user stored escaped")
+	ts.NotEmpty(flowStep.Assertion)
+
+	user, err := testutils.FindUserByAttribute("username", username)
+	ts.Require().NoError(err)
+	ts.Require().NotNil(user, "the username must be migrated to the raw value after sign-in")
+	ts.Equal(userID, user.ID)
+
+	flowStep = ts.signInWithFlow(username, password)
+	ts.Equal("COMPLETE", flowStep.FlowStatus, "the raw username must keep signing in after migration")
+}
+
+func (ts *CredentialsAuthFlowTestSuite) createFlowCredentialUser(prefix, password string) string {
+	username := common.GenerateUniqueUsername(prefix)
+	attrs, err := json.Marshal(map[string]interface{}{
+		"username": username,
+		"password": password,
+	})
+	ts.Require().NoError(err)
+
+	userID, err := testutils.CreateUser(testutils.User{
+		OUID:       ts.ouID,
+		Type:       testUserType.Name,
+		Attributes: attrs,
+	})
+	ts.Require().NoError(err)
+	ts.config.CreatedUserIDs = append(ts.config.CreatedUserIDs, userID)
+	return username
+}
+
+func (ts *CredentialsAuthFlowTestSuite) signInWithFlow(username, password string) *common.FlowStep {
+	err := common.UpdateAppConfig(testAppID, ts.config.CreatedFlowIDs[1], "")
+	ts.Require().NoError(err)
+
+	flowStep, err := common.InitiateAuthenticationFlow(testAppID, false, map[string]string{
+		"username": username,
+		"password": password,
+	}, "")
+	ts.Require().NoError(err)
+	return flowStep
 }
