@@ -1746,36 +1746,6 @@ var (
 		},
 	}
 
-	// ErrVerificationChannelUnavailable is returned when a contact cannot be verified where it is asked
-	// because the flow has no user to verify.
-	ErrVerificationChannelUnavailable = tidcommon.ServiceError{
-		Type: tidcommon.ClientErrorType,
-		Code: "FET-1132",
-		Error: tidcommon.I18nMessage{
-			Key:          "flows.executor.errors.verification_channel_unavailable",
-			DefaultValue: "Verification not available",
-		},
-		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "flows.executor.errors.verification_channel_unavailable_description",
-			DefaultValue: "This contact cannot be verified here",
-		},
-	}
-
-	// ErrCredentialValueInvalid is returned when a new credential value does not meet the schema
-	// requirements. Raise through errForAttribute.
-	ErrCredentialValueInvalid = tidcommon.ServiceError{
-		Type: tidcommon.ClientErrorType,
-		Code: "FET-1133",
-		Error: tidcommon.I18nMessage{
-			Key:          "flows.executor.errors.credential_value_invalid",
-			DefaultValue: "The provided {{param(attribute)}} does not meet the requirements",
-		},
-		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "flows.executor.errors.credential_value_invalid_desc",
-			DefaultValue: "The provided {{param(attribute)}} does not match the required format",
-		},
-	}
-
 	// ErrOUHandleNotGenerated is returned when no organization unit handle can be generated from the name.
 	ErrOUHandleNotGenerated = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
@@ -1991,6 +1961,36 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.totp_declarative_user_desc",
 			DefaultValue: "An authenticator app cannot be set up for this account. Contact your administrator",
+		},
+	}
+
+	// ErrVerificationChannelUnavailable is returned when a contact cannot be verified where it is asked
+	// because the flow has no user to verify.
+	ErrVerificationChannelUnavailable = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1153",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.verification_channel_unavailable",
+			DefaultValue: "Verification not available",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.verification_channel_unavailable_description",
+			DefaultValue: "This contact cannot be verified here",
+		},
+	}
+
+	// ErrCredentialValueInvalid is returned when a new credential value does not meet the schema
+	// requirements. Raise through errForAttribute.
+	ErrCredentialValueInvalid = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1154",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.credential_value_invalid",
+			DefaultValue: "The provided {{param(attribute)}} does not meet the requirements",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.credential_value_invalid_desc",
+			DefaultValue: "The provided {{param(attribute)}} does not match the required format",
 		},
 	}
 )
