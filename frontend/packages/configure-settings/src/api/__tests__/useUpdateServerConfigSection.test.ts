@@ -80,6 +80,20 @@ describe('useUpdateServerConfigSection', () => {
     expect(mockShowToast).toHaveBeenCalledWith('Session settings updated.', 'success');
   });
 
+  it('skips the success toast when no confirmation message is passed', async () => {
+    mockHttpRequest.mockResolvedValue({data: body});
+    const {result, queryClient} = renderHook(() => useUpdateServerConfigSection<SessionValue>('session'));
+
+    result.current.mutate({data: value});
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+
+    expect(queryClient.getQueryData(['server-config', 'session'])).toEqual(body);
+    expect(mockShowToast).not.toHaveBeenCalled();
+  });
+
   // A read started before the save would otherwise land after it and put the old layers back.
   it('cancels a read of the section still in flight before caching the saved section', async () => {
     let finishRead: (response: unknown) => void = () => undefined;

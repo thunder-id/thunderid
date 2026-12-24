@@ -10,15 +10,20 @@ import type {JSX} from 'react';
 import {useCallback, useMemo} from 'react';
 import {useTranslation} from 'react-i18next';
 import AllowedOriginRow from './AllowedOriginRow';
-import useGetCorsConfig from '../../api/useGetCorsConfig';
-import useUpdateCorsConfig from '../../api/useUpdateCorsConfig';
+import useGetServerConfigSection from '../../api/useGetServerConfigSection';
+import useUpdateServerConfigSection from '../../api/useUpdateServerConfigSection';
+import SettingsQueryKeys from '../../constants/settings-query-keys';
 import useAllowedOriginsDraft from '../../hooks/useAllowedOriginsDraft';
+import type {CorsValue} from '../../models/responses';
 import {toRows} from '../../utils/allowedOriginRows';
 
 export default function CorsSection(): JSX.Element {
   const {t} = useTranslation();
-  const {data, isLoading, error, refetch} = useGetCorsConfig();
-  const updateCors = useUpdateCorsConfig();
+  const {data, isLoading, error, refetch} = useGetServerConfigSection<CorsValue>(SettingsQueryKeys.CORS);
+  const updateCors = useUpdateServerConfigSection<CorsValue>(
+    SettingsQueryKeys.CORS,
+    t('settings:cors.save.success', 'Allowed origins updated.'),
+  );
   const origins = useAllowedOriginsDraft(data);
   const {can} = useCapabilitiesContext();
   const canUpdate = can('serverconfig', 'update');

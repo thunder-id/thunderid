@@ -9,17 +9,23 @@ import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
 import type {CorsConfigResponse} from '../../../models/responses';
 
 const mockRefetch = vi.fn();
-const mockUseGetCorsConfig =
-  vi.fn<() => {data: CorsConfigResponse | undefined; isLoading: boolean; error: Error | null; refetch?: () => void}>();
-vi.mock('../../../api/useGetCorsConfig', () => ({
-  default: () => ({refetch: mockRefetch, ...mockUseGetCorsConfig()}),
+const mockUseGetCorsConfig = vi.fn<
+  (name: string) => {
+    data: CorsConfigResponse | undefined;
+    isLoading: boolean;
+    error: Error | null;
+    refetch?: () => void;
+  }
+>();
+vi.mock('../../../api/useGetServerConfigSection', () => ({
+  default: (name: string) => ({refetch: mockRefetch, ...mockUseGetCorsConfig(name)}),
 }));
 
 const mockMutate = vi.fn();
 const mockReset = vi.fn();
 // The save-failure surface reads the mutation's own error state, so each test declares it.
 let updateState: {isError: boolean; error: Error | null} = {isError: false, error: null};
-vi.mock('../../../api/useUpdateCorsConfig', () => ({
+vi.mock('../../../api/useUpdateServerConfigSection', () => ({
   default: () => ({mutate: mockMutate, isPending: false, reset: mockReset, ...updateState}),
 }));
 

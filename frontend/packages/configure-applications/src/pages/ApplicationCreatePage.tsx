@@ -20,7 +20,13 @@ import {
   useGetOrganizationUnits,
   useHasMultipleOUs,
 } from '@thunderid/configure-organization-units';
-import {isRowEmpty, useGetCorsConfig, useUpdateCorsConfig} from '@thunderid/configure-settings';
+import {
+  isRowEmpty,
+  SettingsQueryKeys,
+  useGetServerConfigSection,
+  useUpdateServerConfigSection,
+  type CorsValue,
+} from '@thunderid/configure-settings';
 import {useGetUserTypes} from '@thunderid/configure-user-types';
 import {ManagedTypes, useManagedProjectId, useProjectScope} from '@thunderid/configure-projects';
 import {useCapabilitiesContext, useToast} from '@thunderid/contexts';
@@ -180,8 +186,8 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
   const createApplication = useCreateApplication();
   const {data: userTypesData} = useGetUserTypes();
   const {data: applicationsData} = useGetApplications({limit: 100, includeAll: true});
-  const {data: corsConfigData} = useGetCorsConfig();
-  const updateCorsConfig = useUpdateCorsConfig({showSuccessToast: false});
+  const {data: corsConfigData} = useGetServerConfigSection<CorsValue>(SettingsQueryKeys.CORS);
+  const updateCorsConfig = useUpdateServerConfigSection<CorsValue>(SettingsQueryKeys.CORS);
   const {can} = useCapabilitiesContext();
   const {projectId} = useProjectScope();
   // The project the generated sign-in flow goes to: none when the project does not manage flows.
