@@ -640,6 +640,12 @@ func (f *fileBasedStore) GetRolesByPermission(
 	return roles, nil
 }
 
+// DeleteResourceServerPermissionsInOU is a no-op for the file-based store: declarative role permissions are
+// immutable, so a declared role keeps them and they confer nothing where the resource server is not available.
+func (f *fileBasedStore) DeleteResourceServerPermissionsInOU(_ context.Context, _, _ string) (int64, error) {
+	return 0, nil
+}
+
 // DeleteRolePermission is a no-op for the file-based store: declarative role permissions are
 // immutable, so there is nothing to remove.
 func (f *fileBasedStore) DeleteRolePermission(

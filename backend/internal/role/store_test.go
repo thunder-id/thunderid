@@ -2975,6 +2975,37 @@ func (suite *RoleStoreTestSuite) TestIsResourceServerUsedInOU() {
 	})
 }
 
+func (suite *RoleStoreTestSuite) TestDeleteResourceServerPermissionsInOU() {
+	suite.Run("removes the server's permissions from the unit's roles", func() {
+		suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil).Once()
+		suite.mockDBClient.On("ExecuteContext", mock.Anything, queryDeleteOUPermissionsOfResourceServer, "rs1", "ou1",
+			testDeploymentID).Return(int64(3), nil).Once()
+
+		removed, err := suite.store.DeleteResourceServerPermissionsInOU(context.Background(), "rs1", "ou1")
+
+		suite.NoError(err)
+		suite.Equal(int64(3), removed)
+	})
+
+	suite.Run("query error is propagated", func() {
+		suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil).Once()
+		suite.mockDBClient.On("ExecuteContext", mock.Anything, queryDeleteOUPermissionsOfResourceServer, "rs1", "ou2",
+			testDeploymentID).Return(int64(0), errors.New("db down")).Once()
+
+		_, err := suite.store.DeleteResourceServerPermissionsInOU(context.Background(), "rs1", "ou2")
+
+		suite.ErrorContains(err, "db down")
+	})
+
+	suite.Run("no database client", func() {
+		suite.mockDBProvider.On("GetConfigDBClient").Return(nil, errors.New("no client")).Once()
+
+		_, err := suite.store.DeleteResourceServerPermissionsInOU(context.Background(), "rs1", "ou3")
+
+		suite.ErrorContains(err, "no client")
+	})
+}
+
 func (suite *RoleStoreTestSuite) TestGetRolesByPermission() {
 	suite.Run("returns the roles granting the permission", func() {
 		suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil).Once()

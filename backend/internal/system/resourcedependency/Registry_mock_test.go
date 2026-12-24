@@ -311,6 +311,84 @@ func (_c *RegistryMock_RegisterProvider_Call) RunAndReturn(run func(p Provider))
 	return _c
 }
 
+// ReleaseDependenciesInOU provides a mock function for the type RegistryMock
+func (_mock *RegistryMock) ReleaseDependenciesInOU(ctx context.Context, resourceType string, id string, ouID string) (int, error) {
+	ret := _mock.Called(ctx, resourceType, id, ouID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReleaseDependenciesInOU")
+	}
+
+	var r0 int
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (int, error)); ok {
+		return returnFunc(ctx, resourceType, id, ouID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) int); ok {
+		r0 = returnFunc(ctx, resourceType, id, ouID)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = returnFunc(ctx, resourceType, id, ouID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// RegistryMock_ReleaseDependenciesInOU_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReleaseDependenciesInOU'
+type RegistryMock_ReleaseDependenciesInOU_Call struct {
+	*mock.Call
+}
+
+// ReleaseDependenciesInOU is a helper method to define mock.On call
+//   - ctx context.Context
+//   - resourceType string
+//   - id string
+//   - ouID string
+func (_e *RegistryMock_Expecter) ReleaseDependenciesInOU(ctx any, resourceType any, id any, ouID any) *RegistryMock_ReleaseDependenciesInOU_Call {
+	return &RegistryMock_ReleaseDependenciesInOU_Call{Call: _e.mock.On("ReleaseDependenciesInOU", ctx, resourceType, id, ouID)}
+}
+
+func (_c *RegistryMock_ReleaseDependenciesInOU_Call) Run(run func(ctx context.Context, resourceType string, id string, ouID string)) *RegistryMock_ReleaseDependenciesInOU_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *RegistryMock_ReleaseDependenciesInOU_Call) Return(n int, err error) *RegistryMock_ReleaseDependenciesInOU_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *RegistryMock_ReleaseDependenciesInOU_Call) RunAndReturn(run func(ctx context.Context, resourceType string, id string, ouID string) (int, error)) *RegistryMock_ReleaseDependenciesInOU_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SuspensionDependents provides a mock function for the type RegistryMock
 func (_mock *RegistryMock) SuspensionDependents(ctx context.Context, resourceType string, id string) ([]string, error) {
 	ret := _mock.Called(ctx, resourceType, id)

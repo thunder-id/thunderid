@@ -92,6 +92,9 @@ type roleStoreInterface interface {
 	// IsResourceServerUsedInOU reports whether a role the organization unit owns holds a permission of the
 	// resource server.
 	IsResourceServerUsedInOU(ctx context.Context, resourceServerID, ouID string) (bool, error)
+	// DeleteResourceServerPermissionsInOU removes the permissions of the resource server from the roles the
+	// organization unit owns.
+	DeleteResourceServerPermissionsInOU(ctx context.Context, resourceServerID, ouID string) (int64, error)
 	// DeleteRolePermission removes the given permission from every role that holds it.
 	DeleteRolePermission(ctx context.Context, resourceServerID, permission string) (int64, error)
 	// GetEntityRoleIDs returns the set of role IDs assigned to the entity directly or via
@@ -769,6 +772,25 @@ func (s *roleStore) IsResourceServerUsedInOU(ctx context.Context, resourceServer
 		return false, fmt.Errorf("failed to check the use of a resource server in an organization unit: %w", err)
 	}
 	return parseBoolFromCount(results)
+}
+
+// DeleteResourceServerPermissionsInOU removes the permissions of the resource server from the roles the organization
+// unit owns.
+func (s *roleStore) DeleteResourceServerPermissionsInOU(
+	ctx context.Context, resourceServerID, ouID string,
+) (int64, error) {
+	dbClient, err := s.getConfigDBClient()
+	if err != nil {
+		return 0, err
+	}
+
+	rowsAffected, err := dbClient.ExecuteContext(ctx, queryDeleteOUPermissionsOfResourceServer, resourceServerID,
+		ouID, s.scope(ctx))
+	if err != nil {
+		return 0, fmt.Errorf("failed to delete the permissions of a resource server in an organization unit: %w",
+			err)
+	}
+	return rowsAffected, nil
 }
 
 // DeleteRolePermission removes the given permission from every role that holds it.

@@ -123,33 +123,32 @@ func (suite *RoleAPITestSuite) TestResourceServerAvailability_RoleWrites() {
 	suite.NoError(err, "an update that stays where the resource server is shared")
 }
 
-// A sharing change cannot take a resource server from an organization unit whose roles still hold its permissions.
-func (suite *RoleAPITestSuite) TestResourceServerAvailability_NarrowingRefusedWhileUsed() {
+// A sharing change takes a resource server from an organization unit even while its roles hold the server's
+// permissions, and removes those permissions from the roles the unit owns. The owner's roles keep them.
+func (suite *RoleAPITestSuite) TestResourceServerAvailability_NarrowingReleasesTheUnitsRoles() {
 	f := suite.newAvailabilityFixture("rs-avail-narrowing")
 	policyID := suite.shareResourceServer(f, f.childAOUID)
 	role, err := suite.createRole(CreateRoleRequest{Name: "Child Role", OUID: f.childAOUID,
 		Permissions: f.permissions()})
 	suite.Require().NoError(err)
 	defer suite.deleteRole(role.ID)
+	owned, err := suite.createRole(CreateRoleRequest{Name: "Owner Role", OUID: f.parentOUID,
+		Permissions: f.permissions()})
+	suite.Require().NoError(err)
+	defer suite.deleteRole(owned.ID)
 
-	policyPath := "/resource-servers/" + f.resourceServerID + "/sharing-policies/" + policyID
-	resp := suite.doRoleRequest(http.MethodDelete, policyPath, nil)
-	suite.Equal(http.StatusBadRequest, resp.StatusCode)
-	suite.Equal(errResourceServerUsedInOU, decodeErrorCode(suite.T(), resp))
+	resp := suite.doRoleRequest(http.MethodDelete,
+		"/resource-servers/"+f.resourceServerID+"/sharing-policies/"+policyID, nil)
+	suite.Equal(http.StatusNoContent, resp.StatusCode)
 	resp.Body.Close()
 
-	_, err = suite.updateRole(role.ID, UpdateRoleRequest{Name: "Child Role", OUID: f.childAOUID,
-		Permissions: []ResourcePermissions{}})
-	suite.Require().NoError(err)
-
-	resp = suite.doRoleRequest(http.MethodDelete, policyPath, nil)
-	defer resp.Body.Close()
-	suite.Equal(http.StatusNoContent, resp.StatusCode, "nothing in child A uses the resource server any more")
+	suite.assertRolePermissions(role.ID, nil, "child A's role lost the resource server's permissions")
+	suite.assertRolePermissions(owned.ID, f.permissions(), "the owner's role keeps them")
 }
 
-// Narrowing a policy through an update takes the resource server from the units it stops reaching, and is refused the
-// same way as a delete while their roles hold its permissions.
-func (suite *RoleAPITestSuite) TestResourceServerAvailability_NarrowingByUpdateRefusedWhileUsed() {
+// Narrowing a policy through an update takes the resource server from the units it stops reaching, and removes its
+// permissions from the roles they own.
+func (suite *RoleAPITestSuite) TestResourceServerAvailability_NarrowingByUpdateReleasesTheUnitsRoles() {
 	f := suite.newAvailabilityFixture("rs-avail-narrow-update")
 	policyID := suite.shareResourceServer(f, f.childAOUID)
 	role, err := suite.createRole(CreateRoleRequest{Name: "Child Role", OUID: f.childAOUID,
@@ -158,34 +157,35 @@ func (suite *RoleAPITestSuite) TestResourceServerAvailability_NarrowingByUpdateR
 	defer suite.deleteRole(role.ID)
 
 	policyPath := "/resource-servers/" + f.resourceServerID + "/sharing-policies/" + policyID
-	update := func() *http.Response {
-		suite.T().Helper()
-		resp := suite.doRoleRequest(http.MethodGet, policyPath, nil)
-		var policy struct {
-			Version int `json:"version"`
-		}
-		suite.Require().NoError(json.NewDecoder(resp.Body).Decode(&policy))
-		resp.Body.Close()
-		return suite.doRoleRequest(http.MethodPut, policyPath, mustMarshal(suite.T(), map[string]interface{}{
-			"version": policy.Version,
-			"childUnits": map[string]interface{}{
-				"mode": "selected", "units": []map[string]string{{"ouId": f.childBOUID, "reach": "unit"}},
-			},
-		}))
+	resp := suite.doRoleRequest(http.MethodGet, policyPath, nil)
+	var policy struct {
+		Version int `json:"version"`
 	}
-
-	resp := update()
-	suite.Equal(http.StatusBadRequest, resp.StatusCode)
-	suite.Equal(errResourceServerUsedInOU, decodeErrorCode(suite.T(), resp))
+	suite.Require().NoError(json.NewDecoder(resp.Body).Decode(&policy))
 	resp.Body.Close()
 
-	_, err = suite.updateRole(role.ID, UpdateRoleRequest{Name: "Child Role", OUID: f.childAOUID,
-		Permissions: []ResourcePermissions{}})
-	suite.Require().NoError(err)
+	resp = suite.doRoleRequest(http.MethodPut, policyPath, mustMarshal(suite.T(), map[string]interface{}{
+		"version": policy.Version,
+		"childUnits": map[string]interface{}{
+			"mode": "selected", "units": []map[string]string{{"ouId": f.childBOUID, "reach": "unit"}},
+		},
+	}))
+	suite.Equal(http.StatusOK, resp.StatusCode)
+	resp.Body.Close()
 
-	resp = update()
-	defer resp.Body.Close()
-	suite.Equal(http.StatusOK, resp.StatusCode, "nothing in child A uses the resource server any more")
+	suite.assertRolePermissions(role.ID, nil, "child A's role lost the resource server's permissions")
+}
+
+// assertRolePermissions requires the role to hold exactly the given permissions.
+func (suite *RoleAPITestSuite) assertRolePermissions(roleID string, want []ResourcePermissions, msg string) {
+	suite.T().Helper()
+	role, err := suite.getRole(roleID)
+	suite.Require().NoError(err)
+	if len(want) == 0 {
+		suite.Empty(role.Permissions, msg)
+		return
+	}
+	suite.Equal(want, role.Permissions, msg)
 }
 
 // An imported role in an organization unit is checked like a created one: refused while the unit cannot use its

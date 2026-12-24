@@ -1837,6 +1837,23 @@ func (rs *roleService) HasDependenciesInOU(ctx context.Context, resourceType, id
 	return used, nil
 }
 
+var _ resourcedependency.OUDependencyReleaser = (*roleService)(nil)
+
+// ReleaseDependenciesInOU implements resourcedependency.OUDependencyReleaser: when an organization unit can no longer
+// use a resource server, the server's permissions are removed from the roles the unit owns. Declared roles keep them,
+// and they confer nothing there. Roles shared into the unit are left alone: their owner may still use the server.
+func (rs *roleService) ReleaseDependenciesInOU(ctx context.Context, resourceType, id, ouID string) (int, error) {
+	if resourceType != resourcedependency.ResourceTypeResourceServer {
+		return 0, nil
+	}
+	removed, err := rs.roleStore.DeleteResourceServerPermissionsInOU(ctx, id, ouID)
+	if err != nil {
+		return 0, fmt.Errorf("failed to remove the permissions of resource server %s from the roles of %s: %w",
+			id, ouID, err)
+	}
+	return int(removed), nil
+}
+
 // CascadeDeleteDependencies implements resourcedependency.CascadeDeleter. When a resource server,
 // resource or action is deleted, the permissions it contributed can no longer be resolved, so they
 // are removed from every role holding them. Permissions are stored as opaque strings scoped to a

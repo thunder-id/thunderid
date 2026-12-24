@@ -2447,6 +2447,35 @@ permissions:
 
 // CascadeDeleteDependencies Tests
 
+func (suite *RoleServiceTestSuite) TestReleaseDependenciesInOU() {
+	suite.Run("removes a resource server's permissions from the unit's roles", func() {
+		suite.mockStore.On("DeleteResourceServerPermissionsInOU", mock.Anything, "rs1", "ou1").
+			Return(int64(2), nil).Once()
+
+		released, err := suite.service.(*roleService).ReleaseDependenciesInOU(context.Background(),
+			resourcedependency.ResourceTypeResourceServer, "rs1", "ou1")
+
+		suite.NoError(err)
+		suite.Equal(2, released)
+	})
+	suite.Run("the store fails", func() {
+		suite.mockStore.On("DeleteResourceServerPermissionsInOU", mock.Anything, "rs1", "ou2").
+			Return(int64(0), errors.New("db down")).Once()
+
+		_, err := suite.service.(*roleService).ReleaseDependenciesInOU(context.Background(),
+			resourcedependency.ResourceTypeResourceServer, "rs1", "ou2")
+
+		suite.ErrorContains(err, "db down")
+	})
+	suite.Run("another resource type releases nothing", func() {
+		released, err := suite.service.(*roleService).ReleaseDependenciesInOU(context.Background(),
+			resourcedependency.ResourceTypeResource, "res1", "ou1")
+
+		suite.NoError(err)
+		suite.Zero(released)
+	})
+}
+
 func (suite *RoleServiceTestSuite) TestHasDependenciesInOU() {
 	suite.Run("a resource server a role of the unit uses", func() {
 		suite.mockStore.On("IsResourceServerUsedInOU", mock.Anything, "rs1", "ou1").Return(true, nil).Once()

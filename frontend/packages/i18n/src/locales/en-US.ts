@@ -6917,7 +6917,7 @@ const translations = {
     'errors.RES-1038':
       'Sharing only part of a resource server is not supported. Share the whole resource server instead.',
     'errors.RES-1039':
-      'Roles of an organization unit this change removes still use permissions of this resource server. Remove those permissions from the roles first.',
+      'Roles of the organization unit this resource server is moved out of still use its permissions. Remove those permissions from the roles first.',
 
     // Organization Access
     'organizationAccess.title': 'Where {{resource}} is available',

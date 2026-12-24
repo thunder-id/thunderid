@@ -43,6 +43,13 @@ type providerUsageMock struct {
 	*OUDependencyReporterMock
 }
 
+// providerReleaserMock combines ProviderMock and OUDependencyReleaserMock so a single value satisfies both interfaces
+// for the release type assertion.
+type providerReleaserMock struct {
+	*ProviderMock
+	*OUDependencyReleaserMock
+}
+
 type RegistryTestSuite struct {
 	suite.Suite
 }
@@ -268,6 +275,51 @@ func (suite *RegistryTestSuite) TestHasDependenciesInOU() {
 		_, err := reg.HasDependenciesInOU(context.Background(), "resource_server", "rs-1", "ou-1")
 
 		suite.Error(err)
+	})
+}
+
+// ----- ReleaseDependenciesInOU -----
+
+func (suite *RegistryTestSuite) newReleaserProvider(released int, err error) providerReleaserMock {
+	p := NewProviderMock(suite.T())
+	p.EXPECT().GetResourceDependencies(mock.Anything, mock.Anything, mock.Anything).Return(nil, nil).Maybe()
+	r := NewOUDependencyReleaserMock(suite.T())
+	r.EXPECT().ReleaseDependenciesInOU(mock.Anything, "resource_server", "rs-1", "ou-1").Return(released, err).Maybe()
+	return providerReleaserMock{ProviderMock: p, OUDependencyReleaserMock: r}
+}
+
+func (suite *RegistryTestSuite) TestReleaseDependenciesInOU() {
+	suite.Run("no releaser releases nothing", func() {
+		reg := newRegistry()
+		reg.RegisterProvider(suite.newProvider(nil, nil))
+
+		released, err := reg.ReleaseDependenciesInOU(context.Background(), "resource_server", "rs-1", "ou-1")
+
+		suite.Require().NoError(err)
+		suite.Zero(released)
+	})
+	suite.Run("every releaser releases and the counts add up", func() {
+		reg := newRegistry()
+		reg.RegisterProvider(suite.newReleaserProvider(2, nil))
+		reg.RegisterProvider(suite.newReleaserProvider(3, nil))
+
+		released, err := reg.ReleaseDependenciesInOU(context.Background(), "resource_server", "rs-1", "ou-1")
+
+		suite.Require().NoError(err)
+		suite.Equal(5, released)
+	})
+	suite.Run("a releaser failure stops the rest", func() {
+		reg := newRegistry()
+		first := suite.newReleaserProvider(0, errors.New("db down"))
+		second := suite.newReleaserProvider(1, nil)
+		reg.RegisterProvider(first)
+		reg.RegisterProvider(second)
+
+		_, err := reg.ReleaseDependenciesInOU(context.Background(), "resource_server", "rs-1", "ou-1")
+
+		suite.ErrorContains(err, "db down")
+		second.OUDependencyReleaserMock.AssertNotCalled(suite.T(), "ReleaseDependenciesInOU",
+			mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})
 }
 
