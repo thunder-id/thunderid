@@ -257,6 +257,25 @@ func (s *ModelTestSuite) TestAction_TypeFieldOmitEmpty() {
 	s.NotContains(string(json2), "\"type\"")
 }
 
+func (s *ModelTestSuite) TestIsDeviceProfilingScriptURLAllowed() {
+	cases := map[string]bool{
+		"https://profiling.vendor.example/profile.js?account_id=abc": true,
+		"http://localhost:9701/profile.js":                           true,
+		"http://127.0.0.1:9701/profile.js":                           true,
+		"http://[::1]:9701/profile.js":                               true,
+		"http://profiling.vendor.example/profile.js":                 false,
+		"http://10.0.0.5/profile.js":                                 false,
+		"javascript:alert(1)":                                        false,
+		"/profile.js":                                                false,
+		"://bad":                                                     false,
+	}
+	for rawURL, allowed := range cases {
+		s.Run(rawURL, func() {
+			s.Equal(allowed, IsDeviceProfilingScriptURLAllowed(rawURL))
+		})
+	}
+}
+
 func (s *ModelTestSuite) TestParseExtensionProperties_ReadsEveryProperty() {
 	props, invalid := ParseExtensionProperties(map[string]interface{}{
 		NodePropertyConnectionID:    "  conn-1 ",

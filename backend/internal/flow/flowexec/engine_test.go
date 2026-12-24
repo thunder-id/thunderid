@@ -4030,6 +4030,76 @@ func (s *EngineTestSuite) TestRunInterceptors_PreRequest_Success() {
 	s.Equal("outputValue", ctx.RuntimeData["outputKey"])
 }
 
+func (s *EngineTestSuite) TestRunInterceptors_AdditionalDataMergedIntoContextAndStep() {
+	tests := []struct {
+		name      string
+		status    common.InterceptorStatus
+		continues bool
+	}{
+		{"complete", common.InterceptorStatusComplete, true},
+		{"incomplete", common.InterceptorStatusIncomplete, false},
+	}
+	for _, tc := range tests {
+		s.Run(tc.name, func() {
+			t := s.T()
+			mockInterceptorSvc := NewInterceptorRunnerInterfaceMock(t)
+			mockGraph := coremock.NewGraphInterfaceMock(t)
+			mockGraph.On("HasSegments").Return(false).Maybe()
+			mockGraph.On("GetInterceptors", mock.Anything).Return([]core.InterceptorUnitInterface{})
+			fe := &flowEngine{
+				interceptorRunner: mockInterceptorSvc,
+				logger:            log.GetLogger().With(log.String(log.LoggerKeyComponentName, "FlowEngine")),
+			}
+			ctx := &EngineContext{
+				ExecutionID:    "exec-001",
+				Graph:          mockGraph,
+				AdditionalData: map[string]string{"passkeyChallenge": "challenge", "riskSignal": "old"},
+			}
+			flowStep := &FlowStep{Data: FlowData{AdditionalData: map[string]string{"existing": "value"}}}
+			mockInterceptorSvc.On("runInterceptors", providers.InterceptorModePreNode,
+				mock.AnythingOfType("*flowexec.InterceptorRunnerContext")).
+				Return(&common.InterceptorResponse{
+					Status:         tc.status,
+					AdditionalData: map[string]string{"riskSignal": "new"},
+				}, nil)
+
+			continueExec, err := fe.runInterceptors(providers.InterceptorModePreNode, ctx, nil, flowStep)
+
+			s.Nil(err)
+			s.Equal(tc.continues, continueExec)
+			s.Equal(map[string]string{"passkeyChallenge": "challenge", "riskSignal": "new"}, ctx.AdditionalData)
+			s.Equal(map[string]string{"existing": "value", "riskSignal": "new"}, flowStep.Data.AdditionalData)
+		})
+	}
+}
+
+func (s *EngineTestSuite) TestRunInterceptors_FailureDoesNotAddAdditionalData() {
+	t := s.T()
+	mockInterceptorSvc := NewInterceptorRunnerInterfaceMock(t)
+	mockGraph := coremock.NewGraphInterfaceMock(t)
+	mockGraph.On("HasSegments").Return(false).Maybe()
+	mockGraph.On("GetInterceptors", mock.Anything).Return([]core.InterceptorUnitInterface{})
+	fe := &flowEngine{
+		interceptorRunner: mockInterceptorSvc,
+		logger:            log.GetLogger().With(log.String(log.LoggerKeyComponentName, "FlowEngine")),
+	}
+	ctx := &EngineContext{ExecutionID: "exec-001", Graph: mockGraph}
+	flowStep := &FlowStep{}
+	mockInterceptorSvc.On("runInterceptors", providers.InterceptorModePreNode,
+		mock.AnythingOfType("*flowexec.InterceptorRunnerContext")).
+		Return(&common.InterceptorResponse{
+			Status:         common.InterceptorStatusFailure,
+			Error:          &tidcommon.InternalServerError,
+			AdditionalData: map[string]string{"riskSignal": "from-an-earlier-interceptor"},
+		}, nil)
+
+	continueExec, err := fe.runInterceptors(providers.InterceptorModePreNode, ctx, nil, flowStep)
+
+	s.Nil(err)
+	s.False(continueExec)
+	s.Empty(flowStep.Data.AdditionalData)
+}
+
 func (s *EngineTestSuite) TestRunInterceptors_ReturnsError() {
 	tests := []struct {
 		name        string

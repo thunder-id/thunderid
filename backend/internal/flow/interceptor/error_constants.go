@@ -48,3 +48,18 @@ var ErrorCaptchaInvalid = tidcommon.ServiceError{
 		DefaultValue: "The captcha token could not be verified",
 	},
 }
+
+// ErrorDeviceSessionIDInvalid defines the error when the session ID a client sends for device profiling is
+// malformed.
+var ErrorDeviceSessionIDInvalid = tidcommon.ServiceError{
+	Code: "ICS-1004",
+	Type: tidcommon.ClientErrorType,
+	Error: tidcommon.I18nMessage{
+		Key:          "error.interceptor.device_session_id_invalid",
+		DefaultValue: "Invalid device session ID",
+	},
+	ErrorDescription: tidcommon.I18nMessage{
+		Key:          "error.interceptor.device_session_id_invalid_description",
+		DefaultValue: "Send the session ID the device profiling SDK created, using letters, digits and ._:- only",
+	},
+}

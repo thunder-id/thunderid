@@ -5,6 +5,8 @@ package common
 
 import (
 	"fmt"
+	"net"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -133,6 +135,27 @@ func extensionMaxAttemptsValue(value interface{}) (int, bool) {
 	return int(n), true
 }
 
+// IsDeviceProfilingScriptURLAllowed reports whether a profiling script URL may be sent to the client: an https URL,
+// or an http URL on a loopback host for local testing.
+func IsDeviceProfilingScriptURLAllowed(rawURL string) bool {
+	parsed, err := url.Parse(rawURL)
+	if err != nil || parsed.Host == "" {
+		return false
+	}
+	switch parsed.Scheme {
+	case "https":
+		return true
+	case "http":
+		host := parsed.Hostname()
+		if host == "localhost" {
+			return true
+		}
+		ip := net.ParseIP(host)
+		return ip != nil && ip.IsLoopback()
+	}
+	return false
+}
+
 // ToValidationRules converts rule definitions to runtime ValidationRule values and pre-compiles their
 // regex patterns. Returns nil for an empty input.
 func ToValidationRules(defs []providers.ValidationRuleDefinition) ([]providers.ValidationRule, error) {
@@ -207,6 +230,8 @@ type InterceptorResponse struct {
 	// Flow step data returned to the client.
 	ChallengeToken string       `json:"challengeToken,omitempty"`
 	FieldErrors    []FieldError `json:"fieldErrors,omitempty"`
+	// AdditionalData is merged into the flow step's additionalData, as a node's is.
+	AdditionalData map[string]string `json:"additionalData,omitempty"`
 }
 
 // SystemFlowContext is a request to run a system flow.

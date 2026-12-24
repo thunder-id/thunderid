@@ -680,7 +680,8 @@ func (s *flowMgtService) GetFlowUsages(
 // GetResourceDependencies returns the flows that reference the resource identified by
 // (resourceType, id). It implements the resourcedependency.Provider interface: an active flow
 // references an identity provider or notification sender when one of its nodes carries the matching
-// ID in its properties, an HTTP connection when one of its extension steps does, and a notification
+// ID in its properties, an HTTP connection when one of its extension steps or device profiling interceptors does,
+// and a notification
 // template when a node carries the matching email/SMS template handle. An organization unit is used by the flows
 // it owns and by the flows whose nodes name it as their parentOuId. Such a reference blocks deletion of the
 // target, since the flow would break without it.
@@ -701,7 +702,11 @@ func (s *flowMgtService) GetResourceDependencies(
 	case resourcedependency.ResourceTypeNotificationSender:
 		propertyKey = nodePropertyKeyNotificationSenderID
 	case resourcedependency.ResourceTypeHTTPConnection:
-		propertyKey, executorName = common.NodePropertyConnectionID, executormeta.ExecutorNameExtension
+		return s.referencingFlows(ctx, func(flow *providers.CompleteFlowDefinition) bool {
+			return flowReferencesResource(flow, executormeta.ExecutorNameExtension, common.NodePropertyConnectionID,
+				id) || flowInterceptorsReferenceResource(flow, interceptor.DeviceProfilingInterceptor,
+				interceptor.DeviceProfilingPropertyConnectionID, id)
+		})
 	case resourcedependency.ResourceTypeAgentType:
 		// The node names agent types by handle, which is how an agent type target is identified.
 		propertyKey, executorName = common.NodePropertyAllowedAgentTypes, executormeta.ExecutorNameAgentTypeResolver
@@ -709,7 +714,9 @@ func (s *flowMgtService) GetResourceDependencies(
 		return []resourcedependency.ResourceDependency{}, nil
 	}
 
-	return s.referencingFlows(ctx, executorName, propertyKey, id)
+	return s.referencingFlows(ctx, func(flow *providers.CompleteFlowDefinition) bool {
+		return flowReferencesResource(flow, executorName, propertyKey, id)
+	})
 }
 
 // identityProviderUsages lists the active flows that use a connection: through a node that carries its ID, or through
@@ -746,10 +753,9 @@ func (s *flowMgtService) identityProviderUsages(
 	return usages, nil
 }
 
-// referencingFlows lists the active flows whose nodes carry the given ID in the named property key. A non-empty
-// executorName counts only the nodes that run that executor.
-func (s *flowMgtService) referencingFlows(
-	ctx context.Context, executorName, propertyKey, id string) ([]resourcedependency.ResourceDependency, error) {
+// referencingFlows lists the active flows that reference a resource, as references reports.
+func (s *flowMgtService) referencingFlows(ctx context.Context,
+	references func(*providers.CompleteFlowDefinition) bool) ([]resourcedependency.ResourceDependency, error) {
 	flows, err := s.store.ListActiveFlowsWithNodes(ctx)
 	if err != nil {
 		// The registry logs provider errors; don't double-log here.
@@ -758,7 +764,7 @@ func (s *flowMgtService) referencingFlows(
 
 	usages := make([]resourcedependency.ResourceDependency, 0)
 	for _, flow := range flows {
-		if flowReferencesResource(flow, executorName, propertyKey, id) {
+		if references(flow) {
 			usages = append(usages, resourcedependency.ResourceDependency{
 				ResourceType:     resourcedependency.ResourceTypeFlow,
 				ID:               flow.ID,
@@ -780,7 +786,9 @@ func (s *flowMgtService) organizationUnitUsages(
 	if err != nil {
 		return nil, err
 	}
-	referencing, err := s.referencingFlows(ctx, "", common.NodePropertyOUParent, ouID)
+	referencing, err := s.referencingFlows(ctx, func(flow *providers.CompleteFlowDefinition) bool {
+		return flowReferencesResource(flow, "", common.NodePropertyOUParent, ouID)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -836,6 +844,19 @@ func flowReferencesResource(flow *providers.CompleteFlowDefinition, executorName
 			continue
 		}
 		if propertyNamesResource(flow.Nodes[i].Properties[propertyKey], id) {
+			return true
+		}
+	}
+	return false
+}
+
+// flowInterceptorsReferenceResource reports whether an interceptor of the flow with the given name carries the
+// given ID, ignoring surrounding whitespace, in the named property key.
+func flowInterceptorsReferenceResource(
+	flow *providers.CompleteFlowDefinition, interceptorName, propertyKey, id string) bool {
+	for i := range flow.Interceptors {
+		if flow.Interceptors[i].Name == interceptorName &&
+			propertyNamesResource(flow.Interceptors[i].Properties[propertyKey], id) {
 			return true
 		}
 	}

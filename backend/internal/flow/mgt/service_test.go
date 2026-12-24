@@ -2542,6 +2542,37 @@ func (s *FlowMgtServiceTestSuite) TestGetResourceDependencies_ExtensionStepRefer
 	}}, usages)
 }
 
+func (s *FlowMgtServiceTestSuite) TestGetResourceDependencies_DeviceProfilingInterceptorReferencesHTTPConnection() {
+	connectionID := "profiling-conn"
+	s.mockStore.EXPECT().ListActiveFlowsWithNodes(mock.Anything).Return([]*providers.CompleteFlowDefinition{
+		{
+			ID:   "flow1",
+			Name: "Risk-checked sign-in",
+			Interceptors: []providers.InterceptorDefinition{{
+				Name: "DeviceProfilingInterceptor", Mode: providers.InterceptorModePreNode,
+				Properties: map[string]interface{}{"connectionId": " " + connectionID},
+			}},
+		},
+		{
+			ID:   "flow2",
+			Name: "Another interceptor",
+			Interceptors: []providers.InterceptorDefinition{{
+				Name: "CaptchaInterceptor", Mode: providers.InterceptorModePreNode,
+				Properties: map[string]interface{}{"connectionId": connectionID},
+			}},
+		},
+	}, nil)
+
+	usages, err := s.service.GetResourceDependencies(
+		context.Background(), resourcedependency.ResourceTypeHTTPConnection, connectionID)
+
+	s.NoError(err)
+	s.Equal([]resourcedependency.ResourceDependency{{
+		ResourceType: resourcedependency.ResourceTypeFlow, ID: "flow1", DisplayName: "Risk-checked sign-in",
+		BehaviorOnDelete: resourcedependency.BehaviorRestrict,
+	}}, usages)
+}
+
 func (s *FlowMgtServiceTestSuite) TestGetResourceDependencies_FlowReferencesOU() {
 	ouID := "ou-parent"
 	s.mockStore.EXPECT().ListFlows(mock.Anything, maxPageSize, 0, "").Return([]BasicFlowDefinition{}, 0, nil)
