@@ -17,9 +17,23 @@ const schemeHTTPS = "https"
 const schemeHTTP = "http"
 const localhost = "localhost"
 
+// Values of server.security.authzen_auth_mode.
+const (
+	// AuthZENAuthModeDirectAuthSecret gates the AuthZEN access endpoints with the Direct Auth Secret.
+	AuthZENAuthModeDirectAuthSecret = "direct_auth_secret"
+	// AuthZENAuthModeBearer gates the AuthZEN access endpoints with a bearer access token.
+	AuthZENAuthModeBearer = "bearer"
+)
+
 // Validate checks the security configuration for correctness, including any nested
 // sections that expose their own Validate method.
 func (c *SecurityConfig) Validate() error {
+	switch c.AuthZENAuthMode {
+	case "", AuthZENAuthModeDirectAuthSecret, AuthZENAuthModeBearer:
+	default:
+		return fmt.Errorf("server.security.authzen_auth_mode must be %q or %q (got %q)",
+			AuthZENAuthModeDirectAuthSecret, AuthZENAuthModeBearer, c.AuthZENAuthMode)
+	}
 	if c.JWKSCacheTTL < 0 {
 		return fmt.Errorf("server.security.jwks_cache_ttl must be non-negative (got %d)", c.JWKSCacheTTL)
 	}

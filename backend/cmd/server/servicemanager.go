@@ -465,9 +465,10 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		oidcAuthnService, googleAuthnService, githubAuthnService, entityTypeService, governanceService,
 		authnCfg)
 
-	// AuthZEN access-evaluation endpoints are Direct API endpoints, so they reuse the Direct Auth
-	// guard created by the authn service.
-	authzen.Initialize(mux, authZService, entityProvider, governanceService, resourceService, directAuthGuard)
+	// AuthZEN access-evaluation endpoints are gated by the Direct Auth guard created by the authn
+	// service, or by a bearer token when server.security.authzen_auth_mode is "bearer".
+	authzen.Initialize(mux, authZService, entityProvider, governanceService, resourceService, directAuthGuard,
+		config.GetServerRuntime().Config.Server.SecurityConfig.AuthZENAuthMode)
 
 	attributeCacheService := attributecache.Initialize(runtimeStoreProvider, runtimeCryptoSvc,
 		runtime.Config.AttributeCache.Encryption.Enabled)

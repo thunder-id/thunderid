@@ -10,11 +10,12 @@ import (
 	"github.com/thunder-id/thunderid/internal/identitygovernance"
 	"github.com/thunder-id/thunderid/internal/resource"
 	"github.com/thunder-id/thunderid/internal/system/middleware"
+	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
-// directAuthGuardProvider gates the Direct API access handlers with the Direct Auth Secret. It is
-// satisfied by the guard owned by the authn service.
+// directAuthGuardProvider gates the access handlers. It is satisfied by the Direct Auth Secret guard
+// owned by the authn service and by the bearer guard in this package.
 type directAuthGuardProvider interface {
 	Wrap(next http.HandlerFunc) http.HandlerFunc
 }
@@ -27,15 +28,20 @@ func Initialize(
 	governance identitygovernance.IdentityGovernanceServiceInterface,
 	resourceService resource.ResourceServiceInterface,
 	directAuthGuard directAuthGuardProvider,
+	authMode string,
 ) AuthZENServiceInterface {
 	service := newService(authzService, entityProvider, governance, resourceService)
 	handler := newHandler(service)
-	registerRoutes(mux, handler, directAuthGuard)
+	guard := directAuthGuard
+	if authMode == engineconfig.AuthZENAuthModeBearer {
+		guard = newBearerGuard()
+	}
+	registerRoutes(mux, handler, guard)
 	return service
 }
 
 // registerRoutes registers AuthZEN discovery and access API routes. The access handlers are gated by
-// the Direct Auth Secret; the discovery and CORS preflight (OPTIONS) handlers are not.
+// the configured guard (Direct Auth Secret or bearer token); the discovery and CORS preflight (OPTIONS) handlers are not.
 func registerRoutes(mux *http.ServeMux, h *handler, guard directAuthGuardProvider) {
 	opts := middleware.CORSOptions{
 		AllowedMethods:   []string{"POST"},
