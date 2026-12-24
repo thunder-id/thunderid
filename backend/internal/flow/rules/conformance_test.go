@@ -398,16 +398,13 @@ func (s *ConformanceTestSuite) TestRewritesKeepTheOutcome() {
 		{"De Morgan", deMorgan},
 		{"double negation", doubleNegation},
 	}
-	for _, rw := range rewrites {
-		s.Run(rw.name, func() {
-			g := newGenerator(2)
-			for range generatedScenarios {
-				sc := g.scenario()
-				want := decideBoth(s.T(), sc.raw(identity), sc.states)
-
-				s.Require().Equal(want, decideBoth(s.T(), sc.raw(rw.rewrite), sc.states))
-			}
-		})
+	g := newGenerator(2)
+	for range generatedScenarios {
+		sc := g.scenario()
+		want := decideBoth(s.T(), sc.raw(identity), sc.states)
+		for _, rw := range rewrites {
+			s.Require().Equal(want, decideBoth(s.T(), sc.raw(rw.rewrite), sc.states), rw.name)
+		}
 	}
 }
 

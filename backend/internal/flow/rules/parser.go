@@ -299,8 +299,8 @@ func (p *parser) tests(obj map[string]any) []DecisionTest {
 	if !ok {
 		return nil
 	}
-	if len(items) > p.limits.maxTests {
-		p.add(fieldTests, CodeLimit, map[string]string{paramLimit: strconv.Itoa(p.limits.maxTests)})
+	if len(items) > maxTests {
+		p.add(fieldTests, CodeLimit, map[string]string{paramLimit: strconv.Itoa(maxTests)})
 	}
 	tests := make([]DecisionTest, 0, len(items))
 	for i, item := range items {
@@ -354,7 +354,7 @@ func (p *parser) facts(path string, v any) map[string]Literal {
 	}
 	facts := make(map[string]Literal, len(obj))
 	for _, name := range slices.Sorted(maps.Keys(obj)) {
-		if lit := p.literal(join(path, name), obj[name]); lit != nil {
+		if lit := p.literal(key(path, name), obj[name]); lit != nil {
 			facts[name] = *lit
 		}
 	}
@@ -467,28 +467,6 @@ func (p *parser) add(path string, code DiagnosticCode, params map[string]string)
 	p.diagnostics = append(p.diagnostics, newDiagnostic(path, code, params))
 }
 
-// newDiagnostic builds a diagnostic whose severity follows from its code.
-func newDiagnostic(path string, code DiagnosticCode, params map[string]string) Diagnostic {
-	severity := SeverityError
-	if len(code) > 0 && code[0] == 'W' {
-		severity = SeverityWarning
-	}
-	return Diagnostic{Path: path, Code: code, Severity: severity, Params: params}
-}
-
-// join appends a field name to a path.
-func join(path, field string) string {
-	if path == "" {
-		return field
-	}
-	return path + "." + field
-}
-
-// index appends an array index to a path.
-func index(path string, i int) string {
-	return path + "[" + strconv.Itoa(i) + "]"
-}
-
 // isValidRuleID reports whether id is a lowercase letter followed by lowercase letters, digits or
 // underscores, at most 64 characters long.
 func isValidRuleID(id string) bool {
@@ -502,9 +480,4 @@ func isValidRuleID(id string) bool {
 		}
 	}
 	return true
-}
-
-// hasErrors reports whether any diagnostic has severity ERROR.
-func hasErrors(diagnostics []Diagnostic) bool {
-	return slices.ContainsFunc(diagnostics, func(d Diagnostic) bool { return d.Severity == SeverityError })
 }

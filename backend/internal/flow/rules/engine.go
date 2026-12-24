@@ -3,15 +3,15 @@
 
 package rules
 
-import "encoding/json"
-
 // EngineInterface parses, compiles and describes the rules of DECISION nodes.
 type EngineInterface interface {
 	Parse(raw []byte) (*Decision, []Diagnostic)
-	Canonical(d *Decision) ([]byte, error)
 	Compile(d *Decision, catalog SignalCatalogInterface) (PlanInterface, []Diagnostic)
 	Operators() []OperatorDescriptor
 	Comparators() []ComparatorDescriptor
+	Signals(scope SignalScope) (SignalRegistryInterface, []Diagnostic)
+	Availability(graph FlowGraph) AvailabilityInterface
+	Validate(raw []byte, vc ValidationContext) (*Decision, PlanInterface, []Diagnostic)
 }
 
 // limits bounds the size of a decision block.
@@ -19,13 +19,11 @@ type limits struct {
 	maxRules  int
 	maxDepth  int
 	maxLeaves int
-	maxTests  int
 }
 
 // defaultLimits returns the default limits.
 func defaultLimits() limits {
-	return limits{maxRules: defaultMaxRules, maxDepth: defaultMaxDepth, maxLeaves: defaultMaxLeaves,
-		maxTests: defaultMaxTests}
+	return limits{maxRules: defaultMaxRules, maxDepth: defaultMaxDepth, maxLeaves: defaultMaxLeaves}
 }
 
 // clamp keeps each limit between one and its hard cap.
@@ -34,7 +32,6 @@ func (l limits) clamp() limits {
 		maxRules:  min(max(l.maxRules, 1), hardCapMaxRules),
 		maxDepth:  min(max(l.maxDepth, 1), hardCapMaxDepth),
 		maxLeaves: min(max(l.maxLeaves, 1), hardCapMaxLeaves),
-		maxTests:  min(max(l.maxTests, 0), hardCapMaxTests),
 	}
 }
 
@@ -56,11 +53,6 @@ func (e *ruleEngine) Parse(raw []byte) (*Decision, []Diagnostic) {
 		return nil, diagnostics
 	}
 	return d, diagnostics
-}
-
-// Canonical encodes a decision in its canonical JSON form, the form that is stored.
-func (e *ruleEngine) Canonical(d *Decision) ([]byte, error) {
-	return json.Marshal(d)
 }
 
 // Compile turns a parsed decision into a plan. It returns no plan when any diagnostic has severity
@@ -94,4 +86,16 @@ func (e *ruleEngine) Comparators() []ComparatorDescriptor {
 		})
 	}
 	return descriptors
+}
+
+// Signals builds the signals a decision node in the scope can use, and reports problems with the
+// outputs property of the scope's extension steps.
+func (e *ruleEngine) Signals(scope SignalScope) (SignalRegistryInterface, []Diagnostic) {
+	r := newSignalRegistry(scope)
+	return r, r.diagnostics
+}
+
+// Availability analyses which signals exist at each node of a flow graph.
+func (e *ruleEngine) Availability(graph FlowGraph) AvailabilityInterface {
+	return analyseAvailability(graph)
 }

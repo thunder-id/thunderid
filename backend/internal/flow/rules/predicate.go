@@ -73,8 +73,8 @@ type Literal struct {
 	list   bool
 }
 
-// Atoms returns the canonical text form of each value of the literal.
-func (l Literal) Atoms() []string {
+// atoms returns the canonical text form of each value of the literal.
+func (l Literal) atoms() []string {
 	atoms := make([]string, len(l.values))
 	for i, v := range l.values {
 		atoms[i] = v.text
@@ -82,8 +82,8 @@ func (l Literal) Atoms() []string {
 	return atoms
 }
 
-// IsList reports whether the literal was written as a list.
-func (l Literal) IsList() bool {
+// isList reports whether the literal was written as a list.
+func (l Literal) isList() bool {
 	return l.list
 }
 
