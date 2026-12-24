@@ -371,3 +371,68 @@ var errIDPNotFoundNoop = &tidcommon.ServiceError{
 	Type: tidcommon.ClientErrorType,
 	Code: ErrorIDPNotFound.Code,
 }
+
+// Reasons an authentication endpoint or Identity Provider (Custom) connection property is refused.
+var (
+	// errExtensionEndpointURLInvalid is the reason an authentication endpoint connection's URL is refused.
+	errExtensionEndpointURLInvalid = tidcommon.I18nMessage{
+		Key: "error.idpservice.extension_endpoint_url_invalid_description",
+		DefaultValue: "the endpoint URL must be an absolute http or https URL " +
+			"with a valid host and without a user name or password",
+	}
+	// errExtensionInitiateURLInvalid is the reason an Identity Provider (Custom) connection's initiate URL is refused.
+	errExtensionInitiateURLInvalid = tidcommon.I18nMessage{
+		Key: "error.idpservice.extension_initiate_url_invalid_description",
+		DefaultValue: "the initiate URL must be an absolute http or https URL " +
+			"with a valid host and without a user name or password",
+	}
+	// errExtensionAuthenticateURLInvalid is the reason an Identity Provider (Custom) connection's authenticate
+	// URL is refused.
+	errExtensionAuthenticateURLInvalid = tidcommon.I18nMessage{
+		Key: "error.idpservice.extension_authenticate_url_invalid_description",
+		DefaultValue: "the authenticate URL must be an absolute http or https URL " +
+			"with a valid host and without a user name or password",
+	}
+	// errExtensionURLOtherOrigin is the reason an authenticate URL on another origin than the initiate URL is refused.
+	errExtensionURLOtherOrigin = tidcommon.I18nMessage{
+		Key:          "error.idpservice.extension_url_other_origin_description",
+		DefaultValue: "the authenticate URL must share the origin of the initiate URL",
+	}
+	// errExtensionAuthenticationUnreadable is the reason an authentication that cannot be read is refused.
+	errExtensionAuthenticationUnreadable = tidcommon.I18nMessage{
+		Key:          "error.idpservice.extension_authentication_unreadable_description",
+		DefaultValue: "the authentication cannot be read",
+	}
+	// errExtensionAuthenticationUnsupported is the reason an authentication method the connection cannot present
+	// is refused.
+	errExtensionAuthenticationUnsupported = tidcommon.I18nMessage{
+		Key:          "error.idpservice.extension_authentication_unsupported_description",
+		DefaultValue: "the authentication method is not supported",
+	}
+	// errExtensionBasicUsernameColon is the reason a basic authentication user name with a colon is refused.
+	errExtensionBasicUsernameColon = tidcommon.I18nMessage{
+		Key:          "error.idpservice.extension_basic_username_colon_description",
+		DefaultValue: "the user name must not contain a colon",
+	}
+	// errExtensionCredentialInClear is the reason a credential over plain http is refused.
+	errExtensionCredentialInClear = tidcommon.I18nMessage{
+		Key:          "error.idpservice.extension_credential_in_clear_description",
+		DefaultValue: "the endpoint must use https when it carries a credential",
+	}
+	// errExtensionAuthenticationInvalid is the reason an authentication that its method does not accept is refused.
+	errExtensionAuthenticationInvalid = tidcommon.I18nMessage{
+		Key:          "error.idpservice.extension_authentication_invalid_description",
+		DefaultValue: "the authentication is not valid for its method",
+	}
+	// errExtensionTimeoutInvalid is the reason a timeout out of bounds is refused.
+	errExtensionTimeoutInvalid = tidcommon.I18nMessage{
+		Key:          "error.idpservice.extension_timeout_invalid_description",
+		DefaultValue: "the timeout must be between 1 and 20000 milliseconds",
+	}
+	// ErrExtensionCredentialTargetChanged is the reason an update that moves an extension
+	// connection's credential target without supplying the secret again is refused.
+	ErrExtensionCredentialTargetChanged = tidcommon.I18nMessage{
+		Key:          "error.idpservice.extension_credential_target_changed_description",
+		DefaultValue: "the authentication secret must be supplied again because the credential target changed",
+	}
+)

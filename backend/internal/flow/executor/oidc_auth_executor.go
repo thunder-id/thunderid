@@ -235,18 +235,7 @@ func (o *oidcAuthExecutor) ProcessAuthFlowResponse(ctx *providers.NodeContext,
 		return err
 	}
 
-	setFederatedEntityState(ctx.Context, execResp, o.authnProvider)
-
-	switch ctx.FlowType {
-	case providers.FlowTypeAuthentication:
-		if isAuthenticationWithoutLocalUserAllowed(ctx) {
-			execResp.RuntimeData[common.RuntimeKeyUserEligibleForProvisioning] = dataValueTrue
-		}
-	case providers.FlowTypeRegistration:
-		if isRegistrationWithExistingUserAllowed(ctx) {
-			execResp.RuntimeData[common.RuntimeKeyAllowRegistrationWithExistingUser] = dataValueTrue
-		}
-	}
+	setFederatedSignInState(ctx, execResp, o.authnProvider)
 
 	execResp.Status = providers.ExecComplete
 	return nil

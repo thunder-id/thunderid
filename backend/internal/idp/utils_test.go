@@ -18,6 +18,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/cmodels"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/outboundauth"
 )
 
 type IDPUtilsTestSuite struct {
@@ -2211,6 +2212,207 @@ func (s *IDPUtilsTestSuite) TestValidateSyncConfiguration() {
 			} else {
 				s.Nil(svcErr)
 			}
+		})
+	}
+}
+
+func (suite *IDPUtilsTestSuite) TestValidateExtensionAuthenticationProperties() {
+	property := func(name, value string) cmodels.Property {
+		prop, err := cmodels.NewProperty(name, value, false)
+		suite.Require().NoError(err)
+		return *prop
+	}
+	authentication := func(authType outboundauth.Type, fields map[string]string) []cmodels.Property {
+		props, err := outboundauth.ToProperties(outboundauth.Config{Type: authType, Properties: fields})
+		suite.Require().NoError(err)
+		return props
+	}
+	basic := func(username, password string) []cmodels.Property {
+		return authentication(outboundauth.TypeBasic, map[string]string{
+			outboundauth.FieldBasicUsername: username, outboundauth.FieldBasicPassword: password})
+	}
+	with := func(props []cmodels.Property, more ...cmodels.Property) []cmodels.Property {
+		return append(append([]cmodels.Property{}, props...), more...)
+	}
+	cases := []struct {
+		name    string
+		props   []cmodels.Property
+		wantErr bool
+	}{
+		{"Valid", []cmodels.Property{property(PropEndpointURL, "https://auth.example.com/verify"),
+			property(PropTimeoutMS, "5000")}, false},
+		{"ValidWithBasicCredential", with(basic("svc", "pw"),
+			property(PropEndpointURL, "https://auth.example.com/verify")), false},
+		{"ValidWithNoAuthentication", with(authentication(outboundauth.TypeNone, nil),
+			property(PropEndpointURL, "http://auth.example.com/verify")), false},
+		{"EmbeddedCredential", []cmodels.Property{property(PropEndpointURL, "https://u:p@auth.example.com")}, true},
+		{"TimeoutTooLarge", []cmodels.Property{property(PropEndpointURL, "https://auth.example.com"),
+			property(PropTimeoutMS, "20001")}, true},
+		{"TimeoutNotANumber", []cmodels.Property{property(PropEndpointURL, "https://auth.example.com"),
+			property(PropTimeoutMS, "soon")}, true},
+		{"BasicWithoutPassword", with(authentication(outboundauth.TypeBasic,
+			map[string]string{outboundauth.FieldBasicUsername: "svc"}),
+			property(PropEndpointURL, "https://auth.example.com")), true},
+		{"BearerMethodNotSupported", with(authentication(outboundauth.TypeBearer,
+			map[string]string{outboundauth.FieldBearerToken: "tok"}),
+			property(PropEndpointURL, "https://auth.example.com/verify")), true},
+		{"UnknownMethod", []cmodels.Property{property(PropEndpointURL, "https://auth.example.com"),
+			property(outboundauth.PropertyKeyType, "digest")}, true},
+		{"ColonInBasicUsername", with(basic("a:b", "pw"),
+			property(PropEndpointURL, "https://auth.example.com")), true},
+		{"CredentialOverPlainHTTP", with(basic("svc", "pw"),
+			property(PropEndpointURL, "http://auth.example.com")), true},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			_, svcErr := validateIDPProperties(context.Background(), providers.IDPTypeExtensionAuthentication,
+				tc.props, log.GetLogger())
+
+			if tc.wantErr {
+				suite.NotNil(svcErr)
+			} else {
+				suite.Nil(svcErr)
+			}
+		})
+	}
+}
+
+func (suite *IDPUtilsTestSuite) TestValidateExtensionFederationProperties() {
+	property := func(name, value string) cmodels.Property {
+		prop, err := cmodels.NewProperty(name, value, false)
+		suite.Require().NoError(err)
+		return *prop
+	}
+	authentication := func(authType outboundauth.Type, fields map[string]string) []cmodels.Property {
+		props, err := outboundauth.ToProperties(outboundauth.Config{Type: authType, Properties: fields})
+		suite.Require().NoError(err)
+		return props
+	}
+	basic := authentication(outboundauth.TypeBasic, map[string]string{
+		outboundauth.FieldBasicUsername: "svc", outboundauth.FieldBasicPassword: "pw"})
+	urls := func(initiate, endpoint string) []cmodels.Property {
+		return []cmodels.Property{property(PropInitiateURL, initiate), property(PropEndpointURL, endpoint)}
+	}
+	with := func(props []cmodels.Property, more ...cmodels.Property) []cmodels.Property {
+		return append(append([]cmodels.Property{}, props...), more...)
+	}
+	const (
+		start, authenticate = "https://directory.example.com/start", "https://directory.example.com/authenticate"
+		initiateInvalid     = "the initiate URL must be an absolute http or https URL with a valid host and " +
+			"without a user name or password"
+		authenticateInvalid = "the authenticate URL must be an absolute http or https URL with a valid host and " +
+			"without a user name or password"
+		otherOrigin    = "the authenticate URL must share the origin of the initiate URL"
+		timeoutInvalid = "the timeout must be between 1 and 20000 milliseconds"
+	)
+	cases := []struct {
+		name   string
+		props  []cmodels.Property
+		reason string
+	}{
+		{"Valid", with(urls(start, authenticate), property(PropTimeoutMS, "5000")), ""},
+		{"ValidWithBasicCredential", with(urls(start, authenticate), basic...), ""},
+		{"ValidWithNoAuthentication", with(urls("http://directory.example.com/start",
+			"http://directory.example.com/authenticate"), authentication(outboundauth.TypeNone, nil)...), ""},
+		{"SameOriginWithDefaultPort", with(urls(start, "https://directory.example.com:443/authenticate")), ""},
+		{"InitiateURLNotHTTP", with(urls("ftp://directory.example.com/start", authenticate)), initiateInvalid},
+		{"URLNotHTTP", with(urls(start, "ftp://directory.example.com/authenticate")), authenticateInvalid},
+		{"InitiateURLWithUserInfo", with(urls("https://u:p@directory.example.com/start", authenticate)),
+			initiateInvalid},
+		{"URLWithUserInfo", with(urls(start, "https://u:p@directory.example.com/authenticate")), authenticateInvalid},
+		{"DifferentHost", with(urls(start, "https://other.example.com/authenticate")), otherOrigin},
+		{"DifferentPort", with(urls(start, "https://directory.example.com:8443/authenticate")), otherOrigin},
+		{"DifferentScheme", with(urls(start, "http://directory.example.com/authenticate")), otherOrigin},
+		{"CredentialOverPlainHTTP", with(urls("http://directory.example.com/start",
+			"http://directory.example.com/authenticate"), basic...),
+			"the endpoint must use https when it carries a credential"},
+		{"BearerMethodNotSupported", with(urls(start, authenticate), authentication(outboundauth.TypeBearer,
+			map[string]string{outboundauth.FieldBearerToken: "tok"})...),
+			"the authentication method is not supported"},
+		{"ColonInBasicUsername", with(urls(start, authenticate), authentication(outboundauth.TypeBasic,
+			map[string]string{outboundauth.FieldBasicUsername: "a:b", outboundauth.FieldBasicPassword: "pw"})...),
+			"the user name must not contain a colon"},
+		{"TimeoutTooLarge", with(urls(start, authenticate), property(PropTimeoutMS, "20001")), timeoutInvalid},
+		{"TimeoutNotANumber", with(urls(start, authenticate), property(PropTimeoutMS, "soon")), timeoutInvalid},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			_, svcErr := validateIDPProperties(context.Background(), providers.IDPTypeExtensionFederation,
+				tc.props, log.GetLogger())
+
+			if tc.reason == "" {
+				suite.Nil(svcErr)
+				return
+			}
+			suite.Require().NotNil(svcErr)
+			suite.Equal(ErrorInvalidIDPProperty.Code, svcErr.Code)
+			suite.Equal(tc.reason, svcErr.ErrorDescription.DefaultValue)
+		})
+	}
+}
+
+func (suite *IDPUtilsTestSuite) TestValidateExtensionFederationPropertiesRefusesMissingAndUnrelatedProperties() {
+	property := func(name, value string) cmodels.Property {
+		prop, err := cmodels.NewProperty(name, value, false)
+		suite.Require().NoError(err)
+		return *prop
+	}
+	const start, authenticate = "https://directory.example.com/start", "https://directory.example.com/authenticate"
+	cases := []struct {
+		name  string
+		props []cmodels.Property
+		code  string
+		named string
+	}{
+		{"MissingInitiateURL", []cmodels.Property{property(PropEndpointURL, authenticate)},
+			ErrorInvalidIDPProperty.Code, PropInitiateURL},
+		{"MissingURL", []cmodels.Property{property(PropInitiateURL, start)},
+			ErrorInvalidIDPProperty.Code, PropEndpointURL},
+		{"UnrelatedPropertyRefused", []cmodels.Property{property(PropInitiateURL, start),
+			property(PropEndpointURL, authenticate), property("auth_username", "svc")},
+			ErrorUnsupportedIDPProperty.Code, "auth_username"},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			_, svcErr := validateIDPProperties(context.Background(), providers.IDPTypeExtensionFederation,
+				tc.props, log.GetLogger())
+
+			suite.Require().NotNil(svcErr)
+			suite.Equal(tc.code, svcErr.Code)
+			suite.Equal(tc.named, svcErr.ErrorDescription.Params["property"])
+		})
+	}
+}
+
+func (suite *IDPUtilsTestSuite) TestValidateExtensionFederationPropertiesNamesTheURLThatBreaksTheRule() {
+	property := func(name, value string) cmodels.Property {
+		prop, err := cmodels.NewProperty(name, value, false)
+		suite.Require().NoError(err)
+		return *prop
+	}
+	cases := []struct {
+		name     string
+		initiate string
+		endpoint string
+		reason   string
+	}{
+		{"InitiateURLNotHTTP", "ftp://directory.example.com/start", "https://directory.example.com/authenticate",
+			"the initiate URL must be an absolute http or https URL with a valid host and " +
+				"without a user name or password"},
+		{"URLNotHTTP", "https://directory.example.com/start", "ftp://directory.example.com/authenticate",
+			"the authenticate URL must be an absolute http or https URL with a valid host and " +
+				"without a user name or password"},
+		{"DifferentOrigin", "https://directory.example.com/start", "https://other.example.com/authenticate",
+			"the authenticate URL must share the origin of the initiate URL"},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			_, svcErr := validateIDPProperties(context.Background(), providers.IDPTypeExtensionFederation,
+				[]cmodels.Property{property(PropInitiateURL, tc.initiate), property(PropEndpointURL, tc.endpoint)},
+				log.GetLogger())
+
+			suite.Require().NotNil(svcErr)
+			suite.Equal(tc.reason, svcErr.ErrorDescription.DefaultValue)
 		})
 	}
 }

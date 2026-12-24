@@ -31,7 +31,19 @@ var idpBackedVendors = []idpBackedVendor{
 	{name: "oidc", idpType: providers.IDPTypeOIDC},
 	{name: "oauth", idpType: providers.IDPTypeOAuth},
 	{name: "vc-issuer", idpType: providers.IDPTypeVCIssuer},
+	{name: authenticationEndpointVendorName, idpType: providers.IDPTypeExtensionAuthentication},
+	{name: customIdentityProviderVendorName, idpType: providers.IDPTypeExtensionFederation},
 }
+
+// authenticationEndpointVendorName is the connection vendor name for an authentication endpoint connection,
+// where an organization's own service authenticates the user. It is backed by an identity provider of type
+// EXTENSION_AUTHENTICATION so its attribute mapping and account linking are the ones a federated connection has.
+const authenticationEndpointVendorName = "authentication-endpoint"
+
+// customIdentityProviderVendorName is the connection vendor name for an Identity Provider (Custom) connection,
+// where an organization's own service signs the user in on its own page. It is backed by an identity provider of
+// type EXTENSION_FEDERATION, which carries the attribute mapping and account linking of a federated connection.
+const customIdentityProviderVendorName = "custom-identity-provider"
 
 // smsGatewayVendorName is the connection vendor name for the generic HTTP SMS gateway. The
 // stored message provider stays NotificationProviderTypeCustom; this name is presentation-only,

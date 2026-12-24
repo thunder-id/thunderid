@@ -1061,7 +1061,7 @@ func (suite *CredentialsAuthTestSuite) TestAuthenticateWithProvisionedEntityIDRe
 func (suite *CredentialsAuthTestSuite) TestAuthenticateWithReservedCredentialTypesRejected() {
 	reservedTypes := []string{
 		"provisionedEntityID", "passkey", "otp", "federated", "magiclink", "openid4vp",
-		"clientSecret", "flowSecret",
+		"extensionVerifiedEntityID", "clientSecret", "flowSecret",
 	}
 
 	for _, reserved := range reservedTypes {

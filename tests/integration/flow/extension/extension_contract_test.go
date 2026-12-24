@@ -348,6 +348,17 @@ func (ts *ExtensionContractTestSuite) TestAnswersOutsideTheContractAreGenericErr
 		{name: "Redirect", answer: serviceAnswer{status: http.StatusFound,
 			body: `{"actionStatus":"SUCCESS",` + leakyFields + `}`}},
 		{name: "BodyOverTheCap", answer: okAnswer(sizedBody(extContractBodyCap+1, extContractLeak))},
+		// A redirectUrl the browser cannot safely leave for is a breach of the contract.
+		{name: "JavascriptRedirectURL", answer: okAnswer(`{"actionStatus":"INCOMPLETE",` +
+			`"redirectUrl":"javascript:alert('` + extContractLeak + `')",` + leakyFields + `}`)},
+		{name: "DataRedirectURL", answer: okAnswer(`{"actionStatus":"INCOMPLETE",` +
+			`"redirectUrl":"data:text/html,` + extContractLeak + `",` + leakyFields + `}`)},
+		{name: "RelativeRedirectURL", answer: okAnswer(`{"actionStatus":"INCOMPLETE",` +
+			`"redirectUrl":"/` + extContractLeak + `",` + leakyFields + `}`)},
+		{name: "SchemelessRedirectURL", answer: okAnswer(`{"actionStatus":"INCOMPLETE",` +
+			`"redirectUrl":"//pin.example.com/` + extContractLeak + `",` + leakyFields + `}`)},
+		{name: "NonStringRedirectURL", answer: okAnswer(`{"actionStatus":"INCOMPLETE",` +
+			`"redirectUrl":["https://pin.example.com/` + extContractLeak + `"],` + leakyFields + `}`)},
 	}
 
 	for _, tc := range cases {
@@ -682,6 +693,30 @@ func (ts *ExtensionContractTestSuite) TestAttemptLimitWithoutOnFailureEndsTheFlo
 	ts.Equal("ERROR", result.FlowStatus, "Without onFailure the refusal should end the flow: %s", raw)
 	assertAttemptsExceeded(&ts.Suite, result, raw)
 	ts.Len(ts.service.callsFrom(retryCheckNode), 1, "The refused arrival must not call the service")
+}
+
+// A return from the service's page without the code sends the browser back to the page without a call, and
+// counts as an attempt, so a copied execution ID cannot keep resuming the step.
+func (ts *ExtensionContractTestSuite) TestAReturnWithoutTheCodeGoesBackToTheServicePage() {
+	const pageURL = "https://pin.example.com/verify"
+	ts.useRetryFlow("ext_contract_return_no_code_flow", 1)
+	ts.service.answer(retryCheckNode, okAnswer(`{"actionStatus":"INCOMPLETE","redirectUrl":"`+pageURL+`"}`))
+	redirect, raw := ts.fixtures.submitCredentials(&ts.Suite, ts.fixtures.startLogin(&ts.Suite))
+	ts.Require().Equal("REDIRECTION", redirect.Type, "The service's redirect should reach the browser: %s", raw)
+
+	again, raw := submit(&ts.Suite, redirect, map[string]string{}, "")
+
+	ts.Require().Equal("REDIRECTION", again.Type, "A return without the code goes back to the page: %s", raw)
+	ts.Equal(pageURL, again.Data.RedirectURL, "The browser should go back to the service's page")
+	ts.Require().NotNil(again.Error, "The step should say why the return was refused: %s", raw)
+	ts.Equal(errCodeExtensionReturnNotVerified, again.Error.Code, "The return should be refused as not verified")
+	ts.Empty(again.Assertion, "No one is signed in without the code")
+	ts.Len(ts.service.callsFrom(retryCheckNode), 1, "A return without the code must not call the service")
+
+	// The redirect is not an attempt but the refused return is, so the next arrival reaches the limit of one
+	// while the step still waits for the page. That ends the request rather than following onFailure.
+	submitExpectingInternalError(&ts.Suite, again, map[string]string{codeInput: "123456"}, "")
+	ts.Len(ts.service.callsFrom(retryCheckNode), 1, "The limit must be checked before the service is called")
 }
 
 func (ts *ExtensionContractTestSuite) TestEachCallReplacesTheStepsNamespace() {

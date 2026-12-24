@@ -268,6 +268,15 @@ packages:
       pkgname: oauthmock
       filename: "{{.InterfaceName}}_mock.go"
 
+  github.com/thunder-id/thunderid/internal/authn/extensionauth:
+    interfaces:
+      FederationConnectionProvider:
+        config:
+          dir: tests/mocks/authn/extensionauthmock
+          structname: '{{.InterfaceName}}Mock'
+          pkgname: extensionauthmock
+          filename: "{{.InterfaceName}}_mock.go"
+
   github.com/thunder-id/thunderid/internal/authn/oidc:
     config:
       all: true

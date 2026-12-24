@@ -61,7 +61,8 @@ func (s *MetaTestSuite) describe(vendor string) connectionVendorMeta {
 // A vendor that dials out with configurable credentials describes the methods it accepts, which
 // is what lets the console render an authentication section it was not compiled against.
 func (s *MetaTestSuite) TestDescribesAuthenticatingVendors() {
-	for _, vendor := range []string{emailSMTPVendorName} {
+	for _, vendor := range []string{emailSMTPVendorName, authenticationEndpointVendorName,
+		customIdentityProviderVendorName} {
 		s.Run(vendor, func() {
 			resp := s.describe(vendor)
 			s.Require().Len(resp.Authentication.Methods, 2)
@@ -115,16 +116,19 @@ func (s *MetaTestSuite) TestNoVendorDescribesEveryVendor() {
 		names = append(names, vendor.Vendor)
 		s.Equal(s.describe(vendor.Vendor), vendor, vendor.Vendor)
 	}
-	s.Equal([]string{"google", "github", "oidc", "oauth", "vc-issuer", "twilio", "vonage", smsGatewayVendorName,
-		emailSMTPVendorName, authZENPDPVendorName, httpVendorName}, names)
+	s.Equal([]string{"google", "github", "oidc", "oauth", "vc-issuer", authenticationEndpointVendorName,
+		customIdentityProviderVendorName, "twilio", "vonage", smsGatewayVendorName, emailSMTPVendorName,
+		authZENPDPVendorName, httpVendorName}, names)
 }
 
 // The endpoint must not be able to advertise a method the sender service would reject, so it
 // reads the same set the validator does.
 func (s *MetaTestSuite) TestAdvertisedMethodsMatchTheValidatedSet() {
 	cases := map[string][]outboundauth.Type{
-		emailSMTPVendorName:  smtpauth.SupportedTypes(),
-		smsGatewayVendorName: httpauth.SupportedTypes(),
+		emailSMTPVendorName:              smtpauth.SupportedTypes(),
+		smsGatewayVendorName:             httpauth.SupportedTypes(),
+		authenticationEndpointVendorName: smtpauth.SupportedTypes(),
+		customIdentityProviderVendorName: smtpauth.SupportedTypes(),
 		authZENPDPVendorName: {outboundauth.TypeNone, outboundauth.TypeBearer, outboundauth.TypeBasic,
 			outboundauth.TypeAPIKey},
 		httpVendorName: {outboundauth.TypeNone, outboundauth.TypeBearer, outboundauth.TypeBasic,

@@ -268,3 +268,28 @@ func (s *FlowExtensionValidationTestSuite) TestInlineEndpointPropertiesAreRefuse
 		})
 	}
 }
+
+// A Credentials step may not declare a sensitive input named after a credential type reserved for internal use,
+// which would let the user choose that mechanism.
+func (s *FlowExtensionValidationTestSuite) TestCredentialsInputNamedAfterAReservedTypeIsRefused() {
+	flow := testutils.ExtensionAuthFlow("Flow Ext Reserved Credential Input", "flow_ext_reserved_credential_input",
+		map[string]interface{}{"connectionId": s.connectionID})
+	nodes, _ := flow.Nodes.([]map[string]interface{})
+	s.Require().NotEmpty(nodes)
+	for _, node := range nodes {
+		if node["id"] != "credentials_auth" {
+			continue
+		}
+		inputs, _ := node["executor"].(map[string]interface{})["inputs"].([]map[string]interface{})
+		s.Require().Len(inputs, 2, "the fixture's credentials step should take a username and a password")
+		// The prompt shares this list, so it asks for the renamed input too.
+		inputs[1]["identifier"] = "otp"
+	}
+
+	status, body, _ := s.createFlow(flow)
+
+	s.assertRefused(status, body, "", "A Credentials input named otp")
+	var e flowExtError
+	s.Require().NoError(json.Unmarshal(body, &e))
+	s.Equal("otp", e.Description.Params["inputIdentifier"], "The error should name the input")
+}

@@ -205,11 +205,11 @@ func writeInvalidBody(ctx context.Context, w http.ResponseWriter) {
 // writeSenderMappingError reports authentication validation as a client error while retaining a
 // server error for failures to construct or encrypt sender properties.
 func writeSenderMappingError(ctx context.Context, w http.ResponseWriter, err error) {
-	writeServiceError(ctx, w, senderMappingServiceError(err))
+	writeServiceError(ctx, w, mappingServiceError(err))
 }
 
-// senderMappingServiceError returns the service error a request mapping error stands for.
-func senderMappingServiceError(err error) *tidcommon.ServiceError {
+// mappingServiceError returns the service error a request mapping error stands for.
+func mappingServiceError(err error) *tidcommon.ServiceError {
 	if errors.Is(err, errUnsupportedAuthenticationType) {
 		return &ErrorInvalidAuthenticationType
 	}

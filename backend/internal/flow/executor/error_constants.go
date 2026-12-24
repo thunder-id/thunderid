@@ -1535,6 +1535,21 @@ var (
 		},
 	}
 
+	// ErrExtensionReturnNotVerified is returned when the flow resumes after an extension step sent the
+	// user to its service's page, without the code the page returned.
+	ErrExtensionReturnNotVerified = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1126",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.extension_return_not_verified",
+			DefaultValue: "Return not verified",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.extension_return_not_verified_desc",
+			DefaultValue: "Continue where the external service's page was completed",
+		},
+	}
+
 	// ErrAuthorizationDetailsRefused is returned when the processor of an authorization details type
 	// refuses the requested details.
 	ErrAuthorizationDetailsRefused = tidcommon.ServiceError{
@@ -1991,6 +2006,21 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.totp_declarative_user_desc",
 			DefaultValue: "An authenticator app cannot be set up for this account. Contact your administrator",
+		},
+	}
+
+	// ErrExtensionConfigInvalid is returned when an extension step runs without a usable connection: none is
+	// configured, the one named does not exist or is of another type, or the server has no way to call it.
+	ErrExtensionConfigInvalid = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1153",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.extension_config_invalid",
+			DefaultValue: "Configuration error",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.extension_config_invalid_desc",
+			DefaultValue: "The step is not configured correctly",
 		},
 	}
 )

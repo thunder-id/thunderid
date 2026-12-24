@@ -4,73 +4,51 @@
 package httpconnection
 
 import (
-	"net"
+	"context"
+	"fmt"
+	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
+	"time"
 
+	"github.com/thunder-id/thunderid/internal/system/cmodels"
+	"github.com/thunder-id/thunderid/internal/system/outboundauth"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth/httpauth"
 )
 
-// SameOrigin reports whether two URLs share scheme, host and port, with default ports normalized.
-// A URL that cannot be parsed matches nothing.
-func SameOrigin(a, b string) bool {
-	originA, ok := endpointOrigin(a)
-	if !ok {
-		return false
-	}
-	originB, ok := endpointOrigin(b)
-	return ok && originA == originB
-}
-
-// endpointOrigin returns the normalized scheme://host:port of a URL.
-func endpointOrigin(raw string) (string, bool) {
-	parsed, ok := httpauth.ParseEndpointURL(raw)
-	if !ok {
-		return "", false
-	}
-	port := explicitPort(parsed)
-	if port == "" {
-		port = defaultPort(parsed.Scheme)
-	}
-	return parsed.Scheme + "://" + net.JoinHostPort(strings.ToLower(parsed.Hostname()), port), true
-}
-
-// canonicalURL renders a parsed endpoint URL with a lower-case host and without a default port, so
-// that origins compare the same wherever the URL is read.
-func canonicalURL(parsed *url.URL) string {
-	canonical := *parsed
-	host := strings.ToLower(parsed.Hostname())
-	switch port := explicitPort(parsed); {
-	case port != "":
-		canonical.Host = net.JoinHostPort(host, port)
-	case strings.Contains(host, ":"):
-		canonical.Host = "[" + host + "]"
-	default:
-		canonical.Host = host
-	}
-	return canonical.String()
-}
-
-// explicitPort returns the URL's port without leading zeros, or "" when it is absent or the
-// scheme's default. The URL must have passed httpauth.ParseEndpointURL.
-func explicitPort(parsed *url.URL) string {
-	number, err := strconv.Atoi(parsed.Port())
+// ResolveEndpoint prepares an outbound call to endpoint with the credential authProperties describe. headers are
+// copied and the credential's authorization header is applied for endpoint's own URL. A timeout of 0 means the
+// default timeout. Every connection that calls out over HTTP prepares its call here, so a credential is presented
+// the same way whichever kind of connection holds it.
+func ResolveEndpoint(ctx context.Context, endpoint string, timeout time.Duration, authProperties []cmodels.Property,
+	headers http.Header) (*ResolvedHTTPConnection, error) {
+	endpointURL, err := url.Parse(endpoint)
 	if err != nil {
-		return ""
+		return nil, fmt.Errorf("parse the endpoint URL: %w", err)
 	}
-	if port := strconv.Itoa(number); port != defaultPort(parsed.Scheme) {
-		return port
+	authConfig, err := outboundauth.FromProperties(authProperties)
+	if err != nil {
+		return nil, fmt.Errorf("read the authentication: %w", err)
 	}
-	return ""
-}
-
-// defaultPort returns the port a URL of the given scheme uses when it names none.
-func defaultPort(scheme string) string {
-	if scheme == urlSchemeHTTP {
-		return defaultPortHTTP
+	authenticator, err := httpauth.New(authConfig)
+	if err != nil {
+		return nil, fmt.Errorf("present the authentication: %w", err)
 	}
-	return defaultPortHTTPS
+	resolvedHeaders := headers.Clone()
+	if resolvedHeaders == nil {
+		resolvedHeaders = make(http.Header)
+	}
+	if err := authenticator.Authenticate(ctx, &http.Request{URL: endpointURL, Header: resolvedHeaders}); err != nil {
+		return nil, fmt.Errorf("apply the authentication: %w", err)
+	}
+	if timeout == 0 {
+		timeout = defaultTimeoutMS * time.Millisecond
+	}
+	return &ResolvedHTTPConnection{
+		URL:     endpoint,
+		Timeout: timeout,
+		Headers: resolvedHeaders,
+	}, nil
 }
 
 // lowerCaseSet returns the given values as a set keyed in lower case.

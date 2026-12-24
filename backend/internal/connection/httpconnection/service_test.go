@@ -19,6 +19,7 @@ import (
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/declarative_resource/entity"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth"
+	"github.com/thunder-id/thunderid/internal/system/outboundauth/httpauth"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/tests/mocks/oumock"
@@ -268,11 +269,11 @@ func (s *HTTPConnectionServiceTestSuite) TestNameAndDescriptionLimits() {
 }
 
 func (s *HTTPConnectionServiceTestSuite) TestTimeoutBounds() {
-	for _, timeout := range []int{-1, maxTimeoutMS + 1} {
+	for _, timeout := range []int{-1, httpauth.MaxTimeoutMS + 1} {
 		s.assertCreateRejected(HTTPConnection{OUID: "ou-1", Name: "Risk", URL: testURL, TimeoutMS: timeout},
 			ErrorInvalidTimeout)
 	}
-	for _, timeout := range []int{1, maxTimeoutMS} {
+	for _, timeout := range []int{1, httpauth.MaxTimeoutMS} {
 		stored := s.expectCreate()
 		_, svcErr := s.service.CreateHTTPConnection(s.ctx, HTTPConnection{OUID: "ou-1", Name: "Risk", URL: testURL,
 			TimeoutMS: timeout})

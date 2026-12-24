@@ -134,7 +134,8 @@ func (m *authnProviderManager) AuthenticateUser(ctx context.Context, identifiers
 				log.String("errorDescription", svcErr.ErrorDescription.DefaultValue))
 			return authUser, nil, &ErrorInvalidRequest
 		case authnprovidercm.ErrorCodeAmbiguousUser:
-			if authnprovidercm.IsFederatedCredential(credentials) {
+			_, extensionVerified := credentials[authnprovidercm.CredentialTypeExtensionVerifiedEntityID]
+			if authnprovidercm.IsFederatedCredential(credentials) || extensionVerified {
 				// Two entities hold the recorded link. Reported as such so the caller does not read it as
 				// a failed exchange with the connection.
 				m.logger.Debug(ctx, "federated authentication resolved an ambiguous link",
@@ -308,7 +309,7 @@ func (m *authnProviderManager) ResolveLinkCandidates(ctx context.Context,
 	authUser providers.AuthUser) (*providers.LinkCandidates, *tidcommon.ServiceError) {
 	for _, name := range authUser.ProviderNames() {
 		state, _ := authUser.StateFor(name)
-		filters := accountLinkingFilters(state.EntityReferenceToken)
+		filters := unresolvedLinkingFilters(state.EntityReferenceToken)
 		if len(filters) == 0 {
 			continue
 		}
@@ -675,28 +676,14 @@ func (m *authnProviderManager) listAmbiguousMatch(ctx context.Context,
 	return listed, nil
 }
 
-// accountLinkingFilters returns the account-linking filters carried by an unresolved
-// token, or nil when it carries none. A token decoded from JSON holds them as []interface{}.
-func accountLinkingFilters(entityReferenceToken any) []map[string]interface{} {
+// unresolvedLinkingFilters returns the account-linking filters of a token that names a federated identity, or nil
+// for any other token.
+func unresolvedLinkingFilters(entityReferenceToken any) []map[string]interface{} {
 	if !authnprovidercm.IsFederatedToken(entityReferenceToken) {
 		return nil
 	}
 	token, _ := entityReferenceToken.(map[string]interface{})
-
-	switch raw := token[authnprovidercm.AccountLinkingFiltersKey].(type) {
-	case []map[string]interface{}:
-		return raw
-	case []interface{}:
-		filters := make([]map[string]interface{}, 0, len(raw))
-		for _, entry := range raw {
-			if filter, ok := entry.(map[string]interface{}); ok && len(filter) > 0 {
-				filters = append(filters, filter)
-			}
-		}
-		return filters
-	default:
-		return nil
-	}
+	return authnprovidercm.AccountLinkingFilters(token)
 }
 
 // updateAuthUser records a provider's authentication or enrollment result in the AuthUser

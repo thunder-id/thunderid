@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/thunder-id/thunderid/internal/flow/common"
+	"github.com/thunder-id/thunderid/internal/flow/executormeta"
 )
 
 type TaskExecutionNodeTestSuite struct {
@@ -841,6 +842,96 @@ func (s *TaskExecutionNodeTestSuite) TestExecuteIncompleteWithOnIncompleteHandle
 	s.NotNil(resp)
 	s.Equal(common.NodeStatusForward, resp.Status, "Should forward to onIncomplete node")
 	s.Equal("prompt-credentials", resp.NextNodeID)
+}
+
+// executeRedirection runs a node whose executor, named executorName, answers with a redirection while the node
+// has an onIncomplete target.
+func (s *TaskExecutionNodeTestSuite) executeRedirection(executorName string) *common.NodeResponse {
+	mockExec := NewExecutorInterfaceMock(s.T())
+	node := newTaskExecutionNode("task-1", map[string]interface{}{}, false, false)
+	execNode, _ := node.(ExecutorBackedNodeInterface)
+
+	execNode.SetOnIncomplete("prompt-code")
+
+	mockExec.On("GetName").Return(executorName).Once()
+	mockExec.On("Execute", mock.Anything).Return(
+		&providers.ExecutorResponse{
+			Status:      providers.ExecExternalRedirection,
+			RedirectURL: "https://pin.example.com/entry",
+		}, nil,
+	).Once()
+
+	execNode.SetExecutor(mockExec)
+
+	resp, err := node.Execute(&providers.NodeContext{ExecutionID: "test-flow"})
+
+	s.Nil(err)
+	s.Require().NotNil(resp)
+	return resp
+}
+
+func (s *TaskExecutionNodeTestSuite) TestExecuteExtensionRedirectionIsNotForwardedToOnIncomplete() {
+	for _, executorName := range []string{executormeta.ExecutorNameExtension,
+		executormeta.ExecutorNameExtensionFederation} {
+		s.Run(executorName, func() {
+			resp := s.executeRedirection(executorName)
+
+			s.Equal(common.NodeStatusIncomplete, resp.Status, "A redirection pauses on this node")
+			s.Equal(common.NodeResponseTypeRedirection, resp.Type)
+			s.Equal("https://pin.example.com/entry", resp.RedirectURL)
+			s.Empty(resp.NextNodeID)
+		})
+	}
+}
+
+func (s *TaskExecutionNodeTestSuite) TestExecuteOtherRedirectionIsForwardedToOnIncomplete() {
+	resp := s.executeRedirection(executormeta.ExecutorNameOAuth)
+
+	s.Equal(common.NodeStatusForward, resp.Status, "Other executors keep forwarding to onIncomplete")
+	s.Equal("prompt-code", resp.NextNodeID)
+}
+
+func (s *TaskExecutionNodeTestSuite) TestExecuteRedirectionWithAnErrorIsNotForwardedToOnFailure() {
+	mockExec := NewExecutorInterfaceMock(s.T())
+	node := newTaskExecutionNode("task-1", map[string]interface{}{}, false, false)
+	execNode, _ := node.(ExecutorBackedNodeInterface)
+	execNode.SetOnFailure("error-handler")
+	returnRefused := &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "RETURN_REFUSED"}
+	mockExec.On("GetName").Return("test-executor").Once()
+	mockExec.On("Execute", mock.Anything).Return(
+		&providers.ExecutorResponse{
+			Status:      providers.ExecExternalRedirection,
+			RedirectURL: "https://pin.example.com/entry",
+			Error:       returnRefused,
+		}, nil,
+	).Once()
+	execNode.SetExecutor(mockExec)
+
+	resp, err := node.Execute(&providers.NodeContext{ExecutionID: "test-flow"})
+
+	s.Nil(err)
+	s.Require().NotNil(resp)
+	s.Equal(common.NodeStatusIncomplete, resp.Status, "A redirection carrying an error pauses on this node")
+	s.Equal(common.NodeResponseTypeRedirection, resp.Type)
+	s.Equal("https://pin.example.com/entry", resp.RedirectURL)
+	s.Equal(returnRefused, resp.Error)
+	s.Empty(resp.NextNodeID)
+	s.NotContains(resp.RuntimeData, "failureReasonJSON")
+}
+
+func (s *TaskExecutionNodeTestSuite) TestExecuteExecutorErrorIsNotForwardedToOnFailure() {
+	mockExec := NewExecutorInterfaceMock(s.T())
+	node := newTaskExecutionNode("task-1", map[string]interface{}{}, false, false)
+	execNode, _ := node.(ExecutorBackedNodeInterface)
+	execNode.SetOnFailure("error-handler")
+	mockExec.On("GetName").Return("test-executor").Once()
+	mockExec.On("Execute", mock.Anything).Return(nil, assert.AnError).Once()
+	execNode.SetExecutor(mockExec)
+
+	resp, err := node.Execute(&providers.NodeContext{ExecutionID: "test-flow"})
+
+	s.Nil(resp, "An executor error ends the flow rather than taking the failure route")
+	s.Equal(&tidcommon.InternalServerError, err)
 }
 
 func (s *TaskExecutionNodeTestSuite) TestExecuteIncompleteWithOnIncompleteAndFailureReason() {

@@ -435,6 +435,50 @@ func (s *ServiceTestSuite) TestUpdateKeepsNewSecret() {
 	s.Equal("brand-new", v)
 }
 
+func (s *ServiceTestSuite) TestUpdateKeepsTheStoredCredentialOfACustomIdentityProviderWhileItsOriginsHold() {
+	stored, err := extensionFederationToIDPDTO(extensionFederationConnectionRequest{
+		Name: "Partner directory", InitiateURL: testInitiateURL, URL: testAuthenticateURL,
+		Authentication: basicAuthRequest("svc", "s3cret")})
+	s.Require().NoError(err)
+	stored.ID = testFederationID
+	s.mockIDP.On("GetIdentityProvider", mock.Anything, testFederationID).Return(stored, (*tidcommon.ServiceError)(nil))
+	var captured *providers.IDPDTO
+	s.mockIDP.On("UpdateIdentityProvider", mock.Anything, testFederationID, mock.Anything).
+		Run(func(args mock.Arguments) { captured = args.Get(2).(*providers.IDPDTO) }).
+		Return(&providers.IDPDTO{}, (*tidcommon.ServiceError)(nil))
+
+	dto, err := extensionFederationToIDPDTO(extensionFederationConnectionRequest{
+		Name: "Partner directory", InitiateURL: "https://directory.example.com/begin", URL: testAuthenticateURL,
+		Authentication: basicAuthRequest("svc", "")})
+	s.Require().NoError(err)
+	_, svcErr := s.svc.update(context.Background(), providers.IDPTypeExtensionFederation, testFederationID, dto)
+
+	s.Nil(svcErr)
+	s.Require().NotNil(captured)
+	authConfig, err := outboundauth.FromProperties(captured.Properties)
+	s.Require().NoError(err)
+	s.Equal("s3cret", authConfig.Get(outboundauth.FieldBasicPassword))
+	s.Equal("https://directory.example.com/begin", idp.GetPropertyValue(captured.Properties, idp.PropInitiateURL))
+}
+
+func (s *ServiceTestSuite) TestUpdateRefusesAMovedCustomIdentityProviderWithoutTheSecret() {
+	stored, err := extensionFederationToIDPDTO(extensionFederationConnectionRequest{
+		Name: "Partner directory", InitiateURL: testInitiateURL, URL: testAuthenticateURL,
+		Authentication: basicAuthRequest("svc", "s3cret")})
+	s.Require().NoError(err)
+	stored.ID = testFederationID
+	s.mockIDP.On("GetIdentityProvider", mock.Anything, testFederationID).Return(stored, (*tidcommon.ServiceError)(nil))
+
+	dto, err := extensionFederationToIDPDTO(extensionFederationConnectionRequest{
+		Name: "Partner directory", InitiateURL: "https://other.example.net/start", URL: testAuthenticateURL,
+		Authentication: basicAuthRequest("svc", "")})
+	s.Require().NoError(err)
+	_, svcErr := s.svc.update(context.Background(), providers.IDPTypeExtensionFederation, testFederationID, dto)
+
+	s.Require().NotNil(svcErr)
+	s.Equal(idp.ErrorInvalidIDPProperty.Code, svcErr.Code)
+}
+
 func (s *ServiceTestSuite) TestUpdateTypeMismatch() {
 	s.mockIDP.On("GetIdentityProvider", mock.Anything, "x").
 		Return(&providers.IDPDTO{ID: "x", Type: providers.IDPTypeGitHub}, (*tidcommon.ServiceError)(nil))

@@ -13,6 +13,7 @@ import (
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 
 	"github.com/thunder-id/thunderid/internal/flow/common"
+	"github.com/thunder-id/thunderid/internal/flow/executormeta"
 	"github.com/thunder-id/thunderid/internal/system/log"
 )
 
@@ -130,7 +131,8 @@ func (n *taskExecutionNode) Execute(ctx *providers.NodeContext) (*common.NodeRes
 		for _, input := range n.inputs {
 			delete(ctx.UserInputs, input.Identifier)
 		}
-	} else if nodeResp.Status == common.NodeStatusIncomplete && n.onIncomplete != "" {
+	} else if nodeResp.Status == common.NodeStatusIncomplete && n.onIncomplete != "" &&
+		!n.pausesOnRedirection(nodeResp) {
 		// Executor requires user input - forward to dedicated prompt node
 		// Change status to Forward so engine forwards execution to onIncomplete node
 		nodeResp.Status = common.NodeStatusForward
@@ -293,6 +295,17 @@ func (n *taskExecutionNode) Rollback(ctx context.Context, rollbackCtx *providers
 }
 
 // GetExecutorName returns the executor name for the task execution node
+// pausesOnRedirection reports whether a redirection pauses on this node instead of forwarding to onIncomplete. An
+// extension step sends the browser to its service and is resumed by the return, so its redirection must reach
+// the client. Other executors keep forwarding to onIncomplete as they did before extension redirects existed.
+func (n *taskExecutionNode) pausesOnRedirection(nodeResp *common.NodeResponse) bool {
+	if nodeResp.Type != common.NodeResponseTypeRedirection {
+		return false
+	}
+	return n.executorName == executormeta.ExecutorNameExtension ||
+		n.executorName == executormeta.ExecutorNameExtensionFederation
+}
+
 func (n *taskExecutionNode) GetExecutorName() string {
 	return n.executorName
 }

@@ -63,6 +63,12 @@ func isIDPBackedVendorName(name string) bool {
 	return false
 }
 
+// isExtensionVendorName reports whether name is the vendor of an authentication endpoint or Identity Provider
+// (Custom) connection.
+func isExtensionVendorName(name string) bool {
+	return name == authenticationEndpointVendorName || name == customIdentityProviderVendorName
+}
+
 // emptyInstancesPage answers a list the caller may see nothing of.
 func emptyInstancesPage(category connectionCategory, ouID string, limit, offset int) *connectionListResponse {
 	extraQuery := ""
