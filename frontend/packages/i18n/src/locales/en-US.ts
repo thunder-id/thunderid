@@ -1730,7 +1730,7 @@ const translations = {
     // Raised by a flow the agent pages start, such as owner verification; scoped here so other features keep
     // their own copy.
     'errors.FET-1038':
-      'The flow has no usable email provider on its Send Email step. Select one in the flow, then try again.',
+      'The flow has no usable email provider on its Send Email step. Select one in the flow or set a default email sender, then try again.',
     'errors.FET-1042':
       'The flow has no usable notification sender on its Send SMS step. Select one in the flow, then try again.',
     'errors.FET-1114': 'This agent is suspended. Unsuspend the agent and try again.',

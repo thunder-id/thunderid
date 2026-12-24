@@ -68,13 +68,13 @@ Unlock runs without a confirmation. A user can also release their own locks by c
 
 The user suspend, unsuspend, and unlock flows email the user when they complete, with the `account-suspended`, `account-unsuspended`, and `account-unlocked` templates. The agent and application suspend flows send one only when the record holds an email address.
 
-No provider is selected by default, so these notices are not sent until you select one:
+No provider is selected by default, so these notices go through the [default email sender](../../../deployment/configuration#notification-defaults). To use another provider:
 
 1. Create an [email provider](../../notifications/email-providers).
 2. Open each lifecycle flow, as described in [Customize the Lifecycle Flows](#customize-the-lifecycle-flows).
 3. Select the provider in **Email provider** on the flow's **Send Email** node.
 
-These flows do not use the server-wide default sender, which sends only the automatic lock email. An email failure never undoes the operation, and the Console reports that the email was not sent.
+An email failure never undoes the operation, and the Console reports that the email was not sent.
 
 ## Customize the Lifecycle Flows
 

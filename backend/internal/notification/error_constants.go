@@ -196,8 +196,7 @@ var (
 		},
 	}
 	// ErrorEmailSenderNotSpecified is the error returned when an email is dispatched without
-	// naming a provider. Email providers are managed as connections and selected per flow node;
-	// there is no deployment-wide default.
+	// naming a provider.
 	ErrorEmailSenderNotSpecified = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "MNS-1017",
