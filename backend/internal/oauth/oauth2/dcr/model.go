@@ -100,6 +100,11 @@ func parseLocalizedFields(raw map[string]json.RawMessage, r *DCRRegistrationRequ
 		if target == nil {
 			continue
 		}
+		// The i18n store refuses an empty value, and it is written only after the application is
+		// stored, so an empty variant has to be refused here, before anything is written.
+		if s == "" {
+			return &errEmptyLocalizedValue{key: key}
+		}
 		if err := setLocalizedVariant(target, field, canonical, s); err != nil {
 			return err
 		}
