@@ -19,6 +19,11 @@ const (
 	// SystemAttributesColumn represents the SYSTEM_ATTRIBUTES column name in the database.
 	SystemAttributesColumn = "SYSTEM_ATTRIBUTES"
 
+	// primaryKeyName is the name PostgreSQL gives the table's primary key, and primaryKeyColumns its
+	// columns as SQLite reports them.
+	primaryKeyName    = "ENTITY_pkey"
+	primaryKeyColumns = "ENTITY.DEPLOYMENT_ID, ENTITY.ID"
+
 	// entityCountByCategoryBaseQuery counts the entities of a category; the builders add their conditions.
 	entityCountByCategoryBaseQuery = `SELECT COUNT(*) as total FROM "ENTITY" WHERE CATEGORY = $1`
 

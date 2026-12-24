@@ -53,6 +53,7 @@ func setExternalIdentity(execResp *providers.ExecutorResponse, connection *provi
 		var modes *providers.SyncConfiguration
 		if connection.AttributeConfiguration != nil {
 			modes = connection.AttributeConfiguration.Sync
+			identity.UserID = connection.AttributeConfiguration.UserID
 		}
 		identity.IdpID = connection.ID
 		identity.AttributesSync = modes.AttributesMode()

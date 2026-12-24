@@ -42,6 +42,7 @@ import SetDefaultEmailSenderDialog from '../components/SetDefaultEmailSenderDial
 import SubjectClaimChangeWarning from '../components/SubjectClaimChangeWarning';
 import SubjectMappingSection from '../components/SubjectMappingSection';
 import SyncSection from '../components/SyncSection';
+import UserIdSection from '../components/UserIdSection';
 import {CONNECTION_FORM_FIELDS} from '../config/connectionFormFields';
 import {VENDOR_META_BY_TYPE} from '../config/connectionVendorMeta';
 import ConnectionConstants from '../constants/connection-constants';
@@ -58,6 +59,7 @@ import type {
   SubjectMappingValues,
   SyncConfiguration,
   SyncMode,
+  UserIdMapping,
 } from '../models/connection';
 import {ConnectionTypes} from '../models/connection';
 import {
@@ -76,6 +78,7 @@ import {
 } from '../utils/connectionFormMapping';
 import isConflictError from '../utils/isConflictError';
 import {hasDuplicateSubjectAttributes, normalizeSubjectAttributeMappings} from '../utils/subjectMapping';
+import {toUserIdMapping, type UserIdMappingErrors, validateUserIdMapping} from '../utils/userIdMapping';
 
 interface TabPanelProps {
   children: ReactNode;
@@ -160,6 +163,7 @@ export default function ConnectionDetailPage(): JSX.Element | null {
   const [directMappingsValid, setDirectMappingsValid] = useState(true);
   const [editedLinking, setEditedLinking] = useState<AccountLinking | undefined | null>(null);
   const [editedSync, setEditedSync] = useState<SyncConfiguration | null>(null);
+  const [editedUserId, setEditedUserId] = useState<UserIdMapping | undefined | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
@@ -216,6 +220,7 @@ export default function ConnectionDetailPage(): JSX.Element | null {
     subjectAttributeMappings: normalizeSubjectAttributeMappings(data?.subjectAttributeMappings),
   };
   const baselineSync: SyncConfiguration | undefined = data?.attributeConfiguration?.sync;
+  const baselineUserId: UserIdMapping | undefined = data?.attributeConfiguration?.userId;
 
   if (!meta) {
     return null;
@@ -239,6 +244,7 @@ export default function ConnectionDetailPage(): JSX.Element | null {
     setDirectMappingsValid(true);
     setEditedLinking(null);
     setEditedSync(null);
+    setEditedUserId(null);
     setNameError(null);
     setGeneralError(null);
   };
@@ -263,6 +269,13 @@ export default function ConnectionDetailPage(): JSX.Element | null {
     SYNC_SETTINGS.some(
       (setting) => effectiveSyncMode(editedSync, setting) !== effectiveSyncMode(baselineSync, setting),
     );
+  const effectiveUserId: UserIdMapping | undefined = editedUserId !== null ? editedUserId : baselineUserId;
+  const userIdDirty: boolean =
+    JSON.stringify(toUserIdMapping(effectiveUserId)) !== JSON.stringify(toUserIdMapping(baselineUserId));
+  const userIdErrors: UserIdMappingErrors = validateUserIdMapping(
+    effectiveUserId,
+    (editedAttr !== null ? editedAttr : baselineAttr)?.userTypeAttributeMappings,
+  );
   const dirty: boolean =
     formDirty ||
     attrDirty ||
@@ -271,6 +284,7 @@ export default function ConnectionDetailPage(): JSX.Element | null {
     directMappingsDirty ||
     linkingDirty ||
     syncDirty ||
+    userIdDirty ||
     !authzMappingsValid ||
     !directMappingsValid;
   const authenticationTargetChanged =
@@ -347,6 +361,7 @@ export default function ConnectionDetailPage(): JSX.Element | null {
     authzMappingsValid &&
     directMappingsValid &&
     subjectMappingValid &&
+    Object.keys(userIdErrors).length === 0 &&
     hasRequiredAuthenticationCredential;
   const authenticationTabIndex = 1;
   const attributeMappingTabIndex = 1 + (supportsAuthentication ? 1 : 0);
@@ -390,11 +405,11 @@ export default function ConnectionDetailPage(): JSX.Element | null {
     // userTypeResolution is required by the wire type, but a connection may carry only authorization
     // mappings or only account linking (e.g. a token-exchange-only connection with no attribute mapping
     // configured at all). The empty default is inert: GetMappedUserType treats it identically to no
-    // userTypeResolution. authorizationMapping/accountLinking are set explicitly (not spread
-    // conditionally) so clearing either drops it from the payload instead of leaking effectiveAttr's
+    // userTypeResolution. authorizationMapping/accountLinking/userId are set explicitly (not spread
+    // conditionally) so clearing any of them drops it from the payload instead of leaking effectiveAttr's
     // stale value (baselineAttr, when unedited, still carries whatever the server last returned).
     const mergedAttributeConfiguration: AttributeConfiguration | undefined =
-      effectiveAttr || hasAuthzMappings || hasDirectMappings || hasLinking || hasSync
+      effectiveAttr || hasAuthzMappings || hasDirectMappings || hasLinking || hasSync || effectiveUserId
         ? {
             userTypeResolution: {default: ''},
             ...effectiveAttr,
@@ -404,6 +419,7 @@ export default function ConnectionDetailPage(): JSX.Element | null {
                 : undefined,
             accountLinking: hasLinking ? effectiveLinking : undefined,
             sync: hasSync ? effectiveSync : undefined,
+            userId: toUserIdMapping(effectiveUserId),
           }
         : undefined;
     const requestFields = supportsAuthentication
@@ -823,6 +839,16 @@ export default function ConnectionDetailPage(): JSX.Element | null {
                     key={`linking-${resolvedId}-${attrsKey}`}
                     initialConfig={baselineLinking}
                     onChange={(linking) => setEditedLinking(linking)}
+                  />
+                </ReadOnlyFieldset>
+                <ReadOnlyFieldset readOnly={!canUpdate}>
+                  <UserIdSection
+                    userId={effectiveUserId}
+                    errors={userIdErrors}
+                    onChange={(userId) => {
+                      clearSaveError();
+                      setEditedUserId(userId);
+                    }}
                   />
                 </ReadOnlyFieldset>
                 <ReadOnlyFieldset readOnly={!canUpdate}>

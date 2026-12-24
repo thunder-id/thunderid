@@ -6550,6 +6550,29 @@ func (suite *ServiceTestSuite) TestCreateApplication_ReportsNoStatus() {
 	suite.Nil(result.Status)
 }
 
+// The ID belongs to another entity, so the refused create leaves that entity in place.
+func (suite *ServiceTestSuite) TestCreateApplication_IDInUse() {
+	testConfig := &config.Config{DeclarativeResources: config.DeclarativeResources{Enabled: false}}
+	config.ResetServerRuntime()
+	suite.Require().NoError(config.InitializeServerRuntime("/tmp/test", testConfig))
+	defer config.ResetServerRuntime()
+
+	service, _ := suite.setupTestService()
+	entityService := resetEntityServiceMethod(service, "CreateEntity")
+	entityService.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return((*providers.Entity)(nil), entity.ErrEntityIDConflict)
+
+	result, svcErr := service.CreateApplication(context.Background(), &model.ApplicationDTO{
+		ID: testServiceAppID, Type: model.ApplicationTypeFullStack, Name: "Embedded App", OUID: testOUID,
+		InboundAuthProfile: providers.InboundAuthProfile{AuthFlowID: "auth-flow-id"},
+	})
+
+	suite.Nil(result)
+	suite.Require().NotNil(svcErr)
+	suite.Equal(errApplicationIDConflict.Code, svcErr.Code)
+	entityService.AssertNotCalled(suite.T(), "DeleteEntity", mock.Anything, mock.Anything)
+}
+
 // A shared application stays in its organization unit: its policies were issued against that unit.
 func (suite *ServiceTestSuite) TestUpdateApplication_SharedApplicationCannotMove() {
 	service, sharingMock := suite.sharingTestService()

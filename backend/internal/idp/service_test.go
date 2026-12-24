@@ -6,6 +6,7 @@ package idp
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -1270,6 +1271,53 @@ func (s *IDPServiceTestSuite) TestValidateAttributeConfiguration_AccountLinkingO
 		AccountLinking: &providers.AccountLinking{Attributes: []string{"email"}},
 	}}
 	s.Nil(s.idpService.validateAttributeConfiguration(context.Background(), idp))
+}
+
+func (s *IDPServiceTestSuite) TestValidateAttributeConfiguration_UserID() {
+	s.mockET.On("GetAttributes", mock.Anything, entitytype.TypeCategoryUser, "person",
+		entitytype.AttributeFilter{AllowNonCredential: true}).
+		Return([]entitytype.AttributeInfo{{Attribute: "oid"}, {Attribute: "employee"}, {Attribute: "sub"},
+			{Attribute: "upn"}}, (*tidcommon.ServiceError)(nil))
+	const keyPrefix = "error.idpservice.attribute_configuration_user_id_"
+
+	for name, tc := range map[string]struct {
+		attribute, prefix, wantKey string
+	}{
+		"subject":                      {attribute: "sub"},
+		"subject another maps onto":    {attribute: "sub", prefix: "acme-"},
+		"nested attribute":             {attribute: "address.id"},
+		"mapped onto itself":           {attribute: "upn"},
+		"longest prefix":               {attribute: "sub", prefix: strings.Repeat("a", 35)},
+		"no attribute":                 {wantKey: "attribute_required_description"},
+		"blank attribute":              {attribute: " ", wantKey: "attribute_required_description"},
+		"token metadata":               {attribute: "iss", wantKey: "attribute_metadata_description"},
+		"another maps onto it":         {attribute: "oid", wantKey: "attribute_overwritten_description"},
+		"another maps onto its parent": {attribute: "employee.id", wantKey: "attribute_overwritten_description"},
+		"prefix too long": {
+			attribute: "sub", prefix: strings.Repeat("a", 36), wantKey: "prefix_invalid_description"},
+		"prefix with a space": {attribute: "sub", prefix: "a b", wantKey: "prefix_invalid_description"},
+	} {
+		s.Run(name, func() {
+			config := singleProfileMapping("person", []providers.AttributeMapping{
+				{ExternalAttribute: "mail", LocalAttribute: "oid"},
+				{ExternalAttribute: "staff", LocalAttribute: "employee"},
+				{ExternalAttribute: "id", LocalAttribute: "sub"},
+				{ExternalAttribute: "upn", LocalAttribute: "upn"},
+			})
+			config.UserID = &providers.UserIDMapping{ExternalAttribute: tc.attribute, Prefix: tc.prefix}
+
+			svcErr := s.idpService.validateAttributeConfiguration(context.Background(),
+				&providers.IDPDTO{AttributeConfiguration: config})
+
+			if tc.wantKey == "" {
+				s.Nil(svcErr)
+				return
+			}
+			s.Require().NotNil(svcErr)
+			s.Equal(ErrorInvalidAttributeConfiguration.Code, svcErr.Code)
+			s.Equal(keyPrefix+tc.wantKey, svcErr.ErrorDescription.Key)
+		})
+	}
 }
 
 func (s *IDPServiceTestSuite) TestValidateAttributeConfiguration_Valid() {

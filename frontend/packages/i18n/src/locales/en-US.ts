@@ -2807,7 +2807,23 @@ const translations = {
     'attributeMapping.linking.placeholder': 'e.g. email',
     'attributeMapping.linking.addAttribute': 'Add attribute',
     'attributeMapping.linking.and': 'AND',
-    // Section 4: sync
+    // Section 4: user ID
+    'attributeMapping.userId.title': 'User ID',
+    'attributeMapping.userId.description': 'Choose the ID a user gets when a sign-in creates their account.',
+    'attributeMapping.userId.toggle.label': 'Use an external attribute as the user ID',
+    'attributeMapping.userId.externalAttribute.hint':
+      'Use an attribute that is unique to each user and never changes, such as sub. A sign-in that sends no usable value creates no account.',
+    'attributeMapping.userId.externalAttribute.required': 'Enter an external attribute.',
+    'attributeMapping.userId.externalAttribute.metadata':
+      'This attribute describes the token, not the user. Use another one.',
+    'attributeMapping.userId.externalAttribute.overwritten':
+      'An attribute mapping writes to this attribute. Use another one, or change the mapping.',
+    'attributeMapping.userId.prefix.label': 'Prefix (optional)',
+    'attributeMapping.userId.prefix.hint':
+      'The ID can have up to {{max}} characters, including the prefix. Existing users keep their ID.',
+    'attributeMapping.userId.prefix.invalid':
+      'Use only letters, digits and - _ . : @ |, with fewer than {{max}} characters.',
+    // Section 5: sync
     'attributeMapping.sync.title': 'Sync',
     'attributeMapping.sync.description':
       'How sign-ins through this connection keep the account in line with the provider.',

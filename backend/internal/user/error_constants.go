@@ -207,6 +207,19 @@ var (
 			DefaultValue: "The includeAll parameter must be true or false",
 		},
 	}
+	// ErrorUserIDConflict is the error returned when a user is created with an ID that is already in use.
+	ErrorUserIDConflict = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "USR-1053",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.userservice.user_id_conflict",
+			DefaultValue: "User ID already in use",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.userservice.user_id_conflict_description",
+			DefaultValue: "Another user, agent or application already has this ID",
+		},
+	}
 	// ErrorEntityTypeNotFound is the error returned when the specified user type is not found.
 	ErrorEntityTypeNotFound = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,

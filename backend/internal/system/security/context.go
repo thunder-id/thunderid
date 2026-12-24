@@ -112,7 +112,7 @@ func GetOUID(ctx context.Context) string {
 // claim carries the same string is not taken for the key.
 func IsManagementAPIKey(ctx context.Context) bool {
 	authCtx := getSecurityContext(ctx)
-	return authCtx != nil && authCtx.subject == managementAPIKeySubject && authCtx.token == ""
+	return authCtx != nil && authCtx.subject == ManagementAPIKeySubject && authCtx.token == ""
 }
 
 // GetPermissions retrieves the granted permissions for the authenticated caller from the context.

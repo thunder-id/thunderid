@@ -29,7 +29,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/suite"
 	"github.com/thunder-id/thunderid/tests/integration/testutils"
@@ -81,6 +83,9 @@ attributeConfiguration:
   accountLinking:
     attributes:
       - email
+  userId:
+    externalAttribute: sub
+    prefix: github-
 ---
 resource_type: connection
 id: sf-decl-idp-2
@@ -351,6 +356,30 @@ func (s *SingleFileModeSuite) TestAttributeConfigurationLoadedFromFile() {
 	s.Require().True(ok)
 	s.Equal("login", attribute["externalAttribute"])
 	s.Equal("username", attribute["localAttribute"])
+
+	s.Equal(map[string]interface{}{"externalAttribute": "sub", "prefix": "github-"}, config["userId"])
+}
+
+// A declared connection takes the API's user ID rules, so the server refuses to start with a setting under
+// which no new user could sign in.
+func (s *SingleFileModeSuite) TestInvalidUserIDSettingFailsStartup() {
+	invalid := strings.Replace(resourcesYAML, "externalAttribute: sub", "externalAttribute: iss", 1)
+	s.Require().NotEqual(resourcesYAML, invalid)
+	path := filepath.Join(s.T().TempDir(), "resources.yaml")
+	s.Require().NoError(os.WriteFile(path, []byte(invalid), 0600))
+	defer func() {
+		s.Assert().NoError(testutils.RestartServerWithResourcesFile(s.resourcesFile))
+		s.Assert().NoError(testutils.ObtainAdminAccessToken())
+	}()
+	logged, err := os.ReadFile(testutils.ServerLogPath())
+	s.Require().NoError(err)
+
+	s.Require().NoError(testutils.StartServerExpectingExit(30*time.Second, "-resources="+path),
+		"the server must refuse the setting and exit")
+
+	after, err := os.ReadFile(testutils.ServerLogPath())
+	s.Require().NoError(err)
+	s.Contains(string(after[len(logged):]), "describes the token")
 }
 
 // AD3 verifies that a declared-but-empty configuration section stays distinguishable from an absent one

@@ -1993,6 +1993,34 @@ var (
 			DefaultValue: "An authenticator app cannot be set up for this account. Contact your administrator",
 		},
 	}
+	// ErrProvisioningUserIDUnusable is returned when the connection takes the ID of a new user from an
+	// attribute the identity provider sent no usable value for.
+	ErrProvisioningUserIDUnusable = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1154",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.provisioning_user_id_unusable",
+			DefaultValue: "Your account could not be created",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "flows.executor.errors.provisioning_user_id_unusable_desc",
+			DefaultValue: "The identity provider did not send an ID that can be used for the account. " +
+				"Contact your administrator",
+		},
+	}
+	// ErrProvisioningIDConflict is returned when the ID a new account would get is already in use.
+	ErrProvisioningIDConflict = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1155",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.provisioning_id_conflict",
+			DefaultValue: "Your account could not be created",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.provisioning_id_conflict_desc",
+			DefaultValue: "The ID for the account is already in use. Contact your administrator",
+		},
+	}
 )
 
 // errForEntityCategory returns a copy of err whose messages name the entity category they are

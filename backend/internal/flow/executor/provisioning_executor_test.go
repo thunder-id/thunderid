@@ -5577,6 +5577,86 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_Federated_ProvisionsAndL
 		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
+// federatedCtxWithUserID is federatedCtx for a connection that takes the user ID from the attribute.
+func (suite *ProvisioningExecutorTestSuite) federatedCtxWithUserID(attribute string) *providers.NodeContext {
+	ctx := suite.federatedCtx(false)
+	encoded, err := json.Marshal(core.ExternalIdentity{
+		IdpID: testFederatedIdpID, Sub: testFederatedSub, Claims: federatedTestClaims(),
+		UserID: &providers.UserIDMapping{ExternalAttribute: attribute, Prefix: "acme-"},
+	})
+	suite.Require().NoError(err)
+	ctx.RuntimeData[common.RuntimeKeyExternalIdentity] = string(encoded)
+	return ctx
+}
+
+func (suite *ProvisioningExecutorTestSuite) TestExecute_Federated_UserIDFromTheConnection() {
+	suite.expectSchemaForProvisioning()
+	suite.mockUserMgtProvider.On("CreateUser", mock.Anything,
+		mock.MatchedBy(func(u *providers.User) bool { return u.ID == "acme-"+testFederatedSub })).
+		Return(&providers.User{ID: testNewUserID, OUID: testOUID, Type: testUserType},
+			(*tidcommon.ServiceError)(nil))
+
+	resp, err := suite.executor.Execute(suite.federatedCtxWithUserID(claimSub))
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecComplete, resp.Status)
+}
+
+func (suite *ProvisioningExecutorTestSuite) TestExecute_Federated_UnusableUserIDFailsWithoutPrompting() {
+	ctx := suite.federatedCtxWithUserID("absent")
+	ctx.NodeInputs = []providers.Input{{Identifier: "nickname", Type: "string", Required: true}}
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecFailure, resp.Status)
+	suite.Equal(ErrProvisioningUserIDUnusable.Code, resp.Error.Code)
+	suite.Empty(resp.Inputs)
+	suite.mockUserMgtProvider.AssertNotCalled(suite.T(), "CreateUser", mock.Anything, mock.Anything)
+}
+
+// With cross-OU provisioning the link's holder in another OU does not stand in for the new user, so the new
+// user's ID is still checked first. A holder in the target OU does stand in, and needs no ID.
+func (suite *ProvisioningExecutorTestSuite) TestExecute_Federated_UnusableUserIDWithCrossOUProvisioning() {
+	for name, tc := range map[string]struct {
+		holderOUID string
+		wantCode   string
+	}{
+		"holder in another OU":    {"ou-source", ErrProvisioningUserIDUnusable.Code},
+		"holder in the target OU": {testOUID, ErrEntityAlreadyExistsInTargetOU.Code},
+	} {
+		suite.Run(name, func() {
+			suite.SetupTest()
+			ctx := suite.linkedRegistrationCtx(&providers.Entity{ID: "unrelated", OUID: "ou-source"})
+			ctx.NodeProperties = map[string]interface{}{common.NodePropertyAllowCrossOUProvisioning: true}
+			ctx.RuntimeData[common.RuntimeKeyExternalIdentity] =
+				suite.federatedCtxWithUserID("absent").RuntimeData[common.RuntimeKeyExternalIdentity]
+			suite.expectSchemaForProvisioning()
+			suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, testExistingUser123ID).
+				Return(&providers.Entity{ID: testExistingUser123ID, OUID: tc.holderOUID}, nil)
+
+			resp, err := suite.executor.Execute(ctx)
+
+			suite.Require().NoError(err)
+			suite.Equal(providers.ExecFailure, resp.Status)
+			suite.Equal(tc.wantCode, resp.Error.Code)
+			suite.mockUserMgtProvider.AssertNotCalled(suite.T(), "CreateUser", mock.Anything, mock.Anything)
+		})
+	}
+}
+
+func (suite *ProvisioningExecutorTestSuite) TestExecute_Federated_UserIDInUse() {
+	suite.expectSchemaForProvisioning()
+	suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.Anything).
+		Return((*providers.User)(nil), &user.ErrorUserIDConflict)
+
+	resp, err := suite.executor.Execute(suite.federatedCtxWithUserID(claimSub))
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecFailure, resp.Status)
+	suite.Equal(ErrProvisioningIDConflict.Code, resp.Error.Code)
+}
+
 // Several users hold the link and no Resolve User node picked one. Provisioning would add another
 // holder on every sign-in, so the node fails instead.
 func (suite *ProvisioningExecutorTestSuite) TestExecute_Federated_AmbiguousAuthenticationDoesNotProvision() {

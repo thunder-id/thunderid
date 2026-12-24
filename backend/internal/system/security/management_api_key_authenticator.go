@@ -13,9 +13,9 @@ import (
 	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
 )
 
-// managementAPIKeySubject names the principal a management API key authenticates as: not a user
+// ManagementAPIKeySubject names the principal a management API key authenticates as: not a user
 // and not an OAuth client.
-const managementAPIKeySubject = "management-api-key"
+const ManagementAPIKeySubject = "management-api-key"
 
 // managementAPIKeyPaths are the APIs a configured management API key may call.
 //
@@ -79,7 +79,7 @@ func (a *managementAPIKeyAuthenticator) Authenticate(r *http.Request) (*Security
 		return nil, errInvalidToken
 	}
 	return newSecurityContext(
-		managementAPIKeySubject, "", "", []string{GetSystemRootPermission()}, nil), nil
+		ManagementAPIKeySubject, "", "", []string{GetSystemRootPermission()}, nil), nil
 }
 
 // trustsPath reports whether the path is one this mechanism is trusted for.

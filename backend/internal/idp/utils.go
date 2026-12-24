@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,13 +18,23 @@ import (
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 
 	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
+	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/system/cmodels"
 	sysconfig "github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
 	"github.com/thunder-id/thunderid/internal/system/valuecompare"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
+
+// userIDPattern matches the characters a user ID taken from a claim may have. They keep the ID usable as
+// one path segment of a URL.
+var userIDPattern = regexp.MustCompile(`^[A-Za-z0-9\-_.:@|]+$`)
+
+// reservedUserIDs are the values that can't identify a user. The user management API serves the first two
+// paths itself, a URL drops the next two, and the last one is the subject of the management API key.
+var reservedUserIDs = []string{"me", "tree", ".", "..", security.ManagementAPIKeySubject}
 
 // GetPropertyValue returns the plain-text value for the named property from the slice,
 // or an empty string if the property is absent or its value cannot be retrieved.
@@ -508,6 +520,90 @@ func isMappedForEveryUserType(attr string, userTypeMappings []providers.UserType
 	return true
 }
 
+// ResolveUserID returns the ID mapping gives a user created for the federated identity with the given
+// subject and claims, and false when the identity carries no value that can be a user ID.
+func ResolveUserID(mapping *providers.UserIDMapping, sub string, claims map[string]interface{}) (string, bool) {
+	value := sub
+	if attribute := strings.TrimSpace(mapping.ExternalAttribute); attribute != authnprovidercm.ClaimSub {
+		claim, _ := sysutils.GetNestedValue(claims, attribute)
+		switch v := claim.(type) {
+		case string:
+			value = v
+		case float64:
+			if v != math.Trunc(v) || math.Abs(v) > maxExactNumericClaim {
+				return "", false
+			}
+			value = sysutils.ConvertInterfaceValueToString(v)
+		default:
+			return "", false
+		}
+	}
+	userID := mapping.Prefix + value
+	if value == "" || len(userID) > maxUserIDLength || !userIDPattern.MatchString(userID) ||
+		slices.Contains(reservedUserIDs, userID) {
+		return "", false
+	}
+	return userID, true
+}
+
+// validateUserIDMapping rejects a user ID mapping that names no external attribute, names one a sign-in
+// never keeps or another mapping overwrites, or has a prefix that leaves no valid user ID.
+func validateUserIDMapping(idp *providers.IDPDTO) *tidcommon.ServiceError {
+	profile := idp.AttributeConfiguration
+	if profile == nil || profile.UserID == nil {
+		return nil
+	}
+	attribute := strings.TrimSpace(profile.UserID.ExternalAttribute)
+	if attribute == "" {
+		return tidcommon.CustomServiceError(ErrorInvalidAttributeConfiguration, tidcommon.I18nMessage{
+			Key:          "error.idpservice.attribute_configuration_user_id_attribute_required_description",
+			DefaultValue: "the user ID mapping requires an external attribute",
+		})
+	}
+	if slices.Contains(oauth2const.TokenMetadataClaims, attribute) {
+		return tidcommon.CustomServiceError(ErrorInvalidAttributeConfiguration, tidcommon.I18nMessage{
+			Key:          "error.idpservice.attribute_configuration_user_id_attribute_metadata_description",
+			DefaultValue: "'{{param(attribute)}}' describes the token, not the user, and cannot set the user ID",
+			Params:       map[string]string{"attribute": attribute},
+		})
+	}
+	// GitHub sends no sub, so a sign-in moves its id there.
+	if idp.Type == providers.IDPTypeGitHub && attribute == "id" {
+		return tidcommon.CustomServiceError(ErrorInvalidAttributeConfiguration, tidcommon.I18nMessage{
+			Key:          "error.idpservice.attribute_configuration_user_id_attribute_github_id_description",
+			DefaultValue: "a GitHub connection keeps 'id' as 'sub', so use 'sub' to set the user ID",
+		})
+	}
+	// A sign-in always keeps the verified subject under sub, whatever is mapped onto that name.
+	if attribute != authnprovidercm.ClaimSub {
+		for i := range profile.UserTypeAttributeMappings {
+			for _, m := range profile.UserTypeAttributeMappings[i].Attributes {
+				if m.ExternalAttribute != m.LocalAttribute &&
+					(m.LocalAttribute == attribute || strings.HasPrefix(attribute, m.LocalAttribute+".")) {
+					return tidcommon.CustomServiceError(ErrorInvalidAttributeConfiguration, tidcommon.I18nMessage{
+						Key: "error.idpservice.attribute_configuration_user_id_attribute_overwritten_description",
+						DefaultValue: "'{{param(attribute)}}' cannot set the user ID, because " +
+							"'{{param(mapped)}}' is mapped onto '{{param(target)}}'",
+						Params: map[string]string{
+							"attribute": attribute, "mapped": m.ExternalAttribute, "target": m.LocalAttribute,
+						},
+					})
+				}
+			}
+		}
+	}
+	prefix := profile.UserID.Prefix
+	if prefix != "" && (len(prefix) >= maxUserIDLength || !userIDPattern.MatchString(prefix)) {
+		return tidcommon.CustomServiceError(ErrorInvalidAttributeConfiguration, tidcommon.I18nMessage{
+			Key: "error.idpservice.attribute_configuration_user_id_prefix_invalid_description",
+			DefaultValue: "the user ID prefix must be shorter than {{param(max)}} characters and have only " +
+				"letters, digits and the characters - _ . : @ |",
+			Params: map[string]string{"max": strconv.Itoa(maxUserIDLength)},
+		})
+	}
+	return nil
+}
+
 // newReservedLinkingAttributeError reports an account-linking attribute that resolves to a reserved name.
 func newReservedLinkingAttributeError(attr string) *tidcommon.ServiceError {
 	return tidcommon.CustomServiceError(ErrorInvalidAttributeConfiguration, tidcommon.I18nMessage{
@@ -636,13 +732,24 @@ func ResolveAuthorizationMapping(
 // running this validation.
 func ValidateIDP(dto *providers.IDPDTO) error {
 	ctx := WithExpiredCertificatesAllowed(context.Background())
-	if svcErr := validateIDP(ctx, dto, log.GetLogger()); svcErr != nil {
-		if svcErr.ErrorDescription.IsEmpty() {
-			return errors.New(svcErr.Error.String())
-		}
-		return fmt.Errorf("%s: %s", svcErr.Error.String(), svcErr.ErrorDescription.String())
+	return declarativeError(validateIDP(ctx, dto, log.GetLogger()))
+}
+
+// ValidateUserIDMapping checks dto's user ID mapping as the live /connections create and update APIs do. For
+// use by the declarative connection loader, once the default attribute mappings are added.
+func ValidateUserIDMapping(dto *providers.IDPDTO) error {
+	return declarativeError(validateUserIDMapping(dto))
+}
+
+// declarativeError converts a refusal into the error that stops a declarative resource from loading.
+func declarativeError(svcErr *tidcommon.ServiceError) error {
+	if svcErr == nil {
+		return nil
 	}
-	return nil
+	if svcErr.ErrorDescription.IsEmpty() {
+		return errors.New(svcErr.Error.String())
+	}
+	return fmt.Errorf("%s: %s", svcErr.Error.String(), svcErr.ErrorDescription.String())
 }
 
 // ValidateImmutableFields refuses an update that changes what a connection keeps for life: its type and, for a

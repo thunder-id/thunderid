@@ -447,6 +447,20 @@ func (s *DeclarativeResourceTestSuite) TestValidateConnectionDTOWrapper() {
 	s.NoError(validateConnectionDTOWrapper("not-a-dto", nil, nil, nil, nil))
 }
 
+// A declared connection takes the API's user ID rules, since a bad setting would refuse every new user.
+func (s *DeclarativeResourceTestSuite) TestValidateConnectionDTOWrapperValidatesUserID() {
+	load := func(attribute string) error {
+		dto, err := parseToConnectionDTOWrapper([]byte("id: idp-1\ntype: google\nname: Google\nouId: ou-1\n" +
+			"clientId: client-id\nclientSecret: client-secret\nredirectUri: https://app/cb\n" +
+			"attributeConfiguration:\n  userId:\n    externalAttribute: " + attribute + "\n"))
+		s.Require().NoError(err)
+		return validateConnectionDTOWrapper(dto, nil, nil, nil, nil)
+	}
+
+	s.NoError(load("sub"))
+	s.ErrorContains(load("iss"), `connection resource "idp-1" is invalid`)
+}
+
 // An email sender takes the API's validation path on load, so a provider that cannot deliver
 // fails here rather than on every send.
 func (s *DeclarativeResourceTestSuite) TestValidateConnectionDTOWrapperValidatesEmailSender() {

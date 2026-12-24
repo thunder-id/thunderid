@@ -21,6 +21,9 @@ type categoryTraits struct {
 	// attributeConflictCode is what the category's management service raises when a unique
 	// attribute already belongs to another entity.
 	attributeConflictCode string
+	// idConflictCode is what the category's management service raises when the ID an entity is created with
+	// already belongs to another one. Empty when a flow never chooses the ID.
+	idConflictCode string
 	// applicationAllowedTypes returns the entity types the application admits for the category.
 	applicationAllowedTypes func(ctx *providers.NodeContext) []string
 	// allowedTypesProperty names the node property that narrows the category's types.
@@ -38,6 +41,7 @@ var categoryTraitsByCategory = map[entitytype.TypeCategory]categoryTraits{
 		groupMemberType:       group.MemberTypeUser,
 		roleAssigneeType:      role.AssigneeTypeUser,
 		attributeConflictCode: user.ErrorAttributeConflict.Code,
+		idConflictCode:        user.ErrorUserIDConflict.Code,
 		applicationAllowedTypes: func(ctx *providers.NodeContext) []string {
 			return ctx.Application.AllowedUserTypes
 		},

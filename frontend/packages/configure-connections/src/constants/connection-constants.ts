@@ -35,6 +35,16 @@ const ConnectionConstants = {
    * The mode each sync setting takes on the server when it is unset.
    */
   DEFAULT_SYNC_MODES: {attributes: 'override_received', groupsAndRoles: 'no_sync'},
+
+  /**
+   * The external attribute holding the provider's identifier for the user.
+   */
+  SUBJECT_ATTRIBUTE: 'sub',
+
+  /**
+   * The longest user ID the server stores.
+   */
+  MAX_USER_ID_LENGTH: 36,
 } as const;
 
 export default ConnectionConstants;

@@ -193,6 +193,9 @@ func (es *entityDBStore) CreateEntity(ctx context.Context, entity providers.Enti
 		now,
 		now,
 	)
+	if provider.IsUniqueIndexViolation(err, primaryKeyName, primaryKeyColumns) {
+		return fmt.Errorf("%w: %w", ErrEntityIDConflict, err)
+	}
 	if err != nil {
 		return fmt.Errorf("failed to create entity: %w", err)
 	}

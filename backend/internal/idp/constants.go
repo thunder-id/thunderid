@@ -42,6 +42,13 @@ const (
 	localUsernameAttribute         = "username"
 )
 
+const (
+	// maxUserIDLength is the longest user ID the database stores.
+	maxUserIDLength = 36
+	// maxExactNumericClaim is the largest integer a decoded JSON number holds without rounding.
+	maxExactNumericClaim = 1<<53 - 1
+)
+
 // Known endpoints for Google OAuth2/OIDC.
 const (
 	googleAuthorizationEndpoint = "https://accounts.google.com/o/oauth2/v2/auth"

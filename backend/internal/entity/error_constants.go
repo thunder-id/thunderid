@@ -19,6 +19,9 @@ var (
 	// ErrAttributeConflict is returned when entity attributes conflict with an existing entity.
 	ErrAttributeConflict = errors.New("attribute conflict")
 
+	// ErrEntityIDConflict is returned when another entity, of any category, already has the ID.
+	ErrEntityIDConflict = errors.New("entity ID conflict")
+
 	// ErrInvalidCredential is returned when a credential value is invalid.
 	ErrInvalidCredential = errors.New("invalid credential")
 

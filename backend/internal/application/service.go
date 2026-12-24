@@ -1578,6 +1578,8 @@ func mapEntityError(err error) *tidcommon.ServiceError {
 	switch {
 	case errors.Is(err, entity.ErrEntityNotFound):
 		return &ErrorApplicationNotFound
+	case errors.Is(err, entity.ErrEntityIDConflict):
+		return &errApplicationIDConflict
 	case errors.Is(err, entity.ErrInvalidCredential):
 		return &ErrorInvalidCredential
 	}
