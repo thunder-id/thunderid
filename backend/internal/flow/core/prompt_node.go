@@ -494,7 +494,7 @@ func (n *promptNode) appendMissingInputs(ctx *providers.NodeContext, nodeResp *c
 	requiredInputs []providers.Input) bool {
 	logger := log.GetLogger().With(log.String(log.LoggerKeyExecutionID, ctx.ExecutionID))
 
-	missing := collectMissingInputs(ctx, GetPresentedOptionalInputs(ctx.RuntimeData), requiredInputs, logger)
+	missing := collectMissingInputs(ctx, GetPresentedOptionalInputs(ctx.RuntimeData), requiredInputs, true, logger)
 	nodeResp.Inputs = append(nodeResp.Inputs, missing...)
 	return len(missing) > 0
 }

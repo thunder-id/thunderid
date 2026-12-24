@@ -543,10 +543,86 @@ func (s *UtilsTestSuite) TestCollectMissingInputsSatisfiedByExternalClaim() {
 		{Identifier: "given_name", Required: true},
 		{Identifier: "mobile", Required: true},
 		{Identifier: "password", Type: providers.InputTypePassword, Required: true},
-	}, log.GetLogger())
+	}, false, log.GetLogger())
 
 	s.Len(missing, 3)
 	s.Equal("given_name", missing[0].Identifier)
 	s.Equal("mobile", missing[1].Identifier, "an empty claim must not satisfy an input")
 	s.Equal("password", missing[2].Identifier, "a claim must not satisfy a credential input")
+}
+
+func (s *UtilsTestSuite) TestCollectMissingInputsWithEmptyValues() {
+	tests := []struct {
+		name            string
+		requireNonEmpty bool
+		value           string
+		required        bool
+		defaultValue    string
+		expectMissing   bool
+	}{
+		{
+			name:            "Empty required input with non-empty enforcement",
+			requireNonEmpty: true,
+			value:           "",
+			required:        true,
+			expectMissing:   true,
+		},
+
+		{
+			name:            "Non-empty required input with non-empty enforcement",
+			requireNonEmpty: true,
+			value:           "john",
+			required:        true,
+			expectMissing:   false,
+		},
+
+		{
+			name:            "Empty required input with a default value",
+			requireNonEmpty: true,
+			value:           "",
+			required:        true,
+			defaultValue:    "guest",
+			expectMissing:   false,
+		},
+
+		{
+			name:            "Empty optional input",
+			requireNonEmpty: true,
+			value:           "",
+			required:        false,
+			expectMissing:   true,
+		},
+		{
+			name:            "Empty required input without non-empty enforcement",
+			requireNonEmpty: false,
+			value:           "",
+			required:        true,
+			expectMissing:   false,
+		},
+	}
+
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			ctx := &providers.NodeContext{
+				Context:    context.Background(),
+				UserInputs: map[string]string{"username": tt.value},
+			}
+
+			inputs := []providers.Input{
+				{
+					Identifier:   "username",
+					Required:     tt.required,
+					DefaultValue: tt.defaultValue,
+				},
+			}
+
+			missing := collectMissingInputs(ctx, nil, inputs, tt.requireNonEmpty, log.GetLogger())
+
+			if tt.expectMissing {
+				s.Equal(inputs, missing)
+			} else {
+				s.Empty(missing)
+			}
+		})
+	}
 }

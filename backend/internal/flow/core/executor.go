@@ -218,7 +218,7 @@ func (e *executor) appendMissingInputs(ctx *providers.NodeContext, execResp *pro
 		log.String(log.LoggerKeyExecutorName, e.GetName()),
 		log.String(log.LoggerKeyExecutionID, ctx.ExecutionID))
 
-	missing := collectMissingInputs(ctx, GetPresentedOptionalInputs(ctx.RuntimeData), requiredInputs, logger)
+	missing := collectMissingInputs(ctx, GetPresentedOptionalInputs(ctx.RuntimeData), requiredInputs, false, logger)
 	execResp.Inputs = append(execResp.Inputs, missing...)
 	return len(missing) > 0
 }

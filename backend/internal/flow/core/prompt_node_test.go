@@ -64,6 +64,24 @@ func (s *PromptOnlyNodeTestSuite) TestExecuteWithRequiredData() {
 			0,
 		},
 		{"Partial data provided", map[string]string{"username": "testuser"}, false, 1},
+		{
+			"Both required inputs provided as empty strings",
+			map[string]string{
+				"username":    "",
+				testEmailAttr: "",
+			},
+			false,
+			2,
+		},
+		{
+			"One required input provided as an empty string",
+			map[string]string{
+				"username":    "testUser",
+				testEmailAttr: "",
+			},
+			false,
+			1,
+		},
 	}
 
 	for _, tt := range tests {
