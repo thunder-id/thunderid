@@ -22,6 +22,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/tokenservice"
+	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/cryptolib"
 	"github.com/thunder-id/thunderid/internal/system/kmprovider/defaultkm"
 	"github.com/thunder-id/thunderid/internal/system/security"
@@ -183,8 +184,37 @@ func (s *MetadataTestSuite) TestBuildMetadataFull() {
 	s.Equal(credential.DefaultCredentialFormat, entry["format"])
 	s.Equal("eudi-pid", entry["scope"])
 	s.Equal("urn:eudi:pid:1", entry["vct"])
-	s.NotNil(entry["display"])
-	s.NotNil(entry["claims"])
+	// The wallet-facing description is in credential_metadata (OID4VCI 1.0 Final 12.2.4), not at the top
+	// level of the entry as in earlier drafts.
+	s.NotContains(entry, "display")
+	s.NotContains(entry, "claims")
+	credentialMetadata := entry["credential_metadata"].(map[string]interface{})
+	s.NotNil(credentialMetadata["display"])
+	s.NotNil(credentialMetadata["claims"])
+}
+
+func (s *MetadataTestSuite) TestBuildMetadataIssuerDisplay() {
+	cfg := serviceConfig{
+		CredentialIssuer: testIssuer, BaseURL: "https://i", BatchSize: 1,
+		Display: []config.OpenID4VCIIssuerDisplay{
+			{Name: "Government of Asgard", Locale: "en-US", LogoURI: "https://i/logo.png", LogoAltText: "Crest"},
+			{Name: "Gouvernement d'Asgard", Locale: "fr-FR"},
+			{Locale: "de-DE"}, // no name: dropped
+		},
+	}
+	md := buildMetadata(cfg, nil)
+
+	s.Equal([]interface{}{
+		map[string]interface{}{
+			"name": "Government of Asgard", "locale": "en-US",
+			"logo": map[string]interface{}{"uri": "https://i/logo.png", "alt_text": "Crest"},
+		},
+		map[string]interface{}{"name": "Gouvernement d'Asgard", "locale": "fr-FR"},
+	}, md["display"])
+
+	// With nothing configured the metadata carries no display.
+	_, hasDisplay := buildMetadata(serviceConfig{CredentialIssuer: testIssuer, BaseURL: "https://i"}, nil)["display"]
+	s.False(hasDisplay)
 }
 
 func (s *MetadataTestSuite) TestBuildMetadataMinimal() {
@@ -200,17 +230,16 @@ func (s *MetadataTestSuite) TestBuildMetadataMinimal() {
 
 	configs := md["credential_configurations_supported"].(map[string]interface{})
 	entry := configs["h"].(map[string]interface{})
-	_, hasDisplay := entry["display"]
-	s.False(hasDisplay)
-	_, hasClaims := entry["claims"]
-	s.False(hasClaims)
+	// With neither display nor claims the credential_metadata object is left out.
+	_, hasMetadata := entry["credential_metadata"]
+	s.False(hasMetadata)
 }
 
 func (s *MetadataTestSuite) TestCredentialClaims() {
 	out := credentialClaims([]credential.ClaimMapping{
 		{Name: "given_name", DisplayName: "Given Name"},
 		{Name: "no_display"},
-	})
+	}, "")
 	s.Require().Len(out, 2)
 
 	// Each entry identifies its claim with a Claims Path Pointer, not by being keyed on the
@@ -224,8 +253,16 @@ func (s *MetadataTestSuite) TestCredentialClaims() {
 	s.NotContains(second, "display")
 
 	// A claim with no name cannot be pointed at, so it is dropped.
-	s.Nil(credentialClaims([]credential.ClaimMapping{{DisplayName: "orphan"}}))
-	s.Nil(credentialClaims(nil))
+	s.Nil(credentialClaims([]credential.ClaimMapping{{DisplayName: "orphan"}}, ""))
+	s.Nil(credentialClaims(nil, ""))
+}
+
+// A claim's display name carries the credential's default locale when one is set.
+func (s *MetadataTestSuite) TestCredentialClaimsTagTheDefaultLocale() {
+	out := credentialClaims([]credential.ClaimMapping{{Name: "given_name", DisplayName: "Given Name"}}, "en-US")
+	s.Require().Len(out, 1)
+	first := out[0].(map[string]interface{})
+	s.Equal([]interface{}{map[string]interface{}{"name": "Given Name", "locale": "en-US"}}, first["display"])
 }
 
 func (s *MetadataTestSuite) TestCredentialDisplay() {

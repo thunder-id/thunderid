@@ -18,6 +18,7 @@ import (
 
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/tokenservice"
+	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/jose/jws"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/internal/system/jose/sdjwt"
@@ -289,12 +290,7 @@ func buildMetadata(cfg serviceConfig, creds []credential.CredentialConfiguration
 				},
 			},
 		}
-		if d := credentialDisplay(c.Name, c.Description, c.Display); d != nil {
-			entry["display"] = d
-		}
-		if cl := credentialClaims(c.Claims); cl != nil {
-			entry["claims"] = cl
-		}
+		addCredentialMetadata(entry, c)
 		configs[c.Handle] = entry
 	}
 
@@ -307,10 +303,63 @@ func buildMetadata(cfg serviceConfig, creds []credential.CredentialConfiguration
 	if len(cfg.AuthorizationServers) > 0 {
 		metadata["authorization_servers"] = cfg.AuthorizationServers
 	}
+	if d := issuerDisplay(cfg.Display); d != nil {
+		metadata["display"] = d
+	}
 	if cfg.BatchSize > 1 {
 		metadata["batch_credential_issuance"] = map[string]interface{}{"batch_size": cfg.BatchSize}
 	}
 	return metadata
+}
+
+// issuerDisplay builds the display array of the issuer metadata (OID4VCI 1.0 Final, section 12.2.4): how
+// the issuer is named to the user, which wallets show in place of the issuer's address. An entry with no
+// name says nothing, so it is dropped. Returns nil when no entry is left, since the field is optional.
+func issuerDisplay(entries []config.OpenID4VCIIssuerDisplay) []interface{} {
+	out := make([]interface{}, 0, len(entries))
+	for _, e := range entries {
+		if e.Name == "" {
+			continue
+		}
+		entry := map[string]interface{}{"name": e.Name}
+		if e.Locale != "" {
+			entry["locale"] = e.Locale
+		}
+		if e.LogoURI != "" {
+			logo := map[string]interface{}{"uri": e.LogoURI}
+			if e.LogoAltText != "" {
+				logo["alt_text"] = e.LogoAltText
+			}
+			entry["logo"] = logo
+		}
+		out = append(out, entry)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// addCredentialMetadata adds the wallet-facing display and claims description of a credential
+// configuration to its metadata entry, in the credential_metadata object of OID4VCI 1.0 Final section
+// 12.2.4. Wallets read what they show the user before accepting an offer, the credential's name and the
+// attributes it carries, from there; earlier drafts put both at the top level of the entry. The object
+// is left out when the configuration has neither.
+func addCredentialMetadata(entry map[string]interface{}, c credential.CredentialConfigurationDTO) {
+	credentialMetadata := map[string]interface{}{}
+	if d := credentialDisplay(c.Name, c.Description, c.Display); d != nil {
+		credentialMetadata["display"] = d
+	}
+	locale := ""
+	if c.Display != nil {
+		locale = c.Display.Locale
+	}
+	if cl := credentialClaims(c.Claims, locale); cl != nil {
+		credentialMetadata["claims"] = cl
+	}
+	if len(credentialMetadata) > 0 {
+		entry["credential_metadata"] = credentialMetadata
+	}
 }
 
 // credentialClaims builds the claims description array for the metadata document.
@@ -320,9 +369,13 @@ func buildMetadata(cfg serviceConfig, creds []credential.CredentialConfiguration
 // keyed on the claim name. Earlier drafts used a name-keyed object, which the final
 // specification replaced.
 //
+// A claim's display name is tagged with the credential's default locale when one is set, as the display of
+// the credential itself is. Some wallets, Lissi among them, wait forever on an offer whose claim names
+// carry no locale.
+//
 // Returns nil when there are no claims, since the field is optional and the specification
 // requires a non-empty array when it is present.
-func credentialClaims(claims []credential.ClaimMapping) []interface{} {
+func credentialClaims(claims []credential.ClaimMapping, defaultLocale string) []interface{} {
 	out := make([]interface{}, 0, len(claims))
 	for _, c := range claims {
 		if c.Name == "" {
@@ -334,9 +387,11 @@ func credentialClaims(claims []credential.ClaimMapping) []interface{} {
 			"path": []interface{}{c.Name},
 		}
 		if c.DisplayName != "" {
-			entry["display"] = []interface{}{
-				map[string]interface{}{"name": c.DisplayName},
+			name := map[string]interface{}{"name": c.DisplayName}
+			if defaultLocale != "" {
+				name["locale"] = defaultLocale
 			}
+			entry["display"] = []interface{}{name}
 		}
 		out = append(out, entry)
 	}
