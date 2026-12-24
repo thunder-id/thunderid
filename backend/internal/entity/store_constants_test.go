@@ -65,6 +65,29 @@ func (s *StoreConstantsTestSuite) TestBuildEntityListQueryByOUIDs_WithFilters() 
 	s.NotEmpty(args)
 }
 
+// The lookup is bounded by category, type and organization unit, and an indexed filter also matches the
+// identifier rows.
+func (s *StoreConstantsTestSuite) TestBuildEntityIDsOfTypeInOUQuery() {
+	filters := map[string]interface{}{"username": "alice"}
+	q, args, err := buildEntityIDsOfTypeInOUQuery("user", "employee", "ou1", filters,
+		map[string]bool{"username": true}, 2, testDeploymentID)
+	s.NoError(err)
+	s.Equal("ASQ-ENTITY_MGT-44", q.ID)
+	s.Contains(q.PostgresQuery, `SELECT ID FROM "ENTITY" WHERE CATEGORY = $1 AND (`)
+	s.Contains(q.PostgresQuery, ` AND TYPE = $4 AND OU_ID = $5 AND DEPLOYMENT_ID = $6 ORDER BY ID LIMIT $7 OFFSET $8`)
+	s.Contains(q.SQLiteQuery, `SELECT ID FROM "ENTITY" WHERE CATEGORY = ? AND (`)
+	s.Contains(q.SQLiteQuery, ` AND TYPE = ? AND OU_ID = ? AND DEPLOYMENT_ID = ? ORDER BY ID LIMIT ? OFFSET ?`)
+	s.NotContains(q.SQLiteQuery, "$1")
+	s.Equal(q.PostgresQuery, q.Query)
+	s.Equal([]interface{}{"user", "alice", "alice", "employee", "ou1", testDeploymentID, 2, 0}, args)
+}
+
+func (s *StoreConstantsTestSuite) TestBuildEntityIDsOfTypeInOUQuery_InvalidKey() {
+	_, _, err := buildEntityIDsOfTypeInOUQuery("user", "employee", "ou1",
+		map[string]interface{}{"bad key;": "x"}, nil, 2, testDeploymentID)
+	s.Error(err)
+}
+
 // The system attribute keys are written in as literals, matching the expression indexes on them.
 func (s *StoreConstantsTestSuite) TestBuildEntityCountQueryBySystemAttributes() {
 	sysQuery := SystemAttributeQuery{SystemAttributes: map[string]interface{}{"owner": "u1"}}

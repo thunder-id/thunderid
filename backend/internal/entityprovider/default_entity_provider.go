@@ -65,6 +65,22 @@ func (p *defaultEntityProvider) SearchEntities(
 	return result, nil
 }
 
+// IsAttributeValueTaken reports whether an entity of the category and type, owned by the organization unit,
+// holds the value for the attribute.
+func (p *defaultEntityProvider) IsAttributeValueTaken(
+	ctx context.Context,
+	category providers.EntityCategory,
+	entityType, ouID, attribute string,
+	value interface{},
+) (bool, *EntityProviderError) {
+	ctx = security.WithRuntimeContext(ctx)
+	taken, err := p.entitySvc.IsAttributeValueTaken(ctx, category, entityType, ouID, attribute, value)
+	if err != nil {
+		return false, mapEntityError(err)
+	}
+	return taken, nil
+}
+
 // GetLinkedEntities returns the entities linked to a subject at a connection, with OUHandle set.
 func (p *defaultEntityProvider) GetLinkedEntities(
 	ctx context.Context,

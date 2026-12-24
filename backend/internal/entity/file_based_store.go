@@ -210,6 +210,31 @@ func (f *entityFileBasedStore) SearchEntities(ctx context.Context,
 	return matched, nil
 }
 
+// FindEntityIDsOfTypeInOU returns the IDs of up to limit entities of the category and type, owned by the
+// organization unit, whose attributes match every filter.
+func (f *entityFileBasedStore) FindEntityIDsOfTypeInOU(ctx context.Context, category, entityType, ouID string,
+	filters map[string]interface{}, limit int) ([]string, error) {
+	resources, err := f.listEntityResources()
+	if err != nil {
+		return nil, err
+	}
+
+	ids := make([]string, 0)
+	for _, resource := range resources {
+		if len(ids) >= limit {
+			break
+		}
+		e := resource.Entity
+		if string(e.Category) != category || e.Type != entityType || e.OUID != ouID {
+			continue
+		}
+		if matchesFilters(e.Attributes, filters) {
+			ids = append(ids, e.ID)
+		}
+	}
+	return ids, nil
+}
+
 // GetEntityListCount retrieves the total count of entities from the file store.
 func (f *entityFileBasedStore) GetEntityListCount(ctx context.Context, category string,
 	filters map[string]interface{}) (int, error) {

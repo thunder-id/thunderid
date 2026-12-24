@@ -2168,11 +2168,11 @@ func (s *ServiceTestSuite) TestEntityOUs_Failures() {
 	}
 }
 
-// Uniqueness spans every organization unit, so a sign-in boundary does not hide a conflicting user.
+// Uniqueness is bounded by the entity's own type and organization unit, not by a sign-in boundary, so a
+// boundary on another unit does not hide a conflicting user.
 func (s *ServiceTestSuite) TestValidateEntityType_UniquenessIgnoresTheSignInBoundary() {
 	svc, ets := s.newSvcWithEntityType()
 	attrs := json.RawMessage(`{"username":"alice"}`)
-	taken := "u-elsewhere"
 	ets.On("ValidateEntity", mock.Anything, entitytype.TypeCategoryUser, "employee", attrs, false).
 		Return(true, nil).Once()
 	ets.On("ValidateEntityUniqueness", mock.Anything, entitytype.TypeCategoryUser, "employee", attrs, mock.Anything).
@@ -2182,13 +2182,112 @@ func (s *ServiceTestSuite) TestValidateEntityType_UniquenessIgnoresTheSignInBoun
 			s.NoError(err)
 			return !found, nil
 		}).Once()
-	s.store.On("IdentifyEntity", mock.Anything, aliceFilters).Return(&taken, nil).Once()
+	s.store.On("FindEntityIDsOfTypeInOU", mock.Anything, "user", "employee", "ou-b", aliceFilters, 2).
+		Return([]string{"u-elsewhere"}, nil).Once()
 
-	err := svc.validateEntityType(s.inBoundary("ou-a"), providers.EntityCategoryUser, "employee",
+	err := svc.validateEntityType(s.inBoundary("ou-a"), providers.EntityCategoryUser, "employee", "ou-b",
 		attrs, "", false)
 
 	s.ErrorIs(err, ErrAttributeConflict)
 	s.store.AssertNotCalled(s.T(), "SearchEntities", mock.Anything, mock.Anything)
+	s.store.AssertNotCalled(s.T(), "IdentifyEntity", mock.Anything, mock.Anything)
+}
+
+// A value clashes only with another entity of the same type in the same organization unit. The store
+// is asked in that scope, and the entity being updated never clashes with itself.
+func (s *ServiceTestSuite) TestValidateEntityType_UniquenessWithinTheTypeAndOU() {
+	attrs := json.RawMessage(`{"username":"alice"}`)
+	cases := []struct {
+		name      string
+		excludeID string
+		holders   []string
+		want      error
+	}{
+		{name: "no holder", want: nil},
+		{name: "another entity holds it", holders: []string{"u-2"}, want: ErrAttributeConflict},
+		{name: "only the entity itself holds it", excludeID: "u-1", holders: []string{"u-1"}, want: nil},
+		{name: "the entity and another hold it", excludeID: "u-1", holders: []string{"u-1", "u-2"},
+			want: ErrAttributeConflict},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			svc, ets := s.newSvcWithEntityType()
+			ets.On("ValidateEntity", mock.Anything, entitytype.TypeCategoryUser, "employee", attrs, true).
+				Return(true, nil).Once()
+			ets.On("ValidateEntityUniqueness", mock.Anything, entitytype.TypeCategoryUser, "employee", attrs,
+				mock.Anything).
+				Return(func(_ context.Context, _ entitytype.TypeCategory, _ string, _ json.RawMessage,
+					exists func(map[string]interface{}) (bool, error)) (bool, *tidcommon.ServiceError) {
+					found, err := exists(aliceFilters)
+					s.NoError(err)
+					return !found, nil
+				}).Once()
+			s.store.On("FindEntityIDsOfTypeInOU", mock.Anything, "user", "employee", "ou-a", aliceFilters, 2).
+				Return(tc.holders, nil).Once()
+
+			err := svc.validateEntityType(s.ctx, providers.EntityCategoryUser, "employee", "ou-a", attrs,
+				tc.excludeID, true)
+
+			if tc.want == nil {
+				s.NoError(err)
+				return
+			}
+			s.ErrorIs(err, tc.want)
+		})
+	}
+}
+
+// A store failure while looking for holders is a server error, not a conflict.
+func (s *ServiceTestSuite) TestValidateEntityType_UniquenessLookupFailure() {
+	svc, ets := s.newSvcWithEntityType()
+	attrs := json.RawMessage(`{"username":"alice"}`)
+	ets.On("ValidateEntity", mock.Anything, entitytype.TypeCategoryUser, "employee", attrs, false).
+		Return(true, nil).Once()
+	ets.On("ValidateEntityUniqueness", mock.Anything, entitytype.TypeCategoryUser, "employee", attrs, mock.Anything).
+		Return(func(_ context.Context, _ entitytype.TypeCategory, _ string, _ json.RawMessage,
+			exists func(map[string]interface{}) (bool, error)) (bool, *tidcommon.ServiceError) {
+			_, err := exists(aliceFilters)
+			s.Error(err)
+			return false, &tidcommon.ServiceError{Type: tidcommon.ServerErrorType}
+		}).Once()
+	s.store.On("FindEntityIDsOfTypeInOU", mock.Anything, "user", "employee", "ou-a", aliceFilters, 2).
+		Return(nil, errors.New("db down")).Once()
+
+	err := svc.validateEntityType(s.ctx, providers.EntityCategoryUser, "employee", "ou-a", attrs, "", false)
+
+	s.Require().Error(err)
+	s.NotErrorIs(err, ErrAttributeConflict)
+}
+
+func (s *ServiceTestSuite) TestIsAttributeValueTaken() {
+	cases := []struct {
+		name    string
+		holders []string
+		err     error
+		want    bool
+	}{
+		{name: "taken", holders: []string{"u-2"}, want: true},
+		{name: "free", holders: []string{}, want: false},
+		{name: "lookup fails", err: errors.New("db down")},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			s.store.On("FindEntityIDsOfTypeInOU", mock.Anything, "user", "employee", "ou-a", aliceFilters, 2).
+				Return(tc.holders, tc.err).Once()
+
+			got, err := s.svc.IsAttributeValueTaken(s.ctx, providers.EntityCategoryUser, "employee", "ou-a",
+				"username", "alice")
+
+			if tc.err != nil {
+				s.ErrorIs(err, tc.err)
+				return
+			}
+			s.NoError(err)
+			s.Equal(tc.want, got)
+		})
+	}
 }
 
 // A server error while validating is not a rejection of the attributes, so it does not report a
@@ -2219,7 +2318,8 @@ func (s *ServiceTestSuite) TestValidateEntityType_ServerErrorIsNotARejection() {
 					mock.Anything).Return(false, tc.uniquenessErr).Once()
 			}
 
-			err := svc.validateEntityType(s.ctx, providers.EntityCategoryUser, "employee", attrs, "", false)
+			err := svc.validateEntityType(s.ctx, providers.EntityCategoryUser, "employee", "ou-a", attrs, "",
+				false)
 
 			s.Require().Error(err)
 			if tc.want != nil {

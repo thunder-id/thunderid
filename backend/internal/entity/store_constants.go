@@ -268,6 +268,26 @@ func buildEntityListQueryByOUIDs(
 	return paginateQuery(query, args, limit, offset)
 }
 
+// buildEntityIDsOfTypeInOUQuery constructs a query for the IDs of up to limit entities of a category and
+// type, owned by an organization unit, whose attributes match every filter.
+func buildEntityIDsOfTypeInOUQuery(
+	category, entityType, ouID string, filters map[string]interface{}, indexedAttrs map[string]bool,
+	limit int, deploymentID string,
+) (model.DBQuery, []interface{}, error) {
+	baseQuery := `SELECT ID FROM "ENTITY" WHERE CATEGORY = $1`
+	query, args, err := buildFilterQueryWithOffset("ASQ-ENTITY_MGT-44", baseQuery, filters, indexedAttrs, 1)
+	if err != nil {
+		return model.DBQuery{}, nil, err
+	}
+	args = append([]interface{}{category}, args...)
+	query.PostgresQuery += fmt.Sprintf(" AND TYPE = $%d AND OU_ID = $%d", len(args)+1, len(args)+2)
+	query.SQLiteQuery += " AND TYPE = ? AND OU_ID = ?"
+	query.Query = query.PostgresQuery
+	args = append(args, entityType, ouID)
+	query, args = utils.AppendDeploymentIDToFilterQuery(query, args, deploymentID)
+	return paginateQuery(query, args, limit, 0)
+}
+
 // buildEntityCountQueryBySystemAttributes constructs a query to count the entities a system attribute
 // query selects.
 func buildEntityCountQueryBySystemAttributes(

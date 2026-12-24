@@ -19,6 +19,11 @@ type EntityProviderInterface interface {
 	// SearchEntities searches for all entities matching the given filters.
 	SearchEntities(ctx context.Context, filters map[string]interface{}) ([]*providers.Entity, *EntityProviderError)
 
+	// IsAttributeValueTaken reports whether an entity of the category and type, owned by the organization
+	// unit, holds the value for the attribute. That is the scope in which a unique attribute is unique.
+	IsAttributeValueTaken(ctx context.Context, category providers.EntityCategory,
+		entityType, ouID, attribute string, value interface{}) (bool, *EntityProviderError)
+
 	// GetLinkedEntities returns the entities linked to a subject at a connection, with OUHandle set.
 	GetLinkedEntities(ctx context.Context, idpID, sub string) ([]*providers.Entity, *EntityProviderError)
 
