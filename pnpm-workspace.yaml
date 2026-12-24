@@ -358,6 +358,23 @@ peerDependencyRules:
 
 auditConfig:
   ignoreGhsas:
+    # JUSTIFICATION: GHSA-42h4-gpjh-8xhf causes removeSubsets CPU exhaustion;
+    # GHSA-67qx-9g9r-35qr amplifies media objects in getFeed. Transitive via docs ->
+    # Docusaurus -> cheerio and html-webpack-plugin -> pretty-error -> renderkid ->
+    # css-select, plus SVGO -> css-select; also Console, Console CP and configure-flows ->
+    # html-react-parser -> html-dom-parser -> htmlparser2 -> domutils.
+    # No patched domutils 2.x or 3.x exists. Three tested fixes all break selectors:
+    # domutils 4.1.0 alone removes isTag, adding css-select 7 removes _compileToken,
+    # and updating cheerio to 1.2.0 with css-select 6 still fails on missing isTag.
+    # Latest cheerio and cheerio-select still require domutils 3.x, and latest
+    # renderkid still requires css-select 4.x, so no consumer upgrade fixes all paths.
+    # Not exploitable here: removeSubsets only handles this repo's own HTML/SVG in
+    # docs builds; the repository never calls getFeed/parseFeed. Console rich text uses the
+    # browser's native DOM parser, and html-dom-parser's Node path only uses Parser
+    # with DomHandler, never either vulnerable function.
+    # Added 2026-12-24. Revisit once cheerio-select and renderkid support domutils >=4.1.0.
+    - GHSA-42h4-gpjh-8xhf
+    - GHSA-67qx-9g9r-35qr
     # JUSTIFICATION: GHSA-qxc2-j82w-r537 — arbitrary code execution via faker's `helpers.fake`.
     # Transitive via docs -> openapi-to-postmanv2 -> postman-collection, which depends on the
     # deprecated @faker-js/faker@5.5.3. Not overridable: the fix landed in faker 10.5.0 (the
