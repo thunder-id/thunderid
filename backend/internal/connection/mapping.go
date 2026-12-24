@@ -41,6 +41,53 @@ func appendProperty(props []cmodels.Property, name, value string, isSecret bool)
 	return append(props, *property), nil
 }
 
+// tokenEndpointMoved reports whether an update names a token endpoint on another origin than the stored one. The
+// client secret is presented to the token endpoint, so a connection pointed at another host must be given its secret
+// again. An update that names no token endpoint keeps the stored one or takes the type's default, which the stored
+// secret may go to. An endpoint that cannot be read or compared counts as moved.
+func tokenEndpointMoved(incoming, existing []cmodels.Property) bool {
+	incomingValues, err := propertyValues(incoming)
+	if err != nil {
+		return true
+	}
+	incomingEndpoint := incomingValues[idp.PropTokenEndpoint]
+	if incomingEndpoint == "" {
+		return false
+	}
+	existingValues, err := propertyValues(existing)
+	if err != nil {
+		return true
+	}
+	return !httpconnection.SameOrigin(incomingEndpoint, existingValues[idp.PropTokenEndpoint])
+}
+
+// hasProperty reports whether the properties include one named name.
+func hasProperty(props []cmodels.Property, name string) bool {
+	return slices.ContainsFunc(props, func(prop cmodels.Property) bool { return prop.GetName() == name })
+}
+
+// withoutProperty returns the properties without the one named.
+func withoutProperty(props []cmodels.Property, name string) []cmodels.Property {
+	return slices.DeleteFunc(slices.Clone(props), func(prop cmodels.Property) bool { return prop.GetName() == name })
+}
+
+// refuseMaskedSecret refuses a client secret that is the mask a read returns, which would otherwise be stored in
+// place of the real secret.
+func refuseMaskedSecret(clientSecret string) error {
+	if clientSecret == maskedSecretValue {
+		return errMaskedSecret
+	}
+	return nil
+}
+
+// idpMappingServiceError returns the service error an identity provider request mapping error stands for.
+func idpMappingServiceError(err error) *tidcommon.ServiceError {
+	if errors.Is(err, errMaskedSecret) {
+		return &ErrorMaskedSecret
+	}
+	return &tidcommon.InternalServerError
+}
+
 // propertyValues returns a name→value map for the given properties. Secret values are
 // replaced with the mask placeholder; non-secret values are returned in plain text.
 func propertyValues(props []cmodels.Property) (map[string]string, error) {

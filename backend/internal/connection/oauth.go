@@ -50,6 +50,9 @@ type oauthConnectionResponse struct {
 }
 
 func oauthToIDPDTO(req oauthConnectionRequest) (*providers.IDPDTO, error) {
+	if err := refuseMaskedSecret(req.ClientSecret); err != nil {
+		return nil, err
+	}
 	var props []cmodels.Property
 	var err error
 	fields := []struct {

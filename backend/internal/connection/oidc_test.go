@@ -165,7 +165,7 @@ func (s *OIDCTestSuite) TestUpdateAndDelete() {
 	s.mockIDP.On("DeleteIdentityProvider", mock.Anything, "o-1").Return((*tidcommon.ServiceError)(nil))
 
 	body, _ := json.Marshal(oidcConnectionRequest{
-		Name: "Okta", ClientID: "c", ClientSecret: maskedSecretValue, RedirectURI: "https://app/cb",
+		Name: "Okta", ClientID: "c", ClientSecret: "new-secret", RedirectURI: "https://app/cb",
 		AuthorizationEndpoint: "https://okta/auth", TokenEndpoint: "https://okta/token",
 	})
 	putReq := httptest.NewRequest(http.MethodPut, "/connections/oidc/o-1", bytes.NewReader(body))

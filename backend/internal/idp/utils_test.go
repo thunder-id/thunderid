@@ -2215,6 +2215,16 @@ func (s *IDPUtilsTestSuite) TestValidateSyncConfiguration() {
 	}
 }
 
+func (s *IDPUtilsTestSuite) TestInvalidSyncModesReportsEverySettingTogether() {
+	s.Empty(InvalidSyncModes(nil))
+	s.Empty(InvalidSyncModes(&providers.AttributeConfiguration{}))
+	s.Equal([]string{
+		"sync mode 'always' is not supported for 'attributes'",
+		"sync mode 'override_received' is not supported for 'groupsAndRoles'",
+	}, InvalidSyncModes(&providers.AttributeConfiguration{Sync: &providers.SyncConfiguration{
+		Attributes: "always", GroupsAndRoles: providers.SyncModeOverrideReceived}}))
+}
+
 func (s *IDPUtilsTestSuite) TestValidateIDP_SyncMode() {
 	prop1, _ := cmodels.NewProperty(PropClientID, "test-client", false)
 	prop2, _ := cmodels.NewProperty(PropClientSecret, "test-secret", false)
