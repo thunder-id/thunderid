@@ -5,6 +5,7 @@
 export {default as useCreateAgentType} from './api/useCreateAgentType';
 export {default as useDeleteAgentType} from './api/useDeleteAgentType';
 export {default as useGetAgentType} from './api/useGetAgentType';
+export {default as useGetAgentTypeAttributes} from './api/useGetAgentTypeAttributes';
 export {default as useGetAllAgentTypes} from './api/useGetAllAgentTypes';
 export {default as useUpdateAgentType} from './api/useUpdateAgentType';
 

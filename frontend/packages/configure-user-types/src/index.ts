@@ -80,6 +80,8 @@ export type {UserTypeRoutePaths} from './hooks/useUserTypeRoutes';
 export {defaultUserTypeRoutePaths, default as useUserTypeRoutes} from './hooks/useUserTypeRoutes';
 
 // Utils
+export {default as aggregateSchemaAttributes} from './utils/aggregateSchemaAttributes';
+export type {EntityTypeWithSchema} from './utils/aggregateSchemaAttributes';
 export {default as convertPropertiesToSchema} from './utils/convertPropertiesToSchema';
 export {default as getBreakingSchemaChanges} from './utils/getBreakingSchemaChanges';
 export {default as flattenSchemaAttributes} from './utils/flattenSchemaAttributes';
