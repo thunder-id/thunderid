@@ -97,10 +97,27 @@ function Import-CpSignIn {
     }
 }
 
+# Get-ProtectedProcessIds returns the current process and every ancestor of it. Stop-PortListener
+# never kills one of those: setup.ps1 starts the Data Plane with Start-Plane while it still has
+# work left to do (Import-CpSignIn, the .quickstart-setup-done marker), and a listener on the port
+# can be reported as belonging to a process in that same tree.
+function Get-ProtectedProcessIds {
+    $ids = New-Object 'System.Collections.Generic.HashSet[int]'
+    $cursor = [int]$PID
+    while ($cursor -ne 0 -and $ids.Add($cursor)) {
+        $parent = (Get-CimInstance Win32_Process -Filter "ProcessId=$cursor" -ErrorAction SilentlyContinue).ParentProcessId
+        if (-not $parent) { break }
+        $cursor = [int]$parent
+    }
+    # The comma stops PowerShell from unwrapping a one-element set into an Int32.
+    return ,$ids
+}
+
 # Stop-PortListener kills whatever is bound to the port, not the PowerShell process that launched
 # it: start.ps1 starts the actual server binary itself and waits on it, so stopping only the outer
 # process would orphan that binary, which keeps holding the port. Killing the listener is correct
-# regardless of how many process layers are in between.
+# regardless of how many process layers are in between. The current process and its ancestors are
+# never killed.
 function Stop-PortListener {
     param([int]$Port)
 
@@ -117,7 +134,9 @@ function Stop-PortListener {
         }
     }
 
+    $protected = Get-ProtectedProcessIds
     foreach ($procId in ($pids | Where-Object { $_ -and ($_ -ne 0) } | Select-Object -Unique)) {
+        if ($protected.Contains([int]$procId)) { continue }
         Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
     }
 }

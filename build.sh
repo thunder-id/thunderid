@@ -1544,15 +1544,33 @@ function stage_dev_quickstart() {
     # The bootstrap files are copied afresh, so one an earlier run staged and the pack no longer ships is
     # not applied again.
     rm -rf "${DEV_QUICKSTART_DIR:?}/dp/bootstrap" "${DEV_QUICKSTART_DIR:?}/cp/bootstrap"
-    rsync -a \
-        --exclude '/*/database/*' --exclude '/*/config/certs/*' --exclude '/*/config/secrets/*' \
-        "$DEV_QUICKSTART_STAGE_DIR/quickstart/" "$DEV_QUICKSTART_DIR/"
+    # Copy the staged pack over the previous one without rsync, which Git Bash on Windows does not
+    # ship. A plane's database, certs and secrets belong to the earlier run and stay where they
+    # are, so they are taken out of the copy first; everything else is merged in place.
+    cp -a "$DEV_QUICKSTART_STAGE_DIR/quickstart" "$DEV_QUICKSTART_STAGE_DIR/quickstart-copy"
+    rm -rf "${DEV_QUICKSTART_STAGE_DIR:?}/quickstart-copy/"*/database \
+           "${DEV_QUICKSTART_STAGE_DIR:?}/quickstart-copy/"*/config/certs \
+           "${DEV_QUICKSTART_STAGE_DIR:?}/quickstart-copy/"*/config/secrets
+    (shopt -s dotglob; cp -a "$DEV_QUICKSTART_STAGE_DIR/quickstart-copy/." "$DEV_QUICKSTART_DIR/")
     rm -rf "${DEV_QUICKSTART_STAGE_DIR:?}"
 
     # A plane's databases are created once and then kept. The pack ships them ready-made, but a
     # staged pack must not take them from the source tree.
     (REPOSITORY_DB_DIR="$DEV_QUICKSTART_DIR/dp/database" initialize_databases)
     (CP_REPOSITORY_DB_DIR="$DEV_QUICKSTART_DIR/cp/database" initialize_cp_databases)
+}
+
+# run_pack_script runs one script of the staged quickstart pack in $DEV_QUICKSTART_DIR: the
+# PowerShell scripts with pwsh on Windows, which is what stage_quickstart_pack ships there, and the
+# shell scripts elsewhere. $1 is the directory under $DEV_QUICKSTART_DIR (empty for the pack root),
+# $2 the script's base name without its extension.
+function run_pack_script() {
+    local dir="$DEV_QUICKSTART_DIR${1:+/$1}" name="$2"
+    if [ "$GO_OS" = "windows" ]; then
+        (cd "$dir" && pwsh -NoProfile -File "./$name.ps1")
+    else
+        (cd "$dir" && "./$name.sh")
+    fi
 }
 
 # run_quickstart runs the quickstart from source: the Data Plane and the Control Plane, wired
@@ -1604,7 +1622,7 @@ function run_quickstart() {
     export CP_CONSOLE_URL="https://localhost:$CONSOLE_CP_APP_DEFAULT_PORT/console"
 
     echo "⚙️  Setting up the quickstart..."
-    if ! (cd "$DEV_QUICKSTART_DIR" && ./setup.sh); then
+    if ! run_pack_script "" setup; then
         echo "❌ Initial data setup failed"
         echo "💡 Check the logs above for more details"
         exit 1
@@ -1614,12 +1632,12 @@ function run_quickstart() {
     # it.
     kill_dev_port "$QUICKSTART_DP_PORT"
     echo "⚡ Starting the Data Plane..."
-    (cd "$DEV_QUICKSTART_DIR/dp" && ./start.sh) &
+    run_pack_script "dp" start &
     DEV_PIDS+=($!)
     if [ "$run_cp" = "true" ]; then
         kill_dev_port "$QUICKSTART_CP_PORT"
         echo "⚡ Starting the Control Plane..."
-        (cd "$DEV_QUICKSTART_DIR/cp" && ./start-cp.sh) &
+        run_pack_script "cp" start-cp &
         DEV_PIDS+=($!)
     fi
 
