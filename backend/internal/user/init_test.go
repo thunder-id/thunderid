@@ -202,3 +202,40 @@ func TestSetSelfFlowHandleProvider(t *testing.T) {
 	require.Equal(t, provider, service.selfFlowHandles)
 	require.Error(t, SetSelfFlowHandleProvider(NewUserServiceInterfaceMock(t), provider))
 }
+
+// The authenticator app routes are registered apart from the other user routes, so a server that does not sign
+// users in leaves them out.
+func TestRegisterSelfTOTPRoutes(t *testing.T) {
+	authCtx := security.NewSecurityContextForTest(testUserID123, "", "", nil, nil)
+	get := func(mux *http.ServeMux) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/users/me/totp", nil)
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req.WithContext(security.WithSecurityContextTest(req.Context(), authCtx)))
+		return rr
+	}
+
+	withoutTOTP := http.NewServeMux()
+	registerRoutes(withoutTOTP, newUserHandler(NewUserServiceInterfaceMock(t)))
+	require.Equal(t, http.StatusNotFound, get(withoutTOTP).Code)
+
+	mockSvc := NewUserServiceInterfaceMock(t)
+	mockSvc.On("GetSelfTOTPEnrollment", mock.Anything).Return(&SelfTOTPEnrollment{},
+		(*tidcommon.ServiceError)(nil)).Once()
+	mux := http.NewServeMux()
+	registerRoutes(mux, newUserHandler(mockSvc))
+	RegisterSelfTOTPRoutes(mux, mockSvc)
+	require.Equal(t, http.StatusOK, get(mux).Code)
+
+	for path, method := range map[string]string{
+		"/users/me/totp":                 http.MethodDelete,
+		"/users/me/totp/register/start":  http.MethodPost,
+		"/users/me/totp/register/finish": http.MethodPost,
+	} {
+		req := httptest.NewRequest(http.MethodOptions, path, nil)
+		req.Header.Set("Origin", "http://localhost:3000")
+		req.Header.Set("Access-Control-Request-Method", method)
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+		require.Equal(t, http.StatusNoContent, rr.Code, path)
+	}
+}

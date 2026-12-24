@@ -522,17 +522,17 @@ var auditedEvents = map[string][]string{
 	EventProjectDelete: nil,
 
 	EventUserLock:      {DetailAuthenticationMethod},
-	EventUserUnlock:    {DetailSelfService},
+	EventUserUnlock:    {DetailSelfService, DetailAuthenticationMethod},
 	EventUserSuspend:   {DetailAppliedBy},
 	EventUserUnsuspend: {DetailAppliedBy},
 
 	EventAgentLock:      {DetailAuthenticationMethod},
-	EventAgentUnlock:    {DetailSelfService},
+	EventAgentUnlock:    {DetailSelfService, DetailAuthenticationMethod},
 	EventAgentSuspend:   {DetailAppliedBy},
 	EventAgentUnsuspend: {DetailAppliedBy},
 
 	EventApplicationLock:      {DetailAuthenticationMethod},
-	EventApplicationUnlock:    {DetailSelfService},
+	EventApplicationUnlock:    {DetailSelfService, DetailAuthenticationMethod},
 	EventApplicationSuspend:   {DetailAppliedBy},
 	EventApplicationUnsuspend: {DetailAppliedBy},
 

@@ -12,6 +12,7 @@ import (
 	"github.com/thunder-id/thunderid/tests/mocks/crypto/cryptomock"
 	"github.com/thunder-id/thunderid/tests/mocks/entitymock"
 	"github.com/thunder-id/thunderid/tests/mocks/entitytypemock"
+	"github.com/thunder-id/thunderid/tests/mocks/identitygovernancemock"
 	"github.com/thunder-id/thunderid/tests/mocks/runtimestoreprovidermock"
 )
 
@@ -27,7 +28,8 @@ func (s *InitTestSuite) TestInitialize() {
 	svc := Initialize(entitymock.NewEntityServiceInterfaceMock(s.T()),
 		entitytypemock.NewEntityTypeServiceInterfaceMock(s.T()),
 		runtimestoreprovidermock.NewRuntimeStoreProviderMock(s.T()),
-		cryptomock.NewRuntimeCryptoProviderMock(s.T()), authnconfig.TOTPConfig{})
+		cryptomock.NewRuntimeCryptoProviderMock(s.T()),
+		identitygovernancemock.NewIdentityGovernanceServiceInterfaceMock(s.T()), authnconfig.TOTPConfig{})
 
 	s.IsType(&totpService{}, svc)
 }

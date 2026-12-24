@@ -10,6 +10,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -20,6 +21,7 @@ import (
 	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	"github.com/thunder-id/thunderid/internal/entity"
 	"github.com/thunder-id/thunderid/internal/entitytype"
+	"github.com/thunder-id/thunderid/internal/identitygovernance"
 	"github.com/thunder-id/thunderid/internal/system/cryptolib"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
@@ -42,6 +44,16 @@ type TOTPServiceInterface interface {
 	Authenticate(ctx context.Context, req *AuthenticationRequest) (*common.AuthnResult, *tidcommon.ServiceError)
 	// GetEnrollment reports whether the user has an authenticator app enrolled.
 	GetEnrollment(ctx context.Context, entityID string) (*Enrollment, *tidcommon.ServiceError)
+
+	// GetTOTPEnrollment reports, for the entity service, whether the entity has an authenticator app enrolled.
+	GetTOTPEnrollment(ctx context.Context, entityID string) (*entity.TOTPEnrollment, error)
+	// StartTOTPEnrollment starts, for the entity service, an enrollment kept under the entity rather than a
+	// session token, replacing one the entity started before.
+	StartTOTPEnrollment(ctx context.Context, entityID string) (*entity.TOTPEnrollmentStart, error)
+	// FinishTOTPEnrollment finishes, for the entity service, the enrollment kept under the entity.
+	FinishTOTPEnrollment(ctx context.Context, entityID, code string) error
+	// DiscardTOTPEnrollment ends, for the entity service, the enrollment kept under the entity.
+	DiscardTOTPEnrollment(ctx context.Context, entityID string)
 }
 
 // totpService is the default implementation of TOTPServiceInterface.
@@ -50,6 +62,7 @@ type totpService struct {
 	entityTypeService entitytype.EntityTypeServiceInterface
 	runtimeStore      providers.RuntimeStoreProvider
 	crypto            providers.RuntimeCryptoProvider
+	governance        identitygovernance.IdentityGovernanceServiceInterface
 	cfg               authnconfig.TOTPConfig
 	now               func() time.Time
 	logger            *log.Logger
@@ -58,12 +71,14 @@ type totpService struct {
 // newTOTPService creates the authenticator app service.
 func newTOTPService(entityService entity.EntityServiceInterface,
 	entityTypeService entitytype.EntityTypeServiceInterface, runtimeStore providers.RuntimeStoreProvider,
-	crypto providers.RuntimeCryptoProvider, cfg authnconfig.TOTPConfig) TOTPServiceInterface {
+	crypto providers.RuntimeCryptoProvider, governance identitygovernance.IdentityGovernanceServiceInterface,
+	cfg authnconfig.TOTPConfig) TOTPServiceInterface {
 	return &totpService{
 		entityService:     entityService,
 		entityTypeService: entityTypeService,
 		runtimeStore:      runtimeStore,
 		crypto:            crypto,
+		governance:        governance,
 		cfg:               cfg,
 		now:               time.Now,
 		logger:            log.GetLogger().With(log.String(log.LoggerKeyComponentName, "TOTPService")),
@@ -74,61 +89,22 @@ func newTOTPService(entityService entity.EntityServiceInterface,
 // runtime store under a random session token until the user confirms it.
 func (s *totpService) StartEnrollment(ctx context.Context, req *EnrollmentStartRequest) (
 	*EnrollmentStartData, *tidcommon.ServiceError) {
-	profile, svcErr := s.getProfile(ctx, req.EntityID)
-	if svcErr != nil {
-		return nil, svcErr
-	}
-	enrolled, svcErr := s.readSecret(ctx, req.EntityID)
-	if svcErr != nil {
-		return nil, svcErr
-	}
-	if enrolled != nil {
-		return nil, &ErrorAlreadyEnrolled
-	}
-	declarative, svcErr := s.isDeclarative(ctx, req.EntityID)
-	if svcErr != nil {
-		return nil, svcErr
-	}
-	if declarative {
-		return nil, &ErrorDeclarativeUser
-	}
-
-	secret := generateSecret()
-	encrypted, svcErr := s.encrypt(ctx, req.EntityID, secret)
-	if svcErr != nil {
-		return nil, svcErr
-	}
 	sessionToken, err := cryptolib.GenerateSecureToken()
 	if err != nil {
 		return nil, s.serverError(ctx, "Failed to generate the enrollment session token", req.EntityID, err)
 	}
-	validity := int64(s.cfg.EnrollmentValidityPeriodSeconds)
-	now := s.now()
-	pending, err := json.Marshal(pendingEnrollment{EntityID: req.EntityID, EncryptedSecret: encrypted,
-		StartedAt: now,
-		ExpiresAt: now.Add(time.Duration(validity) * time.Second),
-		Issuer:    s.cfg.Issuer})
-	if err != nil {
-		return nil, s.serverError(ctx, "Failed to marshal the pending enrollment", req.EntityID, err)
-	}
-	if err := s.runtimeStore.Put(ctx, providers.NamespaceTOTPEnrollment, sessionToken, pending,
-		validity); err != nil {
-		return nil, s.serverError(ctx, "Failed to store the pending enrollment", req.EntityID, err)
-	}
-
-	return &EnrollmentStartData{
-		URI:          buildURI(s.cfg.Issuer, s.accountName(ctx, profile), secret),
-		Secret:       encodeSecret(secret),
-		SessionToken: sessionToken,
-		ExpiresIn:    validity,
-	}, nil
+	return s.startEnrollment(ctx, req.EntityID, sessionToken)
 }
 
 // FinishEnrollment confirms a pending enrollment with the first code. A wrong code counts against the session's
 // attempts; the last allowed wrong code discards it. A correct code records its time step, stores the secret
-// only if the user holds no totp credential by then, and ends the session.
+// only if the user holds no totp credential by then, and ends the session. The hold is checked again, since the
+// user can be held after the enrollment started.
 func (s *totpService) FinishEnrollment(ctx context.Context, req *EnrollmentFinishRequest) (
 	*common.AuthnResult, *tidcommon.ServiceError) {
+	if svcErr := s.refuseHeldEnrollment(ctx, req.EntityID); svcErr != nil {
+		return nil, svcErr
+	}
 	pending, svcErr := s.readPending(ctx, req.EntityID, req.SessionToken)
 	if svcErr != nil {
 		return nil, svcErr
@@ -280,6 +256,126 @@ func (s *totpService) GetEnrollment(ctx context.Context, entityID string) (*Enro
 		return &Enrollment{}, nil
 	}
 	return &Enrollment{Enrolled: true, EnrolledAt: stored.EnrolledAt, Issuer: stored.Issuer}, nil
+}
+
+// GetTOTPEnrollment reports whether the entity has an authenticator app enrolled, and since when.
+func (s *totpService) GetTOTPEnrollment(ctx context.Context, entityID string) (*entity.TOTPEnrollment, error) {
+	enrollment, svcErr := s.GetEnrollment(ctx, entityID)
+	if svcErr != nil {
+		return nil, entityError(svcErr)
+	}
+	return &entity.TOTPEnrollment{Enrolled: enrollment.Enrolled, EnrolledAt: enrollment.EnrolledAt}, nil
+}
+
+// StartTOTPEnrollment starts an enrollment kept under the entity, so finishing it needs no session token. There is
+// one per entity: starting again replaces it, with a new secret and its attempts counted afresh.
+func (s *totpService) StartTOTPEnrollment(ctx context.Context, entityID string) (
+	*entity.TOTPEnrollmentStart, error) {
+	data, svcErr := s.startEnrollment(ctx, entityID, entityEnrollmentKey(entityID))
+	if svcErr != nil {
+		return nil, entityError(svcErr)
+	}
+	return &entity.TOTPEnrollmentStart{URI: data.URI, Secret: data.Secret, ExpiresIn: data.ExpiresIn}, nil
+}
+
+// FinishTOTPEnrollment finishes the enrollment kept under the entity. A wrong code with attempts left is
+// ErrInvalidTOTPCode. The last allowed one discards the enrollment, so it is ErrTOTPEnrollmentEnded, as an
+// expired, removed or missing enrollment is.
+func (s *totpService) FinishTOTPEnrollment(ctx context.Context, entityID, code string) error {
+	key := entityEnrollmentKey(entityID)
+	_, svcErr := s.FinishEnrollment(ctx, &EnrollmentFinishRequest{EntityID: entityID, SessionToken: key, Code: code})
+	if svcErr == nil {
+		return nil
+	}
+	if svcErr.Code == ErrorInvalidCode.Code {
+		pending, readErr := s.readPending(ctx, entityID, key)
+		if readErr != nil {
+			return entityError(readErr)
+		}
+		if pending == nil {
+			return entity.ErrTOTPEnrollmentEnded
+		}
+	}
+	return entityError(svcErr)
+}
+
+// DiscardTOTPEnrollment ends the enrollment kept under the entity, so a code sent for it later finds none.
+func (s *totpService) DiscardTOTPEnrollment(ctx context.Context, entityID string) {
+	s.deletePending(ctx, entityEnrollmentKey(entityID))
+}
+
+// startEnrollment generates a secret for an entity that is not held and has no authenticator app, and keeps it,
+// encrypted, in the runtime store under key until the entity confirms it. A pending enrollment already under key
+// is replaced.
+func (s *totpService) startEnrollment(ctx context.Context, entityID, key string) (
+	*EnrollmentStartData, *tidcommon.ServiceError) {
+	if svcErr := s.refuseHeldEnrollment(ctx, entityID); svcErr != nil {
+		return nil, svcErr
+	}
+	profile, svcErr := s.getProfile(ctx, entityID)
+	if svcErr != nil {
+		return nil, svcErr
+	}
+	enrolled, svcErr := s.readSecret(ctx, entityID)
+	if svcErr != nil {
+		return nil, svcErr
+	}
+	if enrolled != nil {
+		return nil, &ErrorAlreadyEnrolled
+	}
+	declarative, svcErr := s.isDeclarative(ctx, entityID)
+	if svcErr != nil {
+		return nil, svcErr
+	}
+	if declarative {
+		return nil, &ErrorDeclarativeUser
+	}
+
+	secret := generateSecret()
+	encrypted, svcErr := s.encrypt(ctx, entityID, secret)
+	if svcErr != nil {
+		return nil, svcErr
+	}
+	validity := int64(s.cfg.EnrollmentValidityPeriodSeconds)
+	now := s.now()
+	pending, err := json.Marshal(pendingEnrollment{EntityID: entityID, EncryptedSecret: encrypted,
+		StartedAt: now,
+		ExpiresAt: now.Add(time.Duration(validity) * time.Second),
+		Issuer:    s.cfg.Issuer})
+	if err != nil {
+		return nil, s.serverError(ctx, "Failed to marshal the pending enrollment", entityID, err)
+	}
+	if err := s.runtimeStore.Put(ctx, providers.NamespaceTOTPEnrollment, key, pending, validity); err != nil {
+		return nil, s.serverError(ctx, "Failed to store the pending enrollment", entityID, err)
+	}
+
+	return &EnrollmentStartData{
+		URI:          buildURI(s.cfg.Issuer, s.accountName(ctx, profile), secret),
+		Secret:       encodeSecret(secret),
+		SessionToken: key,
+		ExpiresIn:    validity,
+	}, nil
+}
+
+// refuseHeldEnrollment refuses an enrollment for an entity that is suspended or whose lifespan has ended.
+func (s *totpService) refuseHeldEnrollment(ctx context.Context, entityID string) *tidcommon.ServiceError {
+	hold, svcErr := s.governance.AccessHold(ctx, entityID)
+	if svcErr != nil {
+		s.logger.Error(ctx, "Failed to read the access hold", log.MaskedString(log.LoggerKeyEntityID, entityID),
+			log.String("errorCode", svcErr.Code))
+		return &tidcommon.InternalServerError
+	}
+	switch hold {
+	case providers.AccessRefusalReasonSuspended:
+		s.logger.Debug(ctx, "Refused an enrollment for a suspended entity",
+			log.MaskedString(log.LoggerKeyEntityID, entityID))
+		return &common.ErrorAccountSuspended
+	case providers.AccessRefusalReasonExpired:
+		s.logger.Debug(ctx, "Refused an enrollment for an entity whose lifespan has ended",
+			log.MaskedString(log.LoggerKeyEntityID, entityID))
+		return &common.ErrorAccountExpired
+	}
+	return nil
 }
 
 // getProfile reads the entity's profile.
@@ -473,4 +569,29 @@ func authnResultFor(entityID string) *common.AuthnResult {
 		Token:               map[string]interface{}{common.UserAttributeUserID: entityID},
 		AuthenticatedClaims: map[string]interface{}{common.UserAttributeUserID: entityID},
 	}
+}
+
+// entityEnrollmentKey returns the runtime store key of the enrollment kept under an entity.
+func entityEnrollmentKey(entityID string) string {
+	return entityEnrollmentKeyPrefix + entityID
+}
+
+// entityError turns a refusal of this service into the entity service's error for it. The service logs its
+// server failures, so any other error is returned as a failure without logging again.
+func entityError(svcErr *tidcommon.ServiceError) error {
+	switch svcErr.Code {
+	case ErrorInvalidCode.Code:
+		return entity.ErrInvalidTOTPCode
+	case ErrorInvalidEnrollmentSession.Code:
+		return entity.ErrTOTPEnrollmentEnded
+	case ErrorAlreadyEnrolled.Code:
+		return entity.ErrTOTPAlreadyEnrolled
+	case common.ErrorUserNotFound.Code:
+		return entity.ErrEntityNotFound
+	case common.ErrorAccountSuspended.Code:
+		return entity.ErrEntitySuspended
+	case common.ErrorAccountExpired.Code:
+		return entity.ErrEntityExpired
+	}
+	return fmt.Errorf("authenticator app enrollment failed: %s", svcErr.Code)
 }

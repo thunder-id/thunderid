@@ -2975,6 +2975,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestInitiateEnrollment_TOTP_Refusals
 		"nil resume payload": {(*totp.EnrollmentResumeRequest)(nil), nil, authnprovidercm.ErrorCodeInvalidRequest},
 		"already enrolled":   {start, &totp.ErrorAlreadyEnrolled, authnprovidercm.ErrorCodeAlreadyEnrolled},
 		"declarative user":   {start, &totp.ErrorDeclarativeUser, authnprovidercm.ErrorCodeCredentialsReadOnly},
+		"suspended user":     {start, &authncommon.ErrorAccountSuspended, authnprovidercm.ErrorCodeAccountSuspended},
 		"unknown user":       {start, &authncommon.ErrorUserNotFound, authnprovidercm.ErrorCodeUserNotFound},
 		"server failure":     {start, &tidcommon.InternalServerError, tidcommon.InternalServerError.Code},
 		"ended enrollment": {resume, &totp.ErrorInvalidEnrollmentSession,

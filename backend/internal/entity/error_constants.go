@@ -40,6 +40,23 @@ var (
 	// being made failed.
 	ErrRevocationIncomplete = errors.New("revocation after the change failed")
 
+	// ErrEntitySuspended is returned when a change is refused because the entity is suspended.
+	ErrEntitySuspended = errors.New("entity suspended")
+
+	// ErrEntityExpired is returned when a change is refused because the entity's lifespan has ended.
+	ErrEntityExpired = errors.New("entity lifespan ended")
+
+	// ErrTOTPAlreadyEnrolled is returned when the entity already has an authenticator app enrolled.
+	ErrTOTPAlreadyEnrolled = errors.New("authenticator app already enrolled")
+
+	// ErrInvalidTOTPCode is returned when the code does not match the pending authenticator app enrollment,
+	// which has attempts left.
+	ErrInvalidTOTPCode = errors.New("invalid authenticator app code")
+
+	// ErrTOTPEnrollmentEnded is returned when the entity has no pending authenticator app enrollment: none was
+	// started, or it expired, was ended by a removal, or ran out of attempts.
+	ErrTOTPEnrollmentEnded = errors.New("authenticator app enrollment ended")
+
 	// errInvalidAuthenticationMethod is returned when a lock write names a method outside the registry.
 	errInvalidAuthenticationMethod = errors.New("invalid authentication method")
 

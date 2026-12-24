@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,6 +35,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/authn/otp"
 	"github.com/thunder-id/thunderid/internal/authn/passkey"
 	"github.com/thunder-id/thunderid/internal/authn/totp"
+	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	"github.com/thunder-id/thunderid/internal/authnprovider/defaultprovider"
 	"github.com/thunder-id/thunderid/internal/authnprovider/federatedsync"
 	authnprovidermgr "github.com/thunder-id/thunderid/internal/authnprovider/manager"
@@ -422,7 +424,11 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	err = authnCfg.Validate()
 	fatalOnError(ctx, logger, err, "Invalid totp configuration")
 	totpService := totp.Initialize(entityService, entityTypeService, runtimeStoreProvider, runtimeCryptoSvc,
-		authnCfg.TOTP)
+		governanceService, authnCfg.TOTP)
+	// Two-phase initialization: the authenticator app service depends on the entity service, which enrolls an
+	// entity's app through it.
+	err = entity.SetTOTPEnrollmentProvider(entityService, totpService)
+	fatalOnError(ctx, logger, err, "Failed to bind the authenticator app service to the entity service")
 
 	// Shared DPoP verifier (and its JTI replay cache) so OAuth and OpenID4VCI
 	// share JTI replay protection.
@@ -448,6 +454,11 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 			Instance: restProvider,
 			Creds:    restCfg.CredentialTypes,
 		}
+	}
+	// The Self API manages the built-in authenticator app store, so it is offered only when sign-in checks codes
+	// against that store.
+	if !routesTOTPToREST(restCfg) {
+		user.RegisterSelfTOTPRoutes(mux, userService)
 	}
 	federatedSync := federatedsync.Initialize(idpService, entityProvider, entityTypeService, groupService,
 		roleAssignmentService)
@@ -941,4 +952,9 @@ func buildHashConfig() (cryptolib.HashConfig, error) {
 	default:
 		return cryptolib.HashConfig{}, fmt.Errorf("unrecognized password hashing algorithm %q", cfg.Algorithm)
 	}
+}
+
+// routesTOTPToREST reports whether sign-in checks authenticator app codes with the REST authentication provider.
+func routesTOTPToREST(restCfg config.RestConfig) bool {
+	return restCfg.Enabled && slices.Contains(restCfg.CredentialTypes, authnprovidercm.CredentialTypeTOTP)
 }

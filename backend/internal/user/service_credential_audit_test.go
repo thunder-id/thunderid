@@ -349,6 +349,11 @@ func (s *ServiceCredentialAuditTestSuite) TestRemoveUserCredential_PublishesOneE
 			name: "a credential the server manages", userID: svcTestUserID1, credential: "passkey",
 			arrange: func() {}, wantErr: &ErrorInvalidCredential, outcome: audit.OutcomeFailed("usr_1024"),
 		},
+		// An authenticator app has no value to set again, so the credential reset that calls this refuses it too.
+		{
+			name: "an authenticator app", userID: svcTestUserID1, credential: "totp",
+			arrange: func() {}, wantErr: &ErrorInvalidCredential, outcome: audit.OutcomeFailed("usr_1024"),
+		},
 		{
 			name: "the user does not exist", userID: svcTestUserID1, credential: "password",
 			arrange: func() {

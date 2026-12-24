@@ -2651,6 +2651,58 @@ func (s *ServiceTestSuite) TestAConcurrentSuspendKeepsTheFirstPlacement() {
 	s.Require().Nil(s.svc.Suspend(s.ctx, "e1", "Second note"))
 }
 
+// Releasing one method's lock clears only that method's entry, keeping the other methods' entries and the
+// account-wide one.
+func (s *ServiceTestSuite) TestReleaseMethodLockClearsOnlyThatMethod() {
+	entity := s.activeEntity()
+	putLockEntry(&entity.AccessState, providers.AuthenticationMethodTOTP, LockEntry{LockCount: 1})
+	putLockEntry(&entity.AccessState, testMethod, LockEntry{LockCount: 1})
+	s.expectRead(entity)
+	s.port.On("ClearAccessState", mock.Anything, "e1",
+		[]providers.AuthenticationMethod{providers.AuthenticationMethodTOTP}).Return(nil).Once()
+
+	s.Require().Nil(s.svc.ReleaseMethodLock(s.ctx, "e1", providers.AuthenticationMethodTOTP))
+}
+
+// A self-service caller, such as a user removing their own app, releases the lock the same way.
+func (s *ServiceTestSuite) TestReleaseMethodLockForASelfServiceCaller() {
+	entity := s.activeEntity()
+	putLockEntry(&entity.AccessState, providers.AuthenticationMethodTOTP, LockEntry{LockCount: 1})
+	s.expectRead(entity)
+	s.port.On("ClearAccessState", mock.Anything, "e1",
+		[]providers.AuthenticationMethod{providers.AuthenticationMethodTOTP}).Return(nil).Once()
+
+	s.Require().Nil(s.svc.ReleaseMethodLock(security.WithRuntimeContext(s.ctx), "e1",
+		providers.AuthenticationMethodTOTP))
+}
+
+// With no entry for the method there is nothing to release: nothing is written.
+func (s *ServiceTestSuite) TestReleaseMethodLockWithoutAnEntryWritesNothing() {
+	entity := s.activeEntity()
+	putLockEntry(&entity.AccessState, testMethod, LockEntry{LockCount: 1})
+	s.expectRead(entity)
+
+	s.Require().Nil(s.svc.ReleaseMethodLock(s.ctx, "e1", providers.AuthenticationMethodTOTP))
+	s.port.AssertNotCalled(s.T(), "ClearAccessState", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (s *ServiceTestSuite) TestReleaseMethodLockFailures() {
+	s.Run("no subject", func() {
+		s.requireServiceError(s.svc.ReleaseMethodLock(s.ctx, "", providers.AuthenticationMethodTOTP),
+			ErrorMissingSubject)
+	})
+	s.Run("failed write", func() {
+		s.SetupTest()
+		entity := s.activeEntity()
+		putLockEntry(&entity.AccessState, providers.AuthenticationMethodTOTP, LockEntry{LockCount: 1})
+		s.expectRead(entity)
+		s.port.On("ClearAccessState", mock.Anything, "e1", mock.Anything).
+			Return(errors.New("database unavailable")).Once()
+		s.requireServiceError(s.svc.ReleaseMethodLock(s.ctx, "e1", providers.AuthenticationMethodTOTP),
+			tidcommon.InternalServerError)
+	})
+}
+
 // A failed unlock write is a server error.
 func (s *ServiceTestSuite) TestUnlockReportsAFailedWrite() {
 	s.expectRead(s.activeEntity())

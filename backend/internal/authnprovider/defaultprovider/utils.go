@@ -38,9 +38,9 @@ func otpFailureOf(failure *otp.VerificationFailure) *attributedFailure {
 
 // totpProviderError maps an authenticator app service error to a provider error. A wrong or reused code takes
 // wrongCodeError and an unknown user is user not found. The refusals that tell the flow step which way to go, no
-// app, an app already enrolled, an ended enrollment and a declarative user, take their own provider codes, which a
-// REST provider can return too, and other client errors are invalid requests. The service logs its server
-// failures, so they are returned without logging again.
+// app, an app already enrolled, an ended enrollment, a declarative user and a suspension, take their own provider
+// codes, which a REST provider can return too, and other client errors are invalid requests. The service logs its
+// server failures, so they are returned without logging again.
 func totpProviderError(svcErr *tidcommon.ServiceError, wrongCodeError string) *tidcommon.ServiceError {
 	if svcErr.Type != tidcommon.ClientErrorType {
 		return &tidcommon.InternalServerError
@@ -59,6 +59,8 @@ func totpProviderError(svcErr *tidcommon.ServiceError, wrongCodeError string) *t
 		code = authnprovidercm.ErrorCodeEnrollmentSessionEnded
 	case totp.ErrorDeclarativeUser.Code:
 		code = authnprovidercm.ErrorCodeCredentialsReadOnly
+	case authncommon.ErrorAccountSuspended.Code:
+		code = authnprovidercm.ErrorCodeAccountSuspended
 	}
 	return newClientError(code, svcErr.Error.DefaultValue, svcErr.ErrorDescription.DefaultValue)
 }

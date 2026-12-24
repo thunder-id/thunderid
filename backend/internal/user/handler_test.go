@@ -320,6 +320,179 @@ func TestHandleSelfUserCredentialUpdateRequest_RecentAuthenticationRequired(t *t
 	require.Equal(t, apierror.ErrRecentAuthenticationRequired.Code, errResp.Code)
 }
 
+// selfTOTPRequest builds a request with the token of subject, delegated when attributes carry an act claim.
+func selfTOTPRequest(method, path, subject string, attributes map[string]any, body string) *http.Request {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	return req.WithContext(security.WithSecurityContextTest(req.Context(),
+		security.NewSecurityContextForTest(subject, "", "token", nil, attributes)))
+}
+
+// A user's authenticator app is managed only with the user's own token.
+func TestHandleSelfTOTPRequests_RefuseTokensThatCannotManageTheApp(t *testing.T) {
+	handler := newUserHandler(NewUserServiceInterfaceMock(t))
+	routes := map[string]struct {
+		method string
+		serve  func(http.ResponseWriter, *http.Request)
+	}{
+		"get":             {http.MethodGet, handler.HandleSelfTOTPGetRequest},
+		"register start":  {http.MethodPost, handler.HandleSelfTOTPRegisterStartRequest},
+		"register finish": {http.MethodPost, handler.HandleSelfTOTPRegisterFinishRequest},
+		"delete":          {http.MethodDelete, handler.HandleSelfTOTPDeleteRequest},
+	}
+	tokens := map[string]struct {
+		subject    string
+		attributes map[string]any
+		wantStatus int
+		wantErr    string
+	}{
+		"no subject": {wantStatus: http.StatusUnauthorized, wantErr: ErrorAuthenticationFailed.Code},
+		"delegated": {subject: testUserID123, attributes: map[string]any{"act": map[string]any{"sub": "agent-1"}},
+			wantStatus: http.StatusForbidden, wantErr: ErrorDelegatedTokenNotAllowed.Code},
+	}
+	for routeName, route := range routes {
+		for tokenName, token := range tokens {
+			t.Run(routeName+" with "+tokenName, func(t *testing.T) {
+				rr := httptest.NewRecorder()
+
+				route.serve(rr, selfTOTPRequest(route.method, "/users/me/totp", token.subject, token.attributes, ""))
+
+				require.Equal(t, token.wantStatus, rr.Code)
+				var errResp apierror.ErrorResponse
+				require.NoError(t, json.NewDecoder(rr.Body).Decode(&errResp))
+				require.Equal(t, token.wantErr, errResp.Code)
+			})
+		}
+	}
+}
+
+func TestHandleSelfTOTPGetRequest(t *testing.T) {
+	mockSvc := NewUserServiceInterfaceMock(t)
+	mockSvc.On("GetSelfTOTPEnrollment", mock.Anything).Return(
+		&SelfTOTPEnrollment{Enrolled: true, EnrolledAt: "2026-11-20T08:15:00Z"}, (*tidcommon.ServiceError)(nil)).Once()
+	rr := httptest.NewRecorder()
+
+	newUserHandler(mockSvc).HandleSelfTOTPGetRequest(rr,
+		selfTOTPRequest(http.MethodGet, "/users/me/totp", testUserID123, nil, ""))
+
+	require.Equal(t, http.StatusOK, rr.Code)
+	require.JSONEq(t, `{"enrolled":true,"enrolledAt":"2026-11-20T08:15:00Z"}`, rr.Body.String())
+}
+
+// The setup is kept under the user, so the response carries no session token.
+func TestHandleSelfTOTPRegisterStartRequest(t *testing.T) {
+	mockSvc := NewUserServiceInterfaceMock(t)
+	mockSvc.On("StartSelfTOTPEnrollment", mock.Anything).Return(&SelfTOTPEnrollmentStart{
+		OTPAuthURI: "otpauth://totp/Acme:alice?secret=JBSWY3DP", Secret: "JBSWY3DP", ExpiresIn: 300,
+	}, (*tidcommon.ServiceError)(nil)).Once()
+	rr := httptest.NewRecorder()
+
+	newUserHandler(mockSvc).HandleSelfTOTPRegisterStartRequest(rr,
+		selfTOTPRequest(http.MethodPost, "/users/me/totp/register/start", testUserID123, nil, ""))
+
+	require.Equal(t, http.StatusOK, rr.Code)
+	require.JSONEq(t, `{"otpauthUri":"otpauth://totp/Acme:alice?secret=JBSWY3DP","secret":"JBSWY3DP",
+		"expiresIn":300}`, rr.Body.String())
+}
+
+func TestHandleSelfTOTPRegisterFinishRequest(t *testing.T) {
+	mockSvc := NewUserServiceInterfaceMock(t)
+	mockSvc.On("FinishSelfTOTPEnrollment", mock.Anything, SelfTOTPEnrollmentFinishRequest{Code: "492039"}).Return(
+		&SelfTOTPEnrollment{Enrolled: true, EnrolledAt: "2026-11-26T10:42:07Z"}, (*tidcommon.ServiceError)(nil)).Once()
+	rr := httptest.NewRecorder()
+
+	newUserHandler(mockSvc).HandleSelfTOTPRegisterFinishRequest(rr, selfTOTPRequest(http.MethodPost,
+		"/users/me/totp/register/finish", testUserID123, nil, `{"code":"492039"}`))
+
+	require.Equal(t, http.StatusCreated, rr.Code)
+	require.JSONEq(t, `{"enrolled":true,"enrolledAt":"2026-11-26T10:42:07Z"}`, rr.Body.String())
+}
+
+func TestHandleSelfTOTPRegisterFinishRequest_MalformedBody(t *testing.T) {
+	for name, body := range map[string]string{"not JSON": `{"code":`, "wrong type": `{"code":492039}`} {
+		t.Run(name, func(t *testing.T) {
+			rr := httptest.NewRecorder()
+
+			newUserHandler(NewUserServiceInterfaceMock(t)).HandleSelfTOTPRegisterFinishRequest(rr,
+				selfTOTPRequest(http.MethodPost, "/users/me/totp/register/finish", testUserID123, nil, body))
+
+			require.Equal(t, http.StatusBadRequest, rr.Code)
+			var errResp apierror.ErrorResponse
+			require.NoError(t, json.NewDecoder(rr.Body).Decode(&errResp))
+			require.Equal(t, ErrorInvalidRequestFormat.Code, errResp.Code)
+		})
+	}
+}
+
+func TestHandleSelfTOTPDeleteRequest(t *testing.T) {
+	mockSvc := NewUserServiceInterfaceMock(t)
+	mockSvc.On("RemoveSelfTOTPEnrollment", mock.Anything).Return((*tidcommon.ServiceError)(nil)).Once()
+	rr := httptest.NewRecorder()
+
+	newUserHandler(mockSvc).HandleSelfTOTPDeleteRequest(rr,
+		selfTOTPRequest(http.MethodDelete, "/users/me/totp", testUserID123, nil, ""))
+
+	require.Equal(t, http.StatusNoContent, rr.Code)
+	require.Equal(t, 0, rr.Body.Len())
+}
+
+// Each refusal of the service is answered with its status: an app already set up is a conflict, and a hold is
+// forbidden.
+func TestHandleSelfTOTPRequests_Refusals(t *testing.T) {
+	cases := []struct {
+		svcErr     *tidcommon.ServiceError
+		wantStatus int
+	}{
+		{&ErrorTOTPAlreadyEnrolled, http.StatusConflict},
+		{&ErrorInvalidTOTPCode, http.StatusBadRequest},
+		{&ErrorInvalidTOTPEnrollmentSession, http.StatusBadRequest},
+		{&ErrorUserSuspended, http.StatusForbidden},
+		{&ErrorUserExpired, http.StatusForbidden},
+		{&ErrorManagedUser, http.StatusBadRequest},
+		{&ErrorUserNotFound, http.StatusNotFound},
+		{&tidcommon.InternalServerError, http.StatusInternalServerError},
+	}
+	for _, tc := range cases {
+		t.Run(tc.svcErr.Code, func(t *testing.T) {
+			mockSvc := NewUserServiceInterfaceMock(t)
+			mockSvc.On("FinishSelfTOTPEnrollment", mock.Anything, SelfTOTPEnrollmentFinishRequest{Code: "492039"}).
+				Return((*SelfTOTPEnrollment)(nil), tc.svcErr).Once()
+			rr := httptest.NewRecorder()
+
+			newUserHandler(mockSvc).HandleSelfTOTPRegisterFinishRequest(rr, selfTOTPRequest(http.MethodPost,
+				"/users/me/totp/register/finish", testUserID123, nil, `{"code":"492039"}`))
+
+			require.Equal(t, tc.wantStatus, rr.Code)
+			var errResp apierror.ErrorResponse
+			require.NoError(t, json.NewDecoder(rr.Body).Decode(&errResp))
+			require.Equal(t, tc.svcErr.Code, errResp.Code)
+		})
+	}
+}
+
+// Starting and removing need a recent sign-in, answered with the RFC 9470 challenge.
+func TestHandleSelfTOTPRequests_RecentAuthenticationRequired(t *testing.T) {
+	challenge := apierror.ErrRecentAuthenticationRequired.WithParams(
+		map[string]string{apierror.ErrorParamMaxAge: "300"})
+	mockSvc := NewUserServiceInterfaceMock(t)
+	mockSvc.On("StartSelfTOTPEnrollment", mock.Anything).Return((*SelfTOTPEnrollmentStart)(nil), challenge).Once()
+	mockSvc.On("RemoveSelfTOTPEnrollment", mock.Anything).Return(challenge).Once()
+	handler := newUserHandler(mockSvc)
+
+	for name, serve := range map[string]func(http.ResponseWriter, *http.Request){
+		"register start": handler.HandleSelfTOTPRegisterStartRequest,
+		"delete":         handler.HandleSelfTOTPDeleteRequest,
+	} {
+		t.Run(name, func(t *testing.T) {
+			rr := httptest.NewRecorder()
+
+			serve(rr, selfTOTPRequest(http.MethodPost, "/users/me/totp", testUserID123, nil, ""))
+
+			require.Equal(t, http.StatusUnauthorized, rr.Code)
+			require.Contains(t, rr.Header().Get("WWW-Authenticate"), `max_age="300"`)
+		})
+	}
+}
+
 func TestHandleUserCredentialUpdateRequest_Success(t *testing.T) {
 	userID := testUserID789
 

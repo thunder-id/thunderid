@@ -4,6 +4,7 @@
 package governance
 
 import (
+	"net/http"
 	"testing"
 	"time"
 
@@ -12,8 +13,8 @@ import (
 	"github.com/thunder-id/thunderid/tests/integration/testutils"
 )
 
-// TOTPLockTestSuite checks that wrong authenticator app codes lock only the authenticator app method, and
-// that wrong codes while setting the app up lock nothing.
+// TOTPLockTestSuite checks that wrong authenticator app codes lock only the authenticator app method, that
+// wrong codes while setting the app up lock nothing, and that removing the app releases its lock.
 type TOTPLockTestSuite struct {
 	suite.Suite
 	users *userFixture
@@ -156,4 +157,31 @@ func (ts *TOTPLockTestSuite) TestWrongEnrollmentCodesLockNothing() {
 	code, err := testutils.TOTPCode(setupKey, time.Now())
 	ts.Require().NoError(err)
 	ts.Equal("COMPLETE", ts.submitCode(step, code).FlowStatus, "the enrollment must still complete")
+}
+
+// The user removes the locked app with a token from a password sign-in, and the next sign-in sets up a new app
+// instead of stopping at the held step.
+func (ts *TOTPLockTestSuite) TestRemovingTheAppReleasesItsLock() {
+	userID, username, password := ts.users.newUser(ts.T(), "removal_release", nil)
+	setupKey, _ := ts.enroll(username, password)
+	step := ts.passPassword(username, password)
+	for range lockThreshold {
+		step = ts.submitCode(step, ts.wrongCode(setupKey))
+	}
+	ts.Require().Equal([]string{"totp"}, readStatus(ts.T(), userID).lockedMethods(),
+		"wrong codes must lock the authenticator app method")
+
+	token, err := testutils.ObtainAccessTokenWithPassword(ts.users.signInClientID, testutils.OUSignInRedirectURI,
+		"openid", username, password, true)
+	ts.Require().NoError(err, "the password must still sign the user in")
+	req, err := http.NewRequest(http.MethodDelete, testServerURL+"/users/me/totp", nil)
+	ts.Require().NoError(err)
+	resp, err := testutils.GetHTTPClientWithToken(token.AccessToken).Do(req)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+	ts.Require().Equal(http.StatusNoContent, resp.StatusCode, "the user must remove the app")
+
+	ts.Empty(readStatus(ts.T(), userID).lockedMethods(), "removing the app must release its lock")
+	ts.NotEmpty(ts.passPassword(username, password).Data.AdditionalData["totpSecret"],
+		"the next sign-in must set up a new app")
 }

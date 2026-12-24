@@ -595,6 +595,71 @@ func (_c *IdentityGovernanceServiceInterfaceMock_RecordLogin_Call) RunAndReturn(
 	return _c
 }
 
+// ReleaseMethodLock provides a mock function for the type IdentityGovernanceServiceInterfaceMock
+func (_mock *IdentityGovernanceServiceInterfaceMock) ReleaseMethodLock(ctx context.Context, entityID string, method providers.AuthenticationMethod) *common.ServiceError {
+	ret := _mock.Called(ctx, entityID, method)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReleaseMethodLock")
+	}
+
+	var r0 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, providers.AuthenticationMethod) *common.ServiceError); ok {
+		r0 = returnFunc(ctx, entityID, method)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*common.ServiceError)
+		}
+	}
+	return r0
+}
+
+// IdentityGovernanceServiceInterfaceMock_ReleaseMethodLock_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReleaseMethodLock'
+type IdentityGovernanceServiceInterfaceMock_ReleaseMethodLock_Call struct {
+	*mock.Call
+}
+
+// ReleaseMethodLock is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+//   - method providers.AuthenticationMethod
+func (_e *IdentityGovernanceServiceInterfaceMock_Expecter) ReleaseMethodLock(ctx any, entityID any, method any) *IdentityGovernanceServiceInterfaceMock_ReleaseMethodLock_Call {
+	return &IdentityGovernanceServiceInterfaceMock_ReleaseMethodLock_Call{Call: _e.mock.On("ReleaseMethodLock", ctx, entityID, method)}
+}
+
+func (_c *IdentityGovernanceServiceInterfaceMock_ReleaseMethodLock_Call) Run(run func(ctx context.Context, entityID string, method providers.AuthenticationMethod)) *IdentityGovernanceServiceInterfaceMock_ReleaseMethodLock_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 providers.AuthenticationMethod
+		if args[2] != nil {
+			arg2 = args[2].(providers.AuthenticationMethod)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *IdentityGovernanceServiceInterfaceMock_ReleaseMethodLock_Call) Return(serviceError *common.ServiceError) *IdentityGovernanceServiceInterfaceMock_ReleaseMethodLock_Call {
+	_c.Call.Return(serviceError)
+	return _c
+}
+
+func (_c *IdentityGovernanceServiceInterfaceMock_ReleaseMethodLock_Call) RunAndReturn(run func(ctx context.Context, entityID string, method providers.AuthenticationMethod) *common.ServiceError) *IdentityGovernanceServiceInterfaceMock_ReleaseMethodLock_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SetDependencyRegistry provides a mock function for the type IdentityGovernanceServiceInterfaceMock
 func (_mock *IdentityGovernanceServiceInterfaceMock) SetDependencyRegistry(registry resourcedependency.Registry) {
 	_mock.Called(registry)

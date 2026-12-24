@@ -26,6 +26,7 @@ import (
 	"github.com/thunder-id/thunderid/tests/mocks/crypto/cryptomock"
 	"github.com/thunder-id/thunderid/tests/mocks/entitymock"
 	"github.com/thunder-id/thunderid/tests/mocks/entitytypemock"
+	"github.com/thunder-id/thunderid/tests/mocks/identitygovernancemock"
 	"github.com/thunder-id/thunderid/tests/mocks/runtimestoreprovidermock"
 )
 
@@ -54,6 +55,7 @@ type ServiceTestSuite struct {
 	entityTypes  *entitytypemock.EntityTypeServiceInterfaceMock
 	runtimeStore *runtimestoreprovidermock.RuntimeStoreProviderMock
 	crypto       *cryptomock.RuntimeCryptoProviderMock
+	governance   *identitygovernancemock.IdentityGovernanceServiceInterfaceMock
 	svc          *totpService
 	now          time.Time
 	testErr      error
@@ -69,11 +71,16 @@ func (s *ServiceTestSuite) SetupTest() {
 	s.entityTypes = entitytypemock.NewEntityTypeServiceInterfaceMock(s.T())
 	s.runtimeStore = runtimestoreprovidermock.NewRuntimeStoreProviderMock(s.T())
 	s.crypto = cryptomock.NewRuntimeCryptoProviderMock(s.T())
-	s.svc, _ = newTOTPService(s.entities, s.entityTypes, s.runtimeStore, s.crypto, authnconfig.TOTPConfig{
-		Issuer:                          "Acme ID",
-		EnrollmentValidityPeriodSeconds: testValiditySeconds,
-		EnrollmentMaxAttempts:           testMaxAttempts,
-	}).(*totpService)
+	s.governance = identitygovernancemock.NewIdentityGovernanceServiceInterfaceMock(s.T())
+	// Enrollments read the hold; the tests of a held entity override it.
+	s.governance.On("AccessHold", mock.Anything, mock.Anything).
+		Return(providers.AccessRefusalReason(""), (*tidcommon.ServiceError)(nil)).Maybe()
+	s.svc, _ = newTOTPService(s.entities, s.entityTypes, s.runtimeStore, s.crypto, s.governance,
+		authnconfig.TOTPConfig{
+			Issuer:                          "Acme ID",
+			EnrollmentValidityPeriodSeconds: testValiditySeconds,
+			EnrollmentMaxAttempts:           testMaxAttempts,
+		}).(*totpService)
 	s.now = time.Unix(1111111111, 0).UTC()
 	s.svc.now = func() time.Time { return s.now }
 	s.testErr = errors.New("store error")
@@ -136,13 +143,23 @@ func (s *ServiceTestSuite) declarative(declarative bool) {
 // pending stores a pending enrollment of rfcSecret for the user, started now under testEnrolledIssuer, with the
 // given wrong attempts so far.
 func (s *ServiceTestSuite) pending(userID string, attempts int) {
+	s.pendingUnder(testSessionToken, userID, attempts)
+}
+
+// pendingUnder stores the pending enrollment pending describes under key.
+func (s *ServiceTestSuite) pendingUnder(key, userID string, attempts int) {
 	data, err := json.Marshal(pendingEnrollment{EntityID: userID,
 		EncryptedSecret: append(append([]byte{}, encryptedPrefix...), rfcSecret...), Attempts: attempts,
 		StartedAt: s.now.Add(-time.Minute),
 		ExpiresAt: s.now.Add(testValiditySeconds * time.Second), Issuer: testEnrolledIssuer})
 	s.Require().NoError(err)
-	s.runtimeStore.On("Get", mock.Anything, providers.NamespaceTOTPEnrollment, testSessionToken).
-		Return(data, nil).Once()
+	s.runtimeStore.On("Get", mock.Anything, providers.NamespaceTOTPEnrollment, key).Return(data, nil).Once()
+}
+
+// held makes governance report a hold for the user, or fail to read it.
+func (s *ServiceTestSuite) held(hold providers.AccessRefusalReason, holdErr *tidcommon.ServiceError) {
+	s.governance.ExpectedCalls = nil
+	s.governance.On("AccessHold", mock.Anything, testUserID).Return(hold, holdErr).Once()
 }
 
 func (s *ServiceTestSuite) currentCode() string {
@@ -925,6 +942,181 @@ func (s *ServiceTestSuite) TestAFailedSessionDeleteDoesNotFailTheEnrollment() {
 		SessionToken: testSessionToken, Code: s.currentCode()})
 
 	s.Nil(svcErr)
+}
+
+// A suspended entity, or one whose lifespan has ended, cannot start or finish an enrollment, and nothing is
+// written. The hold is checked again at the finish, since it can begin after the start.
+func (s *ServiceTestSuite) TestEnrollmentRefusesAHeldEntity() {
+	cases := []struct {
+		name    string
+		hold    providers.AccessRefusalReason
+		holdErr *tidcommon.ServiceError
+		wantErr string
+	}{
+		{name: "suspended", hold: providers.AccessRefusalReasonSuspended, wantErr: common.ErrorAccountSuspended.Code},
+		{name: "expired", hold: providers.AccessRefusalReasonExpired, wantErr: common.ErrorAccountExpired.Code},
+		{name: "hold unreadable", holdErr: &tidcommon.InternalServerError,
+			wantErr: tidcommon.InternalServerError.Code},
+	}
+	for _, tc := range cases {
+		s.Run("start "+tc.name, func() {
+			s.SetupTest()
+			s.held(tc.hold, tc.holdErr)
+			data, svcErr := s.svc.StartEnrollment(s.ctx, &EnrollmentStartRequest{EntityID: testUserID})
+			s.Nil(data)
+			s.Require().NotNil(svcErr)
+			s.Equal(tc.wantErr, svcErr.Code)
+			s.runtimeStore.AssertNotCalled(s.T(), "Put", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+				mock.Anything)
+		})
+		s.Run("finish "+tc.name, func() {
+			s.SetupTest()
+			s.held(tc.hold, tc.holdErr)
+			result, svcErr := s.svc.FinishEnrollment(s.ctx, &EnrollmentFinishRequest{EntityID: testUserID,
+				SessionToken: testSessionToken, Code: s.currentCode()})
+			s.Nil(result)
+			s.Require().NotNil(svcErr)
+			s.Equal(tc.wantErr, svcErr.Code)
+			s.entities.AssertNotCalled(s.T(), "AddSystemCredentialIfUnchanged", mock.Anything, mock.Anything,
+				mock.Anything, mock.Anything, mock.Anything)
+		})
+	}
+}
+
+func (s *ServiceTestSuite) TestGetTOTPEnrollment() {
+	s.Run("enrolled", func() {
+		s.SetupTest()
+		s.enrolled(1)
+		enrollment, err := s.svc.GetTOTPEnrollment(s.ctx, testUserID)
+		s.Require().NoError(err)
+		s.Equal(&entity.TOTPEnrollment{Enrolled: true, EnrolledAt: mustParseTime("2026-11-20T08:15:00Z")},
+			enrollment)
+	})
+	s.Run("unknown entity", func() {
+		s.SetupTest()
+		s.entities.On("GetCredentialsByType", mock.Anything, testUserID, mock.Anything).
+			Return(nil, entity.ErrEntityNotFound).Once()
+		_, err := s.svc.GetTOTPEnrollment(s.ctx, testUserID)
+		s.ErrorIs(err, entity.ErrEntityNotFound)
+	})
+}
+
+// An enrollment started for the entity service is kept under the entity, so finishing it needs no session token.
+func (s *ServiceTestSuite) TestStartTOTPEnrollmentKeepsTheEnrollmentUnderTheEntity() {
+	s.encrypts()
+	s.notEnrolled()
+	s.declarative(false)
+	s.entities.On("GetEntityProfile", mock.Anything, testUserID).Return(s.user(), nil).Once()
+	s.entityTypes.On("GetDisplayAttributesByHandles", mock.Anything, mock.Anything, mock.Anything).
+		Return(map[string]string{"employee": "username"}, nil).Once()
+	s.runtimeStore.On("Put", mock.Anything, providers.NamespaceTOTPEnrollment, "entity:"+testUserID,
+		mock.Anything, int64(testValiditySeconds)).Return(nil).Once()
+
+	start, err := s.svc.StartTOTPEnrollment(s.ctx, testUserID)
+
+	s.Require().NoError(err)
+	s.Equal(int64(testValiditySeconds), start.ExpiresIn)
+	s.True(strings.HasPrefix(start.URI, "otpauth://totp/Acme%20ID:alice%40example.com?secret="+start.Secret),
+		start.URI)
+}
+
+func (s *ServiceTestSuite) TestStartTOTPEnrollmentRefusesAnEnrolledEntity() {
+	s.enrolled(1)
+	s.entities.On("GetEntityProfile", mock.Anything, testUserID).Return(s.user(), nil).Once()
+
+	start, err := s.svc.StartTOTPEnrollment(s.ctx, testUserID)
+
+	s.Nil(start)
+	s.ErrorIs(err, entity.ErrTOTPAlreadyEnrolled)
+}
+
+func (s *ServiceTestSuite) TestFinishTOTPEnrollment() {
+	key := "entity:" + testUserID
+	s.decrypts()
+	s.pendingUnder(key, testUserID, 0)
+	s.notEnrolled()
+	s.readsStep().Return(uint64(0), nil).Once()
+	s.writesStep(timeStep(s.now), uint64(0)).Return(true, nil).Once()
+	s.entities.On("AddSystemCredentialIfUnchanged", mock.Anything, testUserID, authnprovidercm.CredentialTypeTOTP,
+		mock.Anything, s.now.Add(-time.Minute)).Return(true, nil).Once()
+	s.runtimeStore.On("Delete", mock.Anything, providers.NamespaceTOTPEnrollment, key).Return(nil).Once()
+
+	s.NoError(s.svc.FinishTOTPEnrollment(s.ctx, testUserID, s.currentCode()))
+}
+
+// A wrong code with attempts left can be tried again. The last allowed one discards the enrollment, which is then
+// reported as ended, as a missing one is.
+func (s *ServiceTestSuite) TestFinishTOTPEnrollmentRefusals() {
+	key := "entity:" + testUserID
+	s.Run("wrong code with attempts left", func() {
+		s.SetupTest()
+		s.decrypts()
+		s.pendingUnder(key, testUserID, 0)
+		s.runtimeStore.On("Update", mock.Anything, providers.NamespaceTOTPEnrollment, key, mock.Anything).
+			Return(nil).Once()
+		s.pendingUnder(key, testUserID, 1)
+		s.ErrorIs(s.svc.FinishTOTPEnrollment(s.ctx, testUserID, "000000"), entity.ErrInvalidTOTPCode)
+	})
+	s.Run("last allowed wrong code", func() {
+		s.SetupTest()
+		s.decrypts()
+		s.pendingUnder(key, testUserID, testMaxAttempts-1)
+		s.runtimeStore.On("Delete", mock.Anything, providers.NamespaceTOTPEnrollment, key).Return(nil).Once()
+		s.runtimeStore.On("Get", mock.Anything, providers.NamespaceTOTPEnrollment, key).
+			Return([]byte(nil), nil).Once()
+		s.ErrorIs(s.svc.FinishTOTPEnrollment(s.ctx, testUserID, "000000"), entity.ErrTOTPEnrollmentEnded)
+	})
+	s.Run("enrollment unreadable after a wrong code", func() {
+		s.SetupTest()
+		s.decrypts()
+		s.pendingUnder(key, testUserID, 0)
+		s.runtimeStore.On("Update", mock.Anything, providers.NamespaceTOTPEnrollment, key, mock.Anything).
+			Return(nil).Once()
+		s.runtimeStore.On("Get", mock.Anything, providers.NamespaceTOTPEnrollment, key).
+			Return([]byte(nil), s.testErr).Once()
+		err := s.svc.FinishTOTPEnrollment(s.ctx, testUserID, "000000")
+		s.Require().Error(err)
+		s.NotErrorIs(err, entity.ErrInvalidTOTPCode)
+	})
+	s.Run("no enrollment", func() {
+		s.SetupTest()
+		s.runtimeStore.On("Get", mock.Anything, providers.NamespaceTOTPEnrollment, key).
+			Return([]byte(nil), nil).Once()
+		s.ErrorIs(s.svc.FinishTOTPEnrollment(s.ctx, testUserID, s.currentCode()), entity.ErrTOTPEnrollmentEnded)
+	})
+	s.Run("suspended", func() {
+		s.SetupTest()
+		s.held(providers.AccessRefusalReasonSuspended, nil)
+		s.ErrorIs(s.svc.FinishTOTPEnrollment(s.ctx, testUserID, s.currentCode()), entity.ErrEntitySuspended)
+	})
+}
+
+// A failed delete is not returned: the enrollment expires anyway.
+func (s *ServiceTestSuite) TestDiscardTOTPEnrollment() {
+	for name, deleteErr := range map[string]error{"deleted": nil, "delete fails": s.testErr} {
+		s.Run(name, func() {
+			s.runtimeStore.On("Delete", mock.Anything, providers.NamespaceTOTPEnrollment, "entity:"+testUserID).
+				Return(deleteErr).Once()
+
+			s.svc.DiscardTOTPEnrollment(s.ctx, testUserID)
+		})
+	}
+}
+
+func (s *ServiceTestSuite) TestEntityError() {
+	for svcErr, want := range map[*tidcommon.ServiceError]error{
+		&ErrorInvalidCode:              entity.ErrInvalidTOTPCode,
+		&ErrorInvalidEnrollmentSession: entity.ErrTOTPEnrollmentEnded,
+		&ErrorAlreadyEnrolled:          entity.ErrTOTPAlreadyEnrolled,
+		&common.ErrorUserNotFound:      entity.ErrEntityNotFound,
+		&common.ErrorAccountSuspended:  entity.ErrEntitySuspended,
+		&common.ErrorAccountExpired:    entity.ErrEntityExpired,
+	} {
+		s.ErrorIs(entityError(svcErr), want, svcErr.Code)
+	}
+	err := entityError(&tidcommon.InternalServerError)
+	s.Require().Error(err)
+	s.Contains(err.Error(), tidcommon.InternalServerError.Code)
 }
 
 func (s *ServiceTestSuite) TestIsLastAcceptedCode() {

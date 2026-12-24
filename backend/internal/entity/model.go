@@ -133,3 +133,20 @@ type AttributeVerificationRecord struct {
 	Value          string
 	VerifiedAt     time.Time
 }
+
+// TOTPEnrollment reports whether an entity has an authenticator app enrolled, and since when.
+type TOTPEnrollment struct {
+	Enrolled bool
+	// EnrolledAt is the time of enrollment, zero when no app is enrolled.
+	EnrolledAt time.Time
+}
+
+// TOTPEnrollmentStart is what an entity needs to add an authenticator app and finish enrolling it.
+type TOTPEnrollmentStart struct {
+	// URI is the otpauth URI, shown as a QR code.
+	URI string
+	// Secret is the secret, base32 encoded as the URI carries it, for adding the app without scanning the QR code.
+	Secret string
+	// ExpiresIn is how many seconds the enrollment can be finished for.
+	ExpiresIn int64
+}

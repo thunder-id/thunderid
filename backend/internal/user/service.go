@@ -83,6 +83,18 @@ type UserServiceInterface interface {
 	// RemoveUserCredential removes one credential the user's type declares, so its value no longer
 	// authenticates, and returns the credential marker the removal wrote.
 	RemoveUserCredential(ctx context.Context, userID, credentialType string) (string, *tidcommon.ServiceError)
+	// GetSelfTOTPEnrollment reports whether the signed-in user has an authenticator app set up, and since when.
+	GetSelfTOTPEnrollment(ctx context.Context) (*SelfTOTPEnrollment, *tidcommon.ServiceError)
+	// StartSelfTOTPEnrollment starts setting up an authenticator app for the signed-in user, who signed in recently
+	// and has none. Starting again replaces a setup not finished yet.
+	StartSelfTOTPEnrollment(ctx context.Context) (*SelfTOTPEnrollmentStart, *tidcommon.ServiceError)
+	// FinishSelfTOTPEnrollment stores the authenticator app of the signed-in user's setup once its first code
+	// matches.
+	FinishSelfTOTPEnrollment(ctx context.Context, request SelfTOTPEnrollmentFinishRequest) (
+		*SelfTOTPEnrollment, *tidcommon.ServiceError)
+	// RemoveSelfTOTPEnrollment removes the signed-in user's authenticator app and releases its lock, without
+	// signing the user out.
+	RemoveSelfTOTPEnrollment(ctx context.Context) *tidcommon.ServiceError
 	// IsUserCredentialUnchangedSince reports whether no credential change was written to the user since the
 	// removal that returned marker.
 	IsUserCredentialUnchangedSince(ctx context.Context, userID, marker string) (bool, *tidcommon.ServiceError)
@@ -1493,6 +1505,149 @@ func (us *userService) removeUserCredential(ctx context.Context, userID, credent
 	return marker, nil
 }
 
+// GetSelfTOTPEnrollment reports whether the signed-in user has an authenticator app set up, and since when.
+func (us *userService) GetSelfTOTPEnrollment(ctx context.Context) (*SelfTOTPEnrollment, *tidcommon.ServiceError) {
+	userID := security.GetSubject(ctx)
+	enrollment, err := us.entityService.GetTOTPEnrollment(ctx, userID)
+	if err != nil {
+		return nil, us.totpEnrollmentError(ctx, userID, err)
+	}
+	return selfTOTPEnrollmentOf(enrollment), nil
+}
+
+// StartSelfTOTPEnrollment starts setting up an authenticator app for the signed-in user, after the recent sign-in
+// check and the checks a credential change runs. The setup is kept under the user, so starting again replaces it.
+func (us *userService) StartSelfTOTPEnrollment(ctx context.Context) (
+	*SelfTOTPEnrollmentStart, *tidcommon.ServiceError) {
+	userID := security.GetSubject(ctx)
+	if svcErr := security.RequireRecentAuthentication(ctx, getSelfServiceMaxAge()); svcErr != nil {
+		return nil, svcErr
+	}
+	if _, svcErr := us.checkCredentialWrite(ctx, us.logger, userID); svcErr != nil {
+		return nil, svcErr
+	}
+
+	start, err := us.entityService.StartTOTPEnrollment(ctx, userID)
+	if err != nil {
+		return nil, us.totpEnrollmentError(ctx, userID, err)
+	}
+	us.logger.Debug(ctx, "Authenticator app setup started", log.MaskedString(log.LoggerKeyUserID, userID))
+	return &SelfTOTPEnrollmentStart{OTPAuthURI: start.URI, Secret: start.Secret, ExpiresIn: start.ExpiresIn}, nil
+}
+
+// FinishSelfTOTPEnrollment stores the authenticator app of the signed-in user's setup once its first code matches.
+// It needs no recent sign-in of its own: only a setup the user started with one is finished, and the setup expires.
+// Every attempt is audited.
+func (us *userService) FinishSelfTOTPEnrollment(ctx context.Context, request SelfTOTPEnrollmentFinishRequest) (
+	*SelfTOTPEnrollment, *tidcommon.ServiceError) {
+	userID := security.GetSubject(ctx)
+	svcErr := us.finishSelfTOTPEnrollment(ctx, userID, request)
+	target := audit.Ref{Type: audit.TargetTypeUser, ID: userID}
+	payload := audit.ChangePayload(ctx, target, audit.ActionEnroll, svcErr)
+	// A suspension is a refusal, recorded as an enrollment in a flow records it.
+	if svcErr != nil && svcErr.Code == ErrorUserSuspended.Code {
+		payload = audit.NewPayload(ctx, target, audit.ActionEnroll, audit.OutcomeDenied(auditReasonAccountSuspended))
+	}
+	payload = payload.WithDetails(map[string]string{audit.DetailCredentialType: CredentialTypeTOTP.String()})
+	eventbus.TryPublish(ctx, us.bus, eventbus.NewEvent(ctx, audit.EventUserCredentialEnroll).With(payload))
+	if svcErr != nil {
+		return nil, svcErr
+	}
+
+	// The app is stored by now, so a failed read still reports it, rather than have the client set it up again.
+	enrollment, err := us.entityService.GetTOTPEnrollment(ctx, userID)
+	if err != nil {
+		us.logger.Error(ctx, "Failed to read the authenticator app just set up",
+			log.MaskedString(log.LoggerKeyUserID, userID), log.Error(err))
+		return &SelfTOTPEnrollment{Enrolled: true}, nil
+	}
+	return selfTOTPEnrollmentOf(enrollment), nil
+}
+
+// RemoveSelfTOTPEnrollment removes the signed-in user's authenticator app after the recent sign-in check and the
+// checks a credential change runs. It asks for no current code, so a user who lost the device can remove it, and,
+// unlike RemoveUserCredential, it signs no one out: removing an extra factor leaves the user's sessions and tokens
+// working. A user with no app has nothing to remove, which also succeeds. A removal or a refused one is audited.
+// A setup not finished yet is discarded, and the authenticator app's lock is released after it, held app or not, so
+// a retry after a failed release releases it.
+func (us *userService) RemoveSelfTOTPEnrollment(ctx context.Context) *tidcommon.ServiceError {
+	userID := security.GetSubject(ctx)
+	if svcErr := security.RequireRecentAuthentication(ctx, getSelfServiceMaxAge()); svcErr != nil {
+		return svcErr
+	}
+	removed, svcErr := us.removeUserSystemCredential(ctx, userID, CredentialTypeTOTP)
+	if removed || svcErr != nil {
+		target := audit.Ref{Type: audit.TargetTypeUser, ID: userID}
+		payload := audit.ChangePayload(ctx, target, audit.ActionUpdate, svcErr).
+			WithDetails(map[string]string{audit.DetailCredentialType: CredentialTypeTOTP.String()})
+		eventbus.TryPublish(ctx, us.bus, eventbus.NewEvent(ctx, audit.EventUserCredentialInvalidate).With(payload))
+	}
+	if svcErr != nil {
+		return svcErr
+	}
+	us.entityService.DiscardTOTPEnrollment(ctx, userID)
+
+	// Governance refuses a caller governing itself, so the release runs as the server, after the checks above.
+	if svcErr := us.governance.ReleaseMethodLock(security.WithRuntimeContext(ctx), userID,
+		providers.AuthenticationMethodTOTP); svcErr != nil {
+		us.logger.Error(ctx, "Failed to release the authenticator app lock",
+			log.MaskedString(log.LoggerKeyUserID, userID), log.String("errorCode", svcErr.Code))
+		return &tidcommon.InternalServerError
+	}
+	return nil
+}
+
+// removeUserSystemCredential removes the user's system-managed credential without publishing its audit event.
+func (us *userService) removeUserSystemCredential(ctx context.Context, userID string,
+	credentialType CredentialType) (bool, *tidcommon.ServiceError) {
+	if !credentialType.IsSystemManaged() {
+		return false, &ErrorInvalidCredential
+	}
+	if _, svcErr := us.checkCredentialWrite(ctx, us.logger, userID); svcErr != nil {
+		return false, svcErr
+	}
+
+	removed, err := us.entityService.RemoveSystemCredential(ctx, userID, credentialType.String())
+	if err != nil {
+		if svcErr := mapEntityError(err); svcErr != nil {
+			return false, svcErr
+		}
+		return false, logErrorAndReturnServerError(ctx, us.logger, "Failed to remove the user's system credential",
+			err, log.MaskedString(log.LoggerKeyUserID, userID))
+	}
+	if removed {
+		us.logger.Debug(ctx, "Removed the user's system credential", log.MaskedString(log.LoggerKeyUserID, userID),
+			log.String("credentialType", credentialType.String()))
+	}
+	return removed, nil
+}
+
+// finishSelfTOTPEnrollment finishes the signed-in user's authenticator app setup without publishing its audit event.
+func (us *userService) finishSelfTOTPEnrollment(ctx context.Context, userID string,
+	request SelfTOTPEnrollmentFinishRequest) *tidcommon.ServiceError {
+	if strings.TrimSpace(request.Code) == "" {
+		return &ErrorInvalidRequestFormat
+	}
+	if _, svcErr := us.checkCredentialWrite(ctx, us.logger, userID); svcErr != nil {
+		return svcErr
+	}
+	if err := us.entityService.FinishTOTPEnrollment(ctx, userID, request.Code); err != nil {
+		return us.totpEnrollmentError(ctx, userID, err)
+	}
+	us.logger.Debug(ctx, "Authenticator app set up", log.MaskedString(log.LoggerKeyUserID, userID))
+	return nil
+}
+
+// totpEnrollmentError turns an error of the entity service's authenticator app enrollment into the error for the
+// user, logging a failure.
+func (us *userService) totpEnrollmentError(ctx context.Context, userID string, err error) *tidcommon.ServiceError {
+	if svcErr := mapEntityError(err); svcErr != nil {
+		return svcErr
+	}
+	return logErrorAndReturnServerError(ctx, us.logger, "Failed to enroll the authenticator app", err,
+		log.MaskedString(log.LoggerKeyUserID, userID))
+}
+
 // IsUserCredentialUnchangedSince reports whether no credential change was written to the user since the removal
 // that returned marker, so the reset that removal started can still be completed. Every write of a credential the
 // user's type declares stamps a new credential marker, so a later change shows as a different value. A passkey is
@@ -2048,6 +2203,16 @@ func mapEntityError(err error) *tidcommon.ServiceError {
 		return &ErrorAttributeConflict
 	case errors.Is(err, entity.ErrInvalidCredential):
 		return &ErrorInvalidCredential
+	case errors.Is(err, entity.ErrEntitySuspended):
+		return &ErrorUserSuspended
+	case errors.Is(err, entity.ErrEntityExpired):
+		return &ErrorUserExpired
+	case errors.Is(err, entity.ErrTOTPAlreadyEnrolled):
+		return &ErrorTOTPAlreadyEnrolled
+	case errors.Is(err, entity.ErrInvalidTOTPCode):
+		return &ErrorInvalidTOTPCode
+	case errors.Is(err, entity.ErrTOTPEnrollmentEnded):
+		return &ErrorInvalidTOTPEnrollmentSession
 	default:
 		return nil
 	}

@@ -65,3 +65,15 @@ func SetSystemFlowProvider(service EntityServiceInterface, provider systemFlowPr
 	es.systemFlows = provider
 	return nil
 }
+
+// SetTOTPEnrollmentProvider gives the entity service the authenticator app service, which enrolls an entity's
+// app. It is bound after the service, since the authenticator app service depends on it, and only on a server
+// that signs users in.
+func SetTOTPEnrollmentProvider(service EntityServiceInterface, provider totpEnrollmentProvider) error {
+	es, ok := service.(*entityService)
+	if !ok {
+		return fmt.Errorf("entity service does not support authenticator app enrollment provider injection")
+	}
+	es.totpEnrollment = provider
+	return nil
+}

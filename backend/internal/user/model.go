@@ -122,6 +122,30 @@ type UpdateSelfUserCredentialRequest struct {
 	NewValue string `json:"newValue"`
 }
 
+// SelfTOTPEnrollment reports whether the signed-in user has an authenticator app set up, and since when.
+type SelfTOTPEnrollment struct {
+	Enrolled bool `json:"enrolled"`
+	// EnrolledAt is the RFC 3339 time the app was set up, absent when none is.
+	EnrolledAt string `json:"enrolledAt,omitempty"`
+}
+
+// SelfTOTPEnrollmentStart is what the signed-in user needs to add an authenticator app and finish setting it up.
+type SelfTOTPEnrollmentStart struct {
+	// OTPAuthURI is the otpauth URI, shown as a QR code.
+	OTPAuthURI string `json:"otpauthUri"`
+	// Secret is the secret in the otpauth URI, for a user who types it into the app instead of scanning.
+	Secret string `json:"secret"`
+	// ExpiresIn is how many seconds the setup can be finished for.
+	ExpiresIn int64 `json:"expiresIn"`
+}
+
+// SelfTOTPEnrollmentFinishRequest confirms the signed-in user's authenticator app setup with the first code the app
+// shows.
+type SelfTOTPEnrollmentFinishRequest struct {
+	// Code is the code the authenticator app shows.
+	Code string `json:"code"`
+}
+
 // UpdateUserCredentialsRequest represents the request body for updating user credentials by an admin.
 type UpdateUserCredentialsRequest struct {
 	Credentials json.RawMessage `json:"credentials,omitempty"`

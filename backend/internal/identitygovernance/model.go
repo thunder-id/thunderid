@@ -210,6 +210,8 @@ type lifecycleAudit struct {
 	appliedBy providers.SuspensionAppliedBy
 	// auditAction names the operation on the audit event bus.
 	auditAction audit.Action
+	// method is the one authentication method an unlock released, empty when it released every method.
+	method providers.AuthenticationMethod
 }
 
 // lockNotice is one queued lock email. It holds no address; the address is read at delivery.

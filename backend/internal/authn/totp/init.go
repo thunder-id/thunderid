@@ -9,6 +9,7 @@ import (
 	authnconfig "github.com/thunder-id/thunderid/internal/authn/config"
 	"github.com/thunder-id/thunderid/internal/entity"
 	"github.com/thunder-id/thunderid/internal/entitytype"
+	"github.com/thunder-id/thunderid/internal/identitygovernance"
 )
 
 // Initialize creates the authenticator app (TOTP) service.
@@ -17,7 +18,8 @@ func Initialize(
 	entityTypeService entitytype.EntityTypeServiceInterface,
 	runtimeStore providers.RuntimeStoreProvider,
 	crypto providers.RuntimeCryptoProvider,
+	governance identitygovernance.IdentityGovernanceServiceInterface,
 	cfg authnconfig.TOTPConfig,
 ) TOTPServiceInterface {
-	return newTOTPService(entityService, entityTypeService, runtimeStore, crypto, cfg)
+	return newTOTPService(entityService, entityTypeService, runtimeStore, crypto, governance, cfg)
 }
