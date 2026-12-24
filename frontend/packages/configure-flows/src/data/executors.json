@@ -1162,7 +1162,7 @@
     "display": {
       "header": "Criteria Revocation Executor",
       "label": "Revoke Tokens",
-      "description": "Persist every token criterion from the trusted revocation plan",
+      "description": "Persist every token criterion from the trusted revocation plan, or in a self, administrator-initiated, sign-in or recovery flow revoke the tokens issued to the flow's user",
       "image": "assets/images/icons/link.svg",
       "showOnResourcePanel": true
     },
@@ -1184,7 +1184,7 @@
     "display": {
       "header": "Session Revocation Executor",
       "label": "Revoke Sessions",
-      "description": "Terminate sessions selected by the trusted revocation plan",
+      "description": "Terminate sessions selected by the trusted revocation plan, or in a self, administrator-initiated, sign-in or recovery flow end the sessions of the flow's user, except a sign-in's own, and revoke their tokens",
       "image": "assets/images/icons/link.svg",
       "showOnResourcePanel": true
     },

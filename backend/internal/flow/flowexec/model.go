@@ -109,6 +109,8 @@ type EngineContext struct {
 	// from the caller's token or the administrator's subject input. Persisted with the context and shared by
 	// every call frame; executors read it, never write it.
 	boundSubject string
+	// boundSubjectSource is how boundSubject was established. Persisted and shared as boundSubject is.
+	boundSubjectSource providers.BoundSubjectSource
 	// authority is what a flow that acts for its caller runs with. Persisted with the context; executors never
 	// see it.
 	authority *flowAuthority
@@ -494,6 +496,7 @@ type flowContextContent struct {
 	PromptInputs          *string `json:"promptInputs,omitempty"`
 	PromptNodeID          *string `json:"promptNodeId,omitempty"`
 	BoundSubject          string  `json:"boundSubject,omitempty"`
+	BoundSubjectSource    string  `json:"boundSubjectSource,omitempty"`
 	// RequestedInputs is the identifiers a request continuing the flow may carry. Absent when it is not limited.
 	RequestedInputs *[]string `json:"requestedInputs,omitempty"`
 
@@ -711,6 +714,7 @@ func (f *FlowContextDB) ToEngineContext(ctx context.Context,
 		CurrentPromptInputs:   promptInputs,
 		CurrentPromptNodeID:   promptNodeID,
 		boundSubject:          content.BoundSubject,
+		boundSubjectSource:    providers.BoundSubjectSource(content.BoundSubjectSource),
 		authority:             content.Authority,
 		rollbacks:             content.Rollbacks,
 		expiresAt:             f.ExpiryTime,
@@ -908,6 +912,7 @@ func (f *FlowContextDB) FromEngineContext(ctx EngineContext) error {
 		PromptInputs:          promptInputsStr,
 		PromptNodeID:          promptNodeIDStr,
 		BoundSubject:          ctx.boundSubject,
+		BoundSubjectSource:    string(ctx.boundSubjectSource),
 		Authority:             ctx.authority,
 		RequestedInputs:       requestedInputs,
 		Rollbacks:             ctx.rollbacks,

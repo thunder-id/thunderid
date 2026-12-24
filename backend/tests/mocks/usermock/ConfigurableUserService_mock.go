@@ -2385,3 +2385,62 @@ func (_c *ConfigurableUserServiceMock_ValidateRemoveUserCredential_Call) RunAndR
 	_c.Call.Return(run)
 	return _c
 }
+
+// ValidateUserRevocation provides a mock function for the type ConfigurableUserServiceMock
+func (_mock *ConfigurableUserServiceMock) ValidateUserRevocation(ctx context.Context, userID string) *common.ServiceError {
+	ret := _mock.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ValidateUserRevocation")
+	}
+
+	var r0 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *common.ServiceError); ok {
+		r0 = returnFunc(ctx, userID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*common.ServiceError)
+		}
+	}
+	return r0
+}
+
+// ConfigurableUserServiceMock_ValidateUserRevocation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ValidateUserRevocation'
+type ConfigurableUserServiceMock_ValidateUserRevocation_Call struct {
+	*mock.Call
+}
+
+// ValidateUserRevocation is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+func (_e *ConfigurableUserServiceMock_Expecter) ValidateUserRevocation(ctx any, userID any) *ConfigurableUserServiceMock_ValidateUserRevocation_Call {
+	return &ConfigurableUserServiceMock_ValidateUserRevocation_Call{Call: _e.mock.On("ValidateUserRevocation", ctx, userID)}
+}
+
+func (_c *ConfigurableUserServiceMock_ValidateUserRevocation_Call) Run(run func(ctx context.Context, userID string)) *ConfigurableUserServiceMock_ValidateUserRevocation_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *ConfigurableUserServiceMock_ValidateUserRevocation_Call) Return(serviceError *common.ServiceError) *ConfigurableUserServiceMock_ValidateUserRevocation_Call {
+	_c.Call.Return(serviceError)
+	return _c
+}
+
+func (_c *ConfigurableUserServiceMock_ValidateUserRevocation_Call) RunAndReturn(run func(ctx context.Context, userID string) *common.ServiceError) *ConfigurableUserServiceMock_ValidateUserRevocation_Call {
+	_c.Call.Return(run)
+	return _c
+}

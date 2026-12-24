@@ -40,6 +40,11 @@ func (p *disabledUserMgtProvider) ValidateRemoveUserCredential(
 	return &ErrorUserManagementDisabled
 }
 
+// ValidateUserRevocation rejects the revocation, since the provider is disabled.
+func (p *disabledUserMgtProvider) ValidateUserRevocation(_ context.Context, _ string) *tidcommon.ServiceError {
+	return &ErrorUserManagementDisabled
+}
+
 // RemoveUserCredential rejects the invalidation, since the provider is disabled.
 func (p *disabledUserMgtProvider) RemoveUserCredential(
 	_ context.Context, _, _ string,

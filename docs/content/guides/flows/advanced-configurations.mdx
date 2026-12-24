@@ -1994,7 +1994,7 @@ The OU stays when:
 
 #### Account Lifecycle
 
-These executors run the suspend, unsuspend, and unlock administration flows, and release an account lock at the end of a recovery flow or an administrator-initiated credential reset. See [Suspend and Restore Accounts](../../account-protection/suspend-and-restore-accounts) and [Let Users Recover From a Lock](../../account-protection/configure-account-lockout#let-users-recover-from-a-lock).
+These executors run the suspend, unsuspend, and unlock administration flows, and release an account lock at the end of a recovery flow or an administrator-initiated credential reset. Two of them, **Revoke Tokens** and **Revoke Sessions**, also sign a user out from a Self, Administrator-initiated, Authentication, or Recovery flow. See [Suspend and Restore Accounts](../../account-protection/suspend-and-restore-accounts) and [Let Users Recover From a Lock](../../account-protection/configure-account-lockout#let-users-recover-from-a-lock).
 
 <details>
 <summary>Validate and Plan Suspension</summary>
@@ -2057,6 +2057,107 @@ One executor, `IdentityGovernanceExecutor`, applies one lifecycle operation, sel
 - In a recovery flow, no earlier step proved control of the account
 
 An administrative refusal or missing recovery proof fails the flow with `FET-1112`, which does not name the cause. The server logs the cause at debug level. If proof exists but the governance provider refuses the recovery unlock, the step completes without releasing the lock. This also applies when identity governance is disabled. A server error fails the operation.
+
+</details>
+
+<details>
+<summary>Revoke Tokens</summary>
+
+`CriteriaRevocationExecutor` revokes tokens. What it revokes depends on the flow type.
+
+| Flow type | What it revokes |
+|---|---|
+| Administration | The tokens that a planning node earlier in the flow selected, such as **Validate and Plan Suspension**. |
+| Self | Every token issued to the signed-in user who started the flow, up to the time the node runs. |
+| Administrator-initiated | Every token issued to the user the flow was started for, up to the time the node runs, once the administrator may revoke for that user. |
+| Authentication | Every token issued to the user the flow signed in, before the second in which the node runs. |
+| Recovery | Every token issued to the user whose credential the flow set, before the second in which the node runs. |
+
+**When to use:** In an administration flow, after the node that plans the revocation. In a Self or Administrator-initiated flow, after the step that changes the user's account, with no prompt in between. In an Authentication flow, after the last authentication step. In a Recovery flow, after **Set Credentials**.
+
+In a Self flow:
+
+- The node reads no input. It acts on the user whose own access token started the flow.
+- It revokes the token that started the flow too. The flow continues, because its later requests need no token.
+- A token's issue time is in whole seconds, so a token issued in the same second as the node runs is revoked too. A token issued after that is valid, so the user can sign in again.
+- It leaves the user's sessions open. Add **Revoke Sessions** to end them.
+- A token matches by its `sub` claim, so it does not revoke the tokens of an application that maps the subject to another attribute. See [Subject-Scoped Revocation](../../protocols/oauth-oidc/token-revocation#subject-scoped-revocation).
+
+In an Administrator-initiated flow:
+
+- The node reads no input. It acts on the user the administrator named when starting the flow.
+- Before it acts, it checks that the administrator who started the flow may update the user in the user's organization unit and holds every permission the user holds. When the user continues the flow from a link, the check runs with the permissions the administrator still holds, and the administrator must still belong to, or be shared into, the organization unit they started the flow in.
+- It revokes up to the time the node runs, as in a Self flow, and leaves the user's sessions open. The administrator's own tokens stay valid.
+
+In an Authentication or Recovery flow:
+
+- The node reads no input. In an Authentication flow it acts on the user the flow signed in. Place it after the last authentication step: before a second factor, someone who has only the password could sign the user out. In a Recovery flow it acts on the user whose credential **Set Credentials** wrote.
+- It revokes the tokens issued before the second in which it runs, so the code and tokens the sign-in issues next stay valid. A token issued to the user earlier in that same second stays valid too.
+- It leaves the user's sessions open. Add **Revoke Sessions** to end them.
+- A Recovery flow that replaces the user's password already revokes their tokens. The node adds a revocation when the flow sets a credential the user did not have.
+
+**Example:**
+
+```json
+{
+  "id": "revoke_tokens",
+  "type": "TASK_EXECUTION",
+  "executor": { "name": "CriteriaRevocationExecutor", "mode": "revoke" },
+  "onSuccess": "revoke_sessions"
+}
+```
+
+**Failure conditions:**
+- In an administration flow, no earlier node planned a revocation
+- In a Self flow, a delegated token, issued to a client acting for the user, started the flow, or the flow was called in an execution that a flow of another type started. The flow fails with `FET-1155` and nothing is revoked
+- In an Administrator-initiated flow, the administrator may not revoke for the user the flow was started for. The flow fails with `FET-1155` and nothing is revoked
+- In an Authentication flow, no user has signed in when the node runs, or in a Recovery flow, no credential has been written. The flow fails with `FET-1155` and nothing is revoked
+
+</details>
+
+<details>
+<summary>Revoke Sessions</summary>
+
+`SessionRevocationExecutor` ends sessions. What it ends depends on the flow type.
+
+| Flow type | What it ends |
+|---|---|
+| Administration | The sessions of the user, agent, or application that a planning node earlier in the flow selected. It revokes no token itself, so flow validation requires **Revoke Tokens** in the same flow. |
+| Self | Every session of the signed-in user who started the flow, including the one the flow was started from. It also revokes the tokens issued through each session it ends, so it works without **Revoke Tokens**. |
+| Administrator-initiated | Every session of the user the flow was started for, once the administrator may revoke for that user. It also revokes the tokens issued through each session it ends. |
+| Authentication | Every session of the user the flow signed in, except the session this sign-in uses. It also revokes the tokens issued through each session it ends. |
+| Recovery | Every session of the user whose credential the flow set. It also revokes the tokens issued through each session it ends. |
+
+**When to use:** In an administration flow, after **Revoke Tokens**. In a Self or Administrator-initiated flow, after the step that changes the user's account, with no prompt in between. In an Authentication flow, after the last authentication step. In a Recovery flow, after **Set Credentials**.
+
+In a Self flow:
+
+- The node reads no input. It acts on the user whose own access token started the flow.
+- Each application that signed the user in through an ended session has to sign the user in again.
+- It does not reach a token whose sign-in recorded no session, such as a sign-in through a flow without the session nodes while `session.tracking.enabled` is `false`. **Revoke Tokens** reaches those tokens.
+
+In an Administrator-initiated flow, the node acts on the user the administrator named and makes the same check as **Revoke Tokens** before it ends any session. The administrator's own sessions stay open.
+
+In an Authentication flow, the node keeps the session the sign-in uses, whether it runs before or after **Save / Load Session**: the session the sign-in reuses, or the one it creates. With this node alone, an Authentication flow allows one active session per user. Two sign-ins of the same user at the same moment can still leave two sessions.
+
+For a change to a user's account, such as a new email address, use both nodes. **Revoke Sessions** signs the user out everywhere, and **Revoke Tokens** adds the tokens that ending sessions does not reach.
+
+**Example:**
+
+```json
+{
+  "id": "revoke_sessions",
+  "type": "TASK_EXECUTION",
+  "executor": { "name": "SessionRevocationExecutor" },
+  "onSuccess": "end"
+}
+```
+
+**Failure conditions:**
+- In an administration flow, no earlier node planned a revocation
+- In a Self flow, a delegated token, issued to a client acting for the user, started the flow, or the flow was called in an execution that a flow of another type started. The flow fails with `FET-1155` and no session ends
+- In an Administrator-initiated flow, the administrator may not revoke for the user the flow was started for. The flow fails with `FET-1155` and no session ends
+- In an Authentication flow, no user has signed in when the node runs, or in a Recovery flow, no credential has been written. The flow fails with `FET-1155` and no session ends
 
 </details>
 
@@ -2864,9 +2965,9 @@ The following rules are enforced for each executor node:
 
 **Mode validation**: If the node specifies an executor `mode`, the server checks that the mode is one of the values the executor supports. For example, `OTPExecutor` supports `"generate"` and `"verify"`; configuring `"mode": "send"` on an `OTPExecutor` node fails validation. When the node omits the `mode` field, the executor's default mode is used; an executor that supports modes but has no default, such as `IdentityGovernanceExecutor` or `AttributeVerificationExecutor`, fails validation. When the executor does not restrict modes, no check is performed.
 
-**Flow type validation**: Some executors are restricted to specific flow types. For example, an executor that is only valid in registration flows will cause a validation error if referenced in an authentication flow definition. When the executor does not restrict flow types, the node is accepted in any flow type. Some executors restrict a mode further: `IdentityGovernanceExecutor` runs in administration, recovery, and administrator-initiated flows, but accepts `suspend` and `unsuspend` only in administration flows. `CredentialSetter` accepts `validate` and `invalidate` only in administrator-initiated flows.
+**Flow type validation**: Some executors are restricted to specific flow types. For example, an executor that is only valid in registration flows will cause a validation error if referenced in an authentication flow definition. When the executor does not restrict flow types, the node is accepted in any flow type. Some executors restrict a mode further: `IdentityGovernanceExecutor` runs in administration, recovery, and administrator-initiated flows, but accepts `suspend` and `unsuspend` only in administration flows. `CredentialSetter` accepts `validate` and `invalidate` only in administrator-initiated flows. `CriteriaRevocationExecutor` accepts `advance_cutoff` only in administration flows.
 
-**Companion executors validation**: Some executors must appear together with another executor, in a given mode, in any flow type. A flow with an `AttributeVerificationExecutor` node must contain one in `prepare` mode and one in `record` mode, and a flow with `SessionRevocationExecutor` must contain `CriteriaRevocationExecutor` in `revoke` mode. A flow without the companion is rejected with an error that names the missing executor and mode.
+**Companion executors validation**: Some executors must appear together with another executor, in a given mode. A flow of any type with an `AttributeVerificationExecutor` node must contain one in `prepare` mode and one in `record` mode. An administration flow with `SessionRevocationExecutor` must contain `CriteriaRevocationExecutor` in `revoke` mode, and a Self, Administrator-initiated, Authentication, or Recovery flow accepts either one without the other. A flow without the companion is rejected with an error that names the missing executor and mode.
 
 **Required properties validation**: Certain executors require specific keys in the node's `properties` map. For example, federated authentication executors require an `idpId` property. If a required property is missing or empty, the server rejects the flow definition with an error identifying the missing property.
 

@@ -156,6 +156,90 @@ func provesNoFactor(record *providers.NodeExecutionRecord) bool {
 	return record.ExecutorName == ExecutorNameTOTPAuth && record.ExecutorMode == ExecutorModeChallenge
 }
 
+// revokesForFlowSubject reports whether a revocation executor in flowType acts on the flow's own user, whom it
+// finds itself, instead of a plan a planning node published.
+func revokesForFlowSubject(flowType providers.FlowType) bool {
+	switch flowType {
+	case providers.FlowTypeSelf, providers.FlowTypeAdminInitiated, providers.FlowTypeAuthentication,
+		providers.FlowTypeRecovery:
+		return true
+	default:
+		return false
+	}
+}
+
+// flowRevocationSubject returns the flow's own user for a revocation executor: the one bound by their own token or
+// named by an administrator, signed in, or proven by a recovery. It is "" when the execution established none.
+func flowRevocationSubject(ctx *providers.NodeContext, authnProvider providers.AuthnProviderManager) (
+	string, error) {
+	switch ctx.FlowType {
+	case providers.FlowTypeSelf:
+		if ctx.GetBoundSubjectSource() == providers.BoundSubjectSourceOwnToken {
+			return ctx.GetBoundSubject(), nil
+		}
+	case providers.FlowTypeAdminInitiated:
+		if ctx.GetBoundSubjectSource() == providers.BoundSubjectSourceAdministrator {
+			return ctx.GetBoundSubject(), nil
+		}
+	case providers.FlowTypeAuthentication:
+		return signedInEntityID(ctx, authnProvider)
+	case providers.FlowTypeRecovery:
+		return ctx.SharedRuntimeData[common.RuntimeKeyProvenSubject], nil
+	}
+	return "", nil
+}
+
+// signedInEntityID returns the entity a sign-in authenticated, or "" before it authenticated anyone.
+func signedInEntityID(ctx *providers.NodeContext, authnProvider providers.AuthnProviderManager) (string, error) {
+	if !ctx.AuthUser.IsAuthenticated() {
+		return "", nil
+	}
+	if authnProvider == nil {
+		return "", errors.New("authentication provider is not configured")
+	}
+	_, entityRef, svcErr := authnProvider.GetEntityReference(ctx.Context, ctx.AuthUser)
+	if svcErr != nil {
+		if svcErr.Type == tidcommon.ServerErrorType {
+			return "", fmt.Errorf("failed to resolve the signed-in user: %s", svcErr.Code)
+		}
+		return "", nil
+	}
+	if entityRef == nil {
+		return "", nil
+	}
+	return entityRef.EntityID, nil
+}
+
+// flowRevocationCutoff returns now, or in a sign-in or recovery flow one microsecond before the current second, so
+// the code and tokens the flow issues next stay valid. A microsecond is the finest time every database stores exactly.
+func flowRevocationCutoff(flowType providers.FlowType, now time.Time) time.Time {
+	if flowType == providers.FlowTypeAuthentication || flowType == providers.FlowTypeRecovery {
+		return now.Truncate(time.Second).Add(-time.Microsecond)
+	}
+	return now
+}
+
+// flowRevocationRefusal returns the failure of a revocation executor whose administrator-initiated flow runs as an
+// administrator who may not revoke for subject, or nil when the executor may act.
+func flowRevocationRefusal(ctx *providers.NodeContext, userMgtProvider providers.UserMgtProvider,
+	subject string) (*providers.ExecutorResponse, error) {
+	if ctx.FlowType != providers.FlowTypeAdminInitiated {
+		return nil, nil
+	}
+	if userMgtProvider == nil {
+		return nil, fmt.Errorf("user management provider is not configured")
+	}
+	svcErr := userMgtProvider.ValidateUserRevocation(ctx.Context, subject)
+	if svcErr == nil {
+		return nil, nil
+	}
+	if svcErr.Type == tidcommon.ServerErrorType {
+		return nil, fmt.Errorf("failed to check the revocation: %s", svcErr.Error.DefaultValue)
+	}
+	return &providers.ExecutorResponse{
+		Status: providers.ExecFailure, Error: &errRevocationSubjectNotEstablished}, nil
+}
+
 // getAuthnServiceName returns the authn service name for an executor.
 // Returns empty string if executor doesn't map to an authn service.
 func getAuthnServiceName(executorName string) string {

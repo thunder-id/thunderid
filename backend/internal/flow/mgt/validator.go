@@ -322,11 +322,13 @@ var authenticationCallRules = map[providers.FlowType]authenticationCallRule{
 }
 
 // companionExecutor is an executor that must appear alongside another, running in the given mode. In a
-// system flow, systemMode satisfies the dependency too, when it is set.
+// system flow, systemMode satisfies the dependency too, when it is set. The dependency applies in flowTypes only,
+// or in every flow type when that is empty.
 type companionExecutor struct {
 	name       string
 	mode       string
 	systemMode string
+	flowTypes  []providers.FlowType
 }
 
 // companionExecutors maps an executor to executors that must appear alongside it in the same flow.
@@ -339,6 +341,8 @@ type companionExecutor struct {
 // mode writes nothing for a revoke-all plan, so it alone would leave those tokens live. A system flow is
 // the exception. It is built into the server, and a service runs a system post flow only with the plan
 // of a pre flow that already revoked, so a post flow may end sessions after advancing the cutoff.
+// The pairing applies in administration and system flows only. In the other flow types the executor revokes the
+// token families of the sessions it ends, so it stands alone there.
 //
 // AttributeVerificationExecutor has no default mode, so each of its nodes prepares or records. A flow
 // that prepares must record, or it completes without verifying anything, and a flow that records must
@@ -348,6 +352,7 @@ var companionExecutors = map[string][]companionExecutor{
 		{
 			name: executormeta.ExecutorNameCriteriaRevocation, mode: executormeta.ExecutorModeRevoke,
 			systemMode: executormeta.ExecutorModeAdvanceCutoff,
+			flowTypes:  []providers.FlowType{providers.FlowTypeAdministration, providers.FlowTypeSystem},
 		},
 	},
 	executormeta.ExecutorNameAttributeVerification: {
@@ -359,6 +364,8 @@ var companionExecutors = map[string][]companionExecutor{
 // modeFlowTypes limits an executor mode to fewer flow types than the executor supports. The credential setter
 // runs a credential reset only in an administrator-initiated flow. Identity governance suspends and unsuspends
 // only in an administration flow; a recovery flow runs only unlock.
+// The criteria revocation executor advances a cutoff only in an administration or system flow, where a planning node
+// publishes the plan it advances.
 // The access change validator plans a role permission change, a role unshare, a resource server unshare or a
 // mandate removal only in a system flow. The role executor
 // selects roles only in an invitation flow, and assigns them there or in a sign-up flow. The sharing executor
@@ -373,6 +380,9 @@ var modeFlowTypes = map[string]map[string][]providers.FlowType{
 	executormeta.ExecutorNameCredentialSetter: {
 		executormeta.ExecutorModeValidate:   {providers.FlowTypeAdminInitiated},
 		executormeta.ExecutorModeInvalidate: {providers.FlowTypeAdminInitiated},
+	},
+	executormeta.ExecutorNameCriteriaRevocation: {
+		executormeta.ExecutorModeAdvanceCutoff: {providers.FlowTypeAdministration, providers.FlowTypeSystem},
 	},
 	executormeta.ExecutorNameIdentityGovernance: {
 		executormeta.ExecutorModeSuspend:   {providers.FlowTypeAdministration},
@@ -592,6 +602,9 @@ func (v *flowValidator) validateCompanionExecutors(
 			continue
 		}
 		for _, companion := range companionExecutors[name] {
+			if len(companion.flowTypes) > 0 && !slices.Contains(companion.flowTypes, flowType) {
+				continue
+			}
 			if hasExecutorInMode(nodes, companion.name, companion.mode) {
 				continue
 			}

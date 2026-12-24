@@ -420,7 +420,8 @@ func newBuiltInExecutorRegistrars() map[string]builtInExecutorRegistrar {
 		},
 		ExecutorNameCriteriaRevocation: func(reg ExecutorRegistryInterface, deps ExecutorDependencies) {
 			reg.RegisterExecutor(ExecutorNameCriteriaRevocation,
-				newCriteriaRevocationExecutor(deps.FlowFactory, deps.CriteriaRevoker))
+				newCriteriaRevocationExecutor(deps.FlowFactory, deps.CriteriaRevoker, deps.UserMgtProvider,
+					deps.AuthnProvider))
 		},
 		ExecutorNameAccessChangeValidator: func(reg ExecutorRegistryInterface, deps ExecutorDependencies) {
 			reg.RegisterExecutor(ExecutorNameAccessChangeValidator,
@@ -434,7 +435,8 @@ func newBuiltInExecutorRegistrars() map[string]builtInExecutorRegistrar {
 		},
 		ExecutorNameSessionRevocation: func(reg ExecutorRegistryInterface, deps ExecutorDependencies) {
 			reg.RegisterExecutor(ExecutorNameSessionRevocation,
-				newSessionRevocationExecutor(deps.FlowFactory, deps.SessionService))
+				newSessionRevocationExecutor(deps.FlowFactory, deps.SessionService, deps.UserMgtProvider,
+					deps.AuthnProvider))
 		},
 		ExecutorNameAgentTypeResolver: func(reg ExecutorRegistryInterface, deps ExecutorDependencies) {
 			reg.RegisterExecutor(ExecutorNameAgentTypeResolver, newAgentTypeResolver(

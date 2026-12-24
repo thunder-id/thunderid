@@ -3588,7 +3588,7 @@ func (s *EngineTestSuite) TestExecuteNodePackage_IncompleteExitClearsNodeScopeBe
 		"the consumed input stays recorded for the request after the one time use cleanup")
 }
 
-// A node reads the bound subject; a write on its node context never reaches the engine.
+// A node reads the bound subject and its source; a write on its node context never reaches the engine.
 func (s *EngineTestSuite) TestExecuteNodePackage_BoundSubjectIsReadOnlyForNodes() {
 	t := s.T()
 	mockGraph := coremock.NewGraphInterfaceMock(t)
@@ -3602,10 +3602,13 @@ func (s *EngineTestSuite) TestExecuteNodePackage_BoundSubjectIsReadOnlyForNodes(
 	mockNode.On("GetExecutionPolicy").Return((*providers.ExecutionPolicy)(nil)).Maybe()
 	mockNode.On("ShouldExecute", mock.Anything).Return(true)
 	var seen string
+	var seenSource providers.BoundSubjectSource
 	mockNode.On("Execute", mock.Anything).Run(func(args mock.Arguments) {
 		nodeCtx := args.Get(0).(*providers.NodeContext)
 		seen = nodeCtx.GetBoundSubject()
+		seenSource = nodeCtx.GetBoundSubjectSource()
 		nodeCtx.SetBoundSubject("user-2")
+		nodeCtx.SetBoundSubjectSource(providers.BoundSubjectSourceAdministrator)
 	}).Return(&common.NodeResponse{Status: common.NodeStatusIncomplete, Type: common.NodeResponseTypeView,
 		Inputs: []providers.Input{{Identifier: "attribute", Required: true}}}, nil)
 	mockRunner := NewInterceptorRunnerInterfaceMock(t)
@@ -3615,13 +3618,16 @@ func (s *EngineTestSuite) TestExecuteNodePackage_BoundSubjectIsReadOnlyForNodes(
 		interceptorRunner: mockRunner}
 	ctx := &EngineContext{Context: context.Background(), ExecutionID: "exec-bound", Graph: mockGraph,
 		CurrentNode: mockNode, UserInputs: map[string]string{},
-		ExecutionHistory: map[string]*providers.NodeExecutionRecord{}, boundSubject: "user-1"}
+		ExecutionHistory: map[string]*providers.NodeExecutionRecord{}, boundSubject: "user-1",
+		boundSubjectSource: providers.BoundSubjectSourceOwnToken}
 
 	_, _, err := fe.executeNodePackage(ctx, mockNode, &FlowStep{}, 0)
 
 	s.Nil(err)
 	s.Equal("user-1", seen)
+	s.Equal(providers.BoundSubjectSourceOwnToken, seenSource)
 	s.Equal("user-1", ctx.boundSubject)
+	s.Equal(providers.BoundSubjectSourceOwnToken, ctx.boundSubjectSource)
 }
 
 // Only a self flow start binds a user: an execution started as another type that CALLs a
@@ -3651,6 +3657,7 @@ func (s *EngineTestSuite) TestCalledSelfFlowHasNoBoundSubject() {
 	s.Nil(svcErr)
 	s.Equal(providers.FlowTypeSelf, ctx.FlowType)
 	s.Empty(ctx.boundSubject)
+	s.Empty(ctx.boundSubjectSource)
 }
 
 // A flow running with the system's authority cannot call a flow that acts for its caller, while one acting for
