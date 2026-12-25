@@ -1663,6 +1663,7 @@ func (s *FlowMgtServiceTestSuite) TestGetFlowVersion_StoreError() {
 func (s *FlowMgtServiceTestSuite) TestRestoreFlowVersion_Success() {
 	version := &FlowVersion{Version: 1}
 	restoredFlow := &providers.CompleteFlowDefinition{ActiveVersion: 2}
+	s.mockValidator.EXPECT().ValidateCallTargets(mock.Anything, mock.Anything, mock.Anything).Return(nil)
 	s.mockStore.EXPECT().GetFlowVersion(mock.Anything, testFlowIDService, 1).Return(version, nil)
 	s.mockStore.EXPECT().GetFlowByID(mock.Anything, testFlowIDService).
 		Return(&providers.CompleteFlowDefinition{ID: testFlowIDService}, nil)
@@ -1673,6 +1674,24 @@ func (s *FlowMgtServiceTestSuite) TestRestoreFlowVersion_Success() {
 
 	s.Nil(err)
 	s.Equal(restoredFlow, result)
+}
+
+// A version whose CALL nodes target flows it may no longer call is not restored.
+func (s *FlowMgtServiceTestSuite) TestRestoreFlowVersion_RefusesAVersionWithAnInvalidCallTarget() {
+	nodes := []providers.NodeDefinition{{ID: "call", Type: string(common.NodeTypeCall),
+		Flow: &providers.FlowReferenceDefinition{Ref: "admin-flow"}}}
+	callErr := tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{DefaultValue: "refused"})
+	s.mockStore.EXPECT().GetFlowByID(mock.Anything, testFlowIDService).Return(
+		&providers.CompleteFlowDefinition{ID: testFlowIDService, FlowType: providers.FlowTypeAuthentication}, nil)
+	s.mockStore.EXPECT().GetFlowVersion(mock.Anything, testFlowIDService, 1).
+		Return(&FlowVersion{Version: 1, Nodes: nodes}, nil)
+	s.mockValidator.EXPECT().ValidateCallTargets(mock.Anything, providers.FlowTypeAuthentication, nodes).
+		Return(callErr)
+
+	result, err := s.service.RestoreFlowVersion(context.Background(), testFlowIDService, 1)
+
+	s.Nil(result)
+	s.Equal(callErr, err)
 }
 
 func (s *FlowMgtServiceTestSuite) TestRestoreFlowVersion_EmptyID() {
@@ -1711,6 +1730,7 @@ func (s *FlowMgtServiceTestSuite) TestRestoreFlowVersion_VersionNotFound() {
 
 func (s *FlowMgtServiceTestSuite) TestRestoreFlowVersion_StoreError() {
 	version := &FlowVersion{Version: 1}
+	s.mockValidator.EXPECT().ValidateCallTargets(mock.Anything, mock.Anything, mock.Anything).Return(nil)
 	s.mockStore.EXPECT().GetFlowVersion(mock.Anything, testFlowIDService, 1).Return(version, nil)
 	s.mockStore.EXPECT().GetFlowByID(mock.Anything, testFlowIDService).
 		Return(&providers.CompleteFlowDefinition{ID: testFlowIDService}, nil)
@@ -3391,6 +3411,7 @@ func (s *FlowMgtServiceTestSuite) TestRestoreFlowVersion_RefusesAVersionThatBrea
 	s.withSharing(sharingSvc)
 	sharingSvc.EXPECT().ListPolicies(mock.Anything, FlowSharingType, testFlowIDService).
 		Return([]sharing.Policy{brokenPolicy()}, nil)
+	s.mockValidator.EXPECT().ValidateCallTargets(mock.Anything, mock.Anything, mock.Anything).Return(nil)
 	s.mockStore.EXPECT().GetFlowVersion(mock.Anything, testFlowIDService, 1).
 		Return(&FlowVersion{Version: 1, Nodes: validFlowNodes()}, nil)
 	s.mockStore.EXPECT().GetFlowByID(mock.Anything, testFlowIDService).
@@ -3431,6 +3452,7 @@ func (s *FlowMgtServiceTestSuite) TestRestoreFlowVersion_RefusesAVersionThatInva
 		Return([]sharing.Policy{}, nil)
 	sharingSvc.EXPECT().ListOverlayValues(mock.Anything, FlowSharingType, testFlowIDService).
 		Return(map[string]map[string][]string{"ou-child": {sharingKey("gone"): {"x"}}}, nil)
+	s.mockValidator.EXPECT().ValidateCallTargets(mock.Anything, mock.Anything, mock.Anything).Return(nil)
 	s.mockStore.EXPECT().GetFlowVersion(mock.Anything, testFlowIDService, 1).
 		Return(&FlowVersion{Version: 1, Nodes: validFlowNodes()}, nil)
 	s.mockStore.EXPECT().GetFlowByID(mock.Anything, testFlowIDService).
@@ -3537,6 +3559,7 @@ func (s *FlowMgtServiceTestSuite) TestRestoreFlowVersion_DropsTheSharingOfAVaria
 		Return([]sharing.Policy{}, nil)
 	sharingSvc.EXPECT().ListOverlayValues(mock.Anything, FlowSharingType, testFlowIDService).
 		Return(map[string]map[string][]string{}, nil)
+	s.mockValidator.EXPECT().ValidateCallTargets(mock.Anything, mock.Anything, mock.Anything).Return(nil)
 	s.mockStore.EXPECT().GetFlowVersion(mock.Anything, testFlowIDService, 1).
 		Return(&FlowVersion{Version: 1, Nodes: validFlowNodes()}, nil)
 	s.mockStore.EXPECT().GetFlowByID(mock.Anything, testFlowIDService).Return(current, nil)

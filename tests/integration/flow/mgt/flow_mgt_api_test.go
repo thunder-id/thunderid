@@ -1356,6 +1356,34 @@ func (suite *FlowMgtAPITestSuite) TestRestoreFlowVersion_VersionNotFound() {
 	suite.restoreFlowVersionExpectError(createdFlow.ID, restoreReq, http.StatusNotFound, "FLM-1008")
 }
 
+func (suite *FlowMgtAPITestSuite) TestRestoreFlowVersion_CalledFlowDeleted() {
+	firstLogin := suite.createFlow(cloneFlowWithUniqueHandle(testAuthFlow))
+	secondLogin := suite.createFlow(cloneFlowWithUniqueHandle(testAuthFlow))
+	suite.trackFlow(secondLogin.ID)
+	deviceFlow := FlowDefinition{
+		Name:     "Device Grant Flow",
+		Handle:   generateUniqueHandle("restore-device-grant"),
+		FlowType: "DEVICE_GRANT",
+		Nodes: []NodeDefinition{
+			{ID: "start", Type: "START", OnSuccess: "verify_user_code"},
+			{ID: "verify_user_code", Type: "TASK_EXECUTION",
+				Executor: &ExecutorDefinition{Name: "DeviceCodeExecutor"}, OnSuccess: "call_authentication"},
+			{ID: "call_authentication", Type: "CALL",
+				Flow: &FlowReferenceDefinition{Ref: firstLogin.ID}, OnSuccess: "end"},
+			{ID: "end", Type: "END"},
+		},
+	}
+	created := suite.createFlow(deviceFlow)
+	suite.trackFlow(created.ID)
+	deviceFlow.Nodes[2].Flow.Ref = secondLogin.ID
+	suite.updateFlow(created.ID, deviceFlow)
+	suite.deleteFlow(firstLogin.ID)
+
+	suite.restoreFlowVersionExpectError(created.ID, RestoreVersionRequest{Version: 1},
+		http.StatusBadRequest, "FLM-1025")
+	suite.Equal(2, suite.getFlow(created.ID).ActiveVersion)
+}
+
 func (suite *FlowMgtAPITestSuite) TestRestoreFlowVersion_FlowNotFound() {
 	restoreReq := RestoreVersionRequest{Version: 1}
 

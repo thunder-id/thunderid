@@ -6270,5 +6270,5 @@ func (s *ServiceTestSuite) TestIdentifiesSignInSubject() {
 }
 
 func (s *ServiceTestSuite) TestActsForCaller_CIBARunsWithTheServersAuthority() {
-	s.False(actsForCaller(providers.FlowTypeCIBA))
+	s.False(common.ActsForCaller(providers.FlowTypeCIBA))
 }

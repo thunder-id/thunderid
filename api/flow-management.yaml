@@ -907,7 +907,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlowDefinitionResponse'
         '400':
-          description: Invalid request
+          description: Invalid request, or a CALL node of the version targets a flow that it may not call (FLM-1021) or that does not exist (FLM-1025)
           content:
             application/json:
               schema:

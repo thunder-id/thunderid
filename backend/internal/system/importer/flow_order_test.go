@@ -169,6 +169,18 @@ func (s *FlowOrderTestSuite) TestOtherFlowTypesAreLeftAsTheyArrive() {
 		s.orderedIDs(s.loginFlow("login", "device"), s.checkedFlow("device", "login")))
 }
 
+func (s *FlowOrderTestSuite) TestFlowsThatActForTheirCallerComeFirst() {
+	admin := s.flowOfType("ADMINISTRATION", "admin", "login")
+	onboarding := s.flowOfType("USER_ONBOARDING", "onboarding", "admin")
+	login := s.loginFlow("login", "admin")
+
+	s.Equal([]string{"admin", "login"}, s.orderedIDs(login, admin))
+	s.Equal([]string{"admin", "login"}, s.orderedIDs(admin, login))
+	s.Equal([]string{"onboarding", "admin", "login", "device"},
+		s.orderedIDs(s.checkedFlow("device", "login"), onboarding, login, admin),
+		"they keep their arrival order, and the flows checked against their calls still follow them")
+}
+
 func (s *FlowOrderTestSuite) TestCheckedFlowsThatCallEachOther() {
 	s.Equal([]string{"d2", "d1"}, s.orderedIDs(s.checkedFlow("d1", "d2"), s.checkedFlow("d2")))
 	s.Equal([]string{"p", "d2", "d1"},
@@ -220,6 +232,7 @@ func (s *FlowOrderTestSuite) TestOtherResourceTypesKeepTheirOrderAndTheInputIsNo
 func (s *FlowOrderTestSuite) TestShippedFlowsOnlyMoveTheDeviceGrantFlow() {
 	shipped := func() []parsedDocument {
 		return []parsedDocument{
+			s.flowOfType("USER_ONBOARDING", "default-onboarding"),
 			s.flowOfType("AUTHENTICATION", "default-login", "default-recovery", "default-registration"),
 			s.flowOfType("AUTHENTICATION", "personal-agent-login"),
 			s.flowOfType("REGISTRATION", "personal-registration", "personal-agent-login"),
@@ -229,7 +242,6 @@ func (s *FlowOrderTestSuite) TestShippedFlowsOnlyMoveTheDeviceGrantFlow() {
 			s.flowOfType("RECOVERY", "default-recovery", "default-login"),
 			s.flowOfType("REGISTRATION", "default-registration", "default-login"),
 			s.flowOfType("REGISTRATION", "console-registration", "console-login"),
-			s.flowOfType("USER_ONBOARDING", "default-onboarding"),
 			s.checkedFlow("default-device", "default-login"),
 		}
 	}
@@ -241,9 +253,9 @@ func (s *FlowOrderTestSuite) TestShippedFlowsOnlyMoveTheDeviceGrantFlow() {
 	ahead := shipped()
 	device := ahead[len(ahead)-1]
 	s.Equal([]string{
-		"default-login", "default-device", "personal-agent-login", "personal-registration", "console-login",
-		"console-recovery", "default-signout", "default-recovery", "default-registration", "console-registration",
-		"default-onboarding"}, s.orderedIDs(append([]parsedDocument{device}, ahead[:len(ahead)-1]...)...))
+		"default-onboarding", "default-login", "default-device", "personal-agent-login", "personal-registration",
+		"console-login", "console-recovery", "default-signout", "default-recovery", "default-registration",
+		"console-registration"}, s.orderedIDs(append([]parsedDocument{device}, ahead[:len(ahead)-1]...)...))
 }
 
 // TestEveryArrivalOrderGivesAValidOrder orders the same flows in every order they can arrive in and checks what
@@ -403,7 +415,7 @@ func (s *FlowOrderTestSuite) flowServer(stored ...string) (*flowAdapterMock, *[]
 			if checkedAgainstCalls(string(flowDef.FlowType)) {
 				for _, node := range flowDef.Nodes {
 					if node.Type == string(common.NodeTypeCall) && node.Flow != nil && !held[node.Flow.Ref] {
-						return nil, &flowmgt.ErrorFlowNotFound
+						return nil, &flowmgt.ErrorCallTargetFlowNotFound
 					}
 				}
 			}
@@ -460,7 +472,7 @@ func (s *FlowOrderTestSuite) TestImportResourcesRefusesADeviceGrantFlowThatCalls
 		}
 	}
 	s.Require().Len(refused, 1)
-	s.Equal(flowmgt.ErrorFlowNotFound.Code, refused[0].Code)
+	s.Equal(flowmgt.ErrorCallTargetFlowNotFound.Code, refused[0].Code)
 	s.Equal([]string{"login", "signout"}, *created)
 }
 

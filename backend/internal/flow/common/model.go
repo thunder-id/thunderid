@@ -228,3 +228,17 @@ type SystemFlowResult struct {
 	// change.
 	RuntimeData map[string]string
 }
+
+// ActsForCaller reports whether a flow of flowType acts with the authority of the caller who started it. The
+// other flows act for whoever drives them, often an anonymous caller, so their nodes run with the server's
+// authority. An unknown type acts for its caller.
+func ActsForCaller(flowType providers.FlowType) bool {
+	switch flowType {
+	case providers.FlowTypeAuthentication, providers.FlowTypeRegistration, providers.FlowTypeRecovery,
+		providers.FlowTypeSignOut, providers.FlowTypeDeviceGrant, providers.FlowTypeCIBA, providers.FlowTypeSelf,
+		providers.FlowTypeSystem:
+		return false
+	default:
+		return true
+	}
+}

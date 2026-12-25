@@ -13,7 +13,10 @@ import (
 	"github.com/thunder-id/thunderid/tests/integration/testutils"
 )
 
-const flowNotFoundCode = "FLM-1003"
+const (
+	invalidNodeConfigCode      = "FLM-1021"
+	callTargetFlowNotFoundCode = "FLM-1025"
+)
 
 // TestImportDeviceGrantFlowAndTheFlowItCalls covers one import that carries a Device Grant flow and the flow it calls:
 // both are imported whichever of them the request lists first.
@@ -61,9 +64,48 @@ func (suite *ImportExportErrorSuite) TestImportDeviceGrantFlowThatCallsAFlowThat
 		outcomes[result.ResourceID] = result
 	}
 	suite.Equal("failed", outcomes[deviceID].Status)
-	suite.Equal(flowNotFoundCode, outcomes[deviceID].Code)
+	suite.Equal(callTargetFlowNotFoundCode, outcomes[deviceID].Code)
 	suite.Equal("success", outcomes[loginID].Status, "message: %s", outcomes[loginID].Message)
 	suite.Empty(suite.flowOwner(deviceID))
+}
+
+// TestImportAuthenticationFlowThatCallsAFlowActingForItsCaller covers one import that carries an authentication flow
+// and the administration flow it calls: the authentication flow is refused whichever of them the request lists first.
+func (suite *ImportExportErrorSuite) TestImportAuthenticationFlowThatCallsAFlowActingForItsCaller() {
+	for name, callerFirst := range map[string]bool{"calling flow first": true, "calling flow last": false} {
+		suite.Run(name, func() {
+			adminID, callerID := newImportUUID(suite), newImportUUID(suite)
+			stamp := time.Now().UnixNano()
+			defer suite.deleteFlows(callerID, adminID)
+
+			admin := fmt.Sprintf("resource_type: flow\nid: %s\nhandle: import-order-admin-%d\n"+
+				"name: Import Order Administration Flow\nflowType: ADMINISTRATION\nouHandle: default\nnodes:\n"+
+				"  - id: start\n    type: START\n    onSuccess: authorization_check\n"+
+				"  - id: authorization_check\n    type: TASK_EXECUTION\n    executor:\n"+
+				"      name: AuthorizationExecutor\n    onSuccess: end\n"+
+				"  - id: end\n    type: END\n", adminID, stamp)
+			caller := strings.Replace(
+				flowDocument(callerID, fmt.Sprintf("import-order-caller-%d", stamp), "ouHandle: default\n"),
+				"    onSuccess: end\n", "    onSuccess: call_administration\n"+
+					"  - id: call_administration\n    type: CALL\n    flow:\n      ref: "+adminID+"\n    onSuccess: end\n", 1)
+			documents := []string{admin, caller}
+			if callerFirst {
+				documents = []string{caller, admin}
+			}
+
+			results := suite.importFlowDocuments(documents...)
+
+			suite.Require().Len(results, 2)
+			outcomes := map[string]testutils.ImportItem{}
+			for _, result := range results {
+				outcomes[result.ResourceID] = result
+			}
+			suite.Equal("success", outcomes[adminID].Status, "message: %s", outcomes[adminID].Message)
+			suite.Equal("failed", outcomes[callerID].Status)
+			suite.Equal(invalidNodeConfigCode, outcomes[callerID].Code)
+			suite.Empty(suite.flowOwner(callerID))
+		})
+	}
 }
 
 // importFlowDocuments imports the flow documents as one request and returns the outcome of each.

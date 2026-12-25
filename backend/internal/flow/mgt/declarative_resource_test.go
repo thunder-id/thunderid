@@ -750,6 +750,13 @@ func (s *DeclarativeResourceTestSuite) TestValidateDeclarativeCallTargets() {
 		{name: "a CIBA flow that calls another flow type", flow: callingFlow(providers.FlowTypeCIBA),
 			target:  &providers.CompleteFlowDefinition{FlowType: providers.FlowTypeRecovery},
 			wantErr: `validation failed for declarative CIBA flow "declared-flow"`},
+		{name: "an Authentication flow that calls an Authentication flow",
+			flow:   callingFlow(providers.FlowTypeAuthentication),
+			target: &providers.CompleteFlowDefinition{FlowType: providers.FlowTypeAuthentication}},
+		{name: "an Authentication flow that calls a flow acting for its caller",
+			flow:    callingFlow(providers.FlowTypeAuthentication),
+			target:  &providers.CompleteFlowDefinition{FlowType: providers.FlowTypeAdministration},
+			wantErr: `validation failed for declarative AUTHENTICATION flow "declared-flow"`},
 	}
 	for _, tt := range tests {
 		s.Run(tt.name, func() {
@@ -767,12 +774,12 @@ func (s *DeclarativeResourceTestSuite) TestValidateDeclarativeCallTargets() {
 		})
 	}
 
-	s.Run("a flow type that calls no Authentication flow is not checked", func() {
+	s.Run("a flow that acts for its caller is not checked", func() {
 		store := newFlowStoreInterfaceMock(s.T())
 		v := &flowValidator{flowStore: store, logger: log.GetLogger()}
 
 		err := validateDeclarativeCallTargets(context.Background(), v,
-			[]*providers.CompleteFlowDefinition{callingFlow(providers.FlowTypeAuthentication)})
+			[]*providers.CompleteFlowDefinition{callingFlow(providers.FlowTypeAdministration)})
 
 		s.NoError(err)
 	})
