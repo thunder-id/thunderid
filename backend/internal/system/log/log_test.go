@@ -214,6 +214,7 @@ func (suite *LogTestSuite) TestMaskedString() {
 		{"Short", LoggerKeyUserID, "ab", "**"},
 		{"UUID", LoggerKeyUserID, "019d3279-78bc-7af0-8ea8-979a9c9a8cb7", "0**********************************7"},
 		{"CustomKey", "email", "user@example.com", "u**************m"},
+		{"NonASCII", "username", "éléonoré", "é******é"},
 	}
 
 	for _, tc := range testCases {
