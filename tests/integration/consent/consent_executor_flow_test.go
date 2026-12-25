@@ -509,10 +509,12 @@ var (
 				"credential": true,
 			},
 			"given_name": map[string]interface{}{
-				"type": "string",
+				"type":        "string",
+				"displayName": "First Name",
 			},
 			"email": map[string]interface{}{
-				"type": "string",
+				"type":        "string",
+				"displayName": "Email",
 			},
 			// family_name is part of the schema but is deliberately left unset on the test user, so
 			// an application can configure it and still have it filtered out of consent prompts.
@@ -793,6 +795,22 @@ func (ts *ConsentExecutorFlowTestSuite) TestConsentGranted() {
 		"Granted attribute should be present in the assertion")
 	ts.Require().Equal(consentTestEmail, claims.Additional["email"],
 		"Granted attribute should be present in the assertion")
+}
+
+// TestAttributePromptCarriesSchemaDisplayNames covers the labels: each prompted attribute carries the
+// displayName its user type schema configures, while name stays the raw attribute name that decisions
+// are keyed on.
+func (ts *ConsentExecutorFlowTestSuite) TestAttributePromptCarriesSchemaDisplayNames() {
+	_, purpose := ts.loginExpectingConsentPrompt(consentExecFlowAppID)
+
+	givenName, ok := promptElement(purpose.Optional, "given_name")
+	ts.Require().True(ok, "Expected given_name to be prompted")
+	ts.Require().Equal("First Name", givenName.DisplayName)
+	ts.Require().Empty(givenName.Description, "A schema attribute has no description to show")
+
+	email, ok := promptElement(purpose.Optional, "email")
+	ts.Require().True(ok, "Expected email to be prompted")
+	ts.Require().Equal("Email", email.DisplayName)
 }
 
 // TestConsentDenied covers the deny path: the user is prompted, denies the optional attributes,
@@ -1295,6 +1313,14 @@ func (ts *ConsentExecutorFlowTestSuite) TestPermissionConsentGranted() {
 	parent, ok = promptElementParent(purpose.Optional, consentPermDocuments)
 	ts.Require().True(ok, "Expected %q to be prompted", consentPermDocuments)
 	ts.Require().Empty(parent, "The broadest prompted permission has no rollup parent")
+
+	// Each permission carries the name and description of the action that owns it.
+	documents, _ := promptElement(purpose.Optional, consentPermDocuments)
+	ts.Require().Equal("Documents", documents.DisplayName)
+	ts.Require().Equal("Access documents", documents.Description)
+	read, _ := promptElement(purpose.Optional, consentPermDocumentsRead)
+	ts.Require().Equal("Read Documents", read.DisplayName)
+	ts.Require().Equal("Read documents", read.Description)
 
 	finalStep := ts.submitConsentDecisions(consentStep, purpose, true)
 	ts.Require().Equal("COMPLETE", finalStep.FlowStatus, "Expected flow to complete after granting consent")

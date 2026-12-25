@@ -105,6 +105,8 @@ type ResourceServiceInterface interface {
 	) ([]providers.Resource, *tidcommon.ServiceError)
 	GetDeclaredPermissions(ctx context.Context, resourceServerID string, roots []string) (
 		[]string, *tidcommon.ServiceError)
+	GetActionsByPermissions(ctx context.Context, resourceServerID string, permissions []string) (
+		[]providers.Action, *tidcommon.ServiceError)
 	UpdateResource(
 		ctx context.Context, resourceServerID, id string, res providers.Resource,
 	) (*providers.Resource, *tidcommon.ServiceError)

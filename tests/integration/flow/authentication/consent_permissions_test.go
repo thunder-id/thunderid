@@ -171,6 +171,10 @@ func buildConsentFlowWithoutAuthz() testutils.Flow {
 // publishes under the consentPrompt key of the flow response additional data.
 type consentPromptElement struct {
 	Name string `json:"name"`
+	// DisplayName and Description are the name and description of the action that owns the
+	// permission, absent for a permission no action owns, such as a resource's own.
+	DisplayName string `json:"displayName,omitempty"`
+	Description string `json:"description,omitempty"`
 	// Parent is the element a nested permission rolls up to, absent for a top-level one.
 	Parent string `json:"parent,omitempty"`
 }

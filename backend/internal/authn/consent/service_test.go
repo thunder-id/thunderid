@@ -57,6 +57,8 @@ func (s *ConsentEnforcerServiceTestSuite) SetupTest() {
 	resources := resourcemock.NewResourceServiceInterfaceMock(s.T())
 	resources.On("GetResourceServer", mock.Anything, "api").Return(
 		&providers.ResourceServer{ID: "api", Delimiter: ":"}, nil).Maybe()
+	resources.On("GetActionsByPermissions", mock.Anything, "api", mock.Anything).
+		Return([]providers.Action{}, nil).Maybe()
 	s.mockJWTSvc = jwtmock.NewJWTServiceInterfaceMock(s.T())
 	s.service = &consentEnforcerService{
 		consentService:  s.mockConsentSvc,
@@ -361,6 +363,153 @@ func (s *ConsentEnforcerServiceTestSuite) TestResolveConsent_PermissionsPurposeP
 	s.Equal([]providers.PromptElement{{Name: "booking:read"}}, result.Prompt.Purposes[0].Optional)
 }
 
+func (s *ConsentEnforcerServiceTestSuite) TestPopulateAttributeLabels() {
+	purposes := []providers.ConsentPurposePrompt{
+		{
+			Type:      consentPromptTypeAttributes,
+			Essential: []providers.PromptElement{{Name: "email"}},
+			Optional:  []providers.PromptElement{{Name: "family_name"}, {Name: "groups"}, {Name: "phone"}},
+		},
+		{Type: consentPromptTypePermissions, Optional: []providers.PromptElement{{Name: "email"}}},
+	}
+	available := &providers.AttributesResponse{Attributes: map[string]*providers.AttributeResponse{
+		"email":       {DisplayName: "Email"},
+		"family_name": {DisplayName: "Last Name"},
+		"groups":      {},
+		"phone":       nil,
+	}}
+
+	populateAttributeLabels(purposes, available)
+
+	s.Equal([]providers.PromptElement{{Name: "email", DisplayName: "Email"}}, purposes[0].Essential)
+	s.Equal([]providers.PromptElement{
+		{Name: "family_name", DisplayName: "Last Name"}, {Name: "groups"}, {Name: "phone"},
+	}, purposes[0].Optional)
+	s.Equal([]providers.PromptElement{{Name: "email"}}, purposes[1].Optional)
+}
+
+func (s *ConsentEnforcerServiceTestSuite) TestPopulateAttributeLabelsWithoutAvailableAttributes() {
+	purposes := []providers.ConsentPurposePrompt{
+		{Type: consentPromptTypeAttributes, Optional: []providers.PromptElement{{Name: "email"}}},
+	}
+
+	populateAttributeLabels(purposes, nil)
+
+	s.Equal([]providers.PromptElement{{Name: "email"}}, purposes[0].Optional)
+}
+
+func (s *ConsentEnforcerServiceTestSuite) TestResolveConsent_AttributesPromptCarriesSchemaLabels() {
+	s.mockConsentSvc.On("ListPurposes", mock.Anything, mock.Anything).Return([]consent.ConsentPurpose{{
+		ID: "p1", Name: consent.AttributePurposeName("app1"),
+		Elements: []consent.PurposeElement{{Name: "email"}, {Name: "family_name"}},
+	}}, nil)
+	s.mockConsentSvc.On("SearchConsents", mock.Anything, mock.Anything).
+		Return([]*consent.Consent{}, nil)
+	s.mockJWTSvc.On("GenerateJWT", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return("test-session-token", int64(0), nil)
+
+	result, svcErr := s.service.ResolveConsent(context.Background(), "ou1", "app1", "App 1", "user1",
+		[]string{"email"}, []string{"family_name"}, nil, nil,
+		&providers.AttributesResponse{Attributes: map[string]*providers.AttributeResponse{
+			"email": {DisplayName: "Email"}, "family_name": {DisplayName: "Last Name"},
+		}}, false, nil)
+
+	s.Nil(svcErr)
+	s.Require().NotNil(result)
+	s.Equal([]providers.PromptElement{{Name: "email", DisplayName: "Email"}},
+		result.Prompt.Purposes[0].Essential)
+	s.Equal([]providers.PromptElement{{Name: "family_name", DisplayName: "Last Name"}},
+		result.Prompt.Purposes[0].Optional)
+}
+
+func (s *ConsentEnforcerServiceTestSuite) TestPopulatePermissionLabels() {
+	resources := resourcemock.NewResourceServiceInterfaceMock(s.T())
+	resources.On("GetActionsByPermissions", mock.MatchedBy(security.IsRuntimeContext), "api",
+		[]string{"reports", "reports:view", "reports", "reports:view", "reports:create"}).
+		Return([]providers.Action{
+			{Name: "Reports", Description: "Manage reports", Permission: "reports"},
+			{Name: "View reports", Permission: "reports:view"},
+		}, nil).Once()
+	s.service.resourceService = resources
+	purposes := []providers.ConsentPurposePrompt{
+		{Type: consentPromptTypeAttributes, Optional: []providers.PromptElement{{Name: "email"}}},
+		{
+			Type: consentPromptTypePermissions,
+			Optional: []providers.PromptElement{
+				{Name: "reports"}, {Name: "reports:view", Parent: "reports"},
+			},
+			DisplayElements: []providers.PromptElement{
+				{Name: "reports"}, {Name: "reports:view", Parent: "reports"}, {Name: "reports:create"},
+			},
+		},
+	}
+
+	s.Require().Nil(s.service.populatePermissionLabels(context.Background(), purposes, "api"))
+
+	s.Equal([]providers.PromptElement{{Name: "email"}}, purposes[0].Optional)
+	s.Equal([]providers.PromptElement{
+		{Name: "reports", DisplayName: "Reports", Description: "Manage reports"},
+		{Name: "reports:view", Parent: "reports", DisplayName: "View reports"},
+	}, purposes[1].Optional)
+	s.Equal([]providers.PromptElement{
+		{Name: "reports", DisplayName: "Reports", Description: "Manage reports"},
+		{Name: "reports:view", Parent: "reports", DisplayName: "View reports"},
+		{Name: "reports:create"},
+	}, purposes[1].DisplayElements)
+}
+
+func (s *ConsentEnforcerServiceTestSuite) TestPopulatePermissionLabelsSkipsLookupWithoutPermissions() {
+	resources := resourcemock.NewResourceServiceInterfaceMock(s.T())
+	s.service.resourceService = resources
+	purposes := []providers.ConsentPurposePrompt{
+		{Type: consentPromptTypeAttributes, Optional: []providers.PromptElement{{Name: "email"}}},
+	}
+
+	s.Require().Nil(s.service.populatePermissionLabels(context.Background(), purposes, "api"))
+	resources.AssertNotCalled(s.T(), "GetActionsByPermissions", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (s *ConsentEnforcerServiceTestSuite) TestPopulatePermissionLabelsReturnsLookupError() {
+	resources := resourcemock.NewResourceServiceInterfaceMock(s.T())
+	resources.On("GetActionsByPermissions", mock.Anything, "api", mock.Anything).
+		Return([]providers.Action(nil), &tidcommon.InternalServerError).Once()
+	s.service.resourceService = resources
+	purposes := []providers.ConsentPurposePrompt{
+		{Type: consentPromptTypePermissions, Optional: []providers.PromptElement{{Name: "reports"}}},
+	}
+
+	s.Equal(&tidcommon.InternalServerError, s.service.populatePermissionLabels(context.Background(), purposes, "api"))
+	s.Equal([]providers.PromptElement{{Name: "reports"}}, purposes[0].Optional)
+}
+
+func (s *ConsentEnforcerServiceTestSuite) TestResolveConsent_PermissionsPromptCarriesActionLabels() {
+	resources := resourcemock.NewResourceServiceInterfaceMock(s.T())
+	resources.On("GetResourceServer", mock.Anything, "api").
+		Return(&providers.ResourceServer{ID: "api", Delimiter: ":"}, nil).Once()
+	resources.On("GetActionsByPermissions", mock.Anything, "api", []string{"booking:read"}).
+		Return([]providers.Action{
+			{Name: "Read bookings", Description: "See your bookings", Permission: "booking:read"},
+		}, nil).Once()
+	s.service.resourceService = resources
+	s.mockConsentSvc.On("ListPurposes", mock.Anything, mock.Anything).
+		Return([]consent.ConsentPurpose{}, nil)
+	s.mockConsentSvc.On("SearchConsents", mock.Anything, mock.Anything).
+		Return([]*consent.Consent{}, nil)
+	s.mockJWTSvc.On("GenerateJWT", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return("test-session-token", int64(0), nil)
+
+	result, svcErr := s.service.ResolveConsent(context.Background(), "ou1", "app1", "App 1", "user1",
+		nil, nil, []providers.AuthorizedResourcePermissions{{
+			ResourceServerID: "api", Permissions: []string{"booking:read"},
+		}}, nil, nil, false, nil)
+
+	s.Nil(svcErr)
+	s.Require().NotNil(result)
+	s.Equal([]providers.PromptElement{
+		{Name: "booking:read", DisplayName: "Read bookings", Description: "See your bookings"},
+	}, result.Prompt.Purposes[0].Optional)
+}
+
 func (s *ConsentEnforcerServiceTestSuite) TestResolveConsent_PermissionChoices() {
 	for _, test := range []struct {
 		name       string
@@ -393,6 +542,8 @@ func (s *ConsentEnforcerServiceTestSuite) TestResolveConsent_PermissionChoices()
 				ID: "api", Delimiter: test.delimiter, HierarchicalPermissions: test.delimiter != "",
 			}, nil)
 			resources.On("GetDeclaredPermissions", mock.Anything, "api", mock.Anything).Return([]string{}, nil).Maybe()
+			resources.On("GetActionsByPermissions", mock.Anything, "api", mock.Anything).
+				Return([]providers.Action{}, nil).Maybe()
 			s.service.resourceService = resources
 			s.mockConsentSvc.On("ListPurposes", mock.Anything, mock.Anything).
 				Return([]consent.ConsentPurpose{}, nil)
@@ -3218,6 +3369,8 @@ func (s *ConsentEnforcerServiceTestSuite) TestResolveConsent_PromptsWithoutTreeO
 	}, nil).Once()
 	resources.On("GetDeclaredPermissions", mock.Anything, "api", permissions).
 		Return([]string(nil), &tidcommon.InternalServerError).Once()
+	resources.On("GetActionsByPermissions", mock.Anything, "api", permissions).
+		Return([]providers.Action(nil), &tidcommon.InternalServerError).Once()
 	s.service.resourceService = resources
 	s.mockConsentSvc.On("ListPurposes", mock.Anything, mock.Anything).
 		Return([]consent.ConsentPurpose{}, nil).Once()

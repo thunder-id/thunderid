@@ -498,6 +498,7 @@ type AttributesResponse struct {
 // AttributeResponse contains the response for an attribute with its value and assurance metadata.
 type AttributeResponse struct {
 	Value                     interface{}                `json:"value,omitempty"`
+	DisplayName               string                     `json:"displayName,omitempty"`
 	AssuranceMetadataResponse *AssuranceMetadataResponse `json:"assuranceMetadataResponse,omitempty"`
 }
 
@@ -1507,6 +1508,10 @@ type AuthorizationDetail struct {
 type PromptElement struct {
 	// Name is the canonical element name (attribute name, permission string or authorization detail ID)
 	Name string `json:"name"`
+	// DisplayName is the human-readable label for the element, empty when none is configured
+	DisplayName string `json:"displayName,omitempty"`
+	// Description is the human-readable description of the element, empty when none is configured
+	Description string `json:"description,omitempty"`
 	// Parent is the canonical name of the rollup parent, if any
 	Parent string `json:"parent,omitempty"`
 	// DetailType is the type of an authorization detail element.

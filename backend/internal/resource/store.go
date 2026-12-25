@@ -49,6 +49,7 @@ type resourceStoreInterface interface {
 	) ([]providers.Resource, error)
 	GetResourceListCount(ctx context.Context, resServerID string) (int, error)
 	GetDeclaredPermissions(ctx context.Context, resServerID string, roots []string, delimiter string) ([]string, error)
+	GetActionsByPermissions(ctx context.Context, resServerID string, permissions []string) ([]providers.Action, error)
 	GetResourceListCountByParent(ctx context.Context, resServerID string, parentID *string) (int, error)
 	UpdateResource(ctx context.Context, id string, resServerID string, res providers.Resource) error
 	UpdateResourcePermission(ctx context.Context, id string, resServerID string, permission string) error
@@ -1061,6 +1062,39 @@ func (s *resourceStore) GetDeclaredPermissions(
 		return nil, fmt.Errorf("failed to list declared permissions: %w", err)
 	}
 	return permissions, nil
+}
+
+// GetActionsByPermissions retrieves the actions that own the given permission strings.
+func (s *resourceStore) GetActionsByPermissions(
+	ctx context.Context, resServerID string, permissions []string,
+) ([]providers.Action, error) {
+	if len(permissions) == 0 {
+		return nil, nil
+	}
+	encoded, err := json.Marshal(permissions)
+	if err != nil {
+		return nil, fmt.Errorf("failed to encode permissions: %w", err)
+	}
+	actions := []providers.Action{}
+	err = s.withDBClient(func(client provider.DBClientInterface) error {
+		rows, queryErr := client.QueryContext(ctx, queryGetActionsByPermissions,
+			resServerID, s.scope(ctx), string(encoded))
+		if queryErr != nil {
+			return queryErr
+		}
+		for _, row := range rows {
+			action, buildErr := buildActionFromResultRow(row)
+			if buildErr != nil {
+				return buildErr
+			}
+			actions = append(actions, action)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to get actions by permissions: %w", err)
+	}
+	return actions, nil
 }
 
 // ValidatePermissions validates that permissions exist for a given resource server.

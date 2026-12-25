@@ -156,6 +156,7 @@ func (e *consentExecutor) checkConsent(ctx *providers.NodeContext, execResp *pro
 	if err := e.offerVerificationClaims(ctx.Context, requested, availableAttributes, entityRef); err != nil {
 		return nil, err
 	}
+	e.labelAttributes(ctx.Context, availableAttributes, entityRef)
 	appName := ctx.Application.Name
 	// The request can ask for a fresh consent (prompt=consent, CIBA), and so can the client's own setting.
 	forceReprompt := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
@@ -570,6 +571,32 @@ func (e *consentExecutor) offerVerificationClaims(ctx context.Context, requested
 	}
 
 	return nil
+}
+
+// labelAttributes sets the display name the user type schema configures on each available attribute so the
+// consent prompt can show it. A schema that cannot be read leaves the attributes unlabeled.
+func (e *consentExecutor) labelAttributes(ctx context.Context, available *providers.AttributesResponse,
+	entityRef *providers.EntityReference) {
+	if available == nil || e.entityTypeService == nil || entityRef.EntityType == "" ||
+		providers.EntityCategory(entityRef.EntityCategory) != providers.EntityCategoryUser {
+		return
+	}
+
+	attributes, svcErr := e.entityTypeService.GetAttributes(ctx, entitytype.TypeCategoryUser,
+		entityRef.EntityType, entitytype.AttributeFilter{AllowNonCredential: true})
+	if svcErr != nil {
+		e.logger.Warn(ctx, "Failed to read user type attributes; prompting with attribute names",
+			log.Any("error", svcErr))
+		return
+	}
+
+	for _, attribute := range attributes {
+		if offered := available.Attributes[attribute.Attribute]; offered != nil {
+			labeled := *offered
+			labeled.DisplayName = attribute.DisplayName
+			available.Attributes[attribute.Attribute] = &labeled
+		}
+	}
 }
 
 // setConsentRuntimeData stores the approved attribute names and the approved permissions of the consent

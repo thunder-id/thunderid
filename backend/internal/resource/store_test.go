@@ -4179,6 +4179,51 @@ func (suite *ResourceStoreTestSuite) TestGetDeclaredPermissionsUsesOneScopedQuer
 	suite.Equal([]string{"invoices", "reports", "reports_view"}, permissions)
 }
 
+func (suite *ResourceStoreTestSuite) TestGetActionsByPermissionsUsesOneScopedQuery() {
+	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil).Once()
+	suite.mockDBClient.On("QueryContext", mock.Anything, queryGetActionsByPermissions,
+		"api", "test-deployment", `["reports","invoices"]`).Return([]map[string]interface{}{
+		{"id": "a1", "name": "Reports", "handle": "reports", "description": "Manage reports",
+			"permission": "reports"},
+		{"id": "a2", "name": "Invoices", "handle": "invoices", "permission": "invoices"},
+	}, nil).Once()
+	actions, err := suite.store.GetActionsByPermissions(context.Background(), "api",
+		[]string{"reports", "invoices"})
+	suite.NoError(err)
+	suite.Equal([]providers.Action{
+		{ID: "a1", Name: "Reports", Handle: "reports", Description: "Manage reports", Permission: "reports"},
+		{ID: "a2", Name: "Invoices", Handle: "invoices", Permission: "invoices"},
+	}, actions)
+}
+
+func (suite *ResourceStoreTestSuite) TestGetActionsByPermissionsSkipsEmptyInput() {
+	actions, err := suite.store.GetActionsByPermissions(context.Background(), "api", nil)
+	suite.NoError(err)
+	suite.Empty(actions)
+}
+
+func (suite *ResourceStoreTestSuite) TestGetActionsByPermissionsRejectsReadFailures() {
+	for _, test := range []struct {
+		name string
+		rows []map[string]interface{}
+		err  error
+	}{
+		{name: "database", err: errors.New("query failed")},
+		{name: "malformed row", rows: []map[string]interface{}{{"permission": "reports"}}},
+	} {
+		suite.Run(test.name, func() {
+			suite.SetupTest()
+			suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil).Once()
+			suite.mockDBClient.On("QueryContext", mock.Anything, queryGetActionsByPermissions,
+				"api", "test-deployment", `["reports"]`).Return(test.rows, test.err).Once()
+			actions, err := suite.store.GetActionsByPermissions(
+				context.Background(), "api", []string{"reports"})
+			suite.Error(err)
+			suite.Empty(actions)
+		})
+	}
+}
+
 func (suite *ResourceStoreTestSuite) TestGetDeclaredPermissionsRejectsReadFailures() {
 	for _, test := range []struct {
 		name string

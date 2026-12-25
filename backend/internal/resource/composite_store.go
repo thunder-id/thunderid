@@ -102,6 +102,24 @@ func (c *compositeResourceStore) GetDeclaredPermissions(
 	return slices.Compact(permissions), nil
 }
 
+// GetActionsByPermissions combines the actions owning the given permissions from both stores.
+func (c *compositeResourceStore) GetActionsByPermissions(
+	ctx context.Context, resServerID string, permissions []string,
+) ([]providers.Action, error) {
+	if len(permissions) == 0 {
+		return nil, nil
+	}
+	dbActions, err := c.dbStore.GetActionsByPermissions(ctx, resServerID, permissions)
+	if err != nil {
+		return nil, err
+	}
+	fileActions, err := c.fileStore.GetActionsByPermissions(ctx, resServerID, permissions)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(dbActions, fileActions), nil
+}
+
 // GetResourceServerList returns a paginated, deduplicated list of resource servers from both stores.
 func (c *compositeResourceStore) GetResourceServerList(
 	ctx context.Context, limit, offset int) ([]providers.ResourceServer, error) {

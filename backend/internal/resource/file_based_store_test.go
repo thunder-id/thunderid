@@ -960,6 +960,40 @@ func (s *FileBasedResourceStoreTestSuite) TestGetDeclaredPermissionsIncludesNest
 	s.Empty(missing)
 }
 
+func (s *FileBasedResourceStoreTestSuite) TestGetActionsByPermissionsReadsServerAndResourceActions() {
+	store, ok := s.store.(*fileBasedResourceStore)
+	s.Require().True(ok)
+	server := &providers.ResourceServer{
+		ID: "api",
+		Actions: []providers.Action{
+			{Name: "System", Handle: "system", Description: "Administer the system", Permission: "system"},
+		},
+		Resources: []providers.Resource{
+			{Permission: "reports", Actions: []providers.Action{
+				{Name: "View reports", Handle: "view", Permission: "reports:view"},
+				{Name: "Delete reports", Handle: "delete", Permission: "reports:delete"},
+			}},
+		},
+	}
+	s.Require().NoError(store.Create("api", server))
+
+	actions, err := s.store.GetActionsByPermissions(s.ctx, "api", []string{"system", "reports:view", "unknown"})
+	s.NoError(err)
+	s.Require().Len(actions, 2)
+	s.Equal("System", actions[0].Name)
+	s.Equal("Administer the system", actions[0].Description)
+	s.Equal("system", actions[0].Permission)
+	s.Equal("View reports", actions[1].Name)
+	s.Equal("reports:view", actions[1].Permission)
+
+	empty, err := s.store.GetActionsByPermissions(s.ctx, "api", nil)
+	s.NoError(err)
+	s.Empty(empty)
+	missing, err := s.store.GetActionsByPermissions(s.ctx, "other-api", []string{"system"})
+	s.NoError(err)
+	s.Empty(missing)
+}
+
 // A read by IDs returns the declared resource servers with those IDs and leaves out an ID naming none.
 func (s *FileBasedResourceStoreTestSuite) TestGetResourceServersByIDs() {
 	fileStore, ok := s.store.(*fileBasedResourceStore)

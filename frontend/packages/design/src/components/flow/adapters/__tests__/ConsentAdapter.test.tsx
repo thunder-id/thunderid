@@ -1613,3 +1613,208 @@ describe('ConsentAdapter permission choices', () => {
     expect(switchFor('users:write').checked).toBe(false);
   });
 });
+
+describe('ConsentAdapter display names', () => {
+  const attributesPurpose = JSON.stringify([
+    {
+      purposeName: 'attributes:app1',
+      purposeId: 'attrs',
+      type: 'attributes',
+      essential: [{name: 'email', displayName: 'Email', description: 'Used to contact you'}],
+      optional: [{name: 'family_name', displayName: 'Last Name'}, {name: 'groups'}, {name: 'ouId'}, {name: 'nickname'}],
+    },
+  ]);
+
+  it('shows the display name of an attribute and keeps the raw name as the decision key', () => {
+    const onInputChange = vi.fn();
+    renderConsent(<ConsentAdapter consentData={attributesPurpose} formValues={{}} onInputChange={onInputChange} />);
+
+    expect(switchFor('Email')).toBeDisabled();
+    expect(screen.queryByText('email')).not.toBeInTheDocument();
+
+    fireEvent.click(switchFor('Last Name'));
+    expect(onInputChange).toHaveBeenCalledExactlyOnceWith('__consent_opt__attrs__family_name', 'true');
+  });
+
+  it('shows the description of an attribute as helper text', () => {
+    renderConsent(<ConsentAdapter consentData={attributesPurpose} formValues={{}} onInputChange={noop} />);
+
+    expect(screen.getByText('Used to contact you')).toBeInTheDocument();
+    expect(switchFor('Email')).toHaveAccessibleDescription('Used to contact you');
+    expect(switchFor('Last Name')).not.toHaveAccessibleDescription();
+  });
+
+  describe('translation references', () => {
+    const reference = '{{t(custom:user.familyName)}}';
+    const referenced = JSON.stringify([
+      {
+        purposeName: 'attributes:app1',
+        purposeId: 'attrs',
+        type: 'attributes',
+        essential: [],
+        optional: [{name: 'family_name', displayName: reference}],
+      },
+    ]);
+
+    it('shows the translation of a display name that is a translation reference', () => {
+      const resolve = vi.fn((template?: string) => (template === reference ? 'Family name' : template));
+      renderConsent(<ConsentAdapter consentData={referenced} formValues={{}} onInputChange={noop} resolve={resolve} />);
+
+      expect(switchFor('Family name')).toBeInTheDocument();
+      expect(resolve).toHaveBeenCalledWith(reference);
+    });
+
+    it('shows the raw name when the reference has no translation', () => {
+      for (const unresolved of ['custom.user.familyName', reference, '']) {
+        cleanup();
+        renderConsent(
+          <ConsentAdapter consentData={referenced} formValues={{}} onInputChange={noop} resolve={() => unresolved} />,
+        );
+
+        expect(switchFor('family_name')).toBeInTheDocument();
+        expect(screen.queryByText(reference)).not.toBeInTheDocument();
+      }
+    });
+
+    it('shows the raw name when there is no resolver', () => {
+      renderConsent(<ConsentAdapter consentData={referenced} formValues={{}} onInputChange={noop} />);
+
+      expect(switchFor('family_name')).toBeInTheDocument();
+      expect(screen.queryByText(reference)).not.toBeInTheDocument();
+    });
+
+    it('keeps the raw name as the decision key', () => {
+      const onInputChange = vi.fn();
+      renderConsent(
+        <ConsentAdapter
+          consentData={referenced}
+          formValues={{}}
+          onInputChange={onInputChange}
+          resolve={() => 'Family name'}
+        />,
+      );
+
+      fireEvent.click(switchFor('Family name'));
+      expect(onInputChange).toHaveBeenCalledExactlyOnceWith('__consent_opt__attrs__family_name', 'true');
+    });
+
+    it('does not pass a plain display name to the resolver', () => {
+      const resolve = vi.fn((template?: string) => template);
+      const plain = JSON.stringify([
+        {
+          purposeName: 'attributes:app1',
+          purposeId: 'attrs',
+          type: 'attributes',
+          essential: [],
+          optional: [{name: 'family_name', displayName: 'Last Name'}],
+        },
+      ]);
+      renderConsent(<ConsentAdapter consentData={plain} formValues={{}} onInputChange={noop} resolve={resolve} />);
+
+      expect(switchFor('Last Name')).toBeInTheDocument();
+      expect(resolve).not.toHaveBeenCalled();
+    });
+  });
+
+  it('describes an optional attribute switch with its description', () => {
+    const described = JSON.stringify([
+      {
+        purposeName: 'attributes:app1',
+        purposeId: 'attrs',
+        type: 'attributes',
+        essential: [],
+        optional: [{name: 'phone', displayName: 'Phone', description: 'Used for security alerts'}],
+      },
+    ]);
+    renderConsent(<ConsentAdapter consentData={described} formValues={{}} onInputChange={noop} />);
+
+    expect(switchFor('Phone')).toHaveAccessibleDescription('Used for security alerts');
+  });
+
+  it('labels system claims without a display name and leaves other attributes as their name', () => {
+    renderConsent(<ConsentAdapter consentData={attributesPurpose} formValues={{}} onInputChange={noop} />);
+
+    expect(switchFor('Groups')).toBeInTheDocument();
+    expect(switchFor('Organization unit ID')).toBeInTheDocument();
+    expect(switchFor('nickname')).toBeInTheDocument();
+  });
+
+  it('prefers a display name over the default label of a system claim', () => {
+    const named = JSON.stringify([
+      {
+        purposeName: 'attributes:app1',
+        purposeId: 'attrs',
+        type: 'attributes',
+        essential: [],
+        optional: [{name: 'groups', displayName: 'Teams'}],
+      },
+    ]);
+    renderConsent(<ConsentAdapter consentData={named} formValues={{}} onInputChange={noop} />);
+
+    expect(switchFor('Teams')).toBeInTheDocument();
+    expect(screen.queryByRole('switch', {name: 'Groups'})).not.toBeInTheDocument();
+  });
+
+  it('shows the name and description of a permission', () => {
+    const onInputChange = vi.fn();
+    const labeled = JSON.stringify([
+      {
+        purposeName: 'permissions:app1',
+        purposeId: '',
+        type: 'permissions',
+        essential: null,
+        optional: [{name: 'system', displayName: 'Administer the system', description: 'Full access'}, {name: 'users'}],
+      },
+    ]);
+    renderConsent(<ConsentAdapter consentData={labeled} formValues={{}} onInputChange={onInputChange} />);
+
+    expect(screen.getByText('Full access')).toBeInTheDocument();
+    expect(switchFor('Administer the system')).toHaveAccessibleDescription('Full access');
+    expect(switchFor('users')).not.toHaveAccessibleDescription();
+    expect(switchFor('users')).toBeInTheDocument();
+    fireEvent.click(switchFor('Administer the system'));
+    expect(onInputChange).toHaveBeenCalledExactlyOnceWith(permissionKey('system'), 'true');
+  });
+
+  it('does not read a permission name as a system claim', () => {
+    const lookalike = JSON.stringify([
+      {
+        purposeName: 'permissions:app1',
+        purposeId: '',
+        type: 'permissions',
+        essential: null,
+        optional: [{name: 'groups'}],
+      },
+    ]);
+    renderConsent(<ConsentAdapter consentData={lookalike} formValues={{}} onInputChange={noop} />);
+
+    expect(switchFor('groups')).toBeInTheDocument();
+  });
+
+  it('shows display names and descriptions across a hierarchical permission tree', () => {
+    const tree = JSON.stringify([
+      {
+        purposeName: 'permissions:app1',
+        purposeId: '',
+        type: 'permissions',
+        permissionDelimiter: ':',
+        essential: null,
+        optional: [{name: 'reports', displayName: 'Reports', description: 'Manage reports'}],
+        displayElements: [
+          {name: 'reports', displayName: 'Reports', description: 'Manage reports'},
+          {name: 'reports:view', parent: 'reports', displayName: 'View reports', description: 'Read only'},
+          {name: 'reports:create', parent: 'reports'},
+        ],
+      },
+    ]);
+    renderConsent(<ConsentAdapter consentData={tree} formValues={{}} onInputChange={noop} />);
+
+    expect(switchFor('Reports')).toBeInTheDocument();
+    expect(screen.getByText('Manage reports')).toBeInTheDocument();
+    expect(switchFor('Reports')).toHaveAccessibleDescription('Manage reports');
+    expect(screen.getByRole('tree', {name: 'Reports'})).toBeInTheDocument();
+    expect(screen.getByText('View reports')).toBeInTheDocument();
+    expect(screen.getByText('Read only')).toBeInTheDocument();
+    expect(screen.getByText('reports:create')).toBeInTheDocument();
+  });
+});

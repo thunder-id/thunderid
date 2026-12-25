@@ -29,8 +29,10 @@ type consentPurposePrompt struct {
 }
 
 type consentPromptElement struct {
-	Name   string `json:"name"`
-	Parent string `json:"parent,omitempty"`
+	Name        string `json:"name"`
+	DisplayName string `json:"displayName,omitempty"`
+	Description string `json:"description,omitempty"`
+	Parent      string `json:"parent,omitempty"`
 }
 
 // consentDecisions mirrors the server's ConsentDecisions wire shape, submitted back as the
@@ -177,6 +179,17 @@ func promptElementNames(elements []consentPromptElement) []string {
 	}
 
 	return names
+}
+
+// promptElement returns the named element of a prompt purpose.
+func promptElement(elements []consentPromptElement, name string) (consentPromptElement, bool) {
+	for _, e := range elements {
+		if e.Name == name {
+			return e, true
+		}
+	}
+
+	return consentPromptElement{}, false
 }
 
 // promptElementParent returns the rollup parent the prompt reported for the named element.
