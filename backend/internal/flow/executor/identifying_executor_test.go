@@ -6,6 +6,7 @@ package executor
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -1400,6 +1401,18 @@ func linkHolders() []*providers.Entity {
 	}
 }
 
+// attributedLinkHolders are three users holding the same link in different OUs, two of them in one team.
+func attributedLinkHolders() []*providers.Entity {
+	return []*providers.Entity{
+		{ID: "holder-sales", OUHandle: "sales", Type: "person",
+			Attributes: json.RawMessage(`{"username":"alice","team":"red"}`)},
+		{ID: "holder-support", OUHandle: "support", Type: "person",
+			Attributes: json.RawMessage(`{"username":"bob","team":"red"}`)},
+		{ID: "holder-hr", OUHandle: "hr", Type: "person",
+			Attributes: json.RawMessage(`{"username":"carol","team":"blue"}`)},
+	}
+}
+
 func storedLinkHolders(holders []*providers.Entity) map[string]string {
 	encoded, _ := json.Marshal(holders)
 	return map[string]string{common.RuntimeKeyCandidateUsers: string(encoded)}
@@ -1484,6 +1497,90 @@ func (suite *IdentifyingExecutorTestSuite) TestResolveLinkHolders_UnofferedPickI
 	options, _ := resp.ForwardedData[common.ForwardedDataKeyInputs].([]providers.Input)
 	suite.Require().Len(options, 1)
 	suite.ElementsMatch([]string{"sales", "support"}, options[0].Options)
+}
+
+// Values the flow already holds for the node's declared inputs settle the holders without a prompt.
+// Anything they leave unsettled is offered, so they never refuse a holder the link proves.
+func (suite *IdentifyingExecutorTestSuite) TestResolveLinkHolders_DeclaredInputsSettleHolders() {
+	username := []providers.Input{{Identifier: userAttributeUsername, Required: true}}
+	for name, tc := range map[string]struct {
+		nodeInputs  []providers.Input
+		claims      map[string]interface{}
+		runtime     map[string]string
+		userInputs  map[string]string
+		wantHolder  string
+		wantOffered []string
+		wantError   string
+	}{
+		"claim matches one": {nodeInputs: username, claims: map[string]interface{}{"username": "bob"},
+			wantHolder: "holder-support"},
+		"claim matches several": {nodeInputs: []providers.Input{{Identifier: "team"}},
+			claims: map[string]interface{}{"team": "red"}, wantOffered: []string{"sales", "support"}},
+		"claim matches none": {nodeInputs: username, claims: map[string]interface{}{"username": "dave"},
+			wantOffered: []string{"sales", "support", "hr"}},
+		"no input declared": {claims: map[string]interface{}{"username": "bob"},
+			wantOffered: []string{"sales", "support", "hr"}},
+		"null claim": {nodeInputs: username, claims: map[string]interface{}{"username": nil},
+			wantOffered: []string{"sales", "support", "hr"}},
+		"unusable claim beside a usable one": {
+			nodeInputs: []providers.Input{{Identifier: "team"}, {Identifier: userAttributeUsername}},
+			claims:     map[string]interface{}{"team": []interface{}{"red", "blue"}, "username": "bob"},
+			wantHolder: "holder-support"},
+		"runtime data wins over a claim": {nodeInputs: username, claims: map[string]interface{}{"username": "bob"},
+			runtime: map[string]string{"username": "alice"}, wantHolder: "holder-sales"},
+		"empty runtime data does not hide a claim": {nodeInputs: username,
+			claims: map[string]interface{}{"username": "bob"}, runtime: map[string]string{"username": ""},
+			wantHolder: "holder-support"},
+		"blank input does not hide a claim": {nodeInputs: username,
+			claims: map[string]interface{}{"username": "bob"}, userInputs: map[string]string{"username": ""},
+			wantHolder: "holder-support"},
+		"pick wins over a claim": {nodeInputs: username, claims: map[string]interface{}{"username": "bob"},
+			userInputs: map[string]string{"ouHandle": "sales"}, wantHolder: "holder-sales"},
+		"claim settles what a pick leaves": {nodeInputs: username, claims: map[string]interface{}{"username": "bob"},
+			userInputs: map[string]string{"team": "red"}, wantHolder: "holder-support"},
+		"unmatched pick of a declared input": {nodeInputs: []providers.Input{{Identifier: "ouHandle"}},
+			userInputs:  map[string]string{"ouHandle": "elsewhere"},
+			wantOffered: []string{"sales", "support", "hr"}, wantError: ErrEntityNotFound.Code},
+		"unmatched pick beside a matching claim": {nodeInputs: username,
+			claims:      map[string]interface{}{"username": "bob"},
+			userInputs:  map[string]string{"ouHandle": "elsewhere"},
+			wantOffered: []string{"sales", "support", "hr"}, wantError: ErrEntityNotFound.Code},
+	} {
+		suite.Run(name, func() {
+			suite.SetupTest()
+			suite.mockEntityProvider.On("GetLinkedEntities", mock.Anything, "idp-a", "sub-1").
+				Return(attributedLinkHolders(), nil).Once()
+			if tc.wantHolder != "" {
+				suite.expectBind(tc.wantHolder, nil)
+			}
+			ctx := linkHolderCtx(tc.runtime, tc.userInputs)
+			ctx.RuntimeData[common.RuntimeKeyExternalIdentity] = externalIdentityEntry("idp-a", "sub-1", tc.claims)
+			ctx.NodeInputs = tc.nodeInputs
+
+			resp, err := suite.executor.Execute(ctx)
+
+			suite.Require().NoError(err)
+			suite.Equal(tc.wantHolder, resp.RuntimeData[userAttributeUserID])
+			suite.mockEntityProvider.AssertNotCalled(suite.T(), "SearchEntities", mock.Anything, mock.Anything)
+			if tc.wantHolder != "" {
+				suite.Equal(providers.ExecComplete, resp.Status)
+				return
+			}
+			suite.Equal(providers.ExecUserInputRequired, resp.Status)
+			if tc.wantError == "" {
+				suite.Nil(resp.Error)
+			} else {
+				suite.Require().NotNil(resp.Error)
+				suite.Equal(tc.wantError, resp.Error.Code)
+			}
+			options, _ := resp.ForwardedData[common.ForwardedDataKeyInputs].([]providers.Input)
+			offered := slices.IndexFunc(options, func(input providers.Input) bool {
+				return input.Identifier == "ouHandle"
+			})
+			suite.Require().GreaterOrEqual(offered, 0)
+			suite.ElementsMatch(tc.wantOffered, options[offered].Options)
+		})
+	}
 }
 
 // Holders nothing tells apart cannot be picked between, so the flow fails.

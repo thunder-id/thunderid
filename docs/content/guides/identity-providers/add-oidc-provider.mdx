@@ -138,7 +138,7 @@ Behavior:
 
 - Resolution tries the recorded link for this connection and subject first. A subject is unique only within the connection that issued it, so both parts are required and a subject on its own never resolves a user.
 - One identity can be linked to several local users, for example a person with an account in each of two organization units. When more than one user holds the link:
-  - In a sign-in flow with a **Resolve User** node, such as one built with the **Account Linking with Verification and Account Selection** widget, the person picks which account to continue with. Without that node, the sign-in fails.
+  - In a sign-in flow with a **Resolve User** node, such as one built with the **Account Linking with Verification and Account Selection** widget, the person picks which account to continue with, unless a claim answers an input declared on the node. Without that node, the sign-in fails.
   - In a registration or onboarding flow, Provisioning counts only the linked users in the organization unit it registers into when cross-OU provisioning is allowed. If none is there, a new user is created with the link. If one is there, the flow completes as that user when registration with an existing user is allowed. Otherwise it fails with "User already exists".
   - The direct federated authentication API cannot prompt, so it fails.
 
@@ -174,7 +174,7 @@ Choose how each sign-in through this connection keeps the account in line with t
 
 Behavior:
 
-- Sync runs on every federated sign-in that settles the account holding the link to this connection: the one account that holds it, the account the user picks when several hold it, the account the user just verified and linked, the account a sign-in creates, or the account a registration flow completes as.
+- Sync runs on every federated sign-in that settles the account holding the link to this connection: the one account that holds it, the account the user or a claim chooses when several hold it, the account the user just verified and linked, the account a sign-in creates, or the account a registration flow completes as.
 - In a sign-in flow, sync runs as soon as the provider's response names the one account that holds the link. In a registration or onboarding flow, it waits for the flow's **Provisioning** step, so a registration that refuses an existing account never changes it.
 - When a sign-in creates the account, the **Provisioning** step stores the provider's attributes with it. Under **Session only** attributes, it stores only the attributes the user type or the step requires. A value the flow collected, such as an email the user just verified, takes precedence over the provider's. Sync then adds the mapped groups and roles, except under **Session only** groups and roles, and never removes the groups and roles the **Provisioning** step assigned.
 - Sync only writes to an account that holds the link. An account that's already signed in, but isn't linked to this identity, isn't changed.

@@ -100,14 +100,22 @@ func fedLinkResolvingFlow(idpID, verifyFlowID string) testutils.Flow {
 	return flow
 }
 
-// BC2: a sign-in pauses on the linking prompt while another provisions a user for the same subject.
-// Verifying the candidate afterwards links it beside that user, and a later sign-in asks which of the
-// two accounts to continue with.
-func (s *FederatedMappingSuite) TestLinkingBesideAnIdentityLinkedMeanwhile() {
+// twoLinkHolders is an identity two accounts hold: one provisioned from it, whose username is the
+// identity's email, and one verified and linked beside it.
+type twoLinkHolders struct {
+	identity                     testutils.OIDCUserInfo
+	provisionedID, verifiedID    string
+	verifiedUsername, verifyFlow string
+}
+
+// linkTwoHolders pauses a sign-in on the linking prompt while another provisions a user for the same
+// subject, then verifies the candidate, which links it beside that user.
+func (s *FederatedMappingSuite) linkTwoHolders(name string) twoLinkHolders {
+	s.T().Helper()
 	email, candidateID := s.linkTarget()
 	user, config := s.matchingIdentity(email)
-	verifyFlowID := s.createVerifyFlow(common.VerifyPasswordFlow("verify_flow_federated-verified-race"))
-	appID := s.createScenarioApp(fedVerifiedLinkingFlow(s.idpID, verifyFlowID), "federated-verified-race")
+	verifyFlowID := s.createVerifyFlow(common.VerifyPasswordFlow("verify_flow_" + name))
+	appID := s.createScenarioApp(fedVerifiedLinkingFlow(s.idpID, verifyFlowID), name)
 
 	step, err := s.authenticate(appID, config, user)
 	s.Require().NoError(err, "the matched identity should reach the linking prompt")
@@ -131,22 +139,77 @@ func (s *FederatedMappingSuite) TestLinkingBesideAnIdentityLinkedMeanwhile() {
 	s.Require().NoError(err, "failed to decode the assertion")
 	s.Equal(candidateID, claims.Sub, "the assertion should be issued for the verified account")
 
-	// Both accounts now hold the identity, so the next sign-in asks which one to continue with.
-	resolvingAppID := s.createScenarioApp(fedLinkResolvingFlow(s.idpID, verifyFlowID), "federated-link-resolving")
-	pick, err := s.authenticateFlow(resolvingAppID, user.Sub)
+	return twoLinkHolders{identity: other, provisionedID: holder.ID, verifiedID: candidateID,
+		verifiedUsername: email, verifyFlow: verifyFlowID}
+}
+
+// BC2: a sign-in to an identity two accounts hold asks which of them to continue with. The identity's
+// username claim matches one, but the resolve node declares no inputs, so the claim does not choose.
+func (s *FederatedMappingSuite) TestLinkingBesideAnIdentityLinkedMeanwhile() {
+	holders := s.linkTwoHolders("federated-verified-race")
+	resolvingAppID := s.createScenarioApp(
+		fedLinkResolvingFlow(s.idpID, holders.verifyFlow), "federated-link-resolving")
+	pick, err := s.authenticateFlow(resolvingAppID, holders.identity.Sub)
 	s.Require().NoError(err, "the identity linked to two accounts should reach the picker")
 	s.Require().Equal("INCOMPLETE", pick.FlowStatus, "two linked accounts should be picked between, got %+v", pick)
 	s.Empty(pick.Assertion, "no assertion may be issued before the account is picked")
 	s.Require().True(common.HasInput(pick.Data.Inputs, "username"),
 		"the accounts differ on username, so it should be offered, got %+v", pick.Data.Inputs)
 
-	picked, err := common.CompleteFlow(pick.ExecutionID, map[string]string{"username": email}, "action_pick",
-		pick.ChallengeToken)
+	picked, err := common.CompleteFlow(pick.ExecutionID, map[string]string{"username": holders.verifiedUsername},
+		"action_pick", pick.ChallengeToken)
+	s.Require().NoError(err, "picking an account should complete the flow")
+	s.Require().Equal("COMPLETE", picked.FlowStatus, "the picked account should sign in, got %+v", picked)
+	claims, err := testutils.DecodeJWT(picked.Assertion)
+	s.Require().NoError(err, "failed to decode the assertion")
+	s.Equal(holders.verifiedID, claims.Sub, "the assertion should be issued for the picked account")
+}
+
+// A resolve node that declares an input lets the identity's claim for it choose between the accounts
+// holding the link. A claim that matches neither leaves the choice to the End-User, and a pick that
+// matches neither is offered again.
+func (s *FederatedMappingSuite) TestDeclaredInputLetsAClaimChooseTheLinkHolder() {
+	holders := s.linkTwoHolders("federated-claim-race")
+	flow := fedLinkResolvingFlow(s.idpID, holders.verifyFlow)
+	for _, node := range flow.Nodes.([]map[string]interface{}) {
+		if node["id"] == "link_resolver" {
+			node["executor"].(map[string]interface{})["inputs"] = []map[string]interface{}{
+				{"identifier": "username", "type": "TEXT_INPUT", "required": true},
+			}
+		}
+	}
+	appID := s.createScenarioApp(flow, "federated-claim-resolving")
+
+	settled, err := s.authenticateFlow(appID, holders.identity.Sub)
+	s.Require().NoError(err, "the claim should settle the account")
+	s.Require().Equal("COMPLETE", settled.FlowStatus, "the claim matches one account, got %+v", settled)
+	claims, err := testutils.DecodeJWT(settled.Assertion)
+	s.Require().NoError(err, "failed to decode the assertion")
+	s.Equal(holders.provisionedID, claims.Sub, "the assertion should be issued for the account the claim names")
+
+	changed := holders.identity
+	changed.Email = s.nextSubject() + "@example.com"
+	s.mockOIDC.AddUser(&changed)
+	pick, err := s.authenticateFlow(appID, changed.Sub)
+	s.Require().NoError(err, "a claim matching neither account should reach the picker")
+	s.Require().Equal("INCOMPLETE", pick.FlowStatus, "the accounts should be picked between, got %+v", pick)
+	s.Require().True(common.HasInput(pick.Data.Inputs, "username"),
+		"the accounts differ on username, so it should be offered, got %+v", pick.Data.Inputs)
+
+	again, err := common.CompleteFlow(pick.ExecutionID, map[string]string{"username": s.nextSubject()},
+		"action_pick", pick.ChallengeToken)
+	s.Require().NoError(err, "a pick matching neither account should be answered")
+	s.Require().Equal("INCOMPLETE", again.FlowStatus, "the accounts should be offered again, got %+v", again)
+	s.True(common.HasInput(again.Data.Inputs, "username"),
+		"the accounts should be offered again, got %+v", again.Data.Inputs)
+
+	picked, err := common.CompleteFlow(again.ExecutionID,
+		map[string]string{"username": holders.verifiedUsername}, "action_pick", again.ChallengeToken)
 	s.Require().NoError(err, "picking an account should complete the flow")
 	s.Require().Equal("COMPLETE", picked.FlowStatus, "the picked account should sign in, got %+v", picked)
 	claims, err = testutils.DecodeJWT(picked.Assertion)
 	s.Require().NoError(err, "failed to decode the assertion")
-	s.Equal(candidateID, claims.Sub, "the assertion should be issued for the picked account")
+	s.Equal(holders.verifiedID, claims.Sub, "the assertion should be issued for the picked account")
 }
 
 // BC3: a linking attribute that more users share than a sign-in may choose between matches nobody,

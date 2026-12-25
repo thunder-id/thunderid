@@ -28,7 +28,7 @@ flowchart TD
   verify --> linkedIn(["Linked and signed in"]):::success
 ```
 
-When several users hold the link, a **Resolve User** step asks the user which account to continue with. The flow's provisioning configuration decides whether to create a new user. In a registration flow, a verified link completes registration as the existing account.
+When several users hold the link, a **Resolve User** step asks the user which account to continue with, unless an input declared on the step lets a provider claim choose. See [Executor Reference](../../flows/advanced-configurations#executor-reference). The flow's provisioning configuration decides whether to create a new user. In a registration flow, a verified link completes registration as the existing account.
 
 ## Prerequisites
 
