@@ -394,6 +394,20 @@ func (suite *InboundClientServiceTestSuite) TestDelegatesPlainReads() {
 	assert.True(suite.T(), svc.IsDeclarative(context.Background(), "p1"))
 }
 
+func (suite *InboundClientServiceTestSuite) TestGetInboundClientsByEntityIDsDelegatesToStore() {
+	store := newInboundClientStoreInterfaceMock(suite.T())
+	ids := []string{"app-1", "app-2"}
+	store.EXPECT().GetInboundClientsByEntityIDs(mock.Anything, ids).
+		Return([]inboundmodel.InboundClient{{ID: "app-1"}}, nil)
+
+	svc := newServiceForTest(store)
+	clients, err := svc.GetInboundClientsByEntityIDs(context.Background(), ids)
+
+	assert.NoError(suite.T(), err)
+	assert.Len(suite.T(), clients, 1)
+	assert.Equal(suite.T(), "app-1", clients[0].ID)
+}
+
 func (suite *InboundClientServiceTestSuite) TestDeleteInboundClient() {
 	store := newInboundClientStoreInterfaceMock(suite.T())
 	store.EXPECT().IsDeclarative(mock.Anything, "p1").Return(false)

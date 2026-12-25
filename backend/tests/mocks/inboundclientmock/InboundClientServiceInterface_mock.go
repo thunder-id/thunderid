@@ -615,6 +615,74 @@ func (_c *InboundClientServiceInterfaceMock_GetInboundClientList_Call) RunAndRet
 	return _c
 }
 
+// GetInboundClientsByEntityIDs provides a mock function for the type InboundClientServiceInterfaceMock
+func (_mock *InboundClientServiceInterfaceMock) GetInboundClientsByEntityIDs(ctx context.Context, entityIDs []string) ([]model.InboundClient, error) {
+	ret := _mock.Called(ctx, entityIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetInboundClientsByEntityIDs")
+	}
+
+	var r0 []model.InboundClient
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string) ([]model.InboundClient, error)); ok {
+		return returnFunc(ctx, entityIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string) []model.InboundClient); ok {
+		r0 = returnFunc(ctx, entityIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]model.InboundClient)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []string) error); ok {
+		r1 = returnFunc(ctx, entityIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// InboundClientServiceInterfaceMock_GetInboundClientsByEntityIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetInboundClientsByEntityIDs'
+type InboundClientServiceInterfaceMock_GetInboundClientsByEntityIDs_Call struct {
+	*mock.Call
+}
+
+// GetInboundClientsByEntityIDs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityIDs []string
+func (_e *InboundClientServiceInterfaceMock_Expecter) GetInboundClientsByEntityIDs(ctx any, entityIDs any) *InboundClientServiceInterfaceMock_GetInboundClientsByEntityIDs_Call {
+	return &InboundClientServiceInterfaceMock_GetInboundClientsByEntityIDs_Call{Call: _e.mock.On("GetInboundClientsByEntityIDs", ctx, entityIDs)}
+}
+
+func (_c *InboundClientServiceInterfaceMock_GetInboundClientsByEntityIDs_Call) Run(run func(ctx context.Context, entityIDs []string)) *InboundClientServiceInterfaceMock_GetInboundClientsByEntityIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []string
+		if args[1] != nil {
+			arg1 = args[1].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *InboundClientServiceInterfaceMock_GetInboundClientsByEntityIDs_Call) Return(inboundClients []model.InboundClient, err error) *InboundClientServiceInterfaceMock_GetInboundClientsByEntityIDs_Call {
+	_c.Call.Return(inboundClients, err)
+	return _c
+}
+
+func (_c *InboundClientServiceInterfaceMock_GetInboundClientsByEntityIDs_Call) RunAndReturn(run func(ctx context.Context, entityIDs []string) ([]model.InboundClient, error)) *InboundClientServiceInterfaceMock_GetInboundClientsByEntityIDs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetOAuthClientByClientID provides a mock function for the type InboundClientServiceInterfaceMock
 func (_mock *InboundClientServiceInterfaceMock) GetOAuthClientByClientID(ctx context.Context, clientID string) (*providers.OAuthClient, error) {
 	ret := _mock.Called(ctx, clientID)

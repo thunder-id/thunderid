@@ -232,6 +232,39 @@ func (suite *FileBasedStoreTestSuite) TestGetInboundClientList_RespectsLimit() {
 	suite.Len(list, 2)
 }
 
+func (suite *FileBasedStoreTestSuite) TestGetInboundClientsByEntityIDs() {
+	store := newFileBasedStoreForTest()
+	ctx := context.Background()
+
+	for _, id := range []string{"c1", "c2", "c3"} {
+		suite.NoError(store.CreateInboundClient(ctx, inboundmodel.InboundClient{ID: id}))
+	}
+
+	list, err := store.GetInboundClientsByEntityIDs(ctx, []string{"c1", "c3", "missing"})
+
+	suite.NoError(err)
+	suite.Require().Len(list, 2)
+	suite.Equal("c1", list[0].ID)
+	suite.True(list[0].IsReadOnly)
+	suite.Equal("c3", list[1].ID)
+	suite.True(list[1].IsReadOnly)
+}
+
+// A declarative entry whose stored data is not an inbound client is skipped, as it is by
+// GetInboundClientList, so one bad resource does not fail the list for the others.
+func (suite *FileBasedStoreTestSuite) TestGetInboundClientsByEntityIDs_SkipsCorruptedEntry() {
+	store := newFileBasedStoreForTest()
+	ctx := context.Background()
+	suite.Require().NoError(store.CreateInboundClient(ctx, inboundmodel.InboundClient{ID: "good"}))
+	suite.Require().NoError(store.GenericFileBasedStore.Create("bad", "not an inbound client"))
+
+	list, err := store.GetInboundClientsByEntityIDs(ctx, []string{"bad", "good"})
+
+	suite.NoError(err)
+	suite.Require().Len(list, 1)
+	suite.Equal("good", list[0].ID)
+}
+
 func (suite *FileBasedStoreTestSuite) TestGetTotalInboundClientCount() {
 	store := newFileBasedStoreForTest()
 	ctx := context.Background()

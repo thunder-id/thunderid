@@ -125,6 +125,29 @@ func (f *fileBasedStore) GetInboundClientList(_ context.Context, limit int) ([]i
 	return clients, nil
 }
 
+// GetInboundClientsByEntityIDs returns the inbound clients of the given entity IDs from the file
+// store, with IsReadOnly set. An ID that is not in the store or whose data is not an inbound
+// client is skipped, as in GetInboundClientList, so one bad declarative resource does not break
+// the list for the rest.
+func (f *fileBasedStore) GetInboundClientsByEntityIDs(
+	ctx context.Context, entityIDs []string,
+) ([]inboundmodel.InboundClient, error) {
+	clients := make([]inboundmodel.InboundClient, 0, len(entityIDs))
+	for _, entityID := range entityIDs {
+		client, err := f.GetInboundClientByEntityID(ctx, entityID)
+		if err != nil {
+			if errors.Is(err, ErrInboundClientNotFound) || errors.Is(err, ErrInboundClientDataCorrupted) {
+				continue
+			}
+			return nil, err
+		}
+		copy := *client
+		copy.IsReadOnly = true
+		clients = append(clients, copy)
+	}
+	return clients, nil
+}
+
 // GetTotalInboundClientCount returns the count of inbound clients in the file store.
 func (f *fileBasedStore) GetTotalInboundClientCount(_ context.Context) (int, error) {
 	return f.GenericFileBasedStore.Count()

@@ -6,6 +6,7 @@ package inboundclient
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -13,6 +14,7 @@ import (
 
 	inboundmodel "github.com/thunder-id/thunderid/internal/inboundclient/model"
 	sysconfig "github.com/thunder-id/thunderid/internal/system/config"
+	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -79,6 +81,59 @@ func (suite *CompositeStoreTestSuite) TestGetInboundClientByEntityID_FromDB() {
 	got, err := suite.composite.GetInboundClientByEntityID(ctx, "db1")
 	suite.NoError(err)
 	suite.Equal("db1", got.ID)
+}
+
+// GetInboundClientsByEntityIDs merges the database and file-store rows of the requested IDs only.
+func (suite *CompositeStoreTestSuite) TestGetInboundClientsByEntityIDs_MergesRequestedIDs() {
+	ctx := context.Background()
+	suite.dbMock.EXPECT().GetInboundClientsByEntityIDs(mock.Anything, []string{"db1", "f1"}).
+		Return([]inboundmodel.InboundClient{{ID: "db1"}}, nil)
+	suite.Require().NoError(suite.fileStore.CreateInboundClient(ctx, inboundmodel.InboundClient{ID: "f1"}))
+	suite.Require().NoError(suite.fileStore.CreateInboundClient(ctx, inboundmodel.InboundClient{ID: "f2"}))
+
+	clients, err := suite.composite.GetInboundClientsByEntityIDs(ctx, []string{"db1", "f1"})
+
+	suite.NoError(err)
+	suite.Require().Len(clients, 2)
+	byID := map[string]inboundmodel.InboundClient{}
+	for _, c := range clients {
+		byID[c.ID] = c
+	}
+	suite.False(byID["db1"].IsReadOnly)
+	suite.True(byID["f1"].IsReadOnly)
+	suite.NotContains(byID, "f2")
+}
+
+// GetInboundClientsByEntityIDs returns an empty list without touching the stores when there are no IDs.
+func (suite *CompositeStoreTestSuite) TestGetInboundClientsByEntityIDs_Empty() {
+	clients, err := suite.composite.GetInboundClientsByEntityIDs(context.Background(), nil)
+
+	suite.NoError(err)
+	suite.Empty(clients)
+}
+
+// A deployment holding more than the composite store's record cap refuses a full list, but the
+// project application list still reads the two clients it asks for (#7545).
+func (suite *CompositeStoreTestSuite) TestGetInboundClientsByEntityIDs_OverRecordCap() {
+	ctx := context.Background()
+	for i := 0; i <= serverconst.MaxCompositeStoreRecords; i++ {
+		suite.Require().NoError(suite.fileStore.CreateInboundClient(ctx,
+			inboundmodel.InboundClient{ID: fmt.Sprintf("client-%d", i)}))
+	}
+	suite.dbMock.EXPECT().GetTotalInboundClientCount(mock.Anything).Return(0, nil)
+
+	_, err := suite.composite.GetInboundClientList(ctx, 0)
+
+	suite.ErrorIs(err, ErrCompositeResultLimitExceeded)
+
+	suite.dbMock.EXPECT().GetInboundClientsByEntityIDs(mock.Anything, []string{"client-0", "client-1"}).
+		Return([]inboundmodel.InboundClient{}, nil)
+	clients, err := suite.composite.GetInboundClientsByEntityIDs(ctx, []string{"client-0", "client-1"})
+
+	suite.NoError(err)
+	suite.Require().Len(clients, 2)
+	suite.Equal("client-0", clients[0].ID)
+	suite.Equal("client-1", clients[1].ID)
 }
 
 // GetInboundClientByEntityID — not in DB, falls back to file store.

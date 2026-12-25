@@ -85,6 +85,12 @@ func (c *cachedBackStore) GetInboundClientList(ctx context.Context, limit int) (
 	return c.inner.GetInboundClientList(ctx, limit)
 }
 
+func (c *cachedBackStore) GetInboundClientsByEntityIDs(
+	ctx context.Context, entityIDs []string,
+) ([]inboundmodel.InboundClient, error) {
+	return c.inner.GetInboundClientsByEntityIDs(ctx, entityIDs)
+}
+
 func (c *cachedBackStore) GetTotalInboundClientCount(ctx context.Context) (int, error) {
 	return c.inner.GetTotalInboundClientCount(ctx)
 }
