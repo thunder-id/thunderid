@@ -443,8 +443,9 @@ func convertFields(fields []Field) []any {
 
 // maskString masks characters in a string except for the first and last characters.
 func maskString(s string) string {
-	if len(s) <= 3 {
-		return strings.Repeat("*", len(s))
+	runes := []rune(s)
+	if len(runes) <= 3 {
+		return strings.Repeat("*", len(runes))
 	}
-	return s[:1] + strings.Repeat("*", len(s)-2) + s[len(s)-1:]
+	return string(runes[:1]) + strings.Repeat("*", len(runes)-2) + string(runes[len(runes)-1:])
 }
