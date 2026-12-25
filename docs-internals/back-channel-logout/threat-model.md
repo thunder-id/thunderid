@@ -267,7 +267,7 @@ sequenceDiagram
   S->>L: OnEvent(TerminatedSession{sid, sub, participants, reason, recorder on a revocation})
   L->>L: on a revocation, read each participant's OAuth profile
   L->>Q: non-blocking offer of the deliveries
-  L->>S: on a revocation, record requested, not_supported or failed for each application; then return
+  L->>S: on a revocation, record requested, not_supported or failed for each application#59; then return
   S->>F: termination result
 ```
 
