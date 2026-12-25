@@ -31,16 +31,18 @@ const flows: FlowListRow[] = [
 function FlowTable({
   onOpen,
   onDelete = undefined,
+  rows = flows,
 }: {
   onOpen: (flow: FlowListRow) => void;
   onDelete?: (flow: FlowListRow) => void;
+  rows?: FlowListRow[];
 }): JSX.Element {
   const columns = useFlowListColumns<FlowListRow>({onOpen, onDelete});
 
   return (
     <ListingTable.Provider variant="data-grid-card">
       <ListingTable.Container disablePaper>
-        <ListingTable.DataGrid rows={flows} columns={columns} hideFooter autoHeight />
+        <ListingTable.DataGrid rows={rows} columns={columns} hideFooter autoHeight />
       </ListingTable.Container>
     </ListingTable.Provider>
   );
@@ -58,6 +60,24 @@ describe('useFlowListColumns', () => {
     const row = rowOf('Suspend users');
     expect(within(row).getByText('ADMINISTRATION')).toBeInTheDocument();
     expect(within(row).getByText(/Jan.*2025|2025.*Jan/)).toBeInTheDocument();
+  });
+
+  it('sorts Last updated by time, not by the text it shows', async () => {
+    const rows: FlowListRow[] = [
+      {id: 'a', name: 'December', flowType: 'RECOVERY', updatedAt: '2026-12-24T10:00:00Z'},
+      {id: 'b', name: 'April', flowType: 'RECOVERY', updatedAt: '2026-04-02T10:00:00Z'},
+      {id: 'c', name: 'October', flowType: 'RECOVERY', updatedAt: '2026-10-03T10:00:00Z'},
+      {id: 'd', name: 'Last year', flowType: 'RECOVERY', updatedAt: '2025-11-30T10:00:00Z'},
+    ];
+    render(<FlowTable onOpen={vi.fn()} rows={rows} />);
+
+    await userEvent.click(screen.getByRole('columnheader', {name: 'Last updated'}));
+
+    const names = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('gridcell')[0].textContent);
+    expect(names).toEqual(['Last year', 'April', 'October', 'December']);
   });
 
   it('opens and deletes an editable flow through its own actions', async () => {

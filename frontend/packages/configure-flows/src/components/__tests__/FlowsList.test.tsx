@@ -665,7 +665,7 @@ describe('FlowsList', () => {
       expect(actionsColumn?.renderCell).toBeDefined();
     });
 
-    it('should have valueGetter for updatedAt column', () => {
+    it('should format the date of the updatedAt column', () => {
       render(
         <MemoryRouter>
           <FlowsList />
@@ -674,11 +674,13 @@ describe('FlowsList', () => {
 
       const updatedAtColumn = capturedColumns.value.find((col) => col.field === 'updatedAt');
       expect(updatedAtColumn?.valueGetter).toBeDefined();
+      expect(updatedAtColumn?.valueFormatter).toBeDefined();
 
-      const formattedDate = (updatedAtColumn!.valueGetter as (value: unknown, row: unknown) => string)(
+      const value = (updatedAtColumn!.valueGetter as (value: unknown, row: unknown) => Date)(
         undefined,
         mockFlowsData.flows[0],
       );
+      const formattedDate = (updatedAtColumn!.valueFormatter as (value: Date) => string)(value);
       // Check that the formatted date contains expected parts
       expect(formattedDate).toContain('2025');
       expect(formattedDate).toContain('Jan');
