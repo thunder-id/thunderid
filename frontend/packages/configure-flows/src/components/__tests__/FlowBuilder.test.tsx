@@ -1273,6 +1273,49 @@ describe('Update Existing Flow', () => {
     expect(screen.getByTestId('can-save')).toHaveTextContent('false');
   });
 
+  describe('leaving the page after a node is moved', () => {
+    beforeEach(() => {
+      mockUseFlowConfig.mockImplementation(() => getDefaultFlowConfigMock());
+    });
+
+    const nodeAt = (x: number): Node => ({id: 'step', type: 'VIEW', position: {x, y: 0}, data: {}});
+
+    const leaveAfterMovingNode = (createUi: () => ReactElement): Event => {
+      mockUseParams.mockReturnValue({flowId: 'existing-flow-123'});
+      mockExistingFlowData.value = {
+        id: 'existing-flow-123',
+        ouId: 'ou-1',
+        name: 'Existing Flow',
+        handle: 'existing-flow',
+        nodes: [],
+      };
+      mockUseNodesState.mockReturnValue([[nodeAt(10)], mockSetNodes, vi.fn()]);
+      const {rerender} = render(createUi());
+
+      fireEvent.pointerDown(window);
+      mockUseNodesState.mockReturnValue([[nodeAt(200)], mockSetNodes, vi.fn()]);
+      rerender(createUi());
+
+      const event = new Event('beforeunload', {cancelable: true});
+      window.dispatchEvent(event);
+      return event;
+    };
+
+    it('should warn an admin who may update the flow', () => {
+      expect(leaveAfterMovingNode(() => <FlowBuilder />).defaultPrevented).toBe(true);
+    });
+
+    it('should not warn an admin who may not update the flow', () => {
+      const event = leaveAfterMovingNode(() => (
+        <CapabilitiesProvider capabilities={viewOnly}>
+          <FlowBuilder />
+        </CapabilitiesProvider>
+      ));
+
+      expect(event.defaultPrevented).toBe(false);
+    });
+  });
+
   it('should call createFlow for new flows without flowId', async () => {
     mockUseParams.mockReturnValue({});
     mockExistingFlowData.value = null;

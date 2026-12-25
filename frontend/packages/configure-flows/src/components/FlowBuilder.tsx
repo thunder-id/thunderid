@@ -727,7 +727,7 @@ function FlowBuilder() {
 
   useEffect(() => {
     const handleBeforeUnload = (event: BeforeUnloadEvent): void => {
-      if (savedSignatureRef.current === null) {
+      if (isReadOnlyFlow || savedSignatureRef.current === null) {
         return;
       }
       const {nodes: liveNodes, edges: liveEdges} = graphRef.current;
@@ -739,7 +739,7 @@ function FlowBuilder() {
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, []);
+  }, [isReadOnlyFlow]);
 
   // Handle restore from history event
   useEffect(
