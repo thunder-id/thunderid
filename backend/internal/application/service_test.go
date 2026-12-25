@@ -617,7 +617,7 @@ func (suite *ServiceTestSuite) TestGetApplicationList_Success() {
 		On("GetEntityListCount", mock.Anything, providers.EntityCategoryApp, mock.Anything).
 		Return(2, nil)
 
-	mockStore.On("GetInboundClientList", mock.Anything).
+	mockStore.On("GetInboundClientsByEntityIDs", mock.Anything, mock.Anything).
 		Return([]inboundmodel.InboundClient{cfg1, cfg2}, nil)
 
 	result, svcErr := service.GetApplicationList(context.Background(), nil)
@@ -643,7 +643,7 @@ func (suite *ServiceTestSuite) TestGetApplicationList_InOrganizationUnit() {
 			Shared:       []providers.Entity{{ID: "shared-app", Category: providers.EntityCategoryApp}},
 			TotalResults: 2,
 		}, nil)
-	mockStore.On("GetInboundClientList", mock.Anything).Return([]inboundmodel.InboundClient{
+	mockStore.On("GetInboundClientsByEntityIDs", mock.Anything, mock.Anything).Return([]inboundmodel.InboundClient{
 		{ID: "owned-app"}, {ID: "shared-app"}, {ID: "other-app"},
 	}, nil)
 
@@ -731,7 +731,7 @@ func (suite *ServiceTestSuite) TestGetApplicationListByProject() {
 					serverconst.MaxCompositeStoreRecords, 0).
 				Return([]providers.Entity{{ID: "project-app", Category: providers.EntityCategoryApp,
 					ProjectID: testProjectID}}, nil)
-			mockStore.On("GetInboundClientList", mock.Anything).Return([]inboundmodel.InboundClient{
+			mockStore.On("GetInboundClientsByEntityIDs", mock.Anything, mock.Anything).Return([]inboundmodel.InboundClient{
 				{ID: "project-app"},
 			}, nil)
 
@@ -755,6 +755,30 @@ func (suite *ServiceTestSuite) TestGetApplicationListByProject_EmptyProjectID() 
 	suite.Require().Nil(svcErr)
 	assert.Zero(suite.T(), result.TotalResults)
 	assert.Empty(suite.T(), result.Applications)
+}
+
+// The project list reads the inbound clients of its own applications, so inbound clients of other
+// projects or of the deployment as a whole cannot make it fail (#7545).
+func (suite *ServiceTestSuite) TestGetApplicationListByProject_ReadsOnlyProjectApplicationIDs() {
+	service, mockStore := suite.setupTestService()
+	resetEntityServiceMethod(service, "GetEntityListCountByProject").
+		On("GetEntityListCountByProject", mock.Anything, providers.EntityCategoryApp, testProjectID,
+			[]string(nil)).
+		Return(1, nil)
+	resetEntityServiceMethod(service, "GetEntityListByProject").
+		On("GetEntityListByProject", mock.Anything, providers.EntityCategoryApp, testProjectID,
+			[]string(nil), serverconst.MaxCompositeStoreRecords, 0).
+		Return([]providers.Entity{{ID: "project-app", Category: providers.EntityCategoryApp,
+			ProjectID: testProjectID}}, nil)
+	mockStore.On("GetInboundClientsByEntityIDs", mock.Anything, []string{"project-app"}).
+		Return([]inboundmodel.InboundClient{{ID: "project-app"}}, nil)
+
+	result, svcErr := service.GetApplicationListByProject(context.Background(), testProjectID, nil)
+
+	suite.Require().Nil(svcErr)
+	suite.Require().Len(result.Applications, 1)
+	suite.Equal("project-app", result.Applications[0].ID)
+	mockStore.AssertNotCalled(suite.T(), "GetInboundClientList", mock.Anything)
 }
 
 func (suite *ServiceTestSuite) TestGetApplicationListByProject_StoreErrors() {
@@ -840,7 +864,7 @@ func (suite *ServiceTestSuite) TestGetApplicationList_InboundFetchError() {
 		mock.AnythingOfType("int"), mock.AnythingOfType("int"), mock.Anything).
 		Return(entities, nil)
 
-	mockStore.On("GetInboundClientList", mock.Anything).
+	mockStore.On("GetInboundClientsByEntityIDs", mock.Anything, mock.Anything).
 		Return(([]inboundmodel.InboundClient)(nil), errors.New("db error"))
 
 	result, svcErr := service.GetApplicationList(context.Background(), nil)
@@ -866,7 +890,7 @@ func (suite *ServiceTestSuite) TestGetOrganizationApplicationList_LeavesOutProje
 				On("GetEntityListOutsideProjects", mock.Anything, providers.EntityCategoryApp,
 					serverconst.MaxCompositeStoreRecords, 0, map[string]interface{}(nil)).
 				Return([]providers.Entity{{ID: "org-app", Category: providers.EntityCategoryApp}}, nil).Once()
-			mockStore.On("GetInboundClientList", mock.Anything).Return([]inboundmodel.InboundClient{
+			mockStore.On("GetInboundClientsByEntityIDs", mock.Anything, mock.Anything).Return([]inboundmodel.InboundClient{
 				{ID: "org-app"}, {ID: "project-app"},
 			}, nil)
 
@@ -907,7 +931,7 @@ func (suite *ServiceTestSuite) TestGetOrganizationApplicationList_ListsEveryAppl
 					{ID: "org-app", Category: providers.EntityCategoryApp},
 					{ID: "project-app", Category: providers.EntityCategoryApp, ProjectID: testProjectID},
 				}, nil).Once()
-			mockStore.On("GetInboundClientList", mock.Anything).Return([]inboundmodel.InboundClient{
+			mockStore.On("GetInboundClientsByEntityIDs", mock.Anything, mock.Anything).Return([]inboundmodel.InboundClient{
 				{ID: "org-app"}, {ID: "project-app"},
 			}, nil)
 
@@ -932,7 +956,7 @@ func (suite *ServiceTestSuite) TestGetOrganizationApplicationList_FilteredByOU()
 				ProjectID: testProjectID}},
 			TotalResults: 1,
 		}, nil).Once()
-	mockStore.On("GetInboundClientList", mock.Anything).Return([]inboundmodel.InboundClient{
+	mockStore.On("GetInboundClientsByEntityIDs", mock.Anything, mock.Anything).Return([]inboundmodel.InboundClient{
 		{ID: "project-app"},
 	}, nil)
 
@@ -5003,7 +5027,7 @@ func (suite *ServiceTestSuite) TestGetApplicationList_EntityWithoutInboundClient
 		mock.AnythingOfType("int"), mock.AnythingOfType("int"), mock.Anything).
 		Return(entities, nil)
 
-	mockStore.On("GetInboundClientList", mock.Anything).
+	mockStore.On("GetInboundClientsByEntityIDs", mock.Anything, mock.Anything).
 		Return([]inboundmodel.InboundClient{}, nil)
 
 	result, svcErr := service.GetApplicationList(context.Background(), nil)
@@ -6473,7 +6497,7 @@ func (suite *ServiceTestSuite) TestGetApplicationList_StatusesFollowTheListedApp
 		Return(entities, nil)
 	resetEntityServiceMethod(service, "GetEntityListCount").
 		On("GetEntityListCount", mock.Anything, providers.EntityCategoryApp, mock.Anything).Return(3, nil)
-	mockStore.On("GetInboundClientList", mock.Anything).
+	mockStore.On("GetInboundClientsByEntityIDs", mock.Anything, mock.Anything).
 		Return([]inboundmodel.InboundClient{{ID: "app1"}, {ID: "app3"}}, nil)
 	governance := identitygovernancemock.NewIdentityGovernanceServiceInterfaceMock(suite.T())
 	governance.EXPECT().ReadAccess(mock.Anything, entities).Return([]identitygovernance.AccessRead{

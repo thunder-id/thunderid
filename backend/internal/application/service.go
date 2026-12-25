@@ -549,23 +549,26 @@ func (as *applicationService) buildApplicationList(ctx context.Context, entities
 		}, nil
 	}
 
-	// Get all inbound clients and filter to app entities.
-	configs, err := as.inboundClientService.GetInboundClientList(ctx)
-	if err != nil {
-		if errors.Is(err, inboundclient.ErrCompositeResultLimitExceeded) {
-			return nil, &ErrorResultLimitExceeded
+	appIDs := make([]string, 0, len(entities))
+	appIDSet := make(map[string]struct{}, len(entities))
+	for i := range entities {
+		if _, seen := appIDSet[entities[i].ID]; !seen {
+			appIDSet[entities[i].ID] = struct{}{}
+			appIDs = append(appIDs, entities[i].ID)
 		}
+	}
+
+	// Read only the inbound clients of the listed applications, so the size of the rest of the
+	// deployment cannot make this list fail.
+	configs, err := as.inboundClientService.GetInboundClientsByEntityIDs(ctx, appIDs)
+	if err != nil {
 		as.logger.Error(ctx, "Failed to list inbound clients", log.Error(err))
 		return nil, &tidcommon.InternalServerError
 	}
 
-	appIDs := make(map[string]struct{}, len(entities))
-	for i := range entities {
-		appIDs[entities[i].ID] = struct{}{}
-	}
 	configMap := make(map[string]*inboundmodel.InboundClient, len(entities))
 	for i := range configs {
-		if _, ok := appIDs[configs[i].ID]; ok {
+		if _, ok := appIDSet[configs[i].ID]; ok {
 			configMap[configs[i].ID] = &configs[i]
 		}
 	}

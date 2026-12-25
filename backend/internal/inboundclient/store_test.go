@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -14,6 +16,7 @@ import (
 
 	inboundmodel "github.com/thunder-id/thunderid/internal/inboundclient/model"
 	"github.com/thunder-id/thunderid/internal/system/config"
+	dbmodel "github.com/thunder-id/thunderid/internal/system/database/model"
 	"github.com/thunder-id/thunderid/internal/system/database/provider"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -711,6 +714,60 @@ func (suite *InboundClientStoreTestSuite) TestGetInboundClientByEntityID() {
 		suite.Error(err)
 		suite.Nil(p)
 		suite.ErrorIs(err, ErrInboundClientNotFound)
+	})
+}
+
+func (suite *InboundClientStoreTestSuite) TestGetInboundClientsByEntityIDs() {
+	row := func(id string) map[string]interface{} {
+		return map[string]interface{}{"entity_id": id, "properties": nil}
+	}
+
+	suite.Run("returns only the requested clients", func() {
+		suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil).Once()
+		suite.mockDBClient.On("QueryContext", mock.Anything, mock.MatchedBy(func(q dbmodel.DBQuery) bool {
+			return q.ID == "ASQ-INBC_MGT-21" && strings.Contains(q.PostgresQuery, "IN ($1, $2)")
+		}), "app1", "app2", testServerID).
+			Return([]map[string]interface{}{row("app1"), row("app2")}, nil).Once()
+
+		clients, err := suite.store.GetInboundClientsByEntityIDs(
+			context.Background(), []string{"app1", "app2"})
+
+		suite.NoError(err)
+		suite.Require().Len(clients, 2)
+		suite.Equal("app1", clients[0].ID)
+		suite.Equal("app2", clients[1].ID)
+	})
+
+	suite.Run("splits more IDs than one batch into several queries", func() {
+		ids := make([]string, inboundClientIDBatchSize+1)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("app%d", i)
+		}
+		suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil).Once()
+		firstArgs := make([]any, 0, inboundClientIDBatchSize+2)
+		firstArgs = append(firstArgs, mock.Anything, mock.MatchedBy(func(q dbmodel.DBQuery) bool {
+			return q.ID == "ASQ-INBC_MGT-21" && strings.Count(q.PostgresQuery, "$") == inboundClientIDBatchSize+1
+		}))
+		for range inboundClientIDBatchSize + 1 {
+			firstArgs = append(firstArgs, mock.Anything)
+		}
+		suite.mockDBClient.On("QueryContext", firstArgs...).
+			Return([]map[string]interface{}{}, nil).Once()
+		suite.mockDBClient.On("QueryContext", mock.Anything, mock.MatchedBy(func(q dbmodel.DBQuery) bool {
+			return q.ID == "ASQ-INBC_MGT-21" && strings.Count(q.PostgresQuery, "$") == 2
+		}), mock.Anything, mock.Anything).
+			Return([]map[string]interface{}{}, nil).Once()
+
+		_, err := suite.store.GetInboundClientsByEntityIDs(context.Background(), ids)
+
+		suite.NoError(err)
+	})
+
+	suite.Run("returns no rows without querying for no IDs", func() {
+		clients, err := suite.store.GetInboundClientsByEntityIDs(context.Background(), nil)
+
+		suite.NoError(err)
+		suite.Empty(clients)
 	})
 }
 

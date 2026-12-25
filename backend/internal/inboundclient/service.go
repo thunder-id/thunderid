@@ -47,6 +47,8 @@ type InboundClientServiceInterface interface {
 	GetInboundClientByEntityID(ctx context.Context, entityID string) (*inboundmodel.InboundClient, error)
 	// GetInboundClientList returns all inbound clients.
 	GetInboundClientList(ctx context.Context) ([]inboundmodel.InboundClient, error)
+	// GetInboundClientsByEntityIDs returns the inbound clients of the given entity IDs only.
+	GetInboundClientsByEntityIDs(ctx context.Context, entityIDs []string) ([]inboundmodel.InboundClient, error)
 	// GetEntityIDsByReference returns paginated entity IDs of inbound clients referencing the resource
 	// identified by (refType, refID). Unknown reference types resolve to no usages.
 	GetEntityIDsByReference(ctx context.Context, refType, refID string, limit, offset int) ([]string, int, error)
@@ -242,6 +244,13 @@ func (s *inboundClientService) GetInboundClientByEntityID(
 // GetInboundClientList returns all inbound clients.
 func (s *inboundClientService) GetInboundClientList(ctx context.Context) ([]inboundmodel.InboundClient, error) {
 	return s.store.GetInboundClientList(ctx, serverconst.MaxCompositeStoreRecords)
+}
+
+// GetInboundClientsByEntityIDs returns the inbound clients of the given entity IDs only.
+func (s *inboundClientService) GetInboundClientsByEntityIDs(
+	ctx context.Context, entityIDs []string,
+) ([]inboundmodel.InboundClient, error) {
+	return s.store.GetInboundClientsByEntityIDs(ctx, entityIDs)
 }
 
 // GetEntityIDsByReference returns paginated entity IDs of inbound clients referencing the resource

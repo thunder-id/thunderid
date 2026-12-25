@@ -56,6 +56,26 @@ func (c *compositeStore) GetInboundClientList(ctx context.Context, limit int) ([
 	return clients, nil
 }
 
+// GetInboundClientsByEntityIDs retrieves the inbound clients of the given entity IDs from both
+// stores. A database row takes precedence over a declarative one of the same ID.
+func (c *compositeStore) GetInboundClientsByEntityIDs(
+	ctx context.Context, entityIDs []string,
+) ([]inboundmodel.InboundClient, error) {
+	if len(entityIDs) == 0 {
+		return []inboundmodel.InboundClient{}, nil
+	}
+
+	dbClients, err := c.dbStore.GetInboundClientsByEntityIDs(ctx, entityIDs)
+	if err != nil {
+		return nil, err
+	}
+	fileClients, err := c.fileStore.GetInboundClientsByEntityIDs(ctx, entityIDs)
+	if err != nil {
+		return nil, err
+	}
+	return mergeAndDeduplicateInboundClients(dbClients, fileClients), nil
+}
+
 func (c *compositeStore) GetEntityIDsByReference(
 	ctx context.Context, refType, refID string, limit, offset int) ([]string, int, error) {
 	dbIDs, _, err := c.dbStore.GetEntityIDsByReference(ctx, refType, refID, serverconst.MaxCompositeStoreRecords, 0)

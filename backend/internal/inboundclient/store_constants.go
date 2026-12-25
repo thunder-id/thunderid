@@ -46,6 +46,15 @@ var (
 			`app.THEME_ID, app.LAYOUT_ID, app.PROPERTIES ` +
 			`FROM "INBOUND_CLIENT" app WHERE app.DEPLOYMENT_ID = $1 LIMIT $2`,
 	}
+	// getInboundClientsByEntityIDsQueryTemplate retrieves the inbound clients for the given entity IDs.
+	// The placeholder formats differ between PostgreSQL ($n) and SQLite (?), so the query is built per
+	// dialect from this template and never executed as is.
+	getInboundClientsByEntityIDsQueryTemplate = `SELECT app.ENTITY_ID, app.AUTH_FLOW_ID, ` +
+		`app.DEVICE_GRANT_FLOW_ID, app.CIBA_FLOW_ID, ` +
+		`app.REGISTRATION_FLOW_ID, app.IS_REGISTRATION_FLOW_ENABLED, app.RECOVERY_FLOW_ID, ` +
+		`app.IS_RECOVERY_FLOW_ENABLED, app.SIGNOUT_FLOW_ID, ` +
+		`app.THEME_ID, app.LAYOUT_ID, app.PROPERTIES ` +
+		`FROM "INBOUND_CLIENT" app WHERE app.ENTITY_ID IN (%s) AND app.DEPLOYMENT_ID = %s`
 	// queryUpdateInboundClientByEntityID updates an inbound client by entity ID.
 	queryUpdateInboundClientByEntityID = dbmodel.DBQuery{
 		ID: "ASQ-INBC_MGT-07",

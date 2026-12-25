@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	inboundmodel "github.com/thunder-id/thunderid/internal/inboundclient/model"
 	dbmodel "github.com/thunder-id/thunderid/internal/system/database/model"
@@ -42,6 +43,7 @@ type inboundClientStoreInterface interface {
 	GetInboundClientByEntityID(ctx context.Context, entityID string) (*providers.InboundClient, error)
 	GetOAuthProfileByEntityID(ctx context.Context, entityID string) (*providers.OAuthProfile, error)
 	GetInboundClientList(ctx context.Context, limit int) ([]providers.InboundClient, error)
+	GetInboundClientsByEntityIDs(ctx context.Context, entityIDs []string) ([]providers.InboundClient, error)
 	GetEntityIDsByReference(ctx context.Context, refType, refID string, limit, offset int) ([]string, int, error)
 	GetTotalInboundClientCount(ctx context.Context) (int, error)
 	UpdateInboundClient(ctx context.Context, client providers.InboundClient) error
@@ -248,6 +250,79 @@ func (st *store) GetInboundClientList(ctx context.Context, limit int) ([]provide
 		clients = append(clients, *c)
 	}
 	return clients, nil
+}
+
+// inboundClientIDBatchSize bounds the number of IDs in one IN clause so the query stays within
+// the parameter limits of both database engines.
+const inboundClientIDBatchSize = 100
+
+// GetInboundClientsByEntityIDs retrieves the inbound clients for the given entity IDs, looking only
+// at the requested rows instead of the whole deployment.
+func (st *store) GetInboundClientsByEntityIDs(
+	ctx context.Context, entityIDs []string,
+) ([]providers.InboundClient, error) {
+	if len(entityIDs) == 0 {
+		return []providers.InboundClient{}, nil
+	}
+
+	dbClient, err := st.dbProvider.GetConfigDBClient()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get database client: %w", err)
+	}
+
+	clients := make([]inboundmodel.InboundClient, 0, len(entityIDs))
+	scope := st.scope(ctx)
+	for start := 0; start < len(entityIDs); start += inboundClientIDBatchSize {
+		end := min(start+inboundClientIDBatchSize, len(entityIDs))
+		query, args, queryErr := buildGetInboundClientsByEntityIDsQuery(entityIDs[start:end], scope)
+		if queryErr != nil {
+			return nil, queryErr
+		}
+		results, queryExecErr := dbClient.QueryContext(ctx, query, args...)
+		if queryExecErr != nil {
+			return nil, fmt.Errorf("failed to execute query: %w", queryExecErr)
+		}
+		for _, row := range results {
+			c, buildErr := buildInboundClientFromRow(ctx, row)
+			if buildErr != nil {
+				return nil, fmt.Errorf("failed to build inbound client from result row: %w", buildErr)
+			}
+			clients = append(clients, *c)
+		}
+	}
+	return clients, nil
+}
+
+// buildGetInboundClientsByEntityIDsQuery builds the dialect-specific query listing the inbound
+// clients of the given entity IDs. The deployment ID is the last argument.
+func buildGetInboundClientsByEntityIDsQuery(
+	entityIDs []string, deploymentID string,
+) (dbmodel.DBQuery, []interface{}, error) {
+	if len(entityIDs) == 0 {
+		return dbmodel.DBQuery{}, nil, fmt.Errorf("entityIDs list cannot be empty")
+	}
+
+	args := make([]interface{}, len(entityIDs)+1)
+	postgresPlaceholders := make([]string, len(entityIDs))
+	sqlitePlaceholders := make([]string, len(entityIDs))
+	for i, entityID := range entityIDs {
+		postgresPlaceholders[i] = fmt.Sprintf("$%d", i+1)
+		sqlitePlaceholders[i] = "?"
+		args[i] = entityID
+	}
+	args[len(entityIDs)] = deploymentID
+
+	postgresQuery := fmt.Sprintf(getInboundClientsByEntityIDsQueryTemplate,
+		strings.Join(postgresPlaceholders, ", "), fmt.Sprintf("$%d", len(entityIDs)+1))
+	sqliteQuery := fmt.Sprintf(getInboundClientsByEntityIDsQueryTemplate,
+		strings.Join(sqlitePlaceholders, ", "), "?")
+
+	return dbmodel.DBQuery{
+		ID:            "ASQ-INBC_MGT-21",
+		Query:         postgresQuery,
+		PostgresQuery: postgresQuery,
+		SQLiteQuery:   sqliteQuery,
+	}, args, nil
 }
 
 // GetEntityIDsByReference retrieves paginated entity IDs for inbound clients referencing the resource
