@@ -331,7 +331,7 @@ func setFederatedEntityState(ctx context.Context, execResp *providers.ExecutorRe
 }
 
 // authenticateEntityByID signs in an entity whose ID the flow already trusts, such as one it just
-// provisioned or the account holding the federated link that the user picked, onto base. The
+// provisioned or the account holding the federated link that the flow settled on, onto base. The
 // authentication provider runs any deferred sync of a federated sign-in to the entity when it holds the
 // sign-in's link, and created marks an entity the flow just created. On success it sets the AuthUser,
 // writes what the sync keeps to the session into runtime data, and copies the authenticated claims into

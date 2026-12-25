@@ -1534,12 +1534,14 @@ Resolves an ambiguous user match by presenting disambiguation options to the use
 - User selection does not match any candidate
 - Candidates are indistinguishable (no further disambiguation options available)
 
-**After a federated sign-in:** When a federated executor ran earlier in the flow, the identity's recorded links decide the user, so the node ignores its inputs and the identity's claims:
+**After a federated sign-in:** When a federated executor ran earlier in the flow, the identity's recorded links decide which users the node considers, and nothing can add another:
 
 1. The node completes without resolving anyone when there is nothing to pick: the identity is linked to at most one user, or the flow is a registration flow. In a registration flow, [Provisioning](#user-provisioning-and-attributes) settles the linked users against the OU it registers into.
-2. When several users hold the identity's link, the federated executor sets `entityState` to `ambiguous`. The node loads those users and offers the attributes that tell them apart, such as `ouHandle` or `userType`, through `onIncomplete`. A field that offers options is never filled in from a claim, so the user always makes the choice.
-3. Only the offered attributes filter the linked users, so the user picks between them and nothing else. A pick that matches none of them is offered again, and linked users that no attribute tells apart fail the flow.
+2. When several users hold the identity's link, the federated executor sets `entityState` to `ambiguous`. The node loads those users and offers the attributes that tell them apart, such as `ouHandle` or `userType`, through `onIncomplete`. A pick that matches none of them is offered again, and linked users that no attribute tells apart fail the flow.
+3. If the node declares inputs, a value the flow or the provider already supplies for them can make the choice instead. For example, with `username` as an input, a `username` claim that matches one linked user signs that user in without a prompt. If a claim matches none of the linked users, the node asks the user. A value the user picks wins over a claim.
 4. Once one user remains, the node signs that user in, sets `userID`, and sets `entityState` to `exists`.
+
+When a claim makes the choice, the user cannot reach the other linked users through that provider, so declare an input only if the provider's value identifies the right account. When you save a flow in the Console, a node with no inputs of its own takes the fields of the view that routes to it, such as `ouHandle`, as its inputs.
 
 Place the node between the federated executor and **Account Linking**. The **Account Linking with Verification and Account Selection** widget adds it, with a view that has a `SELECT` field for `ouHandle`. The **Account Linking with Verification** widget leaves it out, so use it only where an identity is linked to at most one user.
 

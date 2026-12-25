@@ -148,8 +148,8 @@ func (i *identifyingExecutor) Execute(ctx *providers.NodeContext) (*providers.Ex
 		RuntimeData:    make(map[string]string),
 	}
 
-	// After a federated sign-in the link decides the user, so no mode takes typed inputs or matches on
-	// attributes: the candidates come from the link.
+	// After a federated sign-in the link decides the user, so no mode searches the store on attributes:
+	// the candidates come from the link.
 	if federated := federatedIdentityFrom(ctx); federated != nil {
 		switch ctx.ExecutorMode {
 		case ExecutorModeResolve:
@@ -410,8 +410,8 @@ func (i *identifyingExecutor) executeResolveFederated(ctx *providers.NodeContext
 }
 
 // executeResolveLinkHolders narrows the users holding a federated identity's link down to one and
-// binds it to the AuthUser. The candidates come from the link, and only the options offered for them
-// filter it, so the user picks between its holders and nothing else.
+// binds it to the AuthUser. The candidates come only from the link. The user's pick narrows them, and
+// what the flow already holds for the node's declared inputs settles holders the pick leaves.
 func (i *identifyingExecutor) executeResolveLinkHolders(ctx *providers.NodeContext,
 	execResp *providers.ExecutorResponse) (*providers.ExecutorResponse, error) {
 	logger := i.logger.With(log.String(log.LoggerKeyExecutionID, ctx.ExecutionID))
@@ -440,6 +440,7 @@ func (i *identifyingExecutor) executeResolveLinkHolders(ctx *providers.NodeConte
 	if len(picked) > 0 {
 		candidates = filterUsersByAttributes(holders, picked)
 	}
+	candidates = settleLinkHolders(ctx, federated, candidates)
 
 	switch len(candidates) {
 	case 0:
@@ -463,6 +464,28 @@ func (i *identifyingExecutor) executeResolveLinkHolders(ctx *providers.NodeConte
 	}
 }
 
+// settleLinkHolders keeps the holders matching the runtime data, or else the federated claims, held for
+// the inputs the node declares. It returns every holder when none matches, so a claim never refuses a
+// holder the link proves.
+func settleLinkHolders(ctx *providers.NodeContext, federated *core.ExternalIdentity,
+	holders []*providers.Entity) []*providers.Entity {
+	if len(holders) <= 1 {
+		return holders
+	}
+	values := make(map[string]interface{})
+	for _, input := range ctx.NodeInputs {
+		if value := ctx.RuntimeData[input.Identifier]; value != "" {
+			values[input.Identifier] = value
+		} else if claim := federated.Claims[input.Identifier]; claim != "" {
+			values[input.Identifier] = claim
+		}
+	}
+	if matched := filterUsersByAttributes(holders, values); len(matched) > 0 {
+		return matched
+	}
+	return holders
+}
+
 // promptLinkHolders asks the user to pick between link holders. The holders are not stored as
 // candidates, so an attribute-based resolve later in the flow does not pick from them.
 func (i *identifyingExecutor) promptLinkHolders(ctx context.Context, holders []*providers.Entity,
@@ -474,7 +497,7 @@ func (i *identifyingExecutor) promptLinkHolders(ctx context.Context, holders []*
 	return resp, err
 }
 
-// bindLinkHolder makes the AuthUser name the link holder the user picked. The holder came from the
+// bindLinkHolder makes the AuthUser name the link holder the flow settled on. The holder came from the
 // link itself, so it is authenticated by entity ID, which the provider admits as a federated sign-in.
 func (i *identifyingExecutor) bindLinkHolder(ctx *providers.NodeContext, execResp *providers.ExecutorResponse,
 	entityID string, logger *log.Logger) (*providers.ExecutorResponse, error) {
