@@ -129,7 +129,7 @@ var (
 		Query: `SELECT G.ID, G.OU_ID, G.NAME FROM "GROUP_MEMBER_REFERENCE" GMR ` +
 			`INNER JOIN "GROUP" G ON GMR.GROUP_ID = G.ID AND GMR.DEPLOYMENT_ID = $4 AND G.DEPLOYMENT_ID = $4 ` +
 			`WHERE GMR.MEMBER_ID = $1 AND GMR.DEPLOYMENT_ID = $4 ` +
-			`ORDER BY G.NAME LIMIT $2 OFFSET $3`,
+			`ORDER BY G.NAME, G.ID LIMIT $2 OFFSET $3`,
 	}
 	// QueryBatchInsertIdentifiers is the base query for batch inserting entity identifiers.
 	QueryBatchInsertIdentifiers = model.DBQuery{
