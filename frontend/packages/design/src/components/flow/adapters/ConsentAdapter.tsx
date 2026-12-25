@@ -99,6 +99,74 @@ function useDetailText(): DetailText {
   };
 }
 
+// The server sends a display name and description on each element. The SDK's element type predates them,
+// so they are read off an extension of the published type rather than added to it.
+type LabeledElement = ConsentElement & {displayName?: string; description?: string};
+
+// Claims the server adds on its own. They are not user type schema attributes, so they carry no display
+// name and get a readable default here.
+const SYSTEM_CLAIM_LABELS: Record<string, [key: string, fallback: string]> = {
+  groups: ['consent:claims.groups', 'Groups'],
+  roles: ['consent:claims.roles', 'Roles'],
+  ouId: ['consent:claims.ouId', 'Organization unit ID'],
+  ouName: ['consent:claims.ouName', 'Organization unit name'],
+  ouHandle: ['consent:claims.ouHandle', 'Organization unit handle'],
+  userType: ['consent:claims.userType', 'User type'],
+  userTypeHandle: ['consent:claims.userTypeHandle', 'User type handle'],
+  userTypeName: ['consent:claims.userTypeName', 'User type name'],
+};
+
+function findElement(name: string, ...lists: (ConsentPurpose['optional'] | undefined)[]): LabeledElement | undefined {
+  return lists.flatMap((list) => list ?? []).find((element) => element.name === name);
+}
+
+interface ElementText {
+  label: string;
+  description?: string;
+}
+
+type ResolveTemplate = (template: string | undefined) => string | undefined;
+
+// A display name can be a translation reference such as `{{t(custom:user.familyName)}}`.
+const TRANSLATION_REFERENCE = /^\{\{\s*t\(([^)]+)\)\s*\}\}$/;
+
+// Resolves a display name that is a translation reference. The reference never reaches the screen: it
+// resolves to its translation, and to undefined when there is none or no resolver, so the caller shows
+// the raw name instead. A missing translation comes back from the resolver as its key, with colons
+// converted to dots.
+function resolveDisplayName(displayName: string, resolve?: ResolveTemplate): string | undefined {
+  const reference = TRANSLATION_REFERENCE.exec(displayName.trim());
+  if (!reference) return displayName;
+  const resolved = resolve?.(displayName);
+  const key = reference[1]
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .replace(/:/g, '.');
+  return resolved && resolved !== displayName && resolved !== key ? resolved : undefined;
+}
+
+// Resolves what to show for a consent element: its display name, else the default label of a system claim
+// when claims is set, else the raw name. A permission name is never looked up as a claim. A resolver is
+// needed only to show a display name that is a translation reference.
+function useElementText(
+  resolve: ResolveTemplate | undefined = undefined,
+): (name: string, element?: LabeledElement, claims?: boolean) => ElementText {
+  const {t} = useTranslation();
+  return (name, element, claims = false) => {
+    const description = element?.description;
+    const displayName = element?.displayName ? resolveDisplayName(element.displayName, resolve) : undefined;
+    if (displayName) return {label: displayName, description};
+    const claim = claims && Object.hasOwn(SYSTEM_CLAIM_LABELS, name) ? SYSTEM_CLAIM_LABELS[name] : undefined;
+    return {label: claim ? t(claim[0], claim[1]) : name, description};
+  };
+}
+
+// The id that ties an element's description to its switch, so assistive technology reads the description
+// with the control.
+function getDescriptionId(kind: 'attribute' | 'permission', purposeId: string, name: string): string {
+  return `consent-description-${kind}-${purposeId}-${name}`.replace(/\s/g, '_');
+}
+
 function isPermissionPurpose(purpose: ConsentPurpose): boolean {
   return purpose.type === 'permissions';
 }
@@ -149,6 +217,8 @@ interface ConsentAdapterProps {
   promptValidityPeriod?: boolean;
   /** The longest validity period, in seconds, the user can choose. Absent when there is no limit. */
   maxValidityPeriod?: number;
+  /** Resolves translation references, such as `{{t(key)}}`, in the display names the server sends. */
+  resolve?: ResolveTemplate;
 }
 
 interface ClientHostsProps {
@@ -208,6 +278,7 @@ function collectDescendants(name: string, childrenOf: Record<string, string[]>):
 function PermissionRow({
   purposeId,
   name,
+  element = undefined,
   formValues,
   onInputChange,
   descendants,
@@ -215,12 +286,16 @@ function PermissionRow({
 }: {
   purposeId: string;
   name: string;
+  element?: LabeledElement;
   formValues: Record<string, string>;
   onInputChange: (key: string, value: string) => void;
   // Transitive descendants — used for parent-state rollup and cascade toggle.
   descendants: string[];
   depth: number;
 }): JSX.Element {
+  const elementText = useElementText();
+  const {label, description} = elementText(name, element);
+  const descriptionId = getDescriptionId('permission', purposeId, name);
   const selfChecked = isPermissionChecked(formValues, purposeId, name);
   const descendantsChecked = descendants.map((c) => isPermissionChecked(formValues, purposeId, c));
   const someDescendantsChecked = descendantsChecked.some(Boolean);
@@ -245,7 +320,12 @@ function PermissionRow({
             checked={displayChecked}
             onChange={(e): void => handleToggle((e.target as HTMLInputElement).checked)}
             size="small"
-            slotProps={{input: {'aria-checked': indeterminate ? 'mixed' : displayChecked}}}
+            slotProps={{
+              input: {
+                'aria-checked': indeterminate ? 'mixed' : displayChecked,
+                'aria-describedby': description ? descriptionId : undefined,
+              },
+            }}
           />
         }
         label={
@@ -260,7 +340,7 @@ function PermissionRow({
               }}
             />
             <Typography className={cn('Text--body2')} variant="body2" sx={{fontWeight: 500}}>
-              {name}
+              {label}
             </Typography>
           </Box>
         }
@@ -272,6 +352,11 @@ function PermissionRow({
           py: 0.5,
         }}
       />
+      {description && (
+        <FormHelperText id={descriptionId} sx={{mt: 0, mb: 0.5, ml: 3}}>
+          {description}
+        </FormHelperText>
+      )}
       <Divider className={cn('Divider--root')} sx={{opacity: 0.5}} />
     </Box>
   );
@@ -769,6 +854,7 @@ function AuthorizationDetailCard({
 function PermissionBranch({
   purposeId,
   name,
+  elements,
   childrenOf,
   decisionDescendants,
   formValues,
@@ -776,11 +862,15 @@ function PermissionBranch({
 }: {
   purposeId: string;
   name: string;
+  elements: ConsentPurpose['optional'];
   childrenOf: Record<string, string[]>;
   decisionDescendants: string[];
   formValues: Record<string, string>;
   onInputChange: (key: string, value: string) => void;
 }): JSX.Element {
+  const elementText = useElementText();
+  const {label, description} = elementText(name, findElement(name, elements));
+  const descriptionId = getDescriptionId('permission', purposeId, name);
   const descendants = collectDescendants(name, childrenOf);
   const checked = isPermissionChecked(formValues, purposeId, name);
 
@@ -791,19 +881,25 @@ function PermissionBranch({
     });
   };
 
-  const renderNode = (child: string): JSX.Element => (
-    <TreeView.TreeItem
-      key={child}
-      itemId={`${name}/${child}`}
-      label={
-        <Typography className={cn('Text--body2')} variant="body2" sx={{fontWeight: 500}}>
-          {child}
-        </Typography>
-      }
-    >
-      {(childrenOf[child] ?? []).map(renderNode)}
-    </TreeView.TreeItem>
-  );
+  const renderNode = (child: string): JSX.Element => {
+    const childText = elementText(child, findElement(child, elements));
+    return (
+      <TreeView.TreeItem
+        key={child}
+        itemId={`${name}/${child}`}
+        label={
+          <Box>
+            <Typography className={cn('Text--body2')} variant="body2" sx={{fontWeight: 500}}>
+              {childText.label}
+            </Typography>
+            {childText.description && <FormHelperText sx={{mt: 0}}>{childText.description}</FormHelperText>}
+          </Box>
+        }
+      >
+        {(childrenOf[child] ?? []).map(renderNode)}
+      </TreeView.TreeItem>
+    );
+  };
 
   return (
     <Box sx={{px: 1}}>
@@ -815,18 +911,24 @@ function PermissionBranch({
             checked={checked}
             onChange={(e): void => handleToggle((e.target as HTMLInputElement).checked)}
             size="small"
+            slotProps={{input: {'aria-describedby': description ? descriptionId : undefined}}}
           />
         }
         label={
           <Typography className={cn('Text--body2')} variant="body2" sx={{fontWeight: 500}}>
-            {name}
+            {label}
           </Typography>
         }
         labelPlacement="start"
         sx={{m: 0, width: '100%', justifyContent: 'space-between', py: 0.5}}
       />
+      {description && (
+        <FormHelperText id={descriptionId} sx={{mt: 0, mb: 0.5}}>
+          {description}
+        </FormHelperText>
+      )}
       {descendants.length > 0 && (
-        <TreeView.SimpleTreeView disableSelection aria-label={name}>
+        <TreeView.SimpleTreeView disableSelection aria-label={label}>
           {(childrenOf[name] ?? []).map(renderNode)}
         </TreeView.SimpleTreeView>
       )}
@@ -1054,8 +1156,12 @@ export default function ConsentAdapter({
   redirectUriLoopback = false,
   promptValidityPeriod = false,
   maxValidityPeriod = undefined,
+  resolve = undefined,
 }: ConsentAdapterProps): JSX.Element | null {
   const {t} = useTranslation();
+  const elementText = useElementText(resolve);
+  const attributeText = (purpose: ConsentPurpose, attr: string): ElementText =>
+    elementText(attr, findElement(attr, purpose.essential, purpose.optional), true);
   if (!consentData) return null;
 
   return (
@@ -1105,6 +1211,7 @@ export default function ConsentAdapter({
                                 key={name}
                                 purposeId={purpose.purposeId}
                                 name={name}
+                                elements={[...purpose.optional, ...displayElements]}
                                 childrenOf={displayTree.childrenOf}
                                 decisionDescendants={collectDescendants(name, grouped.childrenOf)}
                                 formValues={formValues}
@@ -1135,6 +1242,7 @@ export default function ConsentAdapter({
                           <PermissionRow
                             purposeId={purpose.purposeId}
                             name={name}
+                            element={findElement(name, purpose.optional)}
                             formValues={formValues}
                             onInputChange={onInputChange}
                             descendants={descendants}
@@ -1182,6 +1290,13 @@ export default function ConsentAdapter({
                                     checked={isChecked(attr)}
                                     disabled
                                     size="small"
+                                    slotProps={{
+                                      input: {
+                                        'aria-describedby': attributeText(purpose, attr).description
+                                          ? getDescriptionId('attribute', purpose.purposeId, attr)
+                                          : undefined,
+                                      },
+                                    }}
                                   />
                                 }
                                 label={
@@ -1196,7 +1311,7 @@ export default function ConsentAdapter({
                                       }}
                                     />
                                     <Typography className={cn('Text--body2')} variant="body2" sx={{fontWeight: 500}}>
-                                      {attr}
+                                      {attributeText(purpose, attr).label}
                                     </Typography>
                                   </Box>
                                 }
@@ -1208,6 +1323,14 @@ export default function ConsentAdapter({
                                   py: 0.5,
                                 }}
                               />
+                              {attributeText(purpose, attr).description && (
+                                <FormHelperText
+                                  id={getDescriptionId('attribute', purpose.purposeId, attr)}
+                                  sx={{mt: 0, mb: 0.5, ml: 3}}
+                                >
+                                  {attributeText(purpose, attr).description}
+                                </FormHelperText>
+                              )}
                               <Divider className={cn('Divider--root')} sx={{opacity: 0.5}} />
                             </Box>
                           ))}
@@ -1246,6 +1369,13 @@ export default function ConsentAdapter({
                                     checked={isChecked(attr)}
                                     onChange={(e) => handleChange(attr, (e.target as HTMLInputElement).checked)}
                                     size="small"
+                                    slotProps={{
+                                      input: {
+                                        'aria-describedby': attributeText(purpose, attr).description
+                                          ? getDescriptionId('attribute', purpose.purposeId, attr)
+                                          : undefined,
+                                      },
+                                    }}
                                   />
                                 }
                                 label={
@@ -1260,7 +1390,7 @@ export default function ConsentAdapter({
                                       }}
                                     />
                                     <Typography className={cn('Text--body2')} variant="body2" sx={{fontWeight: 500}}>
-                                      {attr}
+                                      {attributeText(purpose, attr).label}
                                     </Typography>
                                   </Box>
                                 }
@@ -1272,6 +1402,14 @@ export default function ConsentAdapter({
                                   py: 0.5,
                                 }}
                               />
+                              {attributeText(purpose, attr).description && (
+                                <FormHelperText
+                                  id={getDescriptionId('attribute', purpose.purposeId, attr)}
+                                  sx={{mt: 0, mb: 0.5, ml: 3}}
+                                >
+                                  {attributeText(purpose, attr).description}
+                                </FormHelperText>
+                              )}
                               <Divider className={cn('Divider--root')} sx={{opacity: 0.5}} />
                             </Box>
                           ))}

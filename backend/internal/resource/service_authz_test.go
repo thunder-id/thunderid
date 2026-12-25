@@ -5,6 +5,7 @@ package resource
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -108,6 +109,50 @@ func (s *ResourceAuthzTestSuite) TestGetDeclaredPermissions_OtherOU() {
 	s.Nil(permissions)
 	s.Require().NotNil(svcErr)
 	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+}
+
+func (s *ResourceAuthzTestSuite) TestGetActionsByPermissions_OtherOU() {
+	expectOwnOUOnly(s.authz, security.ActionReadResourceServer)
+	s.storedResourceServer(authzOtherOU)
+
+	actions, svcErr := s.service.GetActionsByPermissions(context.Background(), authzRSID, []string{"reports"})
+
+	s.Nil(actions)
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+}
+
+func (s *ResourceAuthzTestSuite) TestGetActionsByPermissions_OtherOUInRuntimeContext() {
+	expectOwnOUOnly(s.authz, security.ActionReadResourceServer)
+	s.storedResourceServer(authzOtherOU)
+	s.store.On("GetActionsByPermissions", mock.Anything, authzRSID, []string{"reports"}).
+		Return([]providers.Action{{Name: "Reports", Permission: "reports"}}, nil).Once()
+
+	actions, svcErr := s.service.GetActionsByPermissions(security.WithRuntimeContext(context.Background()),
+		authzRSID, []string{"reports"})
+
+	s.Require().Nil(svcErr)
+	s.Equal([]providers.Action{{Name: "Reports", Permission: "reports"}}, actions)
+}
+
+func (s *ResourceAuthzTestSuite) TestGetActionsByPermissions_StoreError() {
+	expectOwnOUOnly(s.authz, security.ActionReadResourceServer)
+	s.storedResourceServer(authzOtherOU)
+	s.store.On("GetActionsByPermissions", mock.Anything, authzRSID, []string{"reports"}).
+		Return([]providers.Action(nil), errors.New("read failed")).Once()
+
+	actions, svcErr := s.service.GetActionsByPermissions(security.WithRuntimeContext(context.Background()),
+		authzRSID, []string{"reports"})
+
+	s.Nil(actions)
+	s.Equal(&tidcommon.InternalServerError, svcErr)
+}
+
+func (s *ResourceAuthzTestSuite) TestGetActionsByPermissions_EmptyInput() {
+	actions, svcErr := s.service.GetActionsByPermissions(context.Background(), authzRSID, nil)
+
+	s.Nil(svcErr)
+	s.Empty(actions)
 }
 
 func (s *ResourceAuthzTestSuite) TestGetDeclaredPermissions_OtherOUInRuntimeContext() {

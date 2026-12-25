@@ -1529,6 +1529,47 @@ func (s *CompositeResourceStoreTestSuite) TestGetDeclaredPermissionsPropagatesSt
 	}
 }
 
+func (s *CompositeResourceStoreTestSuite) TestGetActionsByPermissionsMergesBothStores() {
+	permissions := []string{"reports", "system"}
+	s.dbStoreMock.On("GetActionsByPermissions", s.ctx, "api", permissions).
+		Return([]providers.Action{{Name: "Reports", Permission: "reports"}}, nil).Once()
+	s.fileStoreMock.On("GetActionsByPermissions", s.ctx, "api", permissions).
+		Return([]providers.Action{{Name: "System", Permission: "system"}}, nil).Once()
+	actions, err := s.compositeStore.GetActionsByPermissions(s.ctx, "api", permissions)
+	s.NoError(err)
+	s.Equal([]providers.Action{
+		{Name: "Reports", Permission: "reports"},
+		{Name: "System", Permission: "system"},
+	}, actions)
+}
+
+func (s *CompositeResourceStoreTestSuite) TestGetActionsByPermissionsPropagatesStoreErrors() {
+	for _, fileFailure := range []bool{false, true} {
+		s.Run(fmt.Sprint(fileFailure), func() {
+			s.SetupTest()
+			failure := errors.New("read failed")
+			if fileFailure {
+				s.dbStoreMock.On("GetActionsByPermissions", s.ctx, "api", []string{"reports"}).
+					Return([]providers.Action{}, nil).Once()
+				s.fileStoreMock.On("GetActionsByPermissions", s.ctx, "api", []string{"reports"}).
+					Return([]providers.Action(nil), failure).Once()
+			} else {
+				s.dbStoreMock.On("GetActionsByPermissions", s.ctx, "api", []string{"reports"}).
+					Return([]providers.Action(nil), failure).Once()
+			}
+			actions, err := s.compositeStore.GetActionsByPermissions(s.ctx, "api", []string{"reports"})
+			s.ErrorIs(err, failure)
+			s.Empty(actions)
+		})
+	}
+}
+
+func (s *CompositeResourceStoreTestSuite) TestGetActionsByPermissionsSkipsEmptyInput() {
+	actions, err := s.compositeStore.GetActionsByPermissions(s.ctx, "api", nil)
+	s.NoError(err)
+	s.Empty(actions)
+}
+
 // A read by IDs merges both stores, and a declared resource server is read only.
 func (suite *CompositeResourceStoreTestSuite) TestGetResourceServersByIDs() {
 	ids := []string{"rs-db", "rs-file"}

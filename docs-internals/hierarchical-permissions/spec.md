@@ -1,7 +1,7 @@
 # Hierarchical Permissions Specification
 
 - **Status:** Final
-- **Version:** 1.1
+- **Version:** 1.2
 - **Related documents:** [Design Discussion #5990: Hierarchical permissions for resource servers](https://github.com/thunder-id/thunderid/discussions/5990), [PR #6318: Add hierarchical permissions for resource servers](https://github.com/thunder-id/thunderid/pull/6318).
 
 ## Summary
@@ -238,6 +238,8 @@ A token carries scope strings and no hierarchy. The API that enforces it must ap
 
 Clients that render consent themselves receive `permissionDelimiter` and `displayElements` on the prompt. A renderer that ignores them falls back to one switch per element of `optional`, and the server still records one decision per branch.
 
+Every element of a permission purpose, in `optional` and in `displayElements`, also carries the `displayName` and `description` of the action that owns its permission, on exact and hierarchical servers alike, as added for #7517. Both are omitted when no action owns the permission, as for a resource's own permission, or when the lookup fails. `name` stays the permission string and the key of every decision.
+
 ### Data model
 
 No table and no column is added.
@@ -251,7 +253,7 @@ No table and no column is added.
 | Specification | Change |
 |---|---|
 | `api/resource.yaml` | `hierarchicalPermissions` on the resource server response, always present, and optional on the create request with a default of `false`. The update request is unchanged |
-| Flow execution response | A permission purpose in a consent prompt gains `permissionDelimiter` and `displayElements`. Both are omitted on an exact server |
+| Flow execution response | A permission purpose in a consent prompt gains `permissionDelimiter` and `displayElements`. Both are omitted on an exact server. Each element of a permission purpose also gains `displayName` and `description`, omitted when empty |
 
 The AuthZEN evaluation API is unchanged: its decisions follow the setting, and it never returns alternatives. There are no new error codes.
 
@@ -373,3 +375,4 @@ The AuthZEN evaluation API is unchanged: its decisions follow the setting, and i
 |---|---|---|
 | 0.1 | 2026-11-15 | Initial Specification. |
 | 1.1 | 2026-11-26 | Unsharing a role from an organization unit, and a user share that stops mandating one, write subtree rules confined to that unit (`entity.scope.subtree.ou`). |
+| 1.2 | 2026-12-25 | Consent prompt elements of a permission purpose carry the owning action's `displayName` and `description`, as implemented for #7517. |

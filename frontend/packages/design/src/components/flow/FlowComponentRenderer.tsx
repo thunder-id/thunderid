@@ -185,6 +185,7 @@ export default function FlowComponentRenderer({
             redirectUriLoopback={additionalData?.['redirectUriLoopback'] === 'true'}
             promptValidityPeriod={validityInput.enabled}
             maxValidityPeriod={validityInput.maxValidityPeriod}
+            resolve={resolve}
           />
           <BlockAdapter
             component={component}

@@ -24,6 +24,51 @@ When users authenticate with an application that requires specific profile attri
 
 Attribute consent requirements are driven by the requested attributes during application configuration. If an application requires specific user attributes (e.g., username, email), the user will be asked to grant consent before the login process completes.
 
+## Names and Descriptions on the Consent Page
+
+The consent page shows a readable name for each attribute and permission, and a description below it when one is configured. If no name is configured, the page shows the raw identifier.
+
+| Item | Name shown | Description shown |
+|---|---|---|
+| Attribute in the user type schema | The attribute's `displayName`, from the [user type](./users/user-type-reference.mdx) of the signed-in user. | None. |
+| Permission | The `name` of the [action](./resource-servers.mdx) that owns the permission. | The `description` of that action. |
+| Attribute that <ProductName /> adds itself, such as `groups` or `ouId` | A default name, for example **Groups** or **Organization unit ID**. | None. |
+
+The default names cover `groups`, `roles`, `ouId`, `ouName`, `ouHandle`, `userType`, `userTypeHandle`, and `userTypeName`. A `displayName` set on an attribute takes precedence over the default name.
+
+An attribute's `displayName` can be a translation reference such as `{{t(custom:user.familyName)}}`. The consent page shows its translation, or the raw attribute name when there is none.
+
+A permission that belongs to a resource, without an owning action, appears under its permission string.
+
+Names and descriptions are best-effort. If <ProductName /> cannot read the user type schema, or the actions that own the permissions, while it builds the prompt, the page shows raw identifiers for the affected items and the sign-in continues. This does not apply when the consent request includes a verification claim, such as `email_verified`. In that case, <ProductName /> needs the schema to offer the claim, and a failed schema read fails the sign-in. The fallback also does not cover reading the resource server itself. If that read fails, consent resolution fails, as it does without this feature.
+
+### Custom Consent Pages
+
+If your application renders its own consent page, the consent prompt is a list of purposes. Each purpose has a `type` of `attributes`, `permissions`, or `authorization_details`, and lists its elements in `essential` and `optional`. A permission purpose on a hierarchy-aware resource server also lists `displayElements`.
+
+On elements of an attribute or permission purpose, two fields carry the labels:
+
+| Field | Description |
+|---|---|
+| `displayName` | The readable name to show. Absent when none is configured. |
+| `description` | The description to show below the name. Absent when none is configured. |
+
+Show `displayName` and fall back to `name` when it is absent. An attribute's `displayName` is sent as stored, so a translation reference arrives unresolved. Resolve it before you display it.
+
+The `name` field always holds the raw attribute name or permission string, and consent decisions are keyed on it. Use `displayName` for display only.
+
+On a permission purpose that carries `permissionDelimiter`, each branch is decided as one. Submit one decision for each branch root in `optional`, and show the permissions beneath it, listed in `displayElements`, as read-only. A decision submitted for a permission beneath a root, or for a display-only element, has no effect. The root's decision applies to everything beneath it.
+
+An element of an authorization details purpose approves one detail. It has no `displayName`. Its `name` is the detail ID, which is the decision key, and it carries these fields instead:
+
+| Field | Description |
+|---|---|
+| `detailType` | The type of the authorization detail. |
+| `summary` | The consent summary of the detail's intent, filled in with the requested values. Show it as the heading of the detail. |
+| `rows` | The fields of the detail, each with its `label`, `value`, and optional `description`. A field the user may change also carries its modification rules. |
+
+See [The Consent Card](#the-consent-card) for how the Gate shows these.
+
 ## Configuring Consent in Flows
 
 The **User Consent** widget adds a pre-wired consent executor and consent screen and connects them into your flow automatically:

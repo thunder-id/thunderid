@@ -137,6 +137,8 @@ func (s *consentEnforcerService) ResolveConsent(ctx context.Context, ouID, appID
 	promptPurposes := buildPurposePrompts(purposes, essentialAttributes, optionalAttributes,
 		consentedElements, userAttributeSet, authorizedPermissions, permissionDelimiter)
 
+	populateAttributeLabels(promptPurposes, availableAttributes)
+
 	// RFC 9396 section 3 requires authorization details to be consented in the same prompt.
 	detailPurpose, svcErr := s.authorizationDetailPurpose(ctx, appID, appName, authorizationDetails,
 		existingConsents)
@@ -155,6 +157,13 @@ func (s *consentEnforcerService) ResolveConsent(ctx context.Context, ouID, appID
 		svcErr := s.populatePermissionDisplay(ctx, promptPurposes, resourceServerID, permissionDelimiter)
 		if svcErr != nil {
 			logger.Warn(ctx, "Failed to load permission display tree; prompting with authorized permissions",
+				log.Any("error", svcErr))
+		}
+	}
+
+	if resourceServerID != "" {
+		if svcErr := s.populatePermissionLabels(ctx, promptPurposes, resourceServerID); svcErr != nil {
+			logger.Warn(ctx, "Failed to load permission labels; prompting with permission names",
 				log.Any("error", svcErr))
 		}
 	}
@@ -1430,4 +1439,69 @@ func (s *consentEnforcerService) populatePermissionDisplay(ctx context.Context,
 		}
 	}
 	return nil
+}
+
+// populatePermissionLabels sets the display name and description of each prompted and displayed
+// permission from the action that owns it. Permissions with no owning action keep their raw name.
+func (s *consentEnforcerService) populatePermissionLabels(ctx context.Context,
+	purposes []providers.ConsentPurposePrompt, resourceServerID string,
+) *tidcommon.ServiceError {
+	var permissions []string
+	for _, purpose := range purposes {
+		if purpose.Type == consentPromptTypePermissions {
+			permissions = append(permissions, elementNames(purpose.Optional)...)
+			permissions = append(permissions, elementNames(purpose.DisplayElements)...)
+		}
+	}
+	if len(permissions) == 0 {
+		return nil
+	}
+	if s.resourceService == nil {
+		return &tidcommon.InternalServerError
+	}
+	actions, svcErr := s.resourceService.GetActionsByPermissions(
+		security.WithRuntimeContext(ctx), resourceServerID, permissions)
+	if svcErr != nil {
+		return svcErr
+	}
+	owners := make(map[string]providers.Action, len(actions))
+	for _, action := range actions {
+		owners[action.Permission] = action
+	}
+	label := func(elements []providers.PromptElement) {
+		for i := range elements {
+			if action, ok := owners[elements[i].Name]; ok {
+				elements[i].DisplayName = action.Name
+				elements[i].Description = action.Description
+			}
+		}
+	}
+	for i := range purposes {
+		if purposes[i].Type == consentPromptTypePermissions {
+			label(purposes[i].Optional)
+			label(purposes[i].DisplayElements)
+		}
+	}
+	return nil
+}
+
+// populateAttributeLabels sets the display name of each prompted attribute from the label the available
+// attributes carry. Attributes with no label keep their raw name.
+func populateAttributeLabels(purposes []providers.ConsentPurposePrompt, available *providers.AttributesResponse) {
+	if available == nil {
+		return
+	}
+	label := func(elements []providers.PromptElement) {
+		for i := range elements {
+			if attribute := available.Attributes[elements[i].Name]; attribute != nil {
+				elements[i].DisplayName = attribute.DisplayName
+			}
+		}
+	}
+	for i := range purposes {
+		if purposes[i].Type == consentPromptTypeAttributes {
+			label(purposes[i].Essential)
+			label(purposes[i].Optional)
+		}
+	}
 }

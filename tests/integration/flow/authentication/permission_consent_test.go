@@ -642,6 +642,39 @@ func (ts *PermissionConsentFlowTestSuite) TestPermissionConsent_DisplaysDeclarat
 	ts.Equal([]consentPromptElement{{Name: "reports"}}, purpose.Optional)
 	ts.Equal([]consentPromptElement{
 		{Name: "reports"}, {Name: "reports_online", Parent: "reports"},
-		{Name: "reports_online_create", Parent: "reports_online"}, {Name: "reports_view", Parent: "reports"},
+		{Name: "reports_online_create", Parent: "reports_online", DisplayName: "Create"},
+		{Name: "reports_view", Parent: "reports", DisplayName: "View"},
 	}, purpose.DisplayElements)
+}
+
+// An action's name and description label the permission it owns, in the prompted elements and in the
+// display tree. A resource's own permission has no owning action, so it keeps its raw name.
+func (ts *PermissionConsentFlowTestSuite) TestPermissionConsent_LabelsPermissionsFromTheirActions() {
+	rootID := ts.resourceIDs[0]
+	actionID, err := testutils.CreateResourceAction(ts.rsID, rootID, testutils.Action{
+		Name: "Archive documents", Handle: "archive", Description: "Move documents to the archive",
+	})
+	ts.Require().NoError(err)
+	ts.T().Cleanup(func() { ts.NoError(testutils.DeleteResourceAction(ts.rsID, rootID, actionID)) })
+
+	step, err := common.InitiateAuthenticationFlow(ts.appID, false, map[string]string{
+		"applicationId":              ts.appID,
+		"requested_permissions":      "docs:archive " + permConsentParentPermission,
+		"resource_server_identifier": permConsentRSIdentifier,
+	}, "")
+	ts.Require().NoError(err)
+	step, err = common.CompleteFlow(step.ExecutionID, map[string]string{
+		"username": permConsentPromptUsername, "password": permConsentPassword,
+	}, "action_001", step.ChallengeToken)
+	ts.Require().NoError(err)
+	purpose := ts.requirePermissionPurpose(step)
+
+	labeled := consentPromptElement{
+		Name: "docs:archive", Parent: permConsentParentPermission,
+		DisplayName: "Archive documents", Description: "Move documents to the archive",
+	}
+	ts.Contains(purpose.Optional, labeled)
+	ts.Contains(purpose.DisplayElements, labeled)
+	ts.Contains(purpose.Optional, consentPromptElement{Name: permConsentParentPermission},
+		"a resource's own permission has no owning action to label it")
 }

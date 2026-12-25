@@ -735,6 +735,35 @@ func (f *fileBasedResourceStore) GetDeclaredPermissions(
 	return slices.Compact(permissions), nil
 }
 
+// GetActionsByPermissions reads the actions that own the given permissions from the loaded declaration.
+func (f *fileBasedResourceStore) GetActionsByPermissions(
+	ctx context.Context, resServerID string, permissions []string,
+) ([]providers.Action, error) {
+	if len(permissions) == 0 {
+		return nil, nil
+	}
+	server, err := f.GetResourceServer(ctx, resServerID)
+	if errors.Is(err, errResourceServerNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	actions := []providers.Action{}
+	collect := func(owned []providers.Action) {
+		for _, action := range owned {
+			if slices.Contains(permissions, action.Permission) {
+				actions = append(actions, action)
+			}
+		}
+	}
+	collect(server.Actions)
+	for _, resource := range server.Resources {
+		collect(resource.Actions)
+	}
+	return actions, nil
+}
+
 func (f *fileBasedResourceStore) ValidatePermissions(
 	ctx context.Context, resServerID string, permissions []string) ([]string, error) {
 	list, err := f.GenericFileBasedStore.List()

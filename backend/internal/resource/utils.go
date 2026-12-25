@@ -44,3 +44,22 @@ func (rs *resourceService) GetDeclaredPermissions(
 	}
 	return permissions, nil
 }
+
+// GetActionsByPermissions returns the actions of a resource server that own the given permissions.
+func (rs *resourceService) GetActionsByPermissions(
+	ctx context.Context, resourceServerID string, permissions []string,
+) ([]providers.Action, *tidcommon.ServiceError) {
+	if len(permissions) == 0 {
+		return nil, nil
+	}
+	if _, svcErr := rs.validateAndGetResourceServer(
+		ctx, resourceServerID, security.ActionReadResourceServer); svcErr != nil {
+		return nil, svcErr
+	}
+	actions, err := rs.resourceStore.GetActionsByPermissions(ctx, resourceServerID, permissions)
+	if err != nil {
+		rs.logger.Error(ctx, "Failed to get actions by permissions", log.Error(err))
+		return nil, &tidcommon.InternalServerError
+	}
+	return actions, nil
+}

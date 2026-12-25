@@ -511,6 +511,22 @@ var (
 	}
 )
 
+// queryGetActionsByPermissions reads the actions that own the given permissions.
+// Parameter $3 must be a JSON array string of permissions.
+var queryGetActionsByPermissions = dbmodel.DBQuery{
+	ID: "RSQ-RES_MGT-51",
+	PostgresQuery: `SELECT a.ID AS id, a.NAME AS name, a.HANDLE AS handle,
+		        a.DESCRIPTION AS description, a.PERMISSION AS permission
+		    FROM "ACTION" a
+		    WHERE a.RESOURCE_SERVER_ID = $1 AND a.DEPLOYMENT_ID = $2
+		        AND a.PERMISSION IN (SELECT value::text FROM json_array_elements_text($3::json))`,
+	SQLiteQuery: `SELECT a.ID AS id, a.NAME AS name, a.HANDLE AS handle,
+		        a.DESCRIPTION AS description, a.PERMISSION AS permission
+		    FROM "ACTION" a
+		    WHERE a.RESOURCE_SERVER_ID = $1 AND a.DEPLOYMENT_ID = $2
+		        AND a.PERMISSION IN (SELECT value FROM json_each($3))`,
+}
+
 // queryGetDeclaredPermissions reads covered resources and their actions without per-resource lookups.
 var queryGetDeclaredPermissions = dbmodel.DBQuery{
 	ID: "RSQ-RES_MGT-46",

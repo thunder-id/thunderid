@@ -2670,6 +2670,61 @@ func (suite *ConsentExecutorTestSuite) TestOfferVerificationClaims_SchemaNotRead
 		mock.Anything, mock.Anything)
 }
 
+func (suite *ConsentExecutorTestSuite) TestLabelAttributes_SetsSchemaDisplayNamesOnCopies() {
+	source := &providers.AttributeResponse{Value: "a@b.c"}
+	available := &providers.AttributesResponse{Attributes: map[string]*providers.AttributeResponse{
+		"email": source, "family_name": nil, "groups": {},
+	}}
+	suite.mockEntityTypeSvc.On("GetAttributes", mock.Anything, entitytype.TypeCategoryUser, "customer",
+		entitytype.AttributeFilter{AllowNonCredential: true}).
+		Return([]entitytype.AttributeInfo{
+			{Attribute: "email", DisplayName: "Email"},
+			{Attribute: "family_name", DisplayName: "Last Name"},
+			{Attribute: "mobile_number", DisplayName: "Mobile Number"},
+		}, nil).Once()
+
+	suite.executor.labelAttributes(context.Background(), available, &providers.EntityReference{
+		EntityID: testUserID, EntityCategory: string(providers.EntityCategoryUser), EntityType: "customer"})
+
+	suite.Equal("Email", available.Attributes["email"].DisplayName)
+	suite.Equal("a@b.c", available.Attributes["email"].Value)
+	suite.Empty(source.DisplayName)
+	suite.Nil(available.Attributes["family_name"])
+	suite.Empty(available.Attributes["groups"].DisplayName)
+	suite.NotContains(available.Attributes, "mobile_number")
+}
+
+func (suite *ConsentExecutorTestSuite) TestLabelAttributes_SchemaReadFailureLeavesAttributesUnlabeled() {
+	available := &providers.AttributesResponse{Attributes: map[string]*providers.AttributeResponse{"email": {}}}
+	suite.mockEntityTypeSvc.On("GetAttributes", mock.Anything, entitytype.TypeCategoryUser, "customer",
+		mock.Anything).Return(nil, &tidcommon.InternalServerError).Once()
+
+	suite.executor.labelAttributes(context.Background(), available, &providers.EntityReference{
+		EntityID: testUserID, EntityCategory: string(providers.EntityCategoryUser), EntityType: "customer"})
+
+	suite.Empty(available.Attributes["email"].DisplayName)
+}
+
+func (suite *ConsentExecutorTestSuite) TestLabelAttributes_SkipsSchemaReadWithoutAUserType() {
+	for name, entityRef := range map[string]*providers.EntityReference{
+		"no type": {EntityID: testUserID, EntityCategory: string(providers.EntityCategoryUser)},
+		"agent": {EntityID: "agent-1", EntityCategory: string(providers.EntityCategoryAgent),
+			EntityType: "assistant"},
+	} {
+		suite.Run(name, func() {
+			available := &providers.AttributesResponse{
+				Attributes: map[string]*providers.AttributeResponse{"email": {}}}
+
+			suite.executor.labelAttributes(context.Background(), available, entityRef)
+			suite.executor.labelAttributes(context.Background(), nil, entityRef)
+
+			suite.Empty(available.Attributes["email"].DisplayName)
+			suite.mockEntityTypeSvc.AssertNotCalled(suite.T(), "GetAttributes", mock.Anything, mock.Anything,
+				mock.Anything, mock.Anything)
+		})
+	}
+}
+
 func (suite *ConsentExecutorTestSuite) TestExecute_BindsPermissionsToResourceServer() {
 	ctx := buildConsentNodeContext()
 	ctx.RuntimeData["authorized_permissions"] = "reports reports:view"
