@@ -81,16 +81,16 @@ export default function useFlowListColumns<T extends FlowListRow>({
         field: 'updatedAt',
         headerName: t('flows:listing.columns.updatedAt', 'Last updated'),
         width: 180,
-        valueGetter: (_value, row): string => {
-          const date = new Date(row.updatedAt);
-          return date.toLocaleDateString(undefined, {
+        type: 'dateTime',
+        valueGetter: (_value, row): Date => new Date(row.updatedAt),
+        valueFormatter: (value: Date): string =>
+          value.toLocaleDateString(undefined, {
             year: 'numeric',
             month: 'short',
             day: 'numeric',
             hour: '2-digit',
             minute: '2-digit',
-          });
-        },
+          }),
       },
       ...(deploys
         ? [
