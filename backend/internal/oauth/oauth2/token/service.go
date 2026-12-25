@@ -200,7 +200,8 @@ func (ts *tokenService) processTokenRequest(
 	}
 
 	// Issue refresh token if applicable.
-	if (grantType.IssuesRefreshToken() || tokenRespDTO.IssuesRefreshToken) &&
+	if !tokenRespDTO.SuppressRefreshToken &&
+		(grantType.IssuesRefreshToken() || tokenRespDTO.IssuesRefreshToken) &&
 		oauthApp.IsAllowedGrantType(providers.GrantTypeRefreshToken) {
 		logger.Debug(ctx, "Issuing refresh token for the token request",
 			log.String("clientID", clientID), log.String("grant_type", grantTypeStr))

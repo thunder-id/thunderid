@@ -107,7 +107,7 @@ func (suite *JWTAuthenticatorTestSuite) TestAuthenticate() {
 	validToken := buildFakeJWT(
 		accessTokenHeader(),
 		map[string]interface{}{
-			"sub": "user123", "scope": "system users:read", "ouId": "ou1", "app_id": "app1",
+			"sub": "user123", "scope": "system users:read", "ouId": "ou1", "app_id": "app1", "consent_id": "consent-1",
 		},
 	)
 	badSignatureToken := buildFakeJWT(accessTokenHeader(), map[string]interface{}{"sub": "user123"})
@@ -136,6 +136,7 @@ func (suite *JWTAuthenticatorTestSuite) TestAuthenticate() {
 				baseCtx := withSecurityContext(context.Background(), ctx)
 				assert.Equal(t, "user123", GetSubject(baseCtx))
 				assert.Equal(t, "ou1", GetOUID(baseCtx))
+				assert.Equal(t, "consent-1", ctx.revocationIdentity().ConsentID)
 			},
 		},
 		{

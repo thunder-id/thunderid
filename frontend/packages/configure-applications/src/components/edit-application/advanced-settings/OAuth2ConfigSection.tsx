@@ -636,6 +636,28 @@ export default function OAuth2ConfigSection({
           />
         )}
 
+        {/* Offline access is a separate administrator-controlled grant, not implied by refresh_token. */}
+        {hasAuthorizationCodeGrant && (
+          <Box>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={oauth2Config.allowOfflineAccess ?? false}
+                  onChange={(event) => onOAuth2ConfigChange?.({allowOfflineAccess: event.target.checked})}
+                  disabled={!isEditable}
+                />
+              }
+              label={t('applications:edit.advanced.labels.allowOfflineAccess', 'Allow offline access')}
+            />
+            <Typography variant="caption" color="text.secondary" display="block">
+              {t(
+                'applications:edit.advanced.allowOfflineAccess.hint',
+                'Allows this client to request offline_access. The user must explicitly consent, and separate offline session limits apply.',
+              )}
+            </Typography>
+          </Box>
+        )}
+
         {/* Token Endpoint Auth Method */}
         <FormControl fullWidth size="small">
           <FormLabel htmlFor="token_endpoint_auth_method">

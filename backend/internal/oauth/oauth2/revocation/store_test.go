@@ -116,6 +116,26 @@ func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_Success() {
 	suite.mockDBClient.AssertExpectations(suite.T())
 }
 
+func (suite *RevocationStoreTestSuite) TestInsertRevokedTokenIfAbsent_FirstInsertWins() {
+	suite.mockdbProvider.On("GetRuntimePersistentDBClient").Return(suite.mockDBClient, nil)
+	suite.mockDBClient.On("ExecuteContext", mock.Anything, queryInsertRevokedToken,
+		suite.testToken.ID, suite.testToken.JTI, string(suite.testToken.RevocationReason),
+		suite.testToken.RevokedAt, suite.testToken.ExpiryTime, testDeploymentID).Return(int64(1), nil)
+	inserted, err := suite.store.InsertRevokedTokenIfAbsent(context.Background(), suite.testToken)
+	assert.NoError(suite.T(), err)
+	assert.True(suite.T(), inserted)
+}
+
+func (suite *RevocationStoreTestSuite) TestInsertRevokedTokenIfAbsent_DuplicateLosesAtomicClaim() {
+	suite.mockdbProvider.On("GetRuntimePersistentDBClient").Return(suite.mockDBClient, nil)
+	suite.mockDBClient.On("ExecuteContext", mock.Anything, queryInsertRevokedToken,
+		suite.testToken.ID, suite.testToken.JTI, string(suite.testToken.RevocationReason),
+		suite.testToken.RevokedAt, suite.testToken.ExpiryTime, testDeploymentID).Return(int64(0), nil)
+	inserted, err := suite.store.InsertRevokedTokenIfAbsent(context.Background(), suite.testToken)
+	assert.NoError(suite.T(), err)
+	assert.False(suite.T(), inserted)
+}
+
 func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_GeneratesIDWhenEmpty() {
 	suite.testToken.ID = ""
 	suite.mockdbProvider.On("GetRuntimePersistentDBClient").Return(suite.mockDBClient, nil)

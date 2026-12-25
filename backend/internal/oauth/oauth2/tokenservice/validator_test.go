@@ -2498,6 +2498,17 @@ func (suite *TokenValidatorTestSuite) TestValidateAccessToken_Revoked() {
 	assert.ErrorIs(suite.T(), err, revocation.ErrTokenRevoked)
 }
 
+func (suite *TokenValidatorTestSuite) TestRevocationIdentity_IncludesConsentIDForOfflineTokens() {
+	identity, err := revocationIdentity(map[string]interface{}{
+		"sub": "user-123", "client_id": "oauth-client", "consent_id": "consent-123",
+		"iat": float64(1_700_000_000),
+	}, "at-jti", "at-family")
+	suite.Require().NoError(err)
+	assert.Contains(suite.T(), identity.Criteria, revocation.Criterion{
+		Type: revocation.CriterionTypeConsent, Value: "consent-123",
+	})
+}
+
 func (suite *TokenValidatorTestSuite) TestRevocationIdentity_RefreshTokenUsesAccessTokenSubject() {
 	identity, err := revocationIdentity(map[string]interface{}{
 		"sub":              "oauth-client",

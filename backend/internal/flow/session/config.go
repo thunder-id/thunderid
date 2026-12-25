@@ -19,6 +19,8 @@ import (
 type Config struct {
 	IdleTimeoutSeconds     int64 `json:"idleTimeoutSeconds,omitempty"     yaml:"idleTimeoutSeconds,omitempty"`
 	AbsoluteTimeoutSeconds int64 `json:"absoluteTimeoutSeconds,omitempty" yaml:"absoluteTimeoutSeconds,omitempty"`
+	OfflineIdleTimeoutSeconds int64 `json:"offlineIdleTimeoutSeconds,omitempty" yaml:"offlineIdleTimeoutSeconds,omitempty"`
+	OfflineAbsoluteTimeoutSeconds int64 `json:"offlineAbsoluteTimeoutSeconds,omitempty" yaml:"offlineAbsoluteTimeoutSeconds,omitempty"`
 	// decodeErr is why a strict decode refused the value, such as a field the section does not have.
 	// Validate refuses a write with it, while a value stored before still loads.
 	decodeErr string
@@ -34,7 +36,8 @@ type sectionValue struct {
 
 // isEmpty reports whether the value sets no timeout.
 func (c Config) isEmpty() bool {
-	return c.IdleTimeoutSeconds == 0 && c.AbsoluteTimeoutSeconds == 0
+	return c.IdleTimeoutSeconds == 0 && c.AbsoluteTimeoutSeconds == 0 &&
+		c.OfflineIdleTimeoutSeconds == 0 && c.OfflineAbsoluteTimeoutSeconds == 0
 }
 
 // configHandler decodes, validates and merges the "session" server-config section. A declarative
@@ -92,8 +95,15 @@ func (h configHandler) Validate(_ context.Context, incoming, _, _ any) error {
 	if cfg.AbsoluteTimeoutSeconds < 0 {
 		return fmt.Errorf("session.absoluteTimeoutSeconds must be greater than or equal to 0")
 	}
+	if cfg.OfflineIdleTimeoutSeconds < 0 {
+		return fmt.Errorf("session.offlineIdleTimeoutSeconds must be greater than or equal to 0")
+	}
+	if cfg.OfflineAbsoluteTimeoutSeconds < 0 {
+		return fmt.Errorf("session.offlineAbsoluteTimeoutSeconds must be greater than or equal to 0")
+	}
 	// A larger value overflows when converted to a time.Duration and wraps to a negative one.
-	if cfg.IdleTimeoutSeconds > maxTimeoutSeconds || cfg.AbsoluteTimeoutSeconds > maxTimeoutSeconds {
+	if cfg.IdleTimeoutSeconds > maxTimeoutSeconds || cfg.AbsoluteTimeoutSeconds > maxTimeoutSeconds ||
+		cfg.OfflineIdleTimeoutSeconds > maxTimeoutSeconds || cfg.OfflineAbsoluteTimeoutSeconds > maxTimeoutSeconds {
 		return fmt.Errorf("session timeout seconds must not exceed %d", maxTimeoutSeconds)
 	}
 	if cfg.IdleTimeoutSeconds > int64(h.limits.maxIdle/time.Second) {
@@ -104,14 +114,30 @@ func (h configHandler) Validate(_ context.Context, incoming, _, _ any) error {
 		return fmt.Errorf("session.absoluteTimeoutSeconds must not exceed the maximum of %d seconds",
 			int64(h.limits.maxAbsolute/time.Second))
 	}
+	if cfg.OfflineIdleTimeoutSeconds > int64(h.limits.maxIdle/time.Second) {
+		return fmt.Errorf("session.offlineIdleTimeoutSeconds must not exceed the maximum of %d seconds",
+			int64(h.limits.maxIdle/time.Second))
+	}
+	if cfg.OfflineAbsoluteTimeoutSeconds > int64(h.limits.maxAbsolute/time.Second) {
+		return fmt.Errorf("session.offlineAbsoluteTimeoutSeconds must not exceed the maximum of %d seconds",
+			int64(h.limits.maxAbsolute/time.Second))
+	}
 	t := newTimeouts(cfg, h.limits)
 	// The idle timeout in effect is cut to the absolute one, so a longer idle timeout would never apply.
 	if cfg.IdleTimeoutSeconds > int64(t.Absolute/time.Second) {
 		return fmt.Errorf("session.idleTimeoutSeconds must not exceed the absolute timeout of %d seconds",
 			int64(t.Absolute/time.Second))
 	}
+	if cfg.OfflineIdleTimeoutSeconds > int64(t.OfflineAbsolute/time.Second) {
+		return fmt.Errorf("session.offlineIdleTimeoutSeconds must not exceed the offline absolute timeout of %d seconds",
+			int64(t.OfflineAbsolute/time.Second))
+	}
 	if t.Idle <= h.limits.activityRefresh {
 		return fmt.Errorf("session.idleTimeoutSeconds must be longer than the activity refresh interval of %d "+
+			"seconds", int64(h.limits.activityRefresh/time.Second))
+	}
+	if t.OfflineIdle <= h.limits.activityRefresh {
+		return fmt.Errorf("session.offlineIdleTimeoutSeconds must be longer than the activity refresh interval of %d "+
 			"seconds", int64(h.limits.activityRefresh/time.Second))
 	}
 	return nil
@@ -126,12 +152,14 @@ func (configHandler) Merge(readOnly, writable any) any {
 	return wr
 }
 
-// Default returns the built-in timeouts, each cut to the deployment's maximum for it. Sessions cut the
-// idle timeout to the absolute one when they apply the section, not here.
+// Default returns the built-in interactive and offline timeouts, each cut to the deployment's maximum. A
+// session cuts its idle timeout to its absolute lifetime when applying the section.
 func (h configHandler) Default() any {
 	return Config{
 		IdleTimeoutSeconds:     int64(min(defaultIdleTimeout, h.limits.maxIdle) / time.Second),
 		AbsoluteTimeoutSeconds: int64(min(defaultAbsoluteTimeout, h.limits.maxAbsolute) / time.Second),
+		OfflineIdleTimeoutSeconds:     int64(min(defaultOfflineIdleTimeout, h.limits.maxIdle) / time.Second),
+		OfflineAbsoluteTimeoutSeconds: int64(min(defaultOfflineAbsoluteTimeout, h.limits.maxAbsolute) / time.Second),
 	}
 }
 

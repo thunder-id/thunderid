@@ -127,6 +127,16 @@ func (a *authAssertExecutor) Execute(ctx *providers.NodeContext) (*providers.Exe
 	}
 
 	if execResp.AuthUser.IsAuthenticated() {
+		if common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+			common.RuntimeKeyOfflineAccessRequested) == "true" &&
+			common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+				common.RuntimeKeyOfflineAccessConsentDecided) != "true" {
+			logger.Debug(ctx.Context, "Refusing authorization completion without an explicit offline_access consent decision")
+			execResp.Status = providers.ExecFailure
+			execResp.Error = &ErrConsentDenied
+			return execResp, nil
+		}
+
 		// Verify the assurance accumulated in this execution (whether from executed nodes or a
 		// loaded session snapshot) satisfies the request's acr_values and max_age before issuing
 		// an assertion.
@@ -476,6 +486,16 @@ func (a *authAssertExecutor) generateAuthAssertion(ctx *providers.NodeContext,
 
 	if granted, ok := ctx.RuntimeData[common.RuntimeKeyConsentedAuthorizationDetails]; ok && granted != "" {
 		jwtClaims[oauth2const.ClaimGrantedAuthorizationDetails] = json.RawMessage(granted)
+	}
+	if consentID := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyOfflineAccessConsentID); consentID != "" {
+		jwtClaims[oauth2const.ClaimConsentID] = consentID
+	}
+	if consentExpiry := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyOfflineAccessConsentExpiresAt); consentExpiry != "" {
+		if expiry, parseErr := strconv.ParseInt(consentExpiry, 10, 64); parseErr == nil && expiry > 0 {
+			jwtClaims[oauth2const.ClaimConsentExpiry] = expiry
+		}
 	}
 
 	addCorrelationClaim(jwtClaims, ctx.ExecutionID)

@@ -5,6 +5,7 @@ package granthandlers
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ import (
 	oauth2utils "github.com/thunder-id/thunderid/internal/oauth/oauth2/utils"
 	syscontext "github.com/thunder-id/thunderid/internal/system/context"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
@@ -135,8 +137,18 @@ func (h *authorizationCodeGrantHandler) HandleGrant(ctx context.Context, tokenRe
 func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRequest *model.TokenRequest,
 	oauthApp *providers.OAuthClient, authCode *authz.AuthorizationCode, grantType providers.GrantType,
 	logger *log.Logger) (*model.TokenResponseDTO, *model.ErrorResponse) {
-	// Parse authorized scopes
+	// Parse authorized scopes. offline_access is an optional OIDC permission: the authorization
+	// code retains the original request scope, while ConsentID records whether the user approved it.
+	// A missing consent ID therefore means an explicit denial (the flow refuses an undecided prompt).
 	authorizedScopes := tokenservice.ParseScopes(authCode.Scopes)
+	offlineAccessRequested := grantType == providers.GrantTypeAuthorizationCode &&
+		slices.Contains(authorizedScopes, constants.ScopeOfflineAccess)
+	offlineAccessDenied := offlineAccessRequested && authCode.ConsentID == ""
+	if offlineAccessDenied {
+		authorizedScopes = slices.DeleteFunc(authorizedScopes, func(scope string) bool {
+			return scope == constants.ScopeOfflineAccess
+		})
+	}
 
 	// Get user attributes from attribute cache
 	attrs := make(map[string]interface{})
@@ -220,9 +232,86 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 
 	accessTokenScopes = compactPermissionScopes(accessTokenScopes, oidcScopes, targetRS)
 
-	sessionDeadline, err := loginSessionDeadline(ctx, h.ssoSession, authCode.SessionID)
-	if err != nil {
-		return nil, tokenBuildErrorResponse(ctx, logger, err, "Session state could not be verified")
+	// A one-off detail is not carried on the refresh token.
+	refreshableDetails, errResp := refreshableAuthorizationDetails(ctx, h.authzDetails,
+		authCode.AuthorizationDetails)
+	if errResp != nil {
+		return nil, errResp
+	}
+
+	sessionID := authCode.SessionID
+	tokenFamilyID := authCode.TokenFamilyID
+	var sessionDeadline time.Time
+	offlineRequested := grantType == providers.GrantTypeAuthorizationCode &&
+		slices.Contains(authorizedScopes, constants.ScopeOfflineAccess)
+	cleanupOffline := func() {
+		if !offlineRequested || h.ssoSession == nil {
+			return
+		}
+		if terminator, ok := any(h.ssoSession).(session.OfflineSessionTerminator); ok {
+			if cleanupErr := terminator.TerminateOffline(ctx, sessionID); cleanupErr != nil {
+				logger.Error(ctx, "Failed to clean up offline session after token issuance failure", log.Error(cleanupErr))
+			}
+		}
+	}
+	if offlineRequested {
+		if h.enforcementService == nil {
+			return nil, &model.ErrorResponse{Error: constants.ErrorServerError, ErrorDescription: "Offline grant revocation enforcement is unavailable"}
+		}
+		if revokeErr := h.enforcementService.EnsureNotRevoked(ctx, revocation.RevocationIdentity{EstablishedAt: authCode.TimeCreated, Criteria: []revocation.Criterion{{Type: revocation.CriterionTypeConsent, Value: authCode.ConsentID}}}); revokeErr != nil {
+			return nil, &model.ErrorResponse{Error: constants.ErrorInvalidGrant, ErrorDescription: "Offline consent has been withdrawn"}
+		}
+		if oauthApp == nil || !oauthApp.AllowOfflineAccess || authCode.SessionID == "" || authCode.ConsentID == "" || h.ssoSession == nil {
+			return nil, &model.ErrorResponse{
+				Error: constants.ErrorInvalidGrant, ErrorDescription: "Offline access is not available for this authorization",
+			}
+		}
+		creator, ok := any(h.ssoSession).(session.OfflineSessionCreator)
+		if !ok {
+			return nil, &model.ErrorResponse{
+				Error: constants.ErrorServerError, ErrorDescription: "Offline session service is unavailable",
+			}
+		}
+		offlineSessionID, idErr := sysutils.GenerateUUIDv7()
+		if idErr != nil {
+			return nil, tokenBuildErrorResponse(ctx, logger, idErr, "Failed to create offline session")
+		}
+		offlineTokenFamilyID, familyErr := sysutils.GenerateUUIDv7()
+		if familyErr != nil {
+			return nil, tokenBuildErrorResponse(ctx, logger, familyErr, "Failed to create offline token family")
+		}
+		tokenFamilyID = offlineTokenFamilyID
+		if createErr := creator.CreateOffline(ctx, session.CreateOfflineInput{
+			SessionID: offlineSessionID, OriginSessionID: authCode.SessionID, SubjectID: authCode.AuthorizedUserID,
+			SubjectCategory: providers.EntityCategory(authCode.SubjectCategory), AppID: oauthApp.ID, TokenFamilyID: tokenFamilyID,
+			ConsentID:     authCode.ConsentID,
+			ConsentExpiry: authCode.ConsentExpiry,
+		}); createErr != nil {
+			return nil, tokenBuildErrorResponse(ctx, logger, createErr, "Failed to create offline session")
+		}
+		sessionID = offlineSessionID
+		var live bool
+		var deadlineErr error
+		sessionDeadline, live, deadlineErr = h.ssoSession.AbsoluteDeadline(ctx, sessionID, time.Now().UTC())
+		if deadlineErr == nil && live {
+			deadlineErr = h.enforcementService.EnsureNotRevoked(ctx,
+				revocation.RevocationIdentity{EstablishedAt: authCode.TimeCreated, Criteria: []revocation.Criterion{
+					{Type: revocation.CriterionTypeConsent, Value: authCode.ConsentID},
+				}})
+		}
+		if deadlineErr != nil || !live {
+			cleanupOffline()
+			if deadlineErr == nil {
+				deadlineErr = fmt.Errorf("new offline session is not live")
+			}
+			return nil, tokenBuildErrorResponse(ctx, logger, deadlineErr, "Offline session state could not be verified")
+		}
+	} else {
+		var deadlineErr error
+		sessionDeadline, deadlineErr = loginSessionDeadline(ctx, h.ssoSession, authCode.SessionID)
+		if deadlineErr != nil {
+			return nil, tokenBuildErrorResponse(ctx, logger, deadlineErr, "Session state could not be verified")
+		}
 	}
 
 	// Generate access token using tokenBuilder (attributes will be filtered in BuildAccessToken)
@@ -240,7 +329,9 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		ClaimsLocales:        authCode.ClaimsLocales,
 		ValidityPeriod:       userSubConfig.ValidityPeriodOrZero(),
 		DPoPJkt:              dpop.GetJkt(ctx),
-		TokenFamilyID:        authCode.TokenFamilyID,
+		TokenFamilyID:        tokenFamilyID,
+		ConsentID:            authCode.ConsentID,
+		SessionID:            sessionID,
 		SubjectEntityID:      authCode.SubjectID,
 		SubjectCategory:      authCode.SubjectCategory,
 		AuthorizationDetails: authorizationDetails,
@@ -252,26 +343,21 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 	}
 	accessToken, err := h.tokenBuilder.BuildAccessToken(ctx, accessTokenCtx)
 	if err != nil {
+		cleanupOffline()
 		return nil, tokenBuildErrorResponse(ctx, logger, err, "Failed to generate token")
 	}
 
 	// The refresh token preserves this single audience for continuity.
 	accessToken.OriginalAudiences = accessTokenAudiences
 
-	// A one-off detail is not carried on the refresh token.
-	refreshableDetails, errResp := refreshableAuthorizationDetails(ctx, h.authzDetails,
-		authCode.AuthorizationDetails)
-	if errResp != nil {
-		return nil, errResp
-	}
-
 	// Build token response
 	tokenResponse := &model.TokenResponseDTO{
 		AccessToken:                     *accessToken,
 		CorrelationID:                   authCode.CorrelationID,
-		SessionID:                       authCode.SessionID,
+		SessionID:                       sessionID,
 		SessionDeadline:                 sessionDeadline,
 		RefreshableAuthorizationDetails: refreshableDetails,
+		SuppressRefreshToken:            offlineAccessDenied,
 	}
 
 	// Generate ID token if 'openid' scope is present
@@ -286,10 +372,13 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 			ClaimsRequest:   authCode.ClaimsRequest,
 			Nonce:           authCode.Nonce,
 			CompletedACR:    authCode.CompletedACR,
-			SessionID:       authCode.SessionID,
+			SessionID:       sessionID,
+			ConsentID:       authCode.ConsentID,
+			SessionDeadline: sessionDeadline,
 			SubjectEntityID: accessToken.SubjectID,
 		})
 		if err != nil {
+			cleanupOffline()
 			return nil, tokenBuildErrorResponse(ctx, logger, err, "Failed to generate token")
 		}
 		tokenResponse.IDToken = *idToken

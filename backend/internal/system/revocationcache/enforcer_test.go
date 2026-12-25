@@ -15,6 +15,24 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/security"
 )
 
+func TestEnforcer_FailsClosedBeforeInitialSnapshot(t *testing.T) {
+	e := newEnforcer(newRevokedCache())
+	assert.ErrorIs(t, e.EnsureNotRevoked(context.Background(), security.RevocationIdentity{}), errCacheUnavailable)
+}
+
+func TestEnforcer_FailsClosedWhenLastSnapshotExceedsSyncInterval(t *testing.T) {
+	cache := newRevokedCache()
+	cache.maxAge = 10 * time.Millisecond
+	cache.replace(revokedSnapshot{})
+	e := newEnforcer(cache)
+	identity := security.RevocationIdentity{JTI: "not-in-snapshot"}
+
+	assert.NoError(t, e.EnsureNotRevoked(context.Background(), identity))
+	time.Sleep(20 * time.Millisecond)
+	assert.ErrorIs(t, e.EnsureNotRevoked(context.Background(), identity), errCacheUnavailable,
+		"a last-known-good snapshot must not authorize tokens indefinitely after source refreshes stop")
+}
+
 func TestEnforcer_EnsureNotRevoked(t *testing.T) {
 	cache := newRevokedCache()
 	cache.replace(revokedSnapshot{
@@ -49,6 +67,28 @@ func TestEnforcer_EnsureNotRevoked(t *testing.T) {
 
 // TestEnforcer_AppKeyBoundary covers the secret-regeneration case: the entry is bounded, so a token
 // established before the rotation is rejected while one minted after it passes.
+func TestEnforcer_ConsentBoundary(t *testing.T) {
+	revokedAt := time.Now().Add(-time.Minute)
+	cache := newRevokedCache()
+	cache.replace(revokedSnapshot{
+		Consents: []revokedEntry{{
+			Value: "consent-1", ExpiryTime: time.Now().Add(24 * time.Hour),
+			RevokedAt: revokedAt, Boundary: true,
+		}},
+	})
+	e := newEnforcer(cache)
+
+	assert.ErrorIs(t, e.EnsureNotRevoked(context.Background(), security.RevocationIdentity{
+		ConsentID: "consent-1", EstablishedAt: revokedAt.Add(-time.Second),
+	}), errTokenRevoked, "tokens issued before consent withdrawal are rejected")
+	assert.ErrorIs(t, e.EnsureNotRevoked(context.Background(), security.RevocationIdentity{
+		ConsentID: "consent-1", EstablishedAt: revokedAt,
+	}), errTokenRevoked, "tokens established at the consent withdrawal cutoff are rejected")
+	assert.NoError(t, e.EnsureNotRevoked(context.Background(), security.RevocationIdentity{
+		ConsentID: "consent-1", EstablishedAt: revokedAt.Add(time.Second),
+	}), "a grant explicitly re-consented after the cutoff may proceed")
+}
+
 func TestEnforcer_AppKeyBoundary(t *testing.T) {
 	rotatedAt := time.Now().Add(-time.Minute)
 	cache := newRevokedCache()

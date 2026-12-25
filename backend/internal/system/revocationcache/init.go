@@ -25,8 +25,10 @@ const defaultSyncInterval = time.Minute
 // returns no-op implementations. Otherwise it selects the sync source from cfg.Source, performs a
 // synchronous initial load of the deny-list snapshot, and returns the enforcer (consulted on the
 // request hot path) together with the syncer (whose lifecycle the caller owns). An unsupported source
-// returns a non-nil error; a failed initial load does not, so a transient source outage never stops
-// startup: enforcement begins with an empty deny list that the syncer repopulates on its next tick.
+// returns a non-nil error. A failed initial load does not stop startup, but the returned enforcer
+// rejects protected requests until the first complete snapshot succeeds. A loaded snapshot is trusted
+// for at most one sync interval; if refreshes keep failing, enforcement fails closed until recovery.
+// The syncer retries immediately when started and then on the configured interval.
 func Initialize(cfg Config) (EnforcerInterface, Syncer, error) {
 	if !cfg.Enabled {
 		return noopEnforcer{}, noopSyncer{}, nil
@@ -52,9 +54,8 @@ func selectSource(source string) (syncSource, error) {
 }
 
 // initializeWithSource wires the cache, enforcer, and syncer against the given source and performs a
-// best-effort synchronous initial load. It is the seam the tests drive with a fake source. A failed
-// initial load is logged and does not stop startup: the deny list starts empty and the syncer
-// repopulates it on its next tick.
+// synchronous initial load. It is the seam the tests drive with a fake source. A failed initial
+// load is logged; the cache remains unready and its enforcer fails closed until a later refresh succeeds.
 func initializeWithSource(cfg Config, source syncSource) (EnforcerInterface, Syncer) {
 	interval := cfg.SyncInterval
 	if interval <= 0 {
@@ -62,6 +63,9 @@ func initializeWithSource(cfg Config, source syncSource) (EnforcerInterface, Syn
 	}
 
 	cache := newRevokedCache()
+	// A last-known-good snapshot is trusted for at most one configured sync interval. If
+	// successive refreshes fail, enforcement fails closed instead of serving an indefinitely stale list.
+	cache.maxAge = interval
 	s := newSyncer(source, cache, interval)
 	if err := s.refresh(context.Background()); err != nil {
 		s.logger.Error(context.Background(),

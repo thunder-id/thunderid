@@ -163,8 +163,9 @@ type MCPConfig struct {
 // endpoints do not check revocation.
 //
 // Source selects where the deny list is synced from. Only "db" (the runtime persistent database) is supported
-// today; future values may include an endpoint or event stream. SyncIntervalSeconds bounds how stale
-// the cache may be; a non-positive value falls back to the built-in default.
+// today; future values may include an endpoint or event stream. SyncIntervalSeconds bounds the
+// cache's freshness: snapshots older than one interval are no longer trusted and protected requests
+// fail closed until a successful refresh. A non-positive value falls back to the built-in default.
 type TokenRevocationConfig struct {
 	// Enabled uses a pointer so an explicit false in deployment.yaml overrides the
 	// default.json default of true; a nil pointer means "not set" and keeps the default.

@@ -82,6 +82,7 @@ func (suite *DBSourceTestSuite) TestSnapshot_Success() {
 		boundedRow(criterionTypeSubject, "user-1", "role_assignment_removed", revokedAt, expiry),
 		boundedRow(criterionTypeAppKey, "client-1", "application_secret_regenerated", revokedAt, expiry),
 		boundedRow(criterionTypeAppKey, "client-2", "user_deleted", revokedAt, expiry),
+		boundedRow(criterionTypeConsent, "consent-1", "consent_revoked", revokedAt, expiry),
 		boundedRow(criterionTypeSubjectOU, "subject-in-ou", "resource_unshared", revokedAt, expiry),
 		boundedRow(criterionTypeAppKeyOU, "client-in-ou", "resource_unshared", revokedAt, expiry),
 		boundedRow(criterionTypeAudienceOU, "audience-in-ou", "resource_unshared", revokedAt, expiry),
@@ -96,6 +97,9 @@ func (suite *DBSourceTestSuite) TestSnapshot_Success() {
 	assert.Equal(suite.T(), expiry, snapshot.Tokens[0].ExpiryTime)
 	assert.Len(suite.T(), snapshot.Families, 1)
 	assert.Equal(suite.T(), "tfid-1", snapshot.Families[0].Value)
+	suite.Require().Len(snapshot.Consents, 1)
+	assert.Equal(suite.T(), "consent-1", snapshot.Consents[0].Value)
+	assert.True(suite.T(), snapshot.Consents[0].Boundary)
 	suite.Require().Len(snapshot.Subjects, 1)
 	assert.Equal(suite.T(), "user-1", snapshot.Subjects[0].Value)
 	assert.Equal(suite.T(), revokedAt, snapshot.Subjects[0].RevokedAt)

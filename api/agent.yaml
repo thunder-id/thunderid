@@ -3498,6 +3498,10 @@ components:
           format: uri
           description: OIDC Back-Channel Logout endpoint of the agent. ThunderID POSTs a logout token here when a session the agent shares ends. Must be an absolute http or https URL without userinfo, a fragment or a wildcard; public clients must use https.
           example: "https://calendar-agent.example.com/backchannel-logout"
+        allowOfflineAccess:
+          type: boolean
+          default: false
+          description: Whether this agent is administrator-authorized to request OIDC offline_access. Applies only to authorization-code requests and still requires explicit user consent.
         grantTypes:
           type: array
           items:

@@ -66,11 +66,12 @@ func (suite *CacheBackedStoreTestSuite) TestCreateInboundClient_InnerError() {
 	suite.ErrorIs(err, storeErr)
 }
 
-// CreateOAuthProfile — delegates to inner.
-func (suite *CacheBackedStoreTestSuite) TestCreateOAuthProfile_Delegates() {
+// CreateOAuthProfile — invalidates a possibly stale runtime OAuth-client snapshot after persistence.
+func (suite *CacheBackedStoreTestSuite) TestCreateOAuthProfile_InvalidatesCache() {
 	ctx := context.Background()
-	p := &providers.OAuthProfile{}
+	p := &providers.OAuthProfile{AllowOfflineAccess: true}
 	suite.mockStore.EXPECT().CreateOAuthProfile(mock.Anything, "e1", p).Return(nil)
+	suite.profileCache.EXPECT().Delete(mock.Anything, cache.CacheKey{Key: "e1"}).Return(nil)
 
 	err := suite.cachedStore.CreateOAuthProfile(ctx, "e1", p)
 	suite.NoError(err)

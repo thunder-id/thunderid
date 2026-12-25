@@ -65,6 +65,14 @@ func (s *syncer) Start(ctx context.Context) {
 	ctx, s.cancel = context.WithCancel(ctx)
 	go func() {
 		defer close(s.doneCh)
+		// If the synchronous startup read failed, retry immediately instead of making the first
+		// protected requests wait a full sync interval before the cache can become ready.
+		if !s.cache.isReady() {
+			if err := s.refresh(ctx); err != nil {
+				s.logger.Error(ctx, "Initial revocation snapshot retry failed; enforcement remains fail-closed",
+					log.Error(err))
+			}
+		}
 		ticker := time.NewTicker(s.interval)
 		defer ticker.Stop()
 		for {

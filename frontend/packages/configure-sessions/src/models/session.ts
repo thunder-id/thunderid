@@ -43,6 +43,8 @@ export interface SessionParticipant {
  */
 export interface Session {
   id: string;
+  /** SSO is reusable, DIRECT is one sign-in, and OFFLINE retains separately consented background access. */
+  type?: 'SSO' | 'DIRECT' | 'OFFLINE';
   /** Whether `subjectId` names a user or an agent. Left out when the subject can't be found. */
   subjectType?: 'user' | 'agent';
   subjectId: string;

@@ -18,6 +18,7 @@ type OAuthConfig struct {
 	RedirectURIs                       []string                          `json:"redirectUris,omitempty"             yaml:"redirectUris,omitempty"`
 	PostLogoutRedirectURIs             []string                          `json:"postLogoutRedirectUris,omitempty"   yaml:"postLogoutRedirectUris,omitempty"`
 	BackchannelLogoutURI               string                            `json:"backchannelLogoutUri,omitempty"     yaml:"backchannelLogoutUri,omitempty"`
+	AllowOfflineAccess                 bool                              `json:"allowOfflineAccess"               yaml:"allowOfflineAccess"`
 	GrantTypes                         []providers.GrantType             `json:"grantTypes,omitempty"               yaml:"grantTypes,omitempty"`
 	ResponseTypes                      []providers.ResponseType          `json:"responseTypes,omitempty"            yaml:"responseTypes,omitempty"`
 	TokenEndpointAuthMethod            providers.TokenEndpointAuthMethod `json:"tokenEndpointAuthMethod,omitempty"  yaml:"tokenEndpointAuthMethod,omitempty"`

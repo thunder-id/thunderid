@@ -199,6 +199,18 @@ func (e *consentExecutor) checkConsent(ctx *providers.NodeContext, execResp *pro
 		return nil, errors.New("failed to resolve consent")
 	}
 
+	offlineAccessRequested := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyOfflineAccessRequested) == "true"
+
+	// An offline grant must have a fresh, explicit decision. Fail closed if the consent provider
+	// cannot produce a prompt, rather than silently treating prompt=consent as approval.
+	if offlineAccessRequested && (resolution == nil || resolution.Prompt == nil) {
+		logger.Debug(ctx.Context, "Offline access requires an explicit consent prompt")
+		execResp.Status = providers.ExecFailure
+		execResp.Error = &ErrConsentResolutionFailed
+		return execResp, nil
+	}
+
 	// All consents are active — nothing to prompt
 	if resolution == nil {
 		if err := setConsentedAuthorizationDetails(execResp, authorizationDetails); err != nil {
@@ -369,6 +381,10 @@ func (e *consentExecutor) handleConsentDecisions(ctx *providers.NodeContext, exe
 	}
 
 	failOnDeny, _ := ctx.NodeProperties[propertyKeyConsentFailOnDeny].(bool)
+	if common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyOfflineAccessRequested) == "true" {
+		failOnDeny = true
+	}
 
 	// A timed out prompt is not a user decision, so nothing is recorded and nothing is consented.
 	// The expiry check below is skipped because such a submission is expected to arrive late.
@@ -441,6 +457,15 @@ func (e *consentExecutor) handleConsentDecisions(ctx *providers.NodeContext, exe
 
 		logger.Error(ctx.Context, "Failed to record consent", log.Any("error", svcErr))
 		return nil, errors.New("failed to record consent")
+	}
+
+	// A one-time consent is deliberately not a durable authorization for background access.
+	if common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyOfflineAccessRequested) == "true" && decisions.OneTime {
+		logger.Debug(ctx.Context, "Offline access cannot be granted from a one-time consent decision")
+		execResp.Status = providers.ExecFailure
+		execResp.Error = &ErrConsentDenied
+		return execResp, nil
 	}
 
 	// Fail the flow when the node opts into strict denial handling and the user did not approve
@@ -581,6 +606,34 @@ func (e *consentExecutor) setConsentRuntimeData(execResp *providers.ExecutorResp
 
 	consentedPerms := collectApprovedElementsByPurposeName(consent, buildPermissionsPurposeName(appID))
 	execResp.RuntimeData[common.RuntimeKeyConsentedPermissions] = strings.Join(consentedPerms, " ")
+
+	// The user may explicitly deny the optional offline_access permission while still approving
+	// the interactive authorization. Preserve that distinction from a missing consent decision:
+	// AuthAssert must reject an undecided prompt, but a recorded denial may continue without an
+	// OFFLINE session or refresh token.
+	delete(execResp.RuntimeData, common.RuntimeKeyOfflineAccessConsentDecided)
+	delete(execResp.RuntimeData, common.RuntimeKeyOfflineAccessConsentApproved)
+	delete(execResp.RuntimeData, common.RuntimeKeyOfflineAccessConsentID)
+	delete(execResp.RuntimeData, common.RuntimeKeyOfflineAccessConsentExpiresAt)
+	for _, purpose := range consent.Purposes {
+		if purpose.Name != buildPermissionsPurposeName(appID) {
+			continue
+		}
+		for _, element := range purpose.Elements {
+			if element.Name != "offline_access" {
+				continue
+			}
+			execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentDecided] = "true"
+			if element.IsUserApproved {
+				execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentApproved] = "true"
+				execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentID] = consent.ID
+				if consent.ValidityTime > 0 {
+					execResp.RuntimeData[common.RuntimeKeyOfflineAccessConsentExpiresAt] = strconv.FormatInt(consent.ValidityTime, 10)
+				}
+			}
+			return
+		}
+	}
 }
 
 // collectApprovedElementsByPurposeName returns a list of element names that are approved by the user for a

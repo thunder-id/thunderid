@@ -70,6 +70,10 @@ type AccessTokenBuildContext struct {
 	// TokenFamilyID, when set, is stamped as the `tfid` claim so the token can be revoked as part of
 	// its authorization grant's family. It is constant across refresh rotation.
 	TokenFamilyID string
+	// ConsentID binds this grant to the consent record that authorized offline access.
+	ConsentID string
+	// SessionID, when set, is emitted as the sid claim naming the session backing this access token.
+	SessionID string
 	// SubjectEntityID is the resource ID of the entity Subject refers to, and SubjectCategory its
 	// entity category. Grant handlers set them when an upstream layer already knows the answer (the
 	// flow assertion for authorization_code), which spares the builder an entity read. Left empty the
@@ -106,6 +110,8 @@ type RefreshTokenBuildContext struct {
 	// SessionID, when set, is stamped as the `sid` claim on the refresh token and copied unchanged
 	// across rotation.
 	SessionID string
+	// ConsentID is copied across refresh rotation so consent withdrawal revokes the whole grant.
+	ConsentID string
 	// OUID, when set, is the organization unit the grant was issued in, stamped on the refresh token and
 	// copied unchanged across rotation.
 	OUID string
@@ -159,6 +165,10 @@ type IDTokenBuildContext struct {
 	// SessionID, when set, is emitted as the `sid` claim naming the SSO session this authentication
 	// belongs to. Empty when no session backs the grant, in which case the claim is omitted.
 	SessionID string
+	// ConsentID binds the ID token to the offline grant's consent decision when present.
+	ConsentID string
+	// SessionDeadline caps the ID token at the absolute deadline of the session it names.
+	SessionDeadline time.Time
 	// SubjectEntityID is the resource ID of the entity the token's subject refers to, when the grant
 	// already knows it. Left empty the subject claim is used, which may be a mapped attribute that names
 	// no entity. The builder checks the entity with the identity governance authority before issuing.
@@ -229,6 +239,8 @@ type RefreshTokenClaims struct {
 	// SessionID is the sid carried on the refresh token, copied onto the tokens minted during rotation.
 	// Empty when the grant had no session or the token predates sid issuance.
 	SessionID string
+	// ConsentID identifies the consent record that authorized this offline grant.
+	ConsentID string
 	// OUID is the organization unit the grant was issued in, which scopes re-authorization on refresh.
 	// Empty when none was known at issuance.
 	OUID string
@@ -270,6 +282,8 @@ type SubjectTokenClaims struct {
 	// TokenFamilyID is the subject token's token family id (tfid), if any. Token exchange may inherit
 	// it onto the exchanged token so the two share a revocation family.
 	TokenFamilyID string
+	// ConsentID is the consent record ID of an offline grant, when present.
+	ConsentID string
 	// SessionID is the sid of an auth assertion or ID token this server issued. Empty for any other token.
 	SessionID string
 	// AccessTokenExpiry is the exp of an access token this server issued, which a token exchanged from it may

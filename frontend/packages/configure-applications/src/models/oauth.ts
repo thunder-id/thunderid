@@ -410,6 +410,12 @@ export interface OAuth2Config {
   backchannelLogoutUri?: string;
 
   /**
+   * Whether this client is explicitly allowed to request OIDC offline access.
+   * Disabled by default; only authorization-code requests with user consent may use it.
+   */
+  allowOfflineAccess?: boolean;
+
+  /**
    * Allowed OAuth2 grant types
    * Defines which OAuth2 flows the application can use
    * @example [OAuth2GrantTypes.AUTHORIZATION_CODE, OAuth2GrantTypes.REFRESH_TOKEN]

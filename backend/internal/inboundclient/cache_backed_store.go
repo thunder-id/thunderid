@@ -48,7 +48,13 @@ func (c *cachedBackStore) CreateInboundClient(ctx context.Context, client inboun
 
 func (c *cachedBackStore) CreateOAuthProfile(ctx context.Context, entityID string,
 	oauthProfile *providers.OAuthProfile) error {
-	return c.inner.CreateOAuthProfile(ctx, entityID, oauthProfile)
+	if err := c.inner.CreateOAuthProfile(ctx, entityID, oauthProfile); err != nil {
+		return err
+	}
+	// A client may have been resolved before its OAuth profile was created. Invalidate that
+	// snapshot so authorization-code processing sees the newly persisted client policy.
+	c.invalidateOAuthProfile(ctx, entityID)
+	return nil
 }
 
 func (c *cachedBackStore) GetInboundClientByEntityID(ctx context.Context, entityID string) (

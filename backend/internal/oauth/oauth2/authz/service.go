@@ -61,6 +61,29 @@ type AuthorizeServiceInterface interface {
 		*AuthorizationCode, *AuthorizationError)
 }
 
+// applyOfflineAccessPolicy keeps offline_access only when this client is explicitly allowed, the
+// response returns an authorization code, and the request can show an interactive consent prompt.
+// prompt=none cannot grant offline access; when consent was not requested, the service adds prompt=consent.
+func applyOfflineAccessPolicy(scopes []string, app *providers.OAuthClient, responseType, prompt string) ([]string, string) {
+	if !slices.Contains(scopes, oauth2const.ScopeOfflineAccess) {
+		return scopes, prompt
+	}
+	codeResponse := slices.Contains(strings.Fields(responseType), "code")
+	promptValues := strings.Fields(prompt)
+	if app == nil || !app.AllowOfflineAccess || !app.IsAllowedGrantType(providers.GrantTypeAuthorizationCode) ||
+		!slices.Contains(scopes, oauth2const.ScopeOpenID) || !codeResponse ||
+		slices.Contains(promptValues, oauth2const.PromptNone) {
+		return slices.DeleteFunc(slices.Clone(scopes), func(scope string) bool {
+			return scope == oauth2const.ScopeOfflineAccess
+		}), prompt
+	}
+	if !slices.Contains(promptValues, oauth2const.PromptConsent) {
+		promptValues = append(promptValues, oauth2const.PromptConsent)
+		prompt = strings.Join(promptValues, " ")
+	}
+	return scopes, prompt
+}
+
 // authorizeService implements the AuthorizeService for managing OAuth2 authorization flows.
 type authorizeService struct {
 	cfg             oauthconfig.Config
@@ -553,6 +576,13 @@ func (as *authorizeService) handleStandardAuthorizationRequest(
 	}
 
 	oidcScopes, nonOidcScopes := oauth2utils.SeparateOIDCAndNonOIDCScopes(scope, app.ScopeClaims)
+	if as.ssoSession == nil {
+		oidcScopes = slices.DeleteFunc(slices.Clone(oidcScopes), func(s string) bool {
+			return s == oauth2const.ScopeOfflineAccess
+		})
+	} else {
+		oidcScopes, prompt = applyOfflineAccessPolicy(oidcScopes, app, responseType, prompt)
+	}
 
 	// The single target resource server, downscoping, and audience binding are resolved in
 	// initiateFlowAndStoreRequest, the path shared by both standard and PAR-based requests.
@@ -772,6 +802,10 @@ func (as *authorizeService) startAuthorizationFlow(
 	if effectiveAcrValues != "" {
 		runtimeData[flowcm.RuntimeKeyRequestedAuthClasses] = effectiveAcrValues
 	}
+	if slices.Contains(oauthParams.StandardScopes, oauth2const.ScopeOfflineAccess) {
+		runtimeData[flowcm.RuntimeKeyOfflineAccessRequested] = runtimeDataTrue
+		runtimeData[flowcm.ProviderMetadataOfflineAccessRequested] = runtimeDataTrue
+	}
 	if slices.Contains(strings.Fields(oauthParams.Prompt), oauth2const.PromptConsent) {
 		runtimeData[flowcm.RuntimeKeyForceConsentReprompt] = runtimeDataTrue
 	}
@@ -892,6 +926,10 @@ func (as *authorizeService) AuthorizeWithSSOSession(ctx context.Context, app *pr
 		}
 	}
 	oidcScopes, permissionScopes := oauth2utils.SeparateOIDCAndNonOIDCScopes(req.Scope, app.ScopeClaims)
+	// The SSO-session endpoint is always silent (prompt=none); it can never establish offline consent.
+	oidcScopes = slices.DeleteFunc(slices.Clone(oidcScopes), func(scope string) bool {
+		return scope == oauth2const.ScopeOfflineAccess
+	})
 	oauthParams := &oauth2model.OAuthParameters{
 		ClientID:         app.ClientID,
 		StandardScopes:   oidcScopes,
@@ -1233,6 +1271,12 @@ func (as *authorizeService) mintAuthorizationCode(ctx context.Context, authID st
 		if claims.authorizedPermissions != "" {
 			authRequestCtx.OAuthParameters.PermissionScopes = utils.ParseStringArray(
 				claims.authorizedPermissions, " ")
+			// offline_access is a standard OIDC scope, even though the existing consent UI presents
+			// its approval in the application permissions purpose.
+			authRequestCtx.OAuthParameters.PermissionScopes = slices.DeleteFunc(
+				authRequestCtx.OAuthParameters.PermissionScopes,
+				func(scope string) bool { return scope == oauth2const.ScopeOfflineAccess },
+			)
 		} else {
 			// Clear permission scopes if no authorized permissions in assertion.
 			authRequestCtx.OAuthParameters.PermissionScopes = []string{}
@@ -1411,6 +1455,13 @@ func decodeAttributesFromAssertion(assertion string) (assertionClaims, time.Time
 		claims.grantedAuthorizationDetails = granted
 	}
 
+	if v, ok := payload[oauth2const.ClaimConsentID].(string); ok {
+		claims.consentID = v
+	}
+	if v, ok := payload[oauth2const.ClaimConsentExpiry].(float64); ok && v > 0 {
+		claims.consentExpiry = time.Unix(int64(v), 0).UTC()
+	}
+
 	if v, ok := payload[oauth2const.ClaimAuthorizationRequestID]; ok {
 		strValue, ok := v.(string)
 		if !ok {
@@ -1503,6 +1554,8 @@ func createAuthorizationCode(
 		SubjectID:           claims.subjectID,
 		SubjectCategory:     claims.subjectCategory,
 		SessionID:           binding.SessionID,
+		ConsentID:           claims.consentID,
+		ConsentExpiry:       claims.consentExpiry,
 	}, nil
 }
 

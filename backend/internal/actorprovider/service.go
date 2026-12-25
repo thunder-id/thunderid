@@ -248,6 +248,7 @@ func toProviderOAuthClient(c *providers.OAuthClient) *providers.OAuthClient {
 		RedirectURIs:                       c.RedirectURIs,
 		PostLogoutRedirectURIs:             c.PostLogoutRedirectURIs,
 		BackchannelLogoutURI:               c.BackchannelLogoutURI,
+		AllowOfflineAccess:                 c.AllowOfflineAccess,
 		TokenEndpointAuthMethod:            c.TokenEndpointAuthMethod,
 		PKCERequired:                       c.PKCERequired,
 		PublicClient:                       c.PublicClient,

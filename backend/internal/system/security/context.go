@@ -25,6 +25,7 @@ type SecurityContext struct {
 	token               string
 	revocationID        string
 	tokenFamilyID       string
+	revocationConsentID string
 	revocationSubject   string
 	revocationAppKey    string
 	revocationAudiences []string
@@ -53,6 +54,7 @@ func (c *SecurityContext) revocationIdentity() RevocationIdentity {
 	return RevocationIdentity{
 		JTI:           c.revocationID,
 		TokenFamilyID: c.tokenFamilyID,
+		ConsentID:     c.revocationConsentID,
 		Subject:       c.revocationSubject,
 		AppKey:        c.revocationAppKey,
 		Audiences:     c.revocationAudiences,

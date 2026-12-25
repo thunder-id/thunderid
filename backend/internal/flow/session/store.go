@@ -44,7 +44,7 @@ func (st *store) Create(ctx context.Context, s Session) (bool, error) {
 	err := withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
 		rows, err := dbClient.ExecuteContext(ctx, queryCreateSession,
 			s.SessionID, string(s.Type), s.SubjectID, s.FlowID, s.FlowVersion,
-			nullableString(s.FlowExecutionID), nullableString(s.HandleID),
+			nullableString(s.FlowExecutionID), nullableString(s.OriginSessionID), nullableString(s.HandleID),
 			s.AuthenticatedAt, s.CreatedAt, s.LastActiveAt,
 			nullableTime(s.IdleExpiresAt), nullableTime(s.AbsoluteExpiresAt),
 			properties,
@@ -74,6 +74,13 @@ func (st *store) GetByID(ctx context.Context, sessionID string) (*Session, error
 }
 
 // ListBySubject returns every session owned by the subject.
+func (st *store) ListByConsentID(ctx context.Context, consentID string) ([]Session, error) {
+	if consentID == "" {
+		return nil, nil
+	}
+	return st.querySessions(ctx, "offline sessions by consent", queryListSessionsByConsentID, consentID, st.deploymentID)
+}
+
 func (st *store) ListBySubject(ctx context.Context, subjectID string) ([]Session, error) {
 	return st.querySessions(ctx, "sessions by subject", queryListSessionsBySubject, subjectID, st.deploymentID)
 }
@@ -743,6 +750,7 @@ func buildSessionFromRow(row map[string]interface{}) (*Session, error) {
 		FlowID:            flowID,
 		FlowVersion:       flowVersion,
 		FlowExecutionID:   parseNullableString(row["flow_execution_id"]),
+		OriginSessionID:   parseNullableString(row["origin_session_id"]),
 		HandleID:          parseNullableString(row["handle_id"]),
 		AuthenticatedAt:   authenticatedAt,
 		CreatedAt:         createdAt,

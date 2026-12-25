@@ -499,8 +499,8 @@ components:
           description: The session ID.
         type:
           type: string
-          enum: [SSO, DIRECT]
-          description: The kind of session. `SSO` is recorded by a sign-in through a flow with SSO, and later sign-ins through the flow can reuse it. `DIRECT` is recorded by a sign-in through a flow without SSO, for that sign-in alone, and has one participant.
+          enum: [SSO, DIRECT, OFFLINE]
+          description: The kind of session. `SSO` is reusable by later sign-ins through its flow; `DIRECT` belongs to one sign-in without SSO; `OFFLINE` represents separately consented refresh-token access that continues after the interactive session ends.
         subjectType:
           type: string
           enum: [user, agent]

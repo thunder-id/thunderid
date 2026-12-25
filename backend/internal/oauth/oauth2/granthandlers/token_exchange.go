@@ -400,6 +400,7 @@ func (h *tokenExchangeGrantHandler) HandleGrant(ctx context.Context, tokenReques
 		ValidityPeriod:     userSubConfig.ValidityPeriodOrZero(),
 		DPoPJkt:            dpop.GetJkt(ctx),
 		TokenFamilyID:      binding.TokenFamilyID,
+		ConsentID:          subjectClaims.ConsentID,
 		SubjectEntityID:    subjectEntityID,
 		SubjectCategory:    subjectCategory,
 		SourceIDP:          subjectClaims.SourceIDP,

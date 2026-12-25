@@ -24,6 +24,8 @@ type revokedSnapshot struct {
 	Tokens []revokedEntry
 	// Families holds the revoked token-family entries (keyed by tfid).
 	Families []revokedEntry
+	// Consents holds consent IDs revoked at or before their recorded withdrawal cutoff.
+	Consents []revokedEntry
 	// Subjects holds revoked user-subject entries.
 	Subjects []revokedEntry
 	// AppKeys holds revoked OAuth client entries, written when an application is deleted or its

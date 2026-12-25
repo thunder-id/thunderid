@@ -62,6 +62,10 @@ type AuthorizationCode struct {
 	// SessionID is the SSO session id carried on the flow assertion, emitted in the ID token as the
 	// sid claim. Empty when the flow established no session; unlike TokenFamilyID it is never minted here.
 	SessionID string
+	// ConsentID identifies the persisted user decision authorizing offline access, when present.
+	ConsentID string
+	// ConsentExpiry caps an offline grant at the validity deadline of the user's consent.
+	ConsentExpiry time.Time
 	// SessionData is the SSO sessions the caller posted with the callback, kept when the client requested
 	// the device_sso scope. The code exchange returns them in the device secret. Each one's ExpiresIn is as
 	// posted, so it counts from TimeCreated: the code is minted in the request that posted them.
@@ -109,6 +113,8 @@ type assertionClaims struct {
 	authorizationRequestID string
 	tokenFamilyID          string
 	sessionID              string
+	consentID              string
+	consentExpiry          time.Time
 	correlationID          string
 	subjectID              string
 	subjectCategory        string

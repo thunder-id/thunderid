@@ -32,6 +32,8 @@ const (
 	TypeSSO Type = "SSO"
 	// TypeDirect is the session of one login through a flow without a Session node.
 	TypeDirect Type = "DIRECT"
+	// TypeOffline is a non-reusable session that keeps refresh-token grants alive beyond an interactive session.
+	TypeOffline Type = "OFFLINE"
 )
 
 // TerminationReason names the path that ended a session, or that removed a participant from one.
@@ -44,6 +46,8 @@ const (
 	TerminationReasonSubjectRevocation TerminationReason = "subject_revocation"
 	// TerminationReasonSessionRevocation is a revocation of sessions through the session management API.
 	TerminationReasonSessionRevocation TerminationReason = "session_revocation"
+	// TerminationReasonConsentRevoked is withdrawal of the user consent that established an offline grant.
+	TerminationReasonConsentRevoked TerminationReason = "consent_revoked"
 	// TerminationReasonGrantRevoked is a participant's grant revoked by its token family, which removes the
 	// participant and ends a direct session it leaves with none.
 	TerminationReasonGrantRevoked TerminationReason = "grant_revoked"
@@ -88,6 +92,7 @@ const (
 type TerminatedSession struct {
 	SessionID    string
 	SubjectID    string
+	Type         Type
 	Participants []Participant
 	Reason       TerminationReason
 	// Bulk marks a session ended with others in one call, such as all of a subject's sessions. A listener that
@@ -130,6 +135,9 @@ type Session struct {
 	// single session instead of minting duplicates. It is set once at establishment and never changes
 	// on reuse by later executions.
 	FlowExecutionID string
+	// OriginSessionID identifies the interactive session whose authentication established this offline session.
+	// It is provenance only and never makes the origin session reusable or extends its lifetime.
+	OriginSessionID string
 
 	// HandleID is the opaque handle that references this session (the cookie value). It has no
 	// expiry of its own; session lifetime is governed by the idle and absolute deadlines.
@@ -227,6 +235,8 @@ func SSOInputsFrom(ctx context.Context) SSOInputs {
 // SessionProperties is the client metadata recorded on a session so it can be recognized later. It is
 // stored as one JSON document, so a new field needs no schema change.
 type SessionProperties struct {
+	// ConsentID links an OFFLINE session to the user decision that authorized its grant.
+	ConsentID string `json:"consentId,omitempty"`
 	// UserAgent is the User-Agent of the client that established the session, recorded once at creation.
 	UserAgent string `json:"userAgent,omitempty"`
 	// CreationIP is the client IP address the session was established from, recorded once at creation.

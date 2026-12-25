@@ -730,6 +730,44 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RenewRevokesCons
 		mock.Anything, consumedJTI, time.Unix(exp, 0).UTC())
 }
 
+func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_ConcurrentRotationReplayRevokesTokenFamily() {
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RevokePreviousOnRenew = boolPtr(true)
+	suite.testCfg.OAuth.Revocation.TokenFamily.OnRefreshReplay = boolPtr(true)
+	suite.rebuildHandlerWithConfig()
+
+	consumedJTI := "concurrent-refresh-jti"
+	tokenFamilyID := "concurrent-refresh-family"
+	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"jti":"` + consumedJTI + `","tfid":"` + tokenFamilyID + `"}`))
+	refreshToken := "eyJhbGciOiJub25lIn0." + payload + ".sig"
+	req := *suite.testTokenReq
+	req.RefreshToken = refreshToken
+	exp := int64(suite.validClaims["exp"].(float64))
+	suite.mockTokenValidator.On("ValidateRefreshToken", mock.Anything, refreshToken).Return(&tokenservice.RefreshTokenClaims{
+		ClientID: testRefreshTokenClientID, Sub: testRefreshTokenUserID,
+		Audiences: []string{testRefreshTokenAudience}, Scopes: []string{"read", "write"},
+		GrantType: "authorization_code", Iat: int64(suite.validClaims["iat"].(float64)),
+		JTI: consumedJTI, Exp: exp,
+	}, nil)
+	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything, mock.Anything).Return(&model.TokenDTO{
+		Token: "discarded.access.token", IssuedAt: time.Now().Unix(), ExpiresIn: 3600, Scopes: []string{"read"},
+	}, nil)
+	suite.mockTokenBuilder.On("BuildRefreshToken", mock.Anything, mock.Anything).Return(&model.TokenDTO{
+		Token: "discarded.refresh.token", IssuedAt: time.Now().Unix(), ExpiresIn: 86400, Scopes: []string{"read", "write"},
+	}, nil)
+	suite.mockRefreshRevoker.On("RevokeRefreshToken", mock.Anything, consumedJTI, time.Unix(exp, 0).UTC()).
+		Return(revocation.ErrRefreshTokenAlreadyConsumed)
+	suite.mockCriteriaRevoker.On("RevokeTokenFamily", mock.Anything, tokenFamilyID,
+		revocation.RevocationReasonRefreshReplay).Return(nil)
+
+	response, errResp := suite.handler.HandleGrant(context.Background(), &req, suite.oauthApp)
+
+	assert.Nil(suite.T(), response, "a losing concurrent rotation must not return newly minted tokens")
+	suite.Require().NotNil(errResp)
+	assert.Equal(suite.T(), constants.ErrorInvalidGrant, errResp.Error)
+	suite.mockCriteriaRevoker.AssertExpectations(suite.T())
+}
+
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RenewRevokeFailureFailsClosed() {
 	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
 	suite.testCfg.OAuth.RefreshToken.RevokePreviousOnRenew = boolPtr(true)
@@ -3246,7 +3284,7 @@ func TestSetRefreshSubjectIdentity_CacheIDWithoutCategory(t *testing.T) {
 }
 
 // The sid restored from the refresh token reaches the refreshed ID token and the response.
-func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_IDTokenCarriesSessionID() {
+func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_IDTokenCarriesSessionAndConsentIDs() {
 	suite.mockTokenValidator.
 		On("ValidateRefreshToken", mock.Anything, suite.validRefreshToken).
 		Return(&tokenservice.RefreshTokenClaims{
@@ -3257,6 +3295,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_IDTokenCarriesSe
 			GrantType: "authorization_code",
 			Iat:       int64(suite.validClaims["iat"].(float64)),
 			SessionID: testSessionID,
+			ConsentID: "consent-offline-123",
 		}, nil)
 
 	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything, mock.Anything).Return(&model.TokenDTO{
@@ -3267,7 +3306,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_IDTokenCarriesSe
 	}, nil)
 	suite.mockTokenBuilder.On("BuildIDToken", mock.Anything, mock.MatchedBy(
 		func(ctx *tokenservice.IDTokenBuildContext) bool {
-			return ctx.SessionID == testSessionID
+			return ctx.SessionID == testSessionID && ctx.ConsentID == "consent-offline-123"
 		})).Return(&model.TokenDTO{Token: "new.id.token"}, nil)
 
 	tokenReq := &model.TokenRequest{

@@ -6620,3 +6620,26 @@ func (suite *ServiceTestSuite) TestFlowValidations_RequireTheApplicationActionIn
 		}
 	}
 }
+
+
+func (suite *ServiceTestSuite) TestOfflineAccessPolicy_RoundTripsApplicationOAuthConfig() {
+	input := &providers.InboundAuthConfigWithSecret{
+		Type: providers.OAuthInboundAuthType,
+		OAuthConfig: &providers.OAuthConfigWithSecret{
+			ClientID: "offline-client",
+			AllowOfflineAccess: true,
+		},
+	}
+	processed := buildOAuthInboundAuthConfigProcessedDTO("app-1", input, nil, nil, nil, nil)
+	suite.Require().NotNil(processed.OAuthConfig)
+	suite.True(processed.OAuthConfig.AllowOfflineAccess)
+
+	profile := buildOAuthProfileFromProcessed(processed)
+	suite.Require().NotNil(profile)
+	suite.True(profile.AllowOfflineAccess)
+
+	returned := buildReturnApplicationDTO("app-1", &model.ApplicationDTO{}, nil, nil, input, nil, nil, nil)
+	suite.Require().Len(returned.InboundAuthConfig, 1)
+	suite.Require().NotNil(returned.InboundAuthConfig[0].OAuthConfig)
+	suite.True(returned.InboundAuthConfig[0].OAuthConfig.AllowOfflineAccess)
+}

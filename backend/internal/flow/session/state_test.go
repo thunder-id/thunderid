@@ -57,6 +57,25 @@ func (s *StateTestSuite) TestNewDeploymentLimits_Defaults() {
 		}))
 }
 
+func (s *StateTestSuite) TestNewTimeouts_OfflineOverridesAndClamping() {
+	got := newTimeouts(Config{}, deploymentLimits{})
+	s.Equal(30*24*time.Hour, got.OfflineIdle)
+	s.Equal(90*24*time.Hour, got.OfflineAbsolute)
+
+	got = newTimeouts(Config{OfflineIdleTimeoutSeconds: 86400, OfflineAbsoluteTimeoutSeconds: 2592000}, deploymentLimits{})
+	s.Equal(24*time.Hour, got.OfflineIdle)
+	s.Equal(30*24*time.Hour, got.OfflineAbsolute)
+
+	got = newTimeouts(Config{OfflineAbsoluteTimeoutSeconds: 86400}, deploymentLimits{})
+	s.Equal(24*time.Hour, got.OfflineIdle, "offline idle is clamped to the configured absolute lifetime")
+	s.Equal(24*time.Hour, got.OfflineAbsolute)
+}
+
+func (s *StateTestSuite) TestNewTimeouts_ActivityRefreshFitsOfflineIdle() {
+	got := newTimeouts(Config{OfflineAbsoluteTimeoutSeconds: 30}, deploymentLimits{})
+	s.Equal(15*time.Second, got.ActivityRefresh)
+}
+
 func (s *StateTestSuite) TestNewTimeouts_Overrides() {
 	got := newTimeouts(Config{IdleTimeoutSeconds: 120, AbsoluteTimeoutSeconds: 600}, deploymentLimits{})
 	s.Equal(120*time.Second, got.Idle)

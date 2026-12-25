@@ -12,6 +12,15 @@ import (
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
+// terminationSessionType carries only the distinction needed by listeners to exempt OFFLINE sessions.
+// Keeping interactive types empty preserves the established termination-event contract.
+func terminationSessionType(sessionType Type) Type {
+	if sessionType == TypeOffline {
+		return TypeOffline
+	}
+	return ""
+}
+
 // sessionFilters returns the filters among userId, agentId and appId that are given, with surrounding spaces
 // trimmed.
 func sessionFilters(userID, agentID, appID string) []sessionFilter {

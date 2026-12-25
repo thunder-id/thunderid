@@ -216,7 +216,7 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_InvalidSignatureIsNoOp() {
 	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID, testAppID, testActor)
 	assert.NoError(s.T(), err)
 	assert.Equal(s.T(), RevokeOutcomeRevoked, revokeOutcome)
-	s.storeMock.AssertNotCalled(s.T(), "InsertRevokedToken", mock.Anything, mock.Anything)
+	s.storeMock.AssertNotCalled(s.T(), "InsertRevokedTokenIfAbsent", mock.Anything, mock.Anything)
 }
 
 func (s *RevocationServiceTestSuite) TestRevokeToken_ExpiredTokenStillRevocable() {
@@ -292,14 +292,22 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_StoreErrorReturnsError() {
 func (s *RevocationServiceTestSuite) TestRevokeRefreshToken_RecordsWithRotationReason() {
 	revoker := s.service.(RefreshTokenRevokerInterface)
 	expiry := time.Now().Add(time.Hour).UTC()
-	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.MatchedBy(func(rt RevokedToken) bool {
+	s.storeMock.On("InsertRevokedTokenIfAbsent", mock.Anything, mock.MatchedBy(func(rt RevokedToken) bool {
 		return rt.JTI == "rotated-jti" &&
 			rt.RevocationReason == RevocationReasonRefreshRotation &&
 			rt.ExpiryTime.Equal(expiry)
-	})).Return(nil)
+	})).Return(true, nil)
 
 	err := revoker.RevokeRefreshToken(context.Background(), "rotated-jti", expiry)
 	assert.NoError(s.T(), err)
+}
+
+func (s *RevocationServiceTestSuite) TestRevokeRefreshToken_ConcurrentDuplicateIsReportedAsReplay() {
+	revoker := s.service.(RefreshTokenRevokerInterface)
+	s.storeMock.On("InsertRevokedTokenIfAbsent", mock.Anything, mock.Anything).Return(false, nil)
+
+	err := revoker.RevokeRefreshToken(context.Background(), "jti-already-claimed", time.Now().Add(time.Hour))
+	assert.ErrorIs(s.T(), err, ErrRefreshTokenAlreadyConsumed)
 }
 
 func (s *RevocationServiceTestSuite) TestRevokeRefreshToken_EmptyJTIIsNoOp() {
@@ -312,8 +320,8 @@ func (s *RevocationServiceTestSuite) TestRevokeRefreshToken_EmptyJTIIsNoOp() {
 
 func (s *RevocationServiceTestSuite) TestRevokeRefreshToken_StoreErrorPropagates() {
 	revoker := s.service.(RefreshTokenRevokerInterface)
-	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).
-		Return(errors.New("runtime persistent database unavailable"))
+	s.storeMock.On("InsertRevokedTokenIfAbsent", mock.Anything, mock.Anything).
+		Return(false, errors.New("runtime persistent database unavailable"))
 
 	err := revoker.RevokeRefreshToken(context.Background(), "jti-x", time.Now().UTC())
 	assert.Error(s.T(), err)
@@ -804,9 +812,9 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_ExpiryAddsTheLeeway() {
 func (s *RevocationServiceTestSuite) TestRevokeRefreshToken_ExpiryAddsTheLeeway() {
 	leeway := 30 * time.Second
 	expiry := time.Now().Add(time.Hour).UTC()
-	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.MatchedBy(func(rt RevokedToken) bool {
+	s.storeMock.On("InsertRevokedTokenIfAbsent", mock.Anything, mock.MatchedBy(func(rt RevokedToken) bool {
 		return rt.JTI == "rotated-jti" && rt.ExpiryTime.Equal(expiry.Add(leeway))
-	})).Return(nil)
+	})).Return(true, nil)
 
 	revoker := newRevocationService(nil, s.storeMock, time.Hour, leeway, false, true, nil, testMaxEntriesPerChange)
 	err := revoker.(RefreshTokenRevokerInterface).RevokeRefreshToken(context.Background(), "rotated-jti", expiry)

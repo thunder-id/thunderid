@@ -260,11 +260,36 @@ func (s *ParticipantSchemaTestSuite) openSharedDB() (db, noWait *sql.DB) {
 	_, err = db.Exec(string(schema))
 	s.Require().NoError(err)
 	now := time.Unix(1700000000, 0).UTC()
-	_, err = db.Exec(queryCreateSession.Query, "sess-1", string(TypeSSO), "user-1", "flow-1", 1, "exec-1",
+	_, err = db.Exec(queryCreateSession.Query, "sess-1", string(TypeSSO), "user-1", "flow-1", 1, "exec-1", nil,
 		"handle-1", now, now, now, now.Add(time.Hour), now.Add(time.Hour), nil, string(StateActive), 1,
 		testDeploymentID)
 	s.Require().NoError(err)
 	return db, open(0)
+}
+
+func (s *ParticipantSchemaTestSuite) TestOfflineSessionRequiresAnOriginAndPersistsIt() {
+	now := time.Unix(1700000000, 0).UTC()
+	args := []interface{}{
+		"offline-1", string(TypeOffline), "user-1", "flow-1", 1, nil, "origin-1", nil,
+		now, now, now, now.Add(24 * time.Hour), now.Add(90 * 24 * time.Hour), nil,
+		string(StateActive), 1, testDeploymentID,
+	}
+	_, err := s.db.Exec(queryCreateSession.Query, args...)
+	s.Require().NoError(err)
+
+	var origin string
+	s.Require().NoError(s.db.QueryRow(
+		`SELECT ORIGIN_SESSION_ID FROM "SESSION" WHERE SESSION_ID = ? AND DEPLOYMENT_ID = ?`,
+		"offline-1", testDeploymentID).Scan(&origin))
+	s.Equal("origin-1", origin)
+
+	badArgs := []interface{}{
+		"offline-no-origin", string(TypeOffline), "user-1", "flow-1", 1, nil, nil, nil,
+		now, now, now, now.Add(24 * time.Hour), now.Add(90 * 24 * time.Hour), nil,
+		string(StateActive), 1, testDeploymentID,
+	}
+	_, err = s.db.Exec(queryCreateSession.Query, badArgs...)
+	s.Error(err, "an offline session without an origin must be rejected")
 }
 
 // busy reports whether err is SQLite refusing a statement because another transaction holds the lock it needs.

@@ -1901,6 +1901,7 @@ func (suite *InboundClientServiceTestSuite) TestBuildOAuthClient_MapsAllFields()
 		PublicClient:                       false,
 		RequirePushedAuthorizationRequests: true,
 		IncludeActClaim:                    true,
+		AllowOfflineAccess:                 true,
 		Scopes:                             []string{"openid"},
 		ScopeClaims:                        map[string][]string{"profile": {"name"}},
 	}
@@ -1911,6 +1912,7 @@ func (suite *InboundClientServiceTestSuite) TestBuildOAuthClient_MapsAllFields()
 	assert.Equal(suite.T(), "ou-1", client.OUID)
 	assert.Equal(suite.T(), providers.EntityCategoryApp, client.EntityCategory)
 	assert.True(suite.T(), client.IncludeActClaim)
+	assert.True(suite.T(), client.AllowOfflineAccess)
 	assert.Equal(suite.T(), []string{"https://app/cb"}, client.RedirectURIs)
 	assert.Equal(suite.T(), providers.TokenEndpointAuthMethod("client_secret_basic"), client.TokenEndpointAuthMethod)
 	assert.True(suite.T(), client.PKCERequired)

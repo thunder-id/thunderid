@@ -278,6 +278,18 @@ const (
 	RuntimeKeyConsentedAttributes = "consented_attributes"
 	// RuntimeKeyConsentSessionToken holds the signed JWT session token for consent validation.
 	RuntimeKeyConsentSessionToken = "consent_session_token"
+	// RuntimeKeyOfflineAccessRequested marks an authorization-code request that needs explicit offline grant consent.
+	RuntimeKeyOfflineAccessRequested = "offline_access_requested"
+	// RuntimeKeyOfflineAccessConsentDecided is set after an explicit offline_access consent decision, including denial.
+	RuntimeKeyOfflineAccessConsentDecided = "offline_access_consent_decided"
+	// RuntimeKeyOfflineAccessConsentApproved is set only when the explicit offline_access decision approves the grant.
+	RuntimeKeyOfflineAccessConsentApproved = "offline_access_consent_approved"
+	// ProviderMetadataOfflineAccessRequested exposes the offline consent requirement to the consent provider.
+	ProviderMetadataOfflineAccessRequested = "provider_ext_offline_access_requested"
+	// RuntimeKeyOfflineAccessConsentID carries the persisted consent record for the offline grant.
+	RuntimeKeyOfflineAccessConsentID = "offline_access_consent_id"
+	// RuntimeKeyOfflineAccessConsentExpiresAt carries the consent's absolute expiry timestamp.
+	RuntimeKeyOfflineAccessConsentExpiresAt = "offline_access_consent_expires_at"
 	// RuntimeKeyForceConsentReprompt indicates that consent must be re-prompted for all required
 	// claims, set when the authorization request includes prompt=consent.
 	RuntimeKeyForceConsentReprompt = "force_consent_reprompt"

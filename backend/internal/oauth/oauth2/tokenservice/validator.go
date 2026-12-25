@@ -195,6 +195,7 @@ func (tv *tokenValidator) ValidateRefreshToken(
 	jti, _ := extractStringClaim(claims, "jti")
 	tokenFamilyID, _ := extractStringClaim(claims, constants.ClaimTokenFamilyID)
 	sessionID, _ := extractStringClaim(claims, constants.ClaimSessionID)
+	consentID, _ := extractStringClaim(claims, constants.ClaimConsentID)
 	ouID, _ := extractStringClaim(claims, constants.ClaimAccessTokenOUID)
 	authTime, _ := extractInt64Claim(claims, constants.ClaimAuthTime)
 
@@ -248,6 +249,7 @@ func (tv *tokenValidator) ValidateRefreshToken(
 		Exp:                  exp,
 		TokenFamilyID:        tokenFamilyID,
 		SessionID:            sessionID,
+		ConsentID:            consentID,
 		AuthorizationDetails: authorizationDetails,
 		OUID:                 ouID,
 		AuthTime:             authTime,
@@ -840,11 +842,12 @@ func (tv *tokenValidator) extractSubjectTokenClaims(
 
 	// Only self-issued tokens participate in deny-list (revocation) enforcement; an external
 	// issuer's jti and token family id have no meaning in this server's deny list.
-	var jti, tokenFamilyID, attributeCacheID string
+	var jti, tokenFamilyID, attributeCacheID, consentID string
 	if tv.isSelfIssuer(iss) {
 		jti, _ = extractStringClaim(claims, "jti")
 		tokenFamilyID, _ = extractStringClaim(claims, constants.ClaimTokenFamilyID)
 		attributeCacheID, _ = extractStringClaim(claims, "aci")
+		consentID, _ = extractStringClaim(claims, constants.ClaimConsentID)
 	}
 
 	return &SubjectTokenClaims{
@@ -857,6 +860,7 @@ func (tv *tokenValidator) extractSubjectTokenClaims(
 		CnfJkt:           cnfJkt,
 		JTI:              jti,
 		TokenFamilyID:    tokenFamilyID,
+		ConsentID:        consentID,
 		Authorization:    authorization,
 		AttributeCacheID: attributeCacheID,
 	}, nil
@@ -986,10 +990,14 @@ func (tv *tokenValidator) ensureNotRevoked(ctx context.Context, claims map[strin
 // points cover the same dimensions.
 func revocationIdentity(claims map[string]interface{}, jti, tokenFamilyID string) (
 	revocation.RevocationIdentity, error) {
-	criteria := make([]revocation.Criterion, 0, 3)
+	criteria := make([]revocation.Criterion, 0, 4)
+	// Keep token_family first: callers and diagnostics use it as the primary grant-wide dimension.
 	if tokenFamilyID != "" {
 		criteria = append(criteria,
 			revocation.Criterion{Type: revocation.CriterionTypeTokenFamily, Value: tokenFamilyID})
+	}
+	if consentID, _ := extractStringClaim(claims, constants.ClaimConsentID); consentID != "" {
+		criteria = append(criteria, revocation.Criterion{Type: revocation.CriterionTypeConsent, Value: consentID})
 	}
 	subject, _ := extractStringClaim(claims, constants.ClaimSub)
 	accessTokenSubject, _ := extractStringClaim(claims, constants.ClaimAccessTokenSubject)

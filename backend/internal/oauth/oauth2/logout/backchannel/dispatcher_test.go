@@ -311,6 +311,19 @@ func (s *DispatcherTestSuite) TestDeliversLogoutToken() {
 	})
 }
 
+func (s *DispatcherTestSuite) TestOfflineSessionDoesNotDispatchBackchannelLogout() {
+	s.build(testConfig())
+	s.withClient("app-1", "https://rp.example.com/bcl")
+	s.start()
+
+	ended := terminated("app-1")
+	ended.Type = session.TypeOffline
+	s.d.OnEvent(context.Background(), ended)
+
+	s.d.Stop()
+	assert.Empty(s.T(), s.snapshot(), "offline session termination must not queue or audit a logout delivery")
+}
+
 func (s *DispatcherTestSuite) TestClassification() {
 	tests := []struct {
 		name        string

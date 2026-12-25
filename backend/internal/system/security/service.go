@@ -24,6 +24,7 @@ type SecurityServiceInterface interface {
 type RevocationIdentity struct {
 	JTI           string
 	TokenFamilyID string
+	ConsentID     string
 	Subject       string
 	AppKey        string
 	// Audiences are the resource servers the token is bound to.

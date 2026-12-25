@@ -657,6 +657,12 @@ func (suite *OAuth2UtilsTestSuite) TestSeparateOIDCAndNonOIDCScopes() {
 			expectedNonOIDC: nil, // Function returns nil for empty slice
 		},
 		{
+			name:            "OfflineAccessIsOIDC",
+			scopes:          "openid offline_access",
+			expectedOIDC:    []string{"openid", constants.ScopeOfflineAccess},
+			expectedNonOIDC: nil,
+		},
+		{
 			name:            "SingleNonOIDCScope",
 			scopes:          "custom_scope",
 			expectedOIDC:    nil, // Function returns nil for empty slice
@@ -1844,7 +1850,9 @@ func (suite *OAuth2UtilsTestSuite) TestDecodeFlowAssertionClaims_MissingOptional
 func (suite *OAuth2UtilsTestSuite) TestDefaultScopeClaims_ReturnsStandardDefaultsWithoutOpenID() {
 	defaults := DefaultScopeClaims()
 
-	suite.Len(defaults, len(constants.StandardOIDCScopes)-2)
+	suite.Len(defaults, len(constants.StandardOIDCScopes)-3)
+	suite.NotContains(defaults, constants.ScopeOfflineAccess,
+		"offline_access authorizes a refresh grant but does not release user claims, so it must not be seeded")
 	suite.NotContains(defaults, "openid",
 		"openid is always granted and carries no user attributes, so it must not be seeded")
 	suite.NotContains(defaults, "device_sso", "device_sso releases no user attributes, so it must not be seeded")

@@ -32,13 +32,18 @@ vi.mock('@thunderid/react', async (importOriginal) => {
 const {default: SessionTimeoutsCard} = await import('../SessionTimeoutsCard');
 
 /** The server's built-in defaults: two hours idle, twenty-four hours in all. */
-const builtInDefaults: Required<SessionValue> = {idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 86400};
+const builtInDefaults: Required<SessionValue> = {
+  idleTimeoutSeconds: 7200,
+  absoluteTimeoutSeconds: 86400,
+  offlineIdleTimeoutSeconds: 2592000,
+  offlineAbsoluteTimeoutSeconds: 7776000,
+};
 
 /** Idle left to its two-hour default; the absolute timeout set here to twelve hours. */
 const section = (overrides: Partial<SessionConfigResponse> = {}): SessionConfigResponse => ({
   readOnly: {},
   writable: {absoluteTimeoutSeconds: 43200},
-  merged: {idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 43200},
+  merged: {idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 43200, offlineIdleTimeoutSeconds: 2592000, offlineAbsoluteTimeoutSeconds: 7776000},
   ...overrides,
 });
 
@@ -124,6 +129,24 @@ describe('SessionTimeoutsCard', () => {
     expect(unit('session-absolute-timeout')).toHaveAccessibleDescription(
       "Signs the user out this long after they sign in, even if they're active.",
     );
+  });
+
+  it('shows and saves separate offline grant timeout values', async () => {
+    renderWithProviders(<SessionTimeoutsCard />);
+
+    const offlineIdle = await screen.findByRole('spinbutton', {name: 'Offline idle timeout'});
+    const offlineAbsolute = screen.getByRole('spinbutton', {name: 'Offline absolute timeout'});
+    expect(offlineIdle).toHaveValue(720);
+    expect(offlineAbsolute).toHaveValue(2160);
+
+    await enter(offlineIdle, '360');
+    await userEvent.click(screen.getByRole('button', {name: 'Save changes'}));
+
+    await waitFor(() => expect(sent('PUT')).toHaveLength(1));
+    expect(sent('PUT')[0].data).toMatchObject({
+      absoluteTimeoutSeconds: 43200,
+      offlineIdleTimeoutSeconds: 1296000,
+    });
   });
 
   it('saves a change with the values already set', async () => {

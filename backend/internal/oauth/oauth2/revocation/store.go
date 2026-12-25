@@ -38,6 +38,9 @@ type revocationCriterion struct {
 type revocationStoreInterface interface {
 	// InsertRevokedToken writes a JTI to the deny list. The write is idempotent.
 	InsertRevokedToken(ctx context.Context, token RevokedToken) error
+	// InsertRevokedTokenIfAbsent atomically claims a previously unused JTI. inserted is false when
+	// another request already recorded the same (deployment, jti).
+	InsertRevokedTokenIfAbsent(ctx context.Context, token RevokedToken) (inserted bool, err error)
 	// IsTokenRevoked reports whether a non-expired deny-list entry exists for the given JTI.
 	IsTokenRevoked(ctx context.Context, jti string) (bool, error)
 	// insertCriterion records a criteria-based revocation. The write is idempotent per
@@ -74,26 +77,37 @@ func newRevocationStore() revocationStoreInterface {
 // InsertRevokedToken writes a JTI to the deny list. A duplicate (deployment, jti) is a no-op.
 // A UUID v7 surrogate primary key is generated when the token has no ID.
 func (s *revocationStore) InsertRevokedToken(ctx context.Context, token RevokedToken) error {
+	_, err := s.insertRevokedToken(ctx, token)
+	return err
+}
+
+// InsertRevokedTokenIfAbsent atomically claims a JTI using the deny list's unique
+// (deployment, jti) key. It is used by refresh rotation to distinguish the winning
+// request from a concurrent reuse of the same token.
+func (s *revocationStore) InsertRevokedTokenIfAbsent(ctx context.Context, token RevokedToken) (bool, error) {
+	return s.insertRevokedToken(ctx, token)
+}
+
+func (s *revocationStore) insertRevokedToken(ctx context.Context, token RevokedToken) (bool, error) {
 	dbClient, err := s.dbProvider.GetRuntimePersistentDBClient()
 	if err != nil {
-		return fmt.Errorf("failed to get runtime persistent database client: %w", err)
+		return false, fmt.Errorf("failed to get runtime persistent database client: %w", err)
 	}
 
 	id := token.ID
 	if id == "" {
 		id, err = utils.GenerateUUIDv7()
 		if err != nil {
-			return fmt.Errorf("failed to generate revoked token id: %w", err)
+			return false, fmt.Errorf("failed to generate revoked token id: %w", err)
 		}
 	}
 
-	_, err = dbClient.ExecuteContext(ctx, queryInsertRevokedToken, id, token.JTI,
+	rowsAffected, err := dbClient.ExecuteContext(ctx, queryInsertRevokedToken, id, token.JTI,
 		string(token.RevocationReason), token.RevokedAt, token.ExpiryTime, s.scope(ctx))
 	if err != nil {
-		return fmt.Errorf("error inserting revoked token: %w", err)
+		return false, fmt.Errorf("error inserting revoked token: %w", err)
 	}
-
-	return nil
+	return rowsAffected > 0, nil
 }
 
 // IsTokenRevoked reports whether a non-expired deny-list entry exists for the given JTI.

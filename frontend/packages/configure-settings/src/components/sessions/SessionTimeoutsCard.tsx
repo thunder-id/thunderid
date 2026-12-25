@@ -70,6 +70,24 @@ export default function SessionTimeoutsCard(): JSX.Element {
       ),
       testId: 'session-absolute-timeout',
     },
+    {
+      field: 'offlineIdleTimeoutSeconds',
+      label: t('settings:session.offlineIdleTimeout.label', 'Offline idle timeout'),
+      hint: t(
+        'settings:session.offlineIdleTimeout.hint',
+        'Ends an offline grant after this long without refresh activity.',
+      ),
+      testId: 'session-offline-idle-timeout',
+    },
+    {
+      field: 'offlineAbsoluteTimeoutSeconds',
+      label: t('settings:session.offlineAbsoluteTimeout.label', 'Offline absolute timeout'),
+      hint: t(
+        'settings:session.offlineAbsoluteTimeout.hint',
+        'Caps the total lifetime of an offline grant, even when it is refreshed regularly.',
+      ),
+      testId: 'session-offline-absolute-timeout',
+    },
   ];
 
   // A previous save error is out of date once the draft changes again.
@@ -178,7 +196,7 @@ export default function SessionTimeoutsCard(): JSX.Element {
         title={t('settings:session.card.title', 'Session timeouts')}
         description={t(
           'settings:session.card.description',
-          'How long a sign-in session lasts. A change applies without a restart, and a shorter timeout also ends existing sessions that have gone past it.',
+          'How long interactive sessions and separately consented offline grants last. Changes apply without a restart and shorter limits also affect existing sessions.',
         )}
       >
         {body}

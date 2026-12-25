@@ -109,6 +109,34 @@ describe('OAuth2ConfigSection', () => {
   });
 
   describe('Grant Types Display', () => {
+    it('allows administrators to enable offline access only for authorization-code clients', async () => {
+      const user = userEvent.setup();
+      const onOAuth2ConfigChange = vi.fn();
+      const {rerender} = render(
+        <OAuth2ConfigSection
+          oauth2Config={{
+            grantTypes: ['authorization_code'],
+            responseTypes: ['code'],
+            allowOfflineAccess: false,
+          } as OAuth2Config}
+          onOAuth2ConfigChange={onOAuth2ConfigChange}
+        />,
+      );
+
+      const offlineSwitch = screen.getByRole('switch', {name: 'Allow offline access'});
+      expect(offlineSwitch).not.toBeChecked();
+      await user.click(offlineSwitch);
+      expect(onOAuth2ConfigChange).toHaveBeenCalledWith({allowOfflineAccess: true});
+
+      rerender(
+        <OAuth2ConfigSection
+          oauth2Config={{grantTypes: ['client_credentials'], responseTypes: [], allowOfflineAccess: false} as OAuth2Config}
+          onOAuth2ConfigChange={onOAuth2ConfigChange}
+        />,
+      );
+      expect(screen.queryByRole('switch', {name: 'Allow offline access'})).not.toBeInTheDocument();
+    });
+
     it('should display all grant types as chips', () => {
       const oauth2Config: OAuth2Config = {
         grantTypes: ['authorization_code', 'refresh_token', 'client_credentials'],

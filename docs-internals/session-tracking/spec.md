@@ -1,7 +1,7 @@
 # Session Tracking and Token Lifecycle Specification
 
 - **Status:** Draft
-- **Version:** 0.16
+- **Version:** 0.17
 - **Related documents:** [threat-model.md](threat-model.md), [Feature issue #3403: Session and token lifecycle dependencies](https://github.com/thunder-id/thunderid/issues/3403), [Design discussion #6322: Session tracking, token lifecycle and session management](https://github.com/thunder-id/thunderid/discussions/6322), [Requirements: Proposal V4 in #5587](https://github.com/thunder-id/thunderid/discussions/5587#discussioncomment-19367566), [SSO session management specification](../sso-session-management/spec.md) (#3400), [Session expiry and token lifetimes #6919](https://github.com/thunder-id/thunderid/issues/6919), [Stable token family #6780](https://github.com/thunder-id/thunderid/issues/6780), [RFC 8693: OAuth 2.0 Token Exchange](https://www.rfc-editor.org/rfc/rfc8693), [RFC 7009: OAuth 2.0 Token Revocation](https://www.rfc-editor.org/rfc/rfc7009)
 
 ## Summary
@@ -10,7 +10,7 @@ Before this specification, a session existed only when a login flow ran the Sess
 
 This specification gives every tracked login a session and binds every grant to it:
 
-- **One session model.** A session is `SSO` (reusable) or `DIRECT` (never reused). Both live in `SESSION`, have a `sid` and participants, and are listed and ended by the same code, including the #3400 APIs.
+- **One session model.** A session is `SSO` (reusable), `DIRECT` (never reused), or `OFFLINE` (a separately consented grant that survives its interactive origin). All live in `SESSION`, have a `sid` and participants, and are listed and ended by the same code, including the #3400 APIs.
 - **A session belongs to its subject, a user or an agent.** Users and agents share one ID space, so an agent that signs in as itself owns a session exactly as a user does.
 - **A participant is a client the subject signed in to.** It is recorded when the login completes, as the Session node already does for SSO sessions. Token exchange adds no participant. An exchanged token inherits the subject token's token family, so it ends whenever the grant it came from ends, including when the session ends. Who acted is in the token: the requesting client in `client_id`, and the actor in `act` when the request or the client supplies one.
 - **Refresh checks the binding.** A refresh needs a live session and a live participant.
@@ -23,7 +23,7 @@ One decision governs the rest:
 
 Out of scope:
 - How access tokens, and the tokens exchanged from them, end at the idle deadline (V4 R2.5, R2.7). This is decided in [#6919](https://github.com/thunder-id/thunderid/issues/6919). This specification caps access and refresh tokens at the session's absolute deadline, a token exchanged from an access token at that token's `exp` (V4 R8.3), and one exchanged from an ID token at the deadline of the session its `sid` names. A refresh token stops working as soon as its session expires.
-- Offline sessions (V4 R4), SAML (#6843), detached delegation, expiry notifications, SSF and CAEP, a session extend API (V4 R3.6), SDK presence detection (V4 R3.7), and self-service for an agent's owner. They are later phases of #6322.
+- SAML (#6843), detached delegation, expiry notifications, SSF and CAEP, a session extend API (V4 R3.6), SDK presence detection (V4 R3.7), and self-service for an agent's owner. They are later phases of #6322.
 - Atomic authentication API logins, a later phase of #6322. Until then they get no session, and their tokens carry no `sid` or `tfid`. They aren't flows and don't know the app until it redeems the assertion, so tracking them means a direct session created at redemption, with `FLOW_ID` nullable. AC1.3 moves with them.
 - Removing one app from a live SSO session (V4 R10.12). The app could sign in again silently through the same session, so removal wouldn't end its access. A removal that sticks needs the app's consent withdrawn, which belongs to the authorized apps work.
 - My Account screens for agents' sessions. The Console's Sessions tab on an agent's page lists and revokes the agent's own sessions, as the [SSO session management specification](../sso-session-management/spec.md) specifies (#7207).
@@ -32,13 +32,27 @@ Out of scope:
 - Keeping the session a self-service credential change is made from, so the user isn't asked to sign in again there. Until then, a credential change ends every session, the one it was made from included. AC7.2 moves with it.
 - An agent its owner suspends through `/users/me/agents/{id}/suspend`. The owner's suspension revokes what was issued through the agent's client, but doesn't yet detach the agent from sessions or end its own sessions, as an administrator's suspension does.
 
+## Offline sessions (`OFFLINE`)
+
+An offline grant is a separate session, not a longer lifetime for the browser's SSO or direct session.
+
+- A client must be explicitly allowed by the administrator (`allowOfflineAccess`), request `offline_access` on an authorization-code response, and obtain a fresh interactive consent decision (`prompt=consent`). Silent `prompt=none` and SSO-session authorization never establish offline access. A client without the administrator policy, or a request without a code response, has the scope ignored.
+- The grant gets its own `OFFLINE` row and its own token-family ID. Reusing the interactive session's family would let browser logout revoke the offline grant, so the family is deliberately independent.
+- `ORIGIN_SESSION_ID` records the interactive session that established the grant for provenance only. It is not a foreign key and is never consulted for offline liveness; ending or expiring the origin cannot end the offline session.
+- Offline sessions have independent `offlineIdleTimeoutSeconds` and `offlineAbsoluteTimeoutSeconds` limits in the existing `session` configuration. Defaults are 30 days idle and 90 days absolute, subject to the deployment's existing maximum idle and absolute limits. The grant is additionally capped at the persisted consent's validity deadline when that consent expires sooner. Refresh activity slides only the offline idle deadline and never beyond the consent/absolute deadline. Access, ID and refresh tokens are capped at that deadline.
+- A refresh requires a live offline session and the application participant that holds the grant's family. Refresh rotation and replay detection remain unchanged. Revoking the family removes its participant and ends an empty offline session.
+- Sign-out of the origin session does not revoke the offline family and does not send back-channel logout for the offline session. Sign-out-everywhere, explicit grant revocation, consent withdrawal, application removal, credential reset and account disable/delete must still end offline access through the existing session/revocation lifecycle. Consent withdrawal records a time-bounded `consent_id` criterion retained for the configured offline absolute lifetime, rejects authorization codes created before the withdrawal cutoff, and allows a later explicit re-consent to establish a fresh grant with a new token family.
+- Offline sessions appear in the existing subject/application session lists and are revocable through the existing session-management API. The Console labels them as “Offline access”; they are never considered by the SSO resolver.
+
+The existing runtime-persistent database needs an explicit upgrade before deploying code that reads `ORIGIN_SESSION_ID`. Run `bash backend/scripts/upgrade_runtime_persistent_offline_sessions.sh` with the matching database type (supply PostgreSQL credentials through `PGPASSWORD`, not a command-line argument); it upgrades the existing `SESSION` table and preserves existing SSO/DIRECT rows. The command is not run automatically and must be applied to the target database as a separately controlled migration.
+
 ## Architecture
 
 The feature extends existing components. It adds no package.
 
 | Component | Responsibility |
 |---|---|
-| `session.Service` (`internal/flow/session`) | Owns `SESSION` and `SESSION_PARTICIPANT`. Gains `CreateDirect`, an internal `RemoveParticipant` and a live check used by refresh. `TerminateBySubject` ends every session of a subject, after its caller has written a subject criterion bounded at the change. |
+| `session.Service` (`internal/flow/session`) | Owns `SESSION` and `SESSION_PARTICIPANT`. Gains `CreateDirect` and `CreateOffline`, consent-scoped offline termination, an internal `RemoveParticipant` and type-specific live checks used by refresh. `TerminateBySubject` ends every session of a subject, after its caller has written a subject criterion bounded at the change. |
 | Session node (`SessionExecutor`) | Creates or joins an SSO session, as today. Fails the login when it can't generate a token family. |
 | Auth assert executor | When the flow established no session, generates a `sid` and `tfid`, puts them on the assertion, then records the direct session with the app as its participant. |
 | Binding resolver (`internal/oauth/oauth2/tokenservice`) | Decides every grant's binding from its grant type and what the grant presented. Every grant takes its binding from it instead of deciding on its own. |
@@ -64,7 +78,7 @@ flowchart TB
         MGT["#3400 APIs"]
         TRG["Logout, app removal"]
         AE["Account events"]
-        DL[("Deny list<br/>token_family, subject")]
+        DL[("Deny list<br/>token_family, subject, consent_id")]
         BCL["Back-channel logout"]
     end
     SN --> S
@@ -85,7 +99,7 @@ The feature uses these existing seams without changing their contracts:
 | Seam | Use |
 |---|---|
 | Criteria revoker | Writes `token_family` criteria to the deny list for the participants that logout, the #3400 APIs and app removal end. An account event's flow writes a `subject` criterion through it before its sessions end. |
-| Token validator and the Resource Server cache | Check the deny list by `tfid`. No new dimension is added. |
+| Token validator and the Resource Server cache | Check the deny list by `tfid`; the Authorization Server token validator also checks the consent ID carried by offline access and refresh tokens. Consent criteria are time-bounded at withdrawal and retained for the maximum offline token lifetime. |
 | Session termination topic | `TerminatedSession` events drive back-channel logout, as specified in [the back-channel logout specification](../back-channel-logout/spec.md). |
 | Revocation executors (`CriteriaRevocationExecutor`, `SessionRevocationExecutor`) | Run the non-session triggers as system flows. |
 | `ENTITY` | Resolves a `SUBJECT_ID` to a user or an agent, and an `APP_ID` to an application or an agent. |

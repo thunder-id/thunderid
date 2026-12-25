@@ -446,6 +446,7 @@ func ReservedAccessTokenClaimNames() map[string]bool {
 	reserved[constants.ClaimAuthTime] = true
 	reserved[constants.ClaimTokenFamilyID] = true
 	reserved[constants.ClaimSessionID] = true
+	reserved[constants.ClaimConsentID] = true
 	reserved[constants.ClaimAuthorizationDetails] = true
 	return reserved
 }
@@ -458,6 +459,7 @@ func builderOwnedIDTokenClaimNames() map[string]bool {
 		constants.RequestParamNonce: true,
 		constants.ClaimACR:          true,
 		constants.ClaimSessionID:    true,
+		constants.ClaimConsentID:    true,
 	}
 }
 

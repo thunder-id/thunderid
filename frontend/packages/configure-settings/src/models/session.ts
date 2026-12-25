@@ -14,6 +14,10 @@ export interface SessionValue {
   idleTimeoutSeconds?: number;
   /** How long a session lasts after sign-in, however active it is. */
   absoluteTimeoutSeconds?: number;
+  /** How long an offline grant lasts without refresh activity. */
+  offlineIdleTimeoutSeconds?: number;
+  /** How long an offline grant lasts in all, however active it is. */
+  offlineAbsoluteTimeoutSeconds?: number;
 }
 
 /**
@@ -21,14 +25,23 @@ export interface SessionValue {
  *
  * @public
  */
-export type SessionTimeoutField = 'idleTimeoutSeconds' | 'absoluteTimeoutSeconds';
+export type SessionTimeoutField =
+  | 'idleTimeoutSeconds'
+  | 'absoluteTimeoutSeconds'
+  | 'offlineIdleTimeoutSeconds'
+  | 'offlineAbsoluteTimeoutSeconds';
 
 /**
  * The session timeouts in the order the card shows them.
  *
  * @public
  */
-export const SessionTimeoutFields: readonly SessionTimeoutField[] = ['idleTimeoutSeconds', 'absoluteTimeoutSeconds'];
+export const SessionTimeoutFields: readonly SessionTimeoutField[] = [
+  'idleTimeoutSeconds',
+  'absoluteTimeoutSeconds',
+  'offlineIdleTimeoutSeconds',
+  'offlineAbsoluteTimeoutSeconds',
+];
 
 /**
  * The `session` section as the Console reads it.

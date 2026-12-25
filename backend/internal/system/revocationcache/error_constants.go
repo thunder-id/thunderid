@@ -9,6 +9,10 @@ import "errors"
 // present in the cached deny list.
 var errTokenRevoked = errors.New("token has been revoked")
 
+// errCacheUnavailable is returned until the Resource Server has loaded a complete revocation snapshot.
+// The caller must fail closed rather than accept tokens against an unknown deny list.
+var errCacheUnavailable = errors.New("token revocation cache is not ready")
+
 // errUnsupportedSource is returned by Initialize when cfg.Source names a sync source that is not
 // supported.
 var errUnsupportedSource = errors.New("unsupported revocation sync source")

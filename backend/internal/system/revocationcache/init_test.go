@@ -46,15 +46,24 @@ func TestInitializeWithSource_InitialLoadPopulatesCache(t *testing.T) {
 	assert.NotNil(t, syncer, "initializeWithSource returns a syncer whose loop the caller starts")
 }
 
-func TestInitializeWithSource_InitialLoadFailureStartsWithEmptyDenyList(t *testing.T) {
+func TestInitializeWithSource_InitialLoadFailureFailsClosedUntilRetrySucceeds(t *testing.T) {
 	source := &fakeSource{err: errors.New("source unavailable")}
 
-	enforcer, syncer := initializeWithSource(Config{Enabled: true}, source)
+	enforcer, syncer := initializeWithSource(Config{Enabled: true, SyncInterval: time.Hour}, source)
 
-	require.NotNil(t, enforcer, "a failed initial load must not stop startup")
+	require.NotNil(t, enforcer, "a failed initial load need not stop process startup")
 	require.NotNil(t, syncer)
-	// With no snapshot loaded, the deny list is empty and nothing is treated as revoked.
-	assert.NoError(t, enforcer.EnsureNotRevoked(context.Background(), security.RevocationIdentity{JTI: "jti-1"}))
+	identity := security.RevocationIdentity{JTI: "jti-1"}
+	assert.ErrorIs(t, enforcer.EnsureNotRevoked(context.Background(), identity), errCacheUnavailable,
+		"an empty cache must never be mistaken for an authoritative empty deny list")
+
+	source.set([]revokedEntry{futureEntry("jti-1")}, nil)
+	syncer.Start(context.Background())
+	defer syncer.Stop()
+	assert.Eventually(t, func() bool {
+		return errors.Is(enforcer.EnsureNotRevoked(context.Background(), identity), errTokenRevoked)
+	}, time.Second, time.Millisecond,
+		"the first successful retry must atomically make the cache ready and enforce its snapshot")
 }
 
 func TestSelectSource(t *testing.T) {

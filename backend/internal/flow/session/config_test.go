@@ -47,6 +47,8 @@ func (s *ConfigTestSuite) TestValidate_PositiveValues() {
 func (s *ConfigTestSuite) TestValidate_NegativeRejected() {
 	s.Require().Error(s.validate(Config{IdleTimeoutSeconds: -1}))
 	s.Require().Error(s.validate(Config{AbsoluteTimeoutSeconds: -1}))
+	s.Require().Error(s.validate(Config{OfflineIdleTimeoutSeconds: -1}))
+	s.Require().Error(s.validate(Config{OfflineAbsoluteTimeoutSeconds: -1}))
 }
 
 func (s *ConfigTestSuite) TestValidate_IdleExceedsAbsolute() {
@@ -76,6 +78,10 @@ func (s *ConfigTestSuite) TestValidate_TimeoutsWithinTheDeploymentMaximums() {
 	s.Require().NoError(s.validate(Config{IdleTimeoutSeconds: 2592000, AbsoluteTimeoutSeconds: 31536000}))
 	s.Require().Error(s.validate(Config{IdleTimeoutSeconds: 2592001, AbsoluteTimeoutSeconds: 31536000}))
 	s.Require().Error(s.validate(Config{AbsoluteTimeoutSeconds: 31536001}))
+	s.Require().NoError(s.validate(Config{OfflineIdleTimeoutSeconds: 2592000, OfflineAbsoluteTimeoutSeconds: 7776000}))
+	s.Require().Error(s.validate(Config{OfflineIdleTimeoutSeconds: 2592001}))
+	s.Require().Error(s.validate(Config{OfflineAbsoluteTimeoutSeconds: 31536001}))
+	s.Require().Error(s.validate(Config{OfflineIdleTimeoutSeconds: 86400, OfflineAbsoluteTimeoutSeconds: 43200}))
 
 	handler := newConfigHandler(flowconfig.Config{
 		SessionMaxIdleTimeout:     time.Hour,
@@ -88,11 +94,20 @@ func (s *ConfigTestSuite) TestValidate_TimeoutsWithinTheDeploymentMaximums() {
 	s.Require().Error(handler.Validate(ctx, Config{AbsoluteTimeoutSeconds: 28801}, nil, nil))
 }
 
+func (s *ConfigTestSuite) TestValidate_OfflineIdleIsLongerThanActivityRefreshInterval() {
+	s.Require().Error(s.validate(Config{OfflineIdleTimeoutSeconds: 60}))
+	s.Require().NoError(s.validate(Config{OfflineIdleTimeoutSeconds: 61}))
+	s.Require().Error(s.validate(Config{OfflineAbsoluteTimeoutSeconds: 60}),
+		"the default offline idle timeout is cut to the offline absolute timeout")
+}
+
 func (s *ConfigTestSuite) TestValidate_OverflowingSecondsRejected() {
 	// A second value beyond what a time.Duration can hold would wrap negative; it must be rejected
 	// rather than slip past the invariant check.
 	s.Require().Error(s.validate(Config{IdleTimeoutSeconds: maxTimeoutSeconds + 1}))
 	s.Require().Error(s.validate(Config{AbsoluteTimeoutSeconds: maxTimeoutSeconds + 1}))
+	s.Require().Error(s.validate(Config{OfflineIdleTimeoutSeconds: maxTimeoutSeconds + 1}))
+	s.Require().Error(s.validate(Config{OfflineAbsoluteTimeoutSeconds: maxTimeoutSeconds + 1}))
 }
 
 // An idle timeout must be longer than the deployment's activity refresh interval, or an active session
@@ -127,9 +142,9 @@ func (s *ConfigTestSuite) TestHandler_DecodeEmptyIsZero() {
 }
 
 func (s *ConfigTestSuite) TestHandler_DecodeJSON() {
-	got, err := s.handler.Decode(json.RawMessage(`{"idleTimeoutSeconds":900,"absoluteTimeoutSeconds":3600}`))
+	got, err := s.handler.Decode(json.RawMessage(`{"idleTimeoutSeconds":900,"absoluteTimeoutSeconds":3600,"offlineIdleTimeoutSeconds":604800,"offlineAbsoluteTimeoutSeconds":7776000}`))
 	s.Require().NoError(err)
-	s.Equal(Config{IdleTimeoutSeconds: 900, AbsoluteTimeoutSeconds: 3600}, got)
+	s.Equal(Config{IdleTimeoutSeconds: 900, AbsoluteTimeoutSeconds: 3600, OfflineIdleTimeoutSeconds: 604800, OfflineAbsoluteTimeoutSeconds: 7776000}, got)
 }
 
 // The activity refresh interval moved to the deployment configuration, and an export from earlier versions
@@ -167,7 +182,7 @@ func (s *ConfigTestSuite) TestHandler_IsReadOnly() {
 }
 
 func (s *ConfigTestSuite) TestHandler_DefaultIsTheBuiltInTimeouts() {
-	s.Equal(Config{IdleTimeoutSeconds: 7200, AbsoluteTimeoutSeconds: 86400}, s.handler.Default())
+	s.Equal(Config{IdleTimeoutSeconds: 7200, AbsoluteTimeoutSeconds: 86400, OfflineIdleTimeoutSeconds: 2592000, OfflineAbsoluteTimeoutSeconds: 7776000}, s.handler.Default())
 }
 
 // A default longer than the deployment allows can't apply, so it is cut to the maximum.
@@ -176,5 +191,5 @@ func (s *ConfigTestSuite) TestHandler_DefaultIsCutToTheDeploymentMaximums() {
 		SessionMaxIdleTimeout:     time.Hour,
 		SessionMaxAbsoluteTimeout: 8 * time.Hour,
 	})
-	s.Equal(Config{IdleTimeoutSeconds: 3600, AbsoluteTimeoutSeconds: 28800}, handler.Default())
+	s.Equal(Config{IdleTimeoutSeconds: 3600, AbsoluteTimeoutSeconds: 28800, OfflineIdleTimeoutSeconds: 3600, OfflineAbsoluteTimeoutSeconds: 28800}, handler.Default())
 }

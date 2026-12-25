@@ -241,7 +241,7 @@ func ResolveScopeClaims(scope string, scopeClaimsMapping map[string][]string) []
 func DefaultScopeClaims() map[string][]string {
 	defaults := make(map[string][]string, len(constants.StandardOIDCScopes))
 	for scope, def := range constants.StandardOIDCScopes {
-		if scope == constants.ScopeOpenID || scope == constants.ScopeDeviceSSO {
+		if scope == constants.ScopeOpenID || scope == constants.ScopeDeviceSSO || scope == constants.ScopeOfflineAccess {
 			continue
 		}
 		claims := make([]string, len(def.Claims))

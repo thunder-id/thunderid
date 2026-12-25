@@ -69,6 +69,8 @@ type TokenDTO struct {
 	// TokenFamilyID is the token family id (tfid) stamped on the token, carried here so the refresh
 	// token issued alongside an access token can be stamped with the same family id.
 	TokenFamilyID string
+	// ConsentID binds offline access tokens to the user consent decision that authorized them.
+	ConsentID string
 	// AuthTime is the token's auth_time, carried so the refresh token issued alongside records it. Zero if none.
 	AuthTime int64
 	// Delegated reports whether the token was issued on behalf of Subject by another principal, that
@@ -119,6 +121,9 @@ type TokenResponseDTO struct {
 	// IssuesRefreshToken marks a response whose grant path issues a refresh token although its grant
 	// type does not otherwise, subject to the client allowing the refresh token grant.
 	IssuesRefreshToken bool
+	// SuppressRefreshToken prevents the shared token service from issuing a refresh token even when
+	// the grant type normally does so. Used when an optional offline_access consent was explicitly denied.
+	SuppressRefreshToken bool
 	// RefreshableAuthorizationDetails holds the granted details the refresh token keeps: those of reusable types
 	// still on the version they were granted on. It is never returned to the client.
 	RefreshableAuthorizationDetails []providers.AuthorizationDetail

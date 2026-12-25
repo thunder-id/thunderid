@@ -251,6 +251,10 @@ var StandardOIDCScopes = map[string]model.OIDCScope{
 		Description: "Requests access to user's assigned roles",
 		Claims:      []string{"roles"},
 	},
+	ScopeOfflineAccess: {
+		Name:        ScopeOfflineAccess,
+		Description: "Requests access to the user while they are not signed in",
+	},
 	ScopeDeviceSSO: {
 		Name:        ScopeDeviceSSO,
 		Description: "Requests the device secret, which signs the user in to other applications without a redirect",
@@ -350,6 +354,10 @@ const (
 	// ClaimSessionID is the OIDC sid claim the id of the SSO session an authentication belongs to. Carried by ID and
 	// refresh tokens, never by access tokens, and omitted when no session was established.
 	ClaimSessionID string = "sid"
+	// ClaimConsentID carries the persisted consent record ID on the internal flow assertion only.
+	ClaimConsentID string = "consent_id"
+	// ClaimConsentExpiry is the Unix timestamp when the consent authorizing an offline grant expires.
+	ClaimConsentExpiry string = "consent_exp"
 	// ClaimCorrelationID carries the login flow's execution id on the flow assertion so the
 	// authorization code, and in turn the token issuance events, report the same correlation
 	// identifier as the flow's own observability events. Observability-only: it rides the internal
@@ -400,6 +408,8 @@ const (
 // Standard OIDC scope names.
 const (
 	ScopeOpenID = "openid"
+	// ScopeOfflineAccess requests a separately consented grant that can outlive the interactive session.
+	ScopeOfflineAccess = "offline_access"
 	// ScopeDeviceSSO asks for the device secret, the SSO session the grant was issued from, in the code
 	// exchange or device code token response (OpenID Connect Native SSO for Mobile Apps).
 	ScopeDeviceSSO = "device_sso"

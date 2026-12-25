@@ -79,6 +79,7 @@ function validate(
   payload: SessionValue,
   changed: SessionTimeoutField | undefined,
   defaultAbsolute: number | undefined,
+  defaultOfflineAbsolute: number | undefined,
   t: TFunction,
 ): SessionTimeoutErrors {
   const errors: SessionTimeoutErrors = {};
@@ -94,6 +95,15 @@ function validate(
     errors[changed ?? 'idleTimeoutSeconds'] = t(
       'settings:session.validation.idleExceedsAbsolute',
       "The idle timeout can't be longer than the absolute timeout.",
+    );
+  }
+  const offlineIdle: number | undefined = payload.offlineIdleTimeoutSeconds;
+  const offlineAbsolute: number | undefined = payload.offlineAbsoluteTimeoutSeconds ?? defaultOfflineAbsolute;
+  if (Object.keys(errors).length === 0 && offlineIdle !== undefined &&
+      offlineAbsolute !== undefined && offlineIdle > offlineAbsolute) {
+    errors[changed ?? 'offlineIdleTimeoutSeconds'] = t(
+      'settings:session.validation.offlineIdleExceedsAbsolute',
+      "The offline idle timeout can't be longer than the offline absolute timeout.",
     );
   }
   return errors;
@@ -159,10 +169,14 @@ export default function useSessionTimeoutsDraft(data: SessionConfigResponse | un
   const values: Record<SessionTimeoutField, number> = {
     idleTimeoutSeconds: valueOf('idleTimeoutSeconds'),
     absoluteTimeoutSeconds: valueOf('absoluteTimeoutSeconds'),
+    offlineIdleTimeoutSeconds: valueOf('offlineIdleTimeoutSeconds'),
+    offlineAbsoluteTimeoutSeconds: valueOf('offlineAbsoluteTimeoutSeconds'),
   };
   const custom: Record<SessionTimeoutField, boolean> = {
     idleTimeoutSeconds: configured.idleTimeoutSeconds !== undefined,
     absoluteTimeoutSeconds: configured.absoluteTimeoutSeconds !== undefined,
+    offlineIdleTimeoutSeconds: configured.offlineIdleTimeoutSeconds !== undefined,
+    offlineAbsoluteTimeoutSeconds: configured.offlineAbsoluteTimeoutSeconds !== undefined,
   };
 
   const dirty = !isEqual(draftWritable, writable);
@@ -170,7 +184,10 @@ export default function useSessionTimeoutsDraft(data: SessionConfigResponse | un
   // already in effect.
   // An idle timeout is checked against the absolute timeout set here, or else the default one.
   const defaultAbsolute: number | undefined = data?.default?.absoluteTimeoutSeconds;
-  const errors: SessionTimeoutErrors = dirty ? validate(draftWritable, lastChanged, defaultAbsolute, t) : {};
+  const defaultOfflineAbsolute: number | undefined = data?.default?.offlineAbsoluteTimeoutSeconds;
+  const errors: SessionTimeoutErrors = dirty
+    ? validate(draftWritable, lastChanged, defaultAbsolute, defaultOfflineAbsolute, t)
+    : {};
 
   const edit = useCallback(
     (field: SessionTimeoutField, value: number | null): void => {

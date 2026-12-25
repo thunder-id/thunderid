@@ -40,6 +40,22 @@ import (
 // Service is the SSO session capability. It wraps every session-store operation so callers (the
 // flow executors) depend only on this interface and never touch the stores directly. Construct it
 // with Initialize.
+// OfflineSessionCreator creates a separately consented offline session through the existing session service.
+// It is kept separate from Service so existing callers and mocks need not depend on offline grant issuance.
+type OfflineSessionCreator interface {
+	CreateOffline(ctx context.Context, in CreateOfflineInput) error
+}
+
+// OfflineSessionTerminator discards an offline session whose token issuance did not complete. It revokes
+// the participant's family and deletes the session atomically through the existing termination path.
+type consentSessionStore interface {
+	ListByConsentID(ctx context.Context, consentID string) ([]Session, error)
+}
+
+type OfflineSessionTerminator interface {
+	TerminateOffline(ctx context.Context, sessionID string) error
+}
+
 type Service interface {
 	// Resolve returns the live session for the given flow, or nil when none applies: no or expired
 	// session, a session from a different flow, or one established at an incompatible flow version.
@@ -177,6 +193,19 @@ type SaveCheckpointInput struct {
 }
 
 // CreateDirectInput carries what recording a direct session needs.
+// CreateOfflineInput carries the authorization-code grant facts needed to establish an OFFLINE session.
+type CreateOfflineInput struct {
+	SessionID       string
+	OriginSessionID string
+	SubjectID       string
+	SubjectCategory providers.EntityCategory
+	AppID           string
+	TokenFamilyID   string
+	ConsentID       string
+	ConsentExpiry   time.Time
+	ClientInfo      ClientInfo
+}
+
 type CreateDirectInput struct {
 	// SessionID is the id the login's assertion carries as sid.
 	SessionID string
@@ -222,6 +251,11 @@ type SaveCheckpointResult struct {
 type CriteriaRevoker interface {
 	RevokeTokenFamily(ctx context.Context, tokenFamilyID string) error
 	IsTokenFamilyRevoked(ctx context.Context, tokenFamilyID string) (bool, error)
+}
+
+// consentCriteriaRevoker permanently invalidates tokens carrying a withdrawn consent ID.
+type consentCriteriaRevoker interface {
+	RevokeConsentID(ctx context.Context, consentID string, tokenLifetime time.Duration) error
 }
 
 // service is the store-backed implementation of Service.
@@ -435,6 +469,95 @@ func (s *service) CreateDirect(ctx context.Context, in CreateDirectInput) error 
 
 	s.auditCreation(ctx, sess, in.SubjectCategory, participant)
 	s.logger.Debug(ctx, "Recorded direct session", log.String("flowID", in.FlowID))
+	return nil
+}
+
+// CreateOffline establishes an independent offline grant session while the interactive origin is still live.
+// The origin row is locked for the whole transaction, so a concurrent sign-out either commits first and refuses
+// this grant, or waits until the offline session and its revocable participant have been persisted.
+func (s *service) CreateOffline(ctx context.Context, in CreateOfflineInput) error {
+	if in.SessionID == "" || in.OriginSessionID == "" || in.SubjectID == "" || in.AppID == "" ||
+		in.TokenFamilyID == "" || in.ConsentID == "" {
+		return fmt.Errorf("offline session requires session, origin, subject, application, token-family and consent ids")
+	}
+
+	participantOU, err := s.participantOU(ctx, in.SubjectID, participantOUID(ctx))
+	if err != nil {
+		return err
+	}
+
+	now := time.Now().UTC()
+	timeouts := s.timeouts.current(ctx)
+	var created Session
+	participant := Participant{
+		SessionID:     in.SessionID,
+		AppID:         in.AppID,
+		OUID:          participantOU,
+		TokenFamilyID: in.TokenFamilyID,
+		FirstJoinedAt: now,
+		LastActiveAt:  now,
+	}
+	if err := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		origin, lockErr := s.store.LockSessionForDelete(txCtx, in.OriginSessionID)
+		if lockErr != nil {
+			return fmt.Errorf("failed to lock offline grant origin session: %w", lockErr)
+		}
+		if origin == nil || origin.SubjectID != in.SubjectID ||
+			(origin.Type != TypeSSO && origin.Type != TypeDirect) ||
+			endedByExpiry(*origin, timeouts, now) {
+			return fmt.Errorf("offline grant origin session is not a live interactive session for this subject")
+		}
+
+		created = s.newSession(ctx, TypeOffline, in.SessionID, in.SubjectID, origin.FlowID,
+			origin.FlowVersion, in.ClientInfo, now)
+		created.OriginSessionID = origin.SessionID
+		created.Properties.ConsentID = in.ConsentID
+		created.AbsoluteExpiresAt = now.Add(timeouts.OfflineAbsolute)
+		if !in.ConsentExpiry.IsZero() {
+			if !in.ConsentExpiry.After(now) {
+				return fmt.Errorf("offline grant consent has expired")
+			}
+			if in.ConsentExpiry.Before(created.AbsoluteExpiresAt) {
+				created.AbsoluteExpiresAt = in.ConsentExpiry
+			}
+		}
+		created.IdleExpiresAt = now.Add(timeouts.OfflineIdle)
+		if created.IdleExpiresAt.After(created.AbsoluteExpiresAt) {
+			created.IdleExpiresAt = created.AbsoluteExpiresAt
+		}
+
+		if inserted, createErr := s.store.Create(txCtx, created); createErr != nil {
+			return createErr
+		} else if !inserted {
+			return fmt.Errorf("offline session id already exists")
+		}
+		_, recordErr := s.recordParticipant(txCtx, participant)
+		return recordErr
+	}); err != nil {
+		return fmt.Errorf("failed to create offline session: %w", err)
+	}
+
+	s.auditCreation(ctx, created, in.SubjectCategory, participant)
+	s.logger.Debug(ctx, "Recorded offline session", log.String("originSessionID", in.OriginSessionID))
+	return nil
+}
+
+// TerminateOffline discards an offline session through the existing transaction, family revocation,
+// audit and termination-listener path. It is used when token issuance fails after the session was created.
+func (s *service) TerminateOffline(ctx context.Context, sessionID string) error {
+	if sessionID == "" {
+		return nil
+	}
+	sess, err := s.store.GetByID(ctx, sessionID)
+	if err != nil {
+		return fmt.Errorf("failed to load offline session for cleanup: %w", err)
+	}
+	if sess == nil || sess.Type != TypeOffline {
+		return nil
+	}
+	if _, err := s.terminateSessions(ctx, []Session{*sess}, nil, TerminationReasonGrantRevoked, false); err != nil {
+		return fmt.Errorf("failed to discard offline session: %w", err)
+	}
 	return nil
 }
 
@@ -659,14 +782,32 @@ func (s *service) RecordActivity(ctx context.Context, sessionID string) error {
 	}
 	now := time.Now().UTC()
 	timeouts := s.timeouts.current(ctx)
+	sess, err := s.store.GetByID(ctx, sessionID)
+	if err != nil {
+		return fmt.Errorf("failed to load session activity target: %w", err)
+	}
+	if sess == nil {
+		return nil
+	}
+	idleTimeout, absoluteTimeout := timeouts.Idle, timeouts.Absolute
+	if sess.Type == TypeOffline {
+		idleTimeout, absoluteTimeout = timeouts.OfflineIdle, timeouts.OfflineAbsolute
+	}
+	if endedByExpiry(*sess, timeouts, now) {
+		return nil
+	}
+	idleExpiresAt := now.Add(idleTimeout)
+	if !sess.AbsoluteExpiresAt.IsZero() && idleExpiresAt.After(sess.AbsoluteExpiresAt) {
+		idleExpiresAt = sess.AbsoluteExpiresAt
+	}
 	if err := s.store.SlideIdleDeadline(ctx, sessionID, idleSlide{
 		now:             now,
-		idleExpiresAt:   now.Add(timeouts.Idle),
+		idleExpiresAt:   idleExpiresAt,
 		refreshedBefore: now.Add(-timeouts.ActivityRefresh),
-		activeAfter:     now.Add(-timeouts.Idle),
-		createdAfter:    now.Add(-timeouts.Absolute),
+		activeAfter:     now.Add(-idleTimeout),
+		createdAfter:    now.Add(-absoluteTimeout),
 	}); err != nil {
-		return fmt.Errorf("failed to record SSO session activity: %w", err)
+		return fmt.Errorf("failed to record session activity: %w", err)
 	}
 	return nil
 }
@@ -743,6 +884,36 @@ func (s *service) Terminate(ctx context.Context, handle, flowID string) (*Sessio
 //
 // All deletions share one transaction, so a partial failure leaves every session intact rather than
 // some subset terminated.
+// TerminateByConsentID ends every offline session established by a consent record that the user withdrew.
+// The participant token families are revoked in the same transaction as session deletion.
+func (s *service) TerminateByConsentID(ctx context.Context, consentID string) error {
+	if consentID == "" {
+		return nil
+	}
+	revoker, ok := s.criteriaRevoker.(consentCriteriaRevoker)
+	if !ok {
+		return fmt.Errorf("offline consent revocation is unavailable")
+	}
+	if err := revoker.RevokeConsentID(ctx, consentID, s.timeouts.current(ctx).OfflineAbsolute); err != nil {
+		return fmt.Errorf("failed to revoke tokens for withdrawn consent: %w", err)
+	}
+	store, ok := s.store.(consentSessionStore)
+	if !ok {
+		return fmt.Errorf("offline consent session lookup is unavailable")
+	}
+	sessions, err := store.ListByConsentID(ctx, consentID)
+	if err != nil {
+		return fmt.Errorf("failed to list offline sessions by consent: %w", err)
+	}
+	if len(sessions) == 0 {
+		return nil
+	}
+	if _, err := s.terminateSessions(ctx, sessions, nil, TerminationReasonConsentRevoked, true); err != nil {
+		return fmt.Errorf("failed to terminate offline sessions after consent withdrawal: %w", err)
+	}
+	return nil
+}
+
 func (s *service) TerminateBySubject(ctx context.Context, subjectID string) error {
 	if subjectID == "" {
 		return nil
@@ -794,6 +965,7 @@ func (s *service) TerminateBySubject(ctx context.Context, subjectID string) erro
 		s.announceTermination(ctx, TerminatedSession{
 			SessionID:    sess.SessionID,
 			SubjectID:    sess.SubjectID,
+			Type:         terminationSessionType(sess.Type),
 			Participants: participantsBySession[sess.SessionID],
 			Reason:       TerminationReasonSubjectRevocation,
 			Bulk:         true,
@@ -865,6 +1037,7 @@ func (s *service) terminateSessions(ctx context.Context, sessions []Session, ouI
 		event := TerminatedSession{
 			SessionID:    sess.SessionID,
 			SubjectID:    sess.SubjectID,
+			Type:         terminationSessionType(sess.Type),
 			Participants: result.Participants,
 			Reason:       reason,
 			Bulk:         bulk,
@@ -980,7 +1153,7 @@ func (s *service) RemoveParticipant(ctx context.Context, tokenFamilyID, appID st
 	r, err := s.removeFromSession(ctx, participant.SessionID, TerminationReasonGrantRevoked,
 		func(txCtx context.Context, sess Session) ([]Participant, bool, error) {
 			removed, delErr := s.store.DeleteParticipantByTokenFamily(txCtx, sess.SessionID, tokenFamilyID)
-			if delErr != nil || len(removed) == 0 || sess.Type != TypeDirect {
+			if delErr != nil || len(removed) == 0 || sess.Type != TypeDirect && sess.Type != TypeOffline {
 				return removed, false, delErr
 			}
 			remaining, listErr := s.store.ListBySessionID(txCtx, sess.SessionID)
@@ -1045,7 +1218,7 @@ func (s *service) announceRemoval(ctx context.Context, r sessionRemoval, reason 
 	s.auditRemoval(ctx, r.removed, reason, actor)
 	// A removed application has no registration left to deliver to, so only a suspended one is told.
 	if reason == TerminationReasonApplicationSuspended && len(r.removed) > 0 {
-		s.terminationTopic.Notify(ctx, TerminatedSession{SessionID: r.sess.SessionID, SubjectID: r.sess.SubjectID,
+		s.terminationTopic.Notify(ctx, TerminatedSession{SessionID: r.sess.SessionID, SubjectID: r.sess.SubjectID, Type: terminationSessionType(r.sess.Type),
 			Participants: r.removed, Reason: reason, Bulk: bulk})
 	}
 	if r.ended != nil {
@@ -1066,7 +1239,7 @@ func (s *service) endEmptySession(ctx context.Context, sess Session, reason Term
 	if err := s.revokeFamilies(ctx, joined); err != nil {
 		return nil, err
 	}
-	return &TerminatedSession{SessionID: sess.SessionID, SubjectID: sess.SubjectID, Participants: joined,
+	return &TerminatedSession{SessionID: sess.SessionID, SubjectID: sess.SubjectID, Type: terminationSessionType(sess.Type), Participants: joined,
 		Reason: reason}, nil
 }
 

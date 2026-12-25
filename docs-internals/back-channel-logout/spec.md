@@ -1,7 +1,7 @@
 # OIDC Back-Channel Logout Specification
 
 - **Status:** Final
-- **Version:** 0.11
+- **Version:** 0.12
 - **Related documents:** [threat-model.md](threat-model.md), [#5233](https://github.com/thunder-id/thunderid/issues/5233), [#5258](https://github.com/thunder-id/thunderid/discussions/5258), [OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html), [OpenID Connect RP-Initiated Logout 1.0](https://openid.net/specs/openid-connect-rpinitiated-1_0.html), [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html), [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html)
 
 ## Summary
@@ -139,7 +139,7 @@ Behaviour on the termination paths:
 
 The sign-out and revocation steps of the flow engine are unchanged. Application-native sign-out through the Flow API reaches the same step and is covered without further work.
 
-Termination revokes every participant's token family. Section 2.7 says refresh tokens issued with `offline_access` normally SHOULD NOT be revoked on logout, while those issued without it SHOULD be. ThunderID does not implement `offline_access`, so every refresh token today is one issued without it and the behaviour is conformant. Whoever implements `offline_access` MUST exempt those families here.
+Interactive-session termination revokes every participant's token family. Offline grants use an independent token-family ID and an `OFFLINE` session, so terminating their originating SSO/DIRECT session cannot revoke them. The termination event carries the session type; the dispatcher returns without queueing a back-channel logout for `OFFLINE` sessions. This implements Back-Channel Logout §2.7's recommendation that refresh tokens issued with `offline_access` normally SHOULD NOT be revoked on logout, while those issued without it SHOULD be.
 
 ### The dispatcher
 

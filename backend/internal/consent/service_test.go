@@ -20,6 +20,12 @@ import (
 	"github.com/thunder-id/thunderid/tests/mocks/transactionmock"
 )
 
+type offlineSessionTerminatorFunc func(context.Context, string) error
+
+func (f offlineSessionTerminatorFunc) TerminateByConsentID(ctx context.Context, consentID string) error {
+	return f(ctx, consentID)
+}
+
 type ConsentServiceTestSuite struct {
 	suite.Suite
 	mockStore          *consentStoreInterfaceMock
@@ -249,6 +255,109 @@ func (s *ConsentServiceTestSuite) TestUpdateConsent_NotFound() {
 	s.Nil(created)
 	s.NotNil(svcErr)
 	s.Equal(ErrorConsentNotFound.Code, svcErr.Code)
+}
+
+func (s *ConsentServiceTestSuite) TestUpdateConsent_WithdrawsOfflineGrantBeforePersisting() {
+	existing := &Consent{
+		ID: "c1", GroupID: "app1", Status: ConsentStatusActive,
+		Purposes: []ConsentPurposeItem{{Name: PermissionPurposeName("app1"), Elements: []ConsentElementApproval{
+			{Name: "offline_access", Namespace: NamespacePermission, IsUserApproved: true},
+		}}},
+	}
+	terminated := false
+	s.service.offlineSessionTerminator = offlineSessionTerminatorFunc(func(_ context.Context, id string) error {
+		s.Equal("c1", id)
+		terminated = true
+		return nil
+	})
+	s.mockStore.On("GetConsent", mock.Anything, "c1").Return(existing, nil).Twice()
+	s.mockStore.On("UpdateConsent", mock.Anything, mock.AnythingOfType("*consent.Consent")).
+		Run(func(mock.Arguments) { s.True(terminated, "offline grants must be revoked before consent withdrawal is persisted") }).
+		Return(nil)
+
+	updated, svcErr := s.service.UpdateConsent(context.Background(), "c1", s.validCreateRequest())
+
+	s.Nil(svcErr)
+	s.NotNil(updated)
+	s.True(terminated)
+}
+
+func (s *ConsentServiceTestSuite) TestUpdateConsent_OneTimeConsentWithdrawsDurableOfflineGrant() {
+	existing := &Consent{
+		ID: "c1", GroupID: "app1", Status: ConsentStatusActive,
+		Purposes: []ConsentPurposeItem{{Name: PermissionPurposeName("app1"), Elements: []ConsentElementApproval{
+			{Name: "offline_access", Namespace: NamespacePermission, IsUserApproved: true},
+		}}},
+	}
+	terminated := false
+	s.service.offlineSessionTerminator = offlineSessionTerminatorFunc(func(_ context.Context, id string) error {
+		s.Equal("c1", id)
+		terminated = true
+		return nil
+	})
+	s.mockStore.On("GetConsent", mock.Anything, "c1").Return(existing, nil).Twice()
+	s.mockStore.On("UpdateConsent", mock.Anything, mock.AnythingOfType("*consent.Consent")).
+		Run(func(mock.Arguments) { s.True(terminated) }).Return(nil)
+
+	req := s.validCreateRequest()
+	req.Properties.OneTime = true
+	req.Purposes = []ConsentPurposeItem{{Name: PermissionPurposeName("app1"), Elements: []ConsentElementApproval{
+		{Name: "offline_access", Namespace: NamespacePermission, IsUserApproved: true},
+	}}}
+	updated, svcErr := s.service.UpdateConsent(context.Background(), "c1", req)
+
+	s.Nil(svcErr)
+	s.NotNil(updated)
+	s.True(terminated)
+}
+
+func (s *ConsentServiceTestSuite) TestUpdateConsent_ValidityChangeRevokesExistingOfflineGrant() {
+	existing := &Consent{
+		ID: "c1", GroupID: "app1", Status: ConsentStatusActive, ValidityTime: 3600,
+		Purposes: []ConsentPurposeItem{{Name: PermissionPurposeName("app1"), Elements: []ConsentElementApproval{
+			{Name: "offline_access", Namespace: NamespacePermission, IsUserApproved: true},
+		}}},
+	}
+	terminated := false
+	s.service.offlineSessionTerminator = offlineSessionTerminatorFunc(func(_ context.Context, id string) error {
+		s.Equal("c1", id)
+		terminated = true
+		return nil
+	})
+	s.mockStore.On("GetConsent", mock.Anything, "c1").Return(existing, nil).Twice()
+	s.mockStore.On("UpdateConsent", mock.Anything, mock.AnythingOfType("*consent.Consent")).
+		Run(func(mock.Arguments) { s.True(terminated) }).Return(nil)
+
+	req := s.validCreateRequest()
+	req.ValidityTime = 7200
+	req.Purposes = []ConsentPurposeItem{{Name: PermissionPurposeName("app1"), Elements: []ConsentElementApproval{
+		{Name: "offline_access", Namespace: NamespacePermission, IsUserApproved: true},
+	}}}
+	updated, svcErr := s.service.UpdateConsent(context.Background(), "c1", req)
+
+	s.Nil(svcErr)
+	s.NotNil(updated)
+	s.True(terminated)
+}
+
+func (s *ConsentServiceTestSuite) TestUpdateConsent_RevocationFailureKeepsConsentUnchanged() {
+	existing := &Consent{
+		ID: "c1", GroupID: "app1", Status: ConsentStatusActive,
+		Purposes: []ConsentPurposeItem{{Name: PermissionPurposeName("app1"), Elements: []ConsentElementApproval{
+			{Name: "offline_access", Namespace: NamespacePermission, IsUserApproved: true},
+		}}},
+	}
+	s.service.offlineSessionTerminator = offlineSessionTerminatorFunc(func(context.Context, string) error {
+		return errors.New("session termination failed")
+	})
+	s.mockStore.On("GetConsent", mock.Anything, "c1").Return(existing, nil).Once()
+
+	updated, svcErr := s.service.UpdateConsent(context.Background(), "c1", s.validCreateRequest())
+
+	s.Nil(updated)
+	s.NotNil(svcErr)
+	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
+	s.mockStore.AssertNotCalled(s.T(), "UpdateConsent", mock.Anything, mock.Anything)
 }
 
 func (s *ConsentServiceTestSuite) TestUpdateConsent_Success() {

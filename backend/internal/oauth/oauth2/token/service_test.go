@@ -665,6 +665,37 @@ func (suite *TokenServiceTestSuite) TestProcessTokenRequest_TokenExchangeRefresh
 	}
 }
 
+func (suite *TokenServiceTestSuite) TestProcessTokenRequest_SuppressesRefreshTokenAfterOfflineAccessDenial() {
+	req := &model.TokenRequest{
+		ClientID: "test-client-id", GrantType: string(providers.GrantTypeAuthorizationCode),
+		Code: "test-code", Scope: "openid email",
+	}
+	app := &providers.OAuthClient{ClientID: "test-client-id", GrantTypes: []providers.GrantType{
+		providers.GrantTypeAuthorizationCode, providers.GrantTypeRefreshToken,
+	}}
+	suite.mockGrantProvider.ExpectedCalls = nil
+	suite.mockGrantProvider.On("GetGrantHandler", providers.GrantTypeAuthorizationCode).
+		Return(suite.mockGrantHandler, nil)
+	mockRefreshHandler := granthandlersmock.NewRefreshTokenGrantHandlerInterfaceMock(suite.T())
+	suite.mockGrantHandler.On("ValidateGrant", mock.Anything, mock.Anything, app).Return(nil)
+	suite.mockScopeValidator.On("ValidateScopes", mock.Anything, "openid email", "test-client-id").
+		Return("openid email", nil)
+	tokenRespDTO := &model.TokenResponseDTO{
+		AccessToken: model.TokenDTO{Token: "access-token-123", TokenType: "Bearer", ExpiresIn: 3600,
+			Scopes: []string{"openid", "email"}, Subject: "user123", Audiences: []string{"test-audience"}},
+		SuppressRefreshToken: true,
+	}
+	suite.mockGrantHandler.On("HandleGrant", mock.Anything, mock.Anything, app).Return(tokenRespDTO, nil)
+
+	svc := suite.newService()
+	tokenResp, errResp := svc.ProcessTokenRequest(context.Background(), req, app)
+
+	assert.Nil(suite.T(), errResp)
+	assert.NotNil(suite.T(), tokenResp)
+	assert.Empty(suite.T(), tokenResp.RefreshToken)
+	mockRefreshHandler.AssertNotCalled(suite.T(), "IssueRefreshToken")
+}
+
 func (suite *TokenServiceTestSuite) TestProcessTokenRequest_RefreshTokenIssuanceError() {
 	req := &model.TokenRequest{
 		ClientID:  "test-client-id",

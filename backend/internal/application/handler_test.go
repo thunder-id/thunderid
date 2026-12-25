@@ -102,6 +102,7 @@ func (suite *HandlerTestSuite) TestHandleApplicationPostRequest_SuccessWithOAuth
 				OAuthConfig: &providers.OAuthConfigWithSecret{
 					ClientID:                "test-client-id",
 					ClientSecret:            "test-secret",
+				AllowOfflineAccess:      true,
 					RedirectURIs:            []string{"https://example.com/callback"},
 					GrantTypes:              []providers.GrantType{providers.GrantTypeAuthorizationCode},
 					ResponseTypes:           []providers.ResponseType{providers.ResponseTypeCode},
@@ -122,6 +123,7 @@ func (suite *HandlerTestSuite) TestHandleApplicationPostRequest_SuccessWithOAuth
 				OAuthConfig: &providers.OAuthConfigWithSecret{
 					ClientID:                "test-client-id",
 					ClientSecret:            "test-secret",
+				AllowOfflineAccess:      true,
 					RedirectURIs:            []string{"https://example.com/callback"},
 					GrantTypes:              []providers.GrantType{providers.GrantTypeAuthorizationCode},
 					ResponseTypes:           []providers.ResponseType{providers.ResponseTypeCode},
@@ -1359,6 +1361,7 @@ func (suite *HandlerTestSuite) TestProcessInboundAuthConfig_Success() {
 				OAuthConfig: &providers.OAuthConfigWithSecret{
 					ClientID:                "test-client-id",
 					ClientSecret:            "test-secret",
+				AllowOfflineAccess:      true,
 					RedirectURIs:            []string{"https://example.com/callback"},
 					GrantTypes:              []providers.GrantType{providers.GrantTypeAuthorizationCode},
 					ResponseTypes:           []providers.ResponseType{providers.ResponseTypeCode},
@@ -1379,6 +1382,7 @@ func (suite *HandlerTestSuite) TestProcessInboundAuthConfig_Success() {
 	assert.NotNil(suite.T(), returnApp.InboundAuthConfig)
 	assert.Len(suite.T(), returnApp.InboundAuthConfig, 1)
 	assert.Equal(suite.T(), "test-client-id", returnApp.ClientID)
+	assert.True(suite.T(), returnApp.InboundAuthConfig[0].OAuthConfig.AllowOfflineAccess)
 }
 
 func (suite *HandlerTestSuite) TestProcessInboundAuthConfig_EmptyRedirectURIs() {
@@ -1395,6 +1399,7 @@ func (suite *HandlerTestSuite) TestProcessInboundAuthConfig_EmptyRedirectURIs() 
 				OAuthConfig: &providers.OAuthConfigWithSecret{
 					ClientID:                "test-client-id",
 					ClientSecret:            "test-secret",
+				AllowOfflineAccess:      true,
 					RedirectURIs:            nil, // Empty redirect URIs
 					GrantTypes:              []providers.GrantType{providers.GrantTypeAuthorizationCode},
 					ResponseTypes:           []providers.ResponseType{providers.ResponseTypeCode},
@@ -1430,6 +1435,7 @@ func (suite *HandlerTestSuite) TestProcessInboundAuthConfig_EmptyGrantTypes() {
 				OAuthConfig: &providers.OAuthConfigWithSecret{
 					ClientID:                "test-client-id",
 					ClientSecret:            "test-secret",
+				AllowOfflineAccess:      true,
 					RedirectURIs:            []string{"https://example.com/callback"},
 					GrantTypes:              nil, // Empty grant types
 					ResponseTypes:           []providers.ResponseType{providers.ResponseTypeCode},
@@ -1629,6 +1635,7 @@ func (suite *HandlerTestSuite) TestProcessInboundAuthConfigFromRequest_Success()
 			OAuthConfig: &providers.OAuthConfigWithSecret{
 				ClientID:                "test-client-id",
 				ClientSecret:            "test-secret",
+				AllowOfflineAccess:      true,
 				RedirectURIs:            []string{"https://example.com/callback"},
 				GrantTypes:              []providers.GrantType{providers.GrantTypeAuthorizationCode},
 				ResponseTypes:           []providers.ResponseType{providers.ResponseTypeCode},
@@ -1643,6 +1650,7 @@ func (suite *HandlerTestSuite) TestProcessInboundAuthConfigFromRequest_Success()
 	assert.Len(suite.T(), result, 1)
 	assert.Equal(suite.T(), providers.OAuthInboundAuthType, result[0].Type)
 	assert.Equal(suite.T(), "test-client-id", result[0].OAuthConfig.ClientID)
+	assert.True(suite.T(), result[0].OAuthConfig.AllowOfflineAccess)
 }
 
 func (suite *HandlerTestSuite) TestProcessInboundAuthConfigFromRequest_EmptyConfigs() {

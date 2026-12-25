@@ -45,12 +45,12 @@ type RevocationServiceInterface interface {
 }
 
 // RefreshTokenRevokerInterface is the narrow write seam the refresh grant uses to enforce single-use
-// refresh tokens (RFC 9700 §4.14.2): the consumed refresh token is recorded on the deny list so it
-// cannot be replayed. It exposes no read or client-facing revocation.
+// refresh tokens (RFC 9700 §4.14.2): the consumed refresh token is atomically claimed on the existing
+// deny list so concurrent redemptions cannot both rotate it. It exposes no read or client-facing revocation.
 type RefreshTokenRevokerInterface interface {
-	// RevokeRefreshToken records the refresh token's jti on the deny list with the refresh_rotation
-	// reason. expiryTime is the token's original expiry, which bounds the deny-list entry's lifetime.
-	// An empty jti is a no-op.
+	// RevokeRefreshToken atomically records the refresh token's jti on the deny list with the
+	// refresh_rotation reason. expiryTime is the token's original expiry, which bounds the entry's
+	// lifetime. An empty jti is a no-op; a duplicate claim returns ErrRefreshTokenAlreadyConsumed.
 	RevokeRefreshToken(ctx context.Context, jti string, expiryTime time.Time) error
 }
 
@@ -220,10 +220,14 @@ func (s *revocationService) RevokeRefreshToken(ctx context.Context, jti string, 
 		RevokedAt:        time.Now().UTC(),
 		ExpiryTime:       expiryTime.Add(s.validationLeeway),
 	}
-	if err := s.store.InsertRevokedToken(ctx, revoked); err != nil {
+	inserted, err := s.store.InsertRevokedTokenIfAbsent(ctx, revoked)
+	if err != nil {
 		return fmt.Errorf("failed to record refresh token revocation: %w", err)
 	}
-	s.logger.Debug(ctx, "Revoked refresh token")
+	if !inserted {
+		return ErrRefreshTokenAlreadyConsumed
+	}
+	s.logger.Debug(ctx, "Consumed refresh token for rotation")
 	return nil
 }
 

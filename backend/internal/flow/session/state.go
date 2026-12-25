@@ -23,6 +23,12 @@ const defaultIdleTimeout = 2 * time.Hour
 // at creation and never extended. It also bounds the transport cookie's max-age.
 const defaultAbsoluteTimeout = 24 * time.Hour
 
+// defaultOfflineIdleTimeout is the inactivity period for a separately consented offline grant.
+const defaultOfflineIdleTimeout = 30 * 24 * time.Hour
+
+// defaultOfflineAbsoluteTimeout caps the lifetime of an offline grant regardless of activity.
+const defaultOfflineAbsoluteTimeout = 90 * 24 * time.Hour
+
 // defaultActivityRefreshInterval is the built-in minimum time between persisted activity refreshes,
 // used when the deployment does not configure session.activity_refresh_interval_seconds. Within this
 // window after the last persisted activity refresh, the activity refresh (the idle-slide UPDATE) is
@@ -43,9 +49,12 @@ type resolvedTimeouts struct {
 	Idle time.Duration
 	// Absolute is the maximum lifetime of a session regardless of activity.
 	Absolute time.Duration
+	// OfflineIdle is the maximum inactivity period for OFFLINE sessions.
+	OfflineIdle time.Duration
+	// OfflineAbsolute is the fixed maximum lifetime for OFFLINE sessions.
+	OfflineAbsolute time.Duration
 	// ActivityRefresh is the minimum spacing between persisted activity refreshes; refreshes within
-	// this window of the last persisted one are skipped. newTimeouts keeps it below the idle window so
-	// an active session cannot be skipped past its idle deadline.
+	// this window of the last persisted one are skipped. newTimeouts keeps it below the interactive idle window.
 	ActivityRefresh time.Duration
 }
 
@@ -103,13 +112,21 @@ func newTimeouts(cfg Config, limits deploymentLimits) resolvedTimeouts {
 	t := resolvedTimeouts{
 		Idle:            min(timeoutOrDefault(cfg.IdleTimeoutSeconds, defaultIdleTimeout), limits.maxIdle),
 		Absolute:        min(timeoutOrDefault(cfg.AbsoluteTimeoutSeconds, defaultAbsoluteTimeout), limits.maxAbsolute),
+		OfflineIdle:     min(timeoutOrDefault(cfg.OfflineIdleTimeoutSeconds, defaultOfflineIdleTimeout), limits.maxIdle),
+		OfflineAbsolute: min(timeoutOrDefault(cfg.OfflineAbsoluteTimeoutSeconds, defaultOfflineAbsoluteTimeout), limits.maxAbsolute),
 		ActivityRefresh: limits.activityRefresh,
 	}
 	if t.Idle > t.Absolute {
 		t.Idle = t.Absolute
 	}
+	if t.OfflineIdle > t.OfflineAbsolute {
+		t.OfflineIdle = t.OfflineAbsolute
+	}
 	if t.ActivityRefresh >= t.Idle {
 		t.ActivityRefresh = t.Idle / 2
+	}
+	if t.ActivityRefresh >= t.OfflineIdle {
+		t.ActivityRefresh = min(t.ActivityRefresh, t.OfflineIdle/2)
 	}
 	return t
 }

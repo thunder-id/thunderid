@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {formatRelativeTime} from '@thunderid/utils';
-import {Accordion, AccordionDetails, Box, Button, ButtonBase, Link, Stack, Tooltip, Typography} from '@wso2/oxygen-ui';
+import {Accordion, AccordionDetails, Box, Button, ButtonBase, Chip, Link, Stack, Tooltip, Typography} from '@wso2/oxygen-ui';
 import {ChevronDown, LogOut, Smartphone} from '@wso2/oxygen-ui-icons-react';
 import type {JSX, ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -216,9 +216,14 @@ export default function SessionItem({
           <Stack direction="row" spacing={3} sx={{alignItems: 'center', minWidth: 0}}>
             <DeviceAvatar os={os} browser={browser} app={app} />
             <Box sx={{minWidth: 0}}>
-              <Typography variant="subtitle2" noWrap>
-                {device}
-              </Typography>
+              <Stack direction="row" spacing={1} sx={{alignItems: 'center', minWidth: 0}}>
+                <Typography variant="subtitle2" noWrap>
+                  {device}
+                </Typography>
+                {session.type === 'OFFLINE' && (
+                  <Chip size="small" label={t('item.offlineAccess', 'Offline access')} />
+                )}
+              </Stack>
               <LastActive session={session} showSubject={showSubject} />
             </Box>
           </Stack>

@@ -35,6 +35,11 @@ type ConsentServiceInterface interface {
 // InboundClientProvider supplies the inbound client attribute data from which consent purposes are
 // derived. It is the narrow subset of the inbound client layer that consent purpose derivation
 // depends on, defined here so consent does not couple to that layer.
+// OfflineSessionTerminator ends the independent offline grants created from a withdrawn consent record.
+type OfflineSessionTerminator interface {
+	TerminateByConsentID(ctx context.Context, consentID string) error
+}
+
 type InboundClientProvider interface {
 	// GetInboundClientAttributes returns the configured user attributes for a single inbound client,
 	// or ErrInboundClientNotFound if the inbound client does not exist.
@@ -50,6 +55,7 @@ type consentService struct {
 	transactioner         providers.Transactioner
 	inboundClientProvider InboundClientProvider
 	bus                   eventbus.EventBusInterface
+	offlineSessionTerminator OfflineSessionTerminator
 	logger                *log.Logger
 }
 
@@ -181,9 +187,56 @@ func (c *consentService) CreateConsent(
 func (c *consentService) UpdateConsent(
 	ctx context.Context, consentID string, consent *ConsentRequest,
 ) (*Consent, *tidcommon.ServiceError) {
+	// Revoke offline grants before persisting a withdrawal. If revocation fails, the update fails
+	// closed and the previously recorded consent remains unchanged; if persistence later fails,
+	// the grant stays revoked, which is the safe direction.
+	if consentID != "" && validateConsentRequest(consent) == nil && c.offlineSessionTerminator != nil {
+		existing, readErr := c.consentStore.GetConsent(ctx, consentID)
+		if readErr == nil && hasDurableOfflineAccess(existing.Purposes, existing.Properties) {
+			// Any loss of durable approval or change to its validity window invalidates the old grant.
+			// A later explicit re-consent can establish a fresh grant against the new decision.
+			withdrawsGrant := !hasDurableOfflineAccess(consent.Purposes, consent.Properties) ||
+				existing.ValidityTime != consent.ValidityTime
+			if withdrawsGrant {
+				if revokeErr := c.offlineSessionTerminator.TerminateByConsentID(ctx, consentID); revokeErr != nil {
+					c.logger.Error(ctx, "Failed to revoke offline grants after consent change",
+						log.String("consentID", consentID), log.Error(revokeErr))
+					svcErr := &tidcommon.InternalServerError
+					c.publishConsentEvent(ctx, consentUpdate, consentID, consent, svcErr)
+					return nil, svcErr
+				}
+			}
+		} else if readErr != nil && !errors.Is(readErr, errConsentNotFound) {
+			c.logger.Error(ctx, "Failed to inspect consent before offline grant change",
+				log.String("consentID", consentID), log.Error(readErr))
+			svcErr := &tidcommon.InternalServerError
+			c.publishConsentEvent(ctx, consentUpdate, consentID, consent, svcErr)
+			return nil, svcErr
+		}
+	}
 	updated, svcErr := c.updateConsent(ctx, consentID, consent)
 	c.publishConsentEvent(ctx, consentUpdate, consentID, consent, svcErr)
 	return updated, svcErr
+}
+
+// hasDurableOfflineAccess reports whether a consent decision authorizes a reusable offline grant.
+// One-time consent is intentionally not durable, even if the offline_access element was checked.
+func hasDurableOfflineAccess(purposes []ConsentPurposeItem, properties ConsentProperties) bool {
+	return !properties.OneTime && hasApprovedOfflineAccess(purposes)
+}
+
+// hasApprovedOfflineAccess reports whether a consent record contains an approved offline_access
+// permission element. Missing or denied elements are a withdrawal, not an implicit approval.
+func hasApprovedOfflineAccess(purposes []ConsentPurposeItem) bool {
+	for _, purpose := range purposes {
+		for _, element := range purpose.Elements {
+			if element.Namespace == NamespacePermission && element.Name == "offline_access" &&
+				element.IsUserApproved {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // SearchConsents retrieves the consent records matching the given filters.

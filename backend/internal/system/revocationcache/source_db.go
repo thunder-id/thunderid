@@ -24,6 +24,7 @@ const (
 	// The criterion types this source reads, shared with the write path.
 	criterionTypeTokenFamily        = string(revocation.CriterionTypeTokenFamily)
 	criterionTypeSubject            = string(revocation.CriterionTypeSubject)
+	criterionTypeConsent             = string(revocation.CriterionTypeConsent)
 	criterionTypeAppKey             = string(revocation.CriterionTypeApplicationKey)
 	criterionTypeEntityScope        = string(revocation.CriterionTypeEntityScope)
 	criterionTypeEntityScopeSubtree = string(revocation.CriterionTypeEntityScopeSubtree)
@@ -38,7 +39,7 @@ const (
 
 // boundedCriterionTypes are the criterion types read with their reason and cutoff, all in one query.
 var boundedCriterionTypes = []string{
-	criterionTypeSubject, criterionTypeAppKey, criterionTypeEntityScope, criterionTypeEntityScopeSubtree,
+	criterionTypeSubject, criterionTypeAppKey, criterionTypeConsent, criterionTypeEntityScope, criterionTypeEntityScopeSubtree,
 	criterionTypeScope, criterionTypeSubjectOU, criterionTypeAppKeyOU, criterionTypeEntityScopeOU,
 	criterionTypeEntityScopeSubtreeOU, criterionTypeAudienceOU,
 }
@@ -91,7 +92,7 @@ func (s *dbSource) Snapshot(ctx context.Context) (revokedSnapshot, error) {
 		return revokedSnapshot{}, err
 	}
 	return revokedSnapshot{
-		Tokens: tokens, Families: families,
+		Tokens: tokens, Families: families, Consents: bounded[criterionTypeConsent],
 		Subjects: bounded[criterionTypeSubject], AppKeys: bounded[criterionTypeAppKey],
 		EntityScopes: bounded[criterionTypeEntityScope], EntityScopeSubtrees: bounded[criterionTypeEntityScopeSubtree],
 		Scopes: bounded[criterionTypeScope], SubjectOUs: bounded[criterionTypeSubjectOU],

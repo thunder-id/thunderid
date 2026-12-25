@@ -150,6 +150,10 @@ func (d *dispatcher) Start(ctx context.Context) {
 // terminating request reads nothing. It never waits on a delivery or on the queue: a bulk termination goes to the
 // backlog, and any other is dropped when the queue is full.
 func (d *dispatcher) OnEvent(ctx context.Context, ended session.TerminatedSession) {
+	// OIDC Back-Channel Logout must not revoke a separately consented offline grant.
+	if ended.Type == session.TypeOffline {
+		return
+	}
 	t := termination{traceID: syscontext.GetTraceID(ctx), sessionID: ended.SessionID}
 	// An application signed in under several organization units has a row for each, and is notified once.
 	seen := make(map[string]bool, len(ended.Participants))

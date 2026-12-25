@@ -47,7 +47,7 @@ func (s *ActorProviderTestSuite) SetupTest() {
 }
 
 func (s *ActorProviderTestSuite) TestGetOAuthClientByClientID_Delegates() {
-	expected := &providers.OAuthClient{ID: "app-1", ClientID: "client-1"}
+	expected := &providers.OAuthClient{ID: "app-1", ClientID: "client-1", AllowOfflineAccess: true}
 	s.mockInbound.On("GetOAuthClientByClientID", mock.Anything, "client-1").Return(expected, nil)
 
 	client, svcErr := s.provider.GetOAuthClientByClientID(context.Background(), "client-1")
@@ -77,7 +77,7 @@ func (s *ActorProviderTestSuite) TestGetOAuthClientByClientID_FetchFailed() {
 }
 
 func (s *ActorProviderTestSuite) TestGetOAuthClientByID_Delegates() {
-	expected := &providers.OAuthClient{ID: "app-1", ClientID: "client-1"}
+	expected := &providers.OAuthClient{ID: "app-1", ClientID: "client-1", AllowOfflineAccess: true}
 	s.mockInbound.On("GetOAuthClientByEntityID", mock.Anything, "app-1").Return(expected, nil)
 
 	client, svcErr := s.provider.GetOAuthClientByID(context.Background(), "app-1")

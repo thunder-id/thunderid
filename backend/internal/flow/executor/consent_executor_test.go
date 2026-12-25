@@ -803,6 +803,59 @@ func (suite *ConsentExecutorTestSuite) TestExecute_HasInputs_AllApproved_Success
 
 // Consent decisions arrive as a JSON string through SanitizeStringMap. HTML entities in a purpose
 // name must reach the enforcer verbatim; unescaping here would corrupt a legitimate "&amp;" value.
+func (suite *ConsentExecutorTestSuite) TestSetConsentRuntimeData_OfflineAccessDenialIsDecidedButNotApproved() {
+	response := &providers.ExecutorResponse{RuntimeData: map[string]string{}}
+	consentRecord := &providers.Consent{
+		ID: "consent-offline-denied",
+		Purposes: []providers.ConsentPurposeItem{{
+			Name:     buildPermissionsPurposeName("app-123"),
+			Elements: []providers.ConsentElementApproval{{Name: "offline_access", IsUserApproved: false}},
+		}},
+	}
+
+	suite.executor.setConsentRuntimeData(response, "app-123", consentRecord)
+
+	suite.Equal("true", response.RuntimeData[common.RuntimeKeyOfflineAccessConsentDecided])
+	suite.NotContains(response.RuntimeData, common.RuntimeKeyOfflineAccessConsentApproved)
+	suite.NotContains(response.RuntimeData, common.RuntimeKeyOfflineAccessConsentID)
+	suite.NotContains(response.RuntimeData, common.RuntimeKeyOfflineAccessConsentExpiresAt)
+}
+
+func (suite *ConsentExecutorTestSuite) TestExecute_HasInputs_OfflineAccessRejectsOneTimeConsent() {
+	decisions := providers.ConsentDecisions{
+		Approved: true,
+		OneTime:  true,
+		Purposes: []providers.PurposeDecision{
+			{PurposeName: "permissions:app-123", Approved: true, Elements: []providers.ElementDecision{
+				{Name: "offline_access", Approved: true},
+			}},
+		},
+	}
+	decisionsJSON, err := json.Marshal(decisions)
+	assert.NoError(suite.T(), err)
+
+	ctx := buildConsentNodeContext()
+	ctx.NodeProperties[propertyKeyConsentPromptValidityPeriod] = true
+	ctx.UserInputs[userInputConsentDecisions] = string(decisionsJSON)
+	ctx.RuntimeData[common.RuntimeKeyOfflineAccessRequested] = "true"
+	ctx.Application.LoginConsent = &inboundmodel.LoginConsentConfig{ValidityPeriod: 86400}
+	suite.setupDefaultAuthnProviderMocks()
+	suite.executor.Executor.(*coremock.ExecutorInterfaceMock).
+		On("ValidatePrerequisites", ctx, mock.AnythingOfType("*providers.ExecutorResponse"), mock.Anything).Return(true)
+	suite.executor.Executor.(*coremock.ExecutorInterfaceMock).
+		On("HasRequiredInputs", ctx, mock.AnythingOfType("*providers.ExecutorResponse")).Return(true)
+	suite.mockConsentEnforcer.On("RecordConsent", mock.Anything, "default", "app-123", "user-123",
+		mock.AnythingOfType("*providers.ConsentDecisions"), mock.Anything, int64(1), mock.Anything).
+		Return(&providers.Consent{ID: "consent-offline", Status: providers.ConsentStatusActive}, nil)
+
+	resp, execErr := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), execErr)
+	assert.Equal(suite.T(), providers.ExecFailure, resp.Status)
+	assert.Equal(suite.T(), ErrConsentDenied.Code, resp.Error.Code)
+	assert.NotContains(suite.T(), resp.RuntimeData, common.RuntimeKeyOfflineAccessConsentApproved)
+}
+
 func (suite *ConsentExecutorTestSuite) TestExecute_HasInputs_HTMLEntitiesPreserved() {
 	purposeName := `attributes:R&D <team> &amp; "core"`
 	decisions := providers.ConsentDecisions{

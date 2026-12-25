@@ -10,16 +10,16 @@ import useSessionTimeoutsDraft, {isSessionDeclarative} from '../useSessionTimeou
 const data: SessionConfigResponse = {
   readOnly: {},
   writable: {absoluteTimeoutSeconds: 43200},
-  default: {idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 86400},
-  merged: {idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 43200},
+  default: {idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 86400, offlineIdleTimeoutSeconds: 2592000, offlineAbsoluteTimeoutSeconds: 7776000},
+  merged: {idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 43200, offlineIdleTimeoutSeconds: 2592000, offlineAbsoluteTimeoutSeconds: 7776000},
 };
 
 describe('useSessionTimeoutsDraft', () => {
   it('shows the merged values and which of them are set here', () => {
     const {result} = renderHook(() => useSessionTimeoutsDraft(data));
 
-    expect(result.current.values).toEqual({idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 43200});
-    expect(result.current.custom).toEqual({idleTimeoutSeconds: false, absoluteTimeoutSeconds: true});
+    expect(result.current.values).toEqual({idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 43200, offlineIdleTimeoutSeconds: 2592000, offlineAbsoluteTimeoutSeconds: 7776000});
+    expect(result.current.custom).toEqual({idleTimeoutSeconds: false, absoluteTimeoutSeconds: true, offlineIdleTimeoutSeconds: false, offlineAbsoluteTimeoutSeconds: false});
     expect(result.current.dirty).toBe(false);
     expect(result.current.errors).toEqual({});
   });
@@ -148,6 +148,20 @@ describe('useSessionTimeoutsDraft', () => {
     });
   });
 
+  it('validates offline idle time against the offline absolute limit independently', () => {
+    const {result} = renderHook(() => useSessionTimeoutsDraft(data));
+    const message = "The offline idle timeout can't be longer than the offline absolute timeout.";
+
+    act(() => result.current.change('offlineIdleTimeoutSeconds', 86400));
+    expect(result.current.errors).toEqual({});
+
+    act(() => result.current.change('offlineAbsoluteTimeoutSeconds', 43200));
+    expect(result.current.errors).toEqual({offlineAbsoluteTimeoutSeconds: message});
+
+    act(() => result.current.change('offlineIdleTimeoutSeconds', 43200));
+    expect(result.current.errors).toEqual({});
+  });
+
   // A field changed and changed back leaves no edit, so a later read shows its value.
   it('forgets an edit changed back to the saved value', () => {
     const {result, rerender} = renderHook(({section}) => useSessionTimeoutsDraft(section), {
@@ -179,7 +193,7 @@ describe('useSessionTimeoutsDraft', () => {
     rerender({section: {...data, readOnly: {absoluteTimeoutSeconds: 43200}, writable: {}}});
 
     expect(result.current.dirty).toBe(false);
-    expect(result.current.values).toEqual({idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 43200});
+    expect(result.current.values).toEqual({idleTimeoutSeconds: 7200, absoluteTimeoutSeconds: 43200, offlineIdleTimeoutSeconds: 2592000, offlineAbsoluteTimeoutSeconds: 7776000});
   });
 
   // While a declarative resource sets the section, it is what is set here; the writable layer is ignored.
@@ -193,14 +207,14 @@ describe('useSessionTimeoutsDraft', () => {
       }),
     );
 
-    expect(result.current.values).toEqual({idleTimeoutSeconds: 3600, absoluteTimeoutSeconds: 28800});
-    expect(result.current.custom).toEqual({idleTimeoutSeconds: true, absoluteTimeoutSeconds: false});
+    expect(result.current.values).toEqual({idleTimeoutSeconds: 3600, absoluteTimeoutSeconds: 28800, offlineIdleTimeoutSeconds: 2592000, offlineAbsoluteTimeoutSeconds: 7776000});
+    expect(result.current.custom).toEqual({idleTimeoutSeconds: true, absoluteTimeoutSeconds: false, offlineIdleTimeoutSeconds: false, offlineAbsoluteTimeoutSeconds: false});
   });
 
   it('shows nothing set while the section loads', () => {
     const {result} = renderHook(() => useSessionTimeoutsDraft(undefined));
 
-    expect(result.current.custom).toEqual({idleTimeoutSeconds: false, absoluteTimeoutSeconds: false});
+    expect(result.current.custom).toEqual({idleTimeoutSeconds: false, absoluteTimeoutSeconds: false, offlineIdleTimeoutSeconds: false, offlineAbsoluteTimeoutSeconds: false});
     expect(result.current.dirty).toBe(false);
   });
 });

@@ -71,6 +71,25 @@ func (suite *ServiceTestSuite) TearDownTest() {
 // serviceMocks bundles the generated mocks a service test wires together. The one
 // store mock backs every persistence operation (sessions, contexts, participants) since the service
 // depends on the single sessionStore interface.
+type consentCriteriaRevokerAdapter struct {
+	CriteriaRevoker
+	revokeConsent func(context.Context, string, time.Duration) error
+}
+
+func (a consentCriteriaRevokerAdapter) RevokeConsentID(ctx context.Context, consentID string, tokenLifetime time.Duration) error {
+	return a.revokeConsent(ctx, consentID, tokenLifetime)
+}
+
+type consentSessionStoreAdapter struct {
+	sessionStore
+	sessions []Session
+	err      error
+}
+
+func (a consentSessionStoreAdapter) ListByConsentID(context.Context, string) ([]Session, error) {
+	return a.sessions, a.err
+}
+
 type serviceMocks struct {
 	store       *sessionStoreMock
 	tx          *transactionmock.TransactionerMock
@@ -125,6 +144,13 @@ func defaultTimeouts(t *testing.T) timeoutsSource {
 func readTimeouts(t *testing.T) timeoutsSource {
 	source := newTimeoutsSourceMock(t)
 	source.EXPECT().current(mock.Anything).Return(newTimeouts(Config{}, deploymentLimits{})).Once()
+	return source
+}
+
+// readTimeoutsTwice covers operations that read the same immutable timeout snapshot before and during session creation.
+func readTimeoutsTwice(t *testing.T) timeoutsSource {
+	source := newTimeoutsSourceMock(t)
+	source.EXPECT().current(mock.Anything).Return(newTimeouts(Config{}, deploymentLimits{})).Twice()
 	return source
 }
 
@@ -1310,6 +1336,7 @@ func (suite *ServiceTestSuite) TestLoadCheckpoint_RefreshKeepsKnownIPWhenClientH
 func (suite *ServiceTestSuite) TestRecordActivity_SlidesIdleUnderThrottle() {
 	svc, m := suite.newService()
 	svc.timeouts = readTimeouts(suite.T())
+	m.store.EXPECT().GetByID(mock.Anything, "sess-1").Return(liveStoreSession(), nil)
 	var slide idleSlide
 	m.store.EXPECT().SlideIdleDeadline(mock.Anything, "sess-1", mock.Anything).
 		RunAndReturn(func(_ context.Context, _ string, s idleSlide) error {
@@ -1338,6 +1365,7 @@ func (suite *ServiceTestSuite) TestRecordActivity_EmptySessionIDIsNoop() {
 
 func (suite *ServiceTestSuite) TestRecordActivity_StoreError() {
 	svc, m := suite.newService()
+	m.store.EXPECT().GetByID(mock.Anything, "sess-1").Return(liveStoreSession(), nil)
 	m.store.EXPECT().SlideIdleDeadline(mock.Anything, "sess-1", mock.Anything).
 		Return(errors.New("db down"))
 
@@ -1447,6 +1475,38 @@ func (suite *ServiceTestSuite) TestTerminate_RevokesAndNotifiesAParticipantThatJ
 // Subject-wide termination deletes sessions without enumerating token families: the caller's subject
 // criterion already covers them, so a per-application revocation here would only add redundant rows.
 // The pairing is enforced at flow-creation time, not here.
+func (suite *ServiceTestSuite) TestTerminateByConsentID_RevokesAndDeletesOfflineSessions() {
+	svc, m := suite.newService()
+	revoker := NewCriteriaRevokerMock(suite.T())
+	consentRevoked := false
+	svc.criteriaRevoker = consentCriteriaRevokerAdapter{
+		CriteriaRevoker: revoker,
+		revokeConsent: func(_ context.Context, consentID string, tokenLifetime time.Duration) error {
+			suite.Equal("consent-1", consentID)
+			suite.Equal(90*24*time.Hour, tokenLifetime)
+			consentRevoked = true
+			return nil
+		},
+	}
+	offline := Session{SessionID: "offline-1", Type: TypeOffline, SubjectID: "user-1"}
+	svc.store = consentSessionStoreAdapter{sessionStore: m.store, sessions: []Session{offline}}
+	runTx(m)
+	m.store.EXPECT().DeleteSession(mock.Anything, "offline-1").Run(func(_ context.Context, _ string) {
+		suite.True(consentRevoked, "consent-wide token revocation must precede session deletion")
+	}).Return(true, nil)
+	m.store.EXPECT().Delete(mock.Anything, "offline-1").Return(nil)
+	m.store.EXPECT().DeleteBySessionID(mock.Anything, "offline-1").Return([]Participant{
+		{SessionID: "offline-1", AppID: "app-1", TokenFamilyID: "tfid-offline"},
+	}, nil)
+	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-offline").Return(nil).Once()
+
+	err := svc.TerminateByConsentID(context.Background(), "consent-1")
+
+	suite.Require().NoError(err)
+	suite.True(consentRevoked, "consent-wide token revocation must precede session deletion")
+	revoker.AssertExpectations(suite.T())
+}
+
 func (suite *ServiceTestSuite) TestTerminateBySubject_DeletesAllSessionsInOneTransaction() {
 	m := &serviceMocks{
 		store: newSessionStoreMock(suite.T()),
@@ -2626,6 +2686,107 @@ func (suite *ServiceTestSuite) TestTerminateBySubject_JudgesExpiryOnTheRowItDele
 	})).Once()
 
 	suite.Require().NoError(svc.TerminateBySubject(context.Background(), "user-1"))
+}
+
+// --- CreateOffline ---
+
+func offlineInput() CreateOfflineInput {
+	return CreateOfflineInput{
+		SessionID: "offline-1", OriginSessionID: "interactive-1", SubjectID: "user-1",
+		SubjectCategory: providers.EntityCategoryUser, AppID: "app-123", TokenFamilyID: "tfid-offline", ConsentID: "consent-1",
+		ClientInfo: ClientInfo{IP: "203.0.113.11", UserAgent: "Offline client"},
+	}
+}
+
+func (suite *ServiceTestSuite) TestCreateOffline_RecordsIndependentSessionAndParticipant() {
+	svc, m := suite.newService()
+	svc.timeouts = readTimeoutsTwice(suite.T())
+	runTx(m)
+	origin := Session{
+		SessionID: "interactive-1", Type: TypeDirect, SubjectID: "user-1", FlowID: "flow-1", FlowVersion: 4,
+		State: StateActive, IdleExpiresAt: time.Now().Add(time.Hour), AbsoluteExpiresAt: time.Now().Add(8 * time.Hour),
+	}
+	m.store.EXPECT().LockSessionForDelete(mock.Anything, "interactive-1").Return(&origin, nil)
+	var created Session
+	m.store.EXPECT().Create(mock.Anything, mock.Anything).RunAndReturn(
+		func(_ context.Context, sess Session) (bool, error) { created = sess; return true, nil })
+	var recorded Participant
+	m.store.EXPECT().Record(mock.Anything, mock.Anything).RunAndReturn(
+		func(_ context.Context, p Participant) (string, error) { recorded = p; return p.TokenFamilyID, nil })
+
+	err := svc.CreateOffline(context.Background(), offlineInput())
+
+	suite.Require().NoError(err)
+	suite.Equal(TypeOffline, created.Type)
+	suite.Equal("interactive-1", created.OriginSessionID)
+	suite.Equal("consent-1", created.Properties.ConsentID)
+	suite.Equal("user-1", created.SubjectID)
+	suite.Equal("flow-1", created.FlowID)
+	suite.Equal(4, created.FlowVersion)
+	suite.True(created.AbsoluteExpiresAt.After(time.Now().Add(80 * 24 * time.Hour)))
+	suite.Equal("offline-1", recorded.SessionID)
+	suite.Equal("tfid-offline", recorded.TokenFamilyID)
+}
+
+func (suite *ServiceTestSuite) TestCreateOffline_CapsSessionAtConsentExpiry() {
+	svc, m := suite.newService()
+	svc.timeouts = readTimeoutsTwice(suite.T())
+	runTx(m)
+	now := time.Now().UTC()
+	consentExpiry := now.Add(48 * time.Hour)
+	origin := Session{
+		SessionID: "interactive-1", Type: TypeDirect, SubjectID: "user-1", FlowID: "flow-1", FlowVersion: 4,
+		State: StateActive, IdleExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(8 * time.Hour),
+	}
+	m.store.EXPECT().LockSessionForDelete(mock.Anything, "interactive-1").Return(&origin, nil)
+	var created Session
+	m.store.EXPECT().Create(mock.Anything, mock.Anything).RunAndReturn(
+		func(_ context.Context, sess Session) (bool, error) { created = sess; return true, nil })
+	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("tfid-offline", nil)
+
+	in := offlineInput()
+	in.ConsentExpiry = consentExpiry
+	err := svc.CreateOffline(context.Background(), in)
+
+	suite.Require().NoError(err)
+	suite.WithinDuration(consentExpiry, created.AbsoluteExpiresAt, time.Second)
+	suite.True(created.IdleExpiresAt.Before(created.AbsoluteExpiresAt) ||
+		created.IdleExpiresAt.Equal(created.AbsoluteExpiresAt))
+}
+
+func (suite *ServiceTestSuite) TestCreateOffline_RejectsExpiredConsent() {
+	svc, m := suite.newService()
+	svc.timeouts = readTimeoutsTwice(suite.T())
+	runTx(m)
+	now := time.Now().UTC()
+	origin := Session{
+		SessionID: "interactive-1", Type: TypeDirect, SubjectID: "user-1", FlowID: "flow-1", FlowVersion: 4,
+		State: StateActive, IdleExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(8 * time.Hour),
+	}
+	m.store.EXPECT().LockSessionForDelete(mock.Anything, "interactive-1").Return(&origin, nil)
+
+	in := offlineInput()
+	in.ConsentExpiry = now.Add(-time.Second)
+	err := svc.CreateOffline(context.Background(), in)
+
+	suite.Error(err)
+	m.store.AssertNotCalled(suite.T(), "Create", mock.Anything, mock.Anything)
+}
+
+func (suite *ServiceTestSuite) TestCreateOffline_RefusesNonInteractiveOrigin() {
+	svc, m := suite.newService()
+	svc.timeouts = readTimeouts(suite.T())
+	runTx(m)
+	origin := Session{
+		SessionID: "interactive-1", Type: TypeOffline, SubjectID: "user-1", State: StateActive,
+		IdleExpiresAt: time.Now().Add(time.Hour), AbsoluteExpiresAt: time.Now().Add(8 * time.Hour),
+	}
+	m.store.EXPECT().LockSessionForDelete(mock.Anything, "interactive-1").Return(&origin, nil)
+
+	err := svc.CreateOffline(context.Background(), offlineInput())
+
+	suite.Error(err)
+	m.store.AssertNotCalled(suite.T(), "Create", mock.Anything, mock.Anything)
 }
 
 // --- CreateDirect ---

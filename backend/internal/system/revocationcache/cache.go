@@ -13,11 +13,15 @@ import (
 // has already expired (and is rejected by time-claim validation anyway) even between syncs. The two
 // dimensions are kept separate so a jti is never matched against a tfid.
 type revokedCache struct {
-	mu       sync.RWMutex
-	tokens   map[string]time.Time
-	families map[string]time.Time
-	subjects map[string]revokedEntry
-	appKeys  map[string]revokedEntry
+	mu                    sync.RWMutex
+	ready                 bool
+	lastSuccessfulRefresh time.Time
+	maxAge                time.Duration
+	tokens                map[string]time.Time
+	families              map[string]time.Time
+	consents              map[string]revokedEntry
+	subjects              map[string]revokedEntry
+	appKeys               map[string]revokedEntry
 	// entityScopes and scopes are keyed by criterion digest.
 	entityScopes        map[string]revokedEntry
 	entityScopeSubtrees map[string]revokedEntry
@@ -35,6 +39,7 @@ func newRevokedCache() *revokedCache {
 	return &revokedCache{
 		tokens:                make(map[string]time.Time),
 		families:              make(map[string]time.Time),
+		consents:              make(map[string]revokedEntry),
 		subjects:              make(map[string]revokedEntry),
 		appKeys:               make(map[string]revokedEntry),
 		entityScopes:          make(map[string]revokedEntry),
@@ -53,6 +58,7 @@ func newRevokedCache() *revokedCache {
 func (c *revokedCache) replace(snapshot revokedSnapshot) {
 	tokens := indexByValue(snapshot.Tokens)
 	families := indexByValue(snapshot.Families)
+	consents := indexEntriesByValue(snapshot.Consents)
 	subjects := indexEntriesByValue(snapshot.Subjects)
 	appKeys := indexEntriesByValue(snapshot.AppKeys)
 	entityScopes := indexEntriesByValue(snapshot.EntityScopes)
@@ -66,6 +72,7 @@ func (c *revokedCache) replace(snapshot revokedSnapshot) {
 	c.mu.Lock()
 	c.tokens = tokens
 	c.families = families
+	c.consents = consents
 	c.subjects = subjects
 	c.appKeys = appKeys
 	c.entityScopes = entityScopes
@@ -76,7 +83,25 @@ func (c *revokedCache) replace(snapshot revokedSnapshot) {
 	c.entityScopeOUs = entityScopeOUs
 	c.entityScopeSubtreeOUs = entityScopeSubtreeOUs
 	c.audienceOUs = audienceOUs
+	c.lastSuccessfulRefresh = time.Now().UTC()
+	c.ready = true
 	c.mu.Unlock()
+}
+
+// isReady reports whether at least one complete source snapshot has been loaded successfully.
+func (c *revokedCache) isReady() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.ready && (c.maxAge <= 0 || time.Since(c.lastSuccessfulRefresh) < c.maxAge)
+}
+
+// isConsentRevoked reports whether the consent that authorized a grant was withdrawn at or after
+// the artifact's establishment time.
+func (c *revokedCache) isConsentRevoked(consentID string, establishedAt time.Time) bool {
+	c.mu.RLock()
+	entry, ok := c.consents[consentID]
+	c.mu.RUnlock()
+	return matchesEntry(entry, ok, establishedAt)
 }
 
 func (c *revokedCache) isSubjectRevoked(subject string, establishedAt time.Time) bool {

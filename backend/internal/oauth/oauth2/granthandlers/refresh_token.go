@@ -323,6 +323,8 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 		ValidityPeriod:       userSubConfig.ValidityPeriodOrZero(),
 		DPoPJkt:              dpop.GetJkt(ctx),
 		TokenFamilyID:        binding.TokenFamilyID,
+		ConsentID:            refreshTokenClaims.ConsentID,
+		SessionID:            refreshTokenClaims.SessionID,
 		AuthorizationDetails: authorizationDetails,
 		AuthTime:             refreshTokenClaims.AuthTime,
 		SessionDeadline:      sessionDeadline,
@@ -357,6 +359,7 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 			OAuthApp:        oauthApp,
 			ClaimsRequest:   refreshTokenClaims.ClaimsRequest,
 			SessionID:       binding.SessionID,
+			ConsentID:       refreshTokenClaims.ConsentID,
 			SubjectEntityID: accessToken.SubjectID,
 		})
 		if idErr != nil {
@@ -389,6 +392,15 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 			expiryTime := time.Unix(refreshTokenClaims.Exp, 0).UTC()
 			if err := h.refreshRevoker.RevokeRefreshToken(
 				ctx, refreshTokenClaims.JTI, expiryTime); err != nil {
+				if errors.Is(err, revocation.ErrRefreshTokenAlreadyConsumed) {
+					// Two requests may both validate before either writes the deny list. The unique-key
+					// insert elects one winner; the loser is a replay and must revoke the family.
+					h.revokeTokenFamilyOnReplay(ctx, tokenRequest.RefreshToken, logger)
+					return nil, &model.ErrorResponse{
+						Error:            constants.ErrorInvalidGrant,
+						ErrorDescription: "Invalid refresh token",
+					}
+				}
 				logger.Error(ctx, "Failed to revoke rotated refresh token", log.Error(err))
 				return nil, &model.ErrorResponse{
 					Error:            constants.ErrorServerError,
@@ -511,6 +523,7 @@ func (h *refreshTokenGrantHandler) IssueRefreshToken(
 		DPoPJkt:              dpopJktForRefresh(ctx, oauthApp),
 		TokenFamilyID:        tokenFamilyID,
 		SessionID:            tokenResponse.SessionID,
+		ConsentID:            tokenResponse.AccessToken.ConsentID,
 		SessionDeadline:      tokenResponse.SessionDeadline,
 		AuthorizationDetails: tokenResponse.RefreshableAuthorizationDetails,
 		SubjectEntityID:      tokenResponse.AccessToken.SubjectID,
@@ -525,6 +538,14 @@ func (h *refreshTokenGrantHandler) IssueRefreshToken(
 	refreshToken, err := h.tokenBuilder.BuildRefreshToken(ctx, tokenCtx)
 	if err != nil {
 		logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "RefreshTokenGrantHandler"))
+		if tokenResponse.SessionID != "" && h.ssoSession != nil {
+			if terminator, ok := any(h.ssoSession).(session.OfflineSessionTerminator); ok {
+				if cleanupErr := terminator.TerminateOffline(ctx, tokenResponse.SessionID); cleanupErr != nil {
+					logger.Error(ctx, "Failed to clean up offline session after refresh-token issuance failure",
+						log.Error(cleanupErr))
+				}
+			}
+		}
 		return tokenBuildErrorResponse(ctx, logger, err, "Failed to generate refresh token")
 	}
 

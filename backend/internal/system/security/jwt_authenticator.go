@@ -25,6 +25,9 @@ const claimJTI = "jti"
 // OAuth package) to keep the security layer decoupled from OAuth internals.
 const claimTokenFamilyID = "tfid"
 
+// claimConsentID identifies the persisted user consent that authorized an offline grant.
+const claimConsentID = "consent_id"
+
 // The remaining claims consulted during authentication. Like the two above, they are declared here
 // rather than imported from the OAuth package so the security layer stays decoupled from it.
 const (
@@ -162,6 +165,7 @@ func (h *jwtAuthenticator) authenticateToken(ctx context.Context, token string,
 	// federated token contributes no revocation subject and is enforced on jti and tfid alone.
 	if issuer, _ := attributes[claimIssuer].(string); issuer == config.GetServerRuntime().Config.JWT.Issuer {
 		securityCtx.revocationSubject = subject
+		securityCtx.revocationConsentID = extractAttribute(attributes, claimConsentID)
 		accessTokenSubject, _ := attributes[claimAccessTokenSubject].(string)
 		if accessTokenSubject != "" {
 			securityCtx.revocationSubject = accessTokenSubject
