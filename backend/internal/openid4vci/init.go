@@ -89,6 +89,7 @@ func Initialize(
 		CredentialValidity:   time.Duration(cfg.CredentialValiditySeconds) * time.Second,
 		BatchSize:            cfg.BatchSize,
 		EnforceScope:         cfg.EnforceScope,
+		Display:              cfg.Display,
 	}, cryptoProvider, providers.KeyRef{KeyID: cfg.SigningKeyID},
 		signingKey.Algorithm, signingKey.Thumbprint, x5c,
 		newOpenID4VCIStore(store), tokenValidator, userService, credSvc, actorProvider)

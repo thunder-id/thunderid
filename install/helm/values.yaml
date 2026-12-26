@@ -686,6 +686,9 @@ configuration:
     # Storage mode for credential configurations: "mutable", "declarative", or "composite".
     # Leave empty to inherit the global declarativeResources.enabled setting.
     store: ""
+    # How the issuer is named to the user, one entry per locale (name, locale, logoUri, logoAltText).
+    # Wallets show it in place of the issuer's address. Empty publishes no display.
+    display: []
 
   # Account access (automatic lock) policy for the user and agent categories, the deployment base of
   # the accountAccess server-config section. The values are the product defaults; a key removed here

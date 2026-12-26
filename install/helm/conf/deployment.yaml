@@ -465,6 +465,15 @@ openid4vci:
   {{- if .Values.configuration.openid4vci.store }}
   store: {{ include "thunderid.validateStoreMode" (dict "value" .Values.configuration.openid4vci.store "field" "configuration.openid4vci.store") | quote }}
   {{- end }}
+  {{- with .Values.configuration.openid4vci.display }}
+  display:
+    {{- range . }}
+    - name: {{ .name | quote }}
+      locale: {{ .locale | default "" | quote }}
+      logo_uri: {{ .logoUri | default "" | quote }}
+      logo_alt_text: {{ .logoAltText | default "" | quote }}
+    {{- end }}
+  {{- end }}
 
 {{- /* Values copied from a v1.0.0 chart carry an email block with an empty host, which never enabled email. */}}
 {{- $legacyEmail := default dict (default dict .Values.configuration).email }}
