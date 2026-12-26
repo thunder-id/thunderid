@@ -119,17 +119,28 @@ func (h *configurationHandler) HandleDelete(w http.ResponseWriter, r *http.Reque
 // requestToDTO maps and sanitizes an API request to a managed DTO.
 func requestToDTO(req *credentialConfigurationRequest) *CredentialConfigurationDTO {
 	return &CredentialConfigurationDTO{
-		Handle:          sysutils.SanitizeString(req.Handle),
-		OUID:            sysutils.SanitizeString(req.OUID),
-		ProjectID:       sysutils.SanitizeString(req.ProjectID),
-		Name:            sysutils.SanitizeString(req.Name),
-		Description:     sysutils.SanitizeString(req.Description),
-		Format:          sysutils.SanitizeString(req.Format),
-		VCT:             sysutils.SanitizeString(req.VCT),
-		Claims:          sanitizeClaims(req.Claims),
-		Display:         sanitizeDisplay(req.Display),
-		ValiditySeconds: req.ValiditySeconds,
+		Handle:               sysutils.SanitizeString(req.Handle),
+		OUID:                 sysutils.SanitizeString(req.OUID),
+		ProjectID:            sysutils.SanitizeString(req.ProjectID),
+		Name:                 sysutils.SanitizeString(req.Name),
+		Description:          sysutils.SanitizeString(req.Description),
+		Format:               sysutils.SanitizeString(req.Format),
+		VCT:                  sysutils.SanitizeString(req.VCT),
+		Claims:               sanitizeClaims(req.Claims),
+		Display:              sanitizeDisplay(req.Display),
+		ValiditySeconds:      req.ValiditySeconds,
+		TxCode:               sanitizeTxCode(req.TxCode),
+		PreAuthorizedEnabled: req.PreAuthorizedEnabled,
 	}
+}
+
+// sanitizeTxCode sanitizes the transaction code setting, keeping an absent one absent.
+func sanitizeTxCode(txCode *string) *string {
+	if txCode == nil {
+		return nil
+	}
+	sanitized := sysutils.SanitizeString(*txCode)
+	return &sanitized
 }
 
 // sanitizeClaims trims claim names and display names. Entries left without a name are kept so

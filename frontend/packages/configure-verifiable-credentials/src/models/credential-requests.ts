@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import type {ClaimMapping, CredentialDisplay} from './vc';
+import type {ClaimMapping, CredentialDisplay, TxCodeSetting} from './vc';
 
 /** Request body for creating a credential configuration. */
 export interface CreateVerifiableCredentialRequest {
@@ -20,6 +20,10 @@ export interface CreateVerifiableCredentialRequest {
   claims?: ClaimMapping[];
   display?: CredentialDisplay;
   validitySeconds?: number;
+  /** Whether pre-authorized offers of the credential ask for a PIN; empty follows the server configuration. */
+  txCode?: TxCodeSetting;
+  /** Whether offers that skip the wallet sign-in may be created for the credential. Always sent by the form. */
+  preAuthorizedEnabled?: boolean;
 }
 
 /** Request body for updating a credential configuration. */

@@ -385,6 +385,12 @@ func (tv *tokenValidator) validateExchangeToken(
 	if !isExchangeableType(typ, selfIssued) {
 		return nil, nil, fmt.Errorf("a token of type %q cannot be presented as a subject_token", typ)
 	}
+	// The access token of a pre-authorized code is limited to the credentials of its offer. A token exchanged
+	// from it would not carry that limit.
+	if grantType, _ := extractStringClaim(claims, "grant_type"); grantType ==
+		string(providers.GrantTypePreAuthorizedCode) {
+		return nil, nil, fmt.Errorf("the access token of a pre-authorized code cannot be exchanged")
+	}
 
 	// Try the server's own issuer first.
 	if selfIssued {

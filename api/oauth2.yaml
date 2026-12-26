@@ -345,9 +345,10 @@ paths:
         Issues access tokens, refresh tokens, and ID tokens. Supports the following grant types:
         `authorization_code`, `client_credentials`, `refresh_token`,
         `urn:openid:params:grant-type:ciba` (CIBA Core 1.0),
-        `urn:ietf:params:oauth:grant-type:token-exchange` (RFC 8693), and
+        `urn:ietf:params:oauth:grant-type:token-exchange` (RFC 8693),
         `urn:ietf:params:oauth:grant-type:jwt-bearer` (draft-ietf-oauth-identity-assertion-authz-grant),
-        and `urn:ietf:params:oauth:grant-type:device_code` (RFC 8628).
+        `urn:ietf:params:oauth:grant-type:device_code` (RFC 8628), and
+        `urn:ietf:params:oauth:grant-type:pre-authorized_code` (OpenID4VCI 1.0 section 6.1).
         Confidential clients authenticate with HTTP Basic auth, `client_id`/`client_secret` form
         parameters, or a `private_key_jwt` client assertion; a public client sends only `client_id`.
 
@@ -1353,6 +1354,7 @@ components:
             - urn:ietf:params:oauth:grant-type:jwt-bearer
             - urn:ietf:params:oauth:grant-type:device_code
             - urn:openid:params:grant-type:ciba
+            - urn:ietf:params:oauth:grant-type:pre-authorized_code
           description: The OAuth 2.0 grant type.
         client_id:
           type: string
@@ -1433,6 +1435,18 @@ components:
           description: >-
             The device code returned by /oauth2/device-authorize. Required for the
             `urn:ietf:params:oauth:grant-type:device_code` grant.
+        pre-authorized_code:
+          type: string
+          description: >-
+            The code of a credential offer (OpenID4VCI 1.0 section 6.1). Required for the
+            `urn:ietf:params:oauth:grant-type:pre-authorized_code` grant. The access token issued for it only
+            obtains the credentials of the offer: it has no scope, opens no other API and cannot be exchanged.
+        tx_code:
+          type: string
+          description: >-
+            The transaction code (PIN) the user typed, for the
+            `urn:ietf:params:oauth:grant-type:pre-authorized_code` grant. Required when the offer has a
+            `tx_code` object, refused with `invalid_request` when it has none.
 
     TokenResponse:
       type: object

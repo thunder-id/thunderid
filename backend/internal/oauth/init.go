@@ -26,6 +26,7 @@ import (
 	oauth2logout "github.com/thunder-id/thunderid/internal/oauth/oauth2/logout"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/logout/backchannel"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/par"
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/preauthcode"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/revocation"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/token"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/tokenservice"
@@ -123,11 +124,15 @@ func Initialize(
 
 	// A device secret lasts as long as an SSO session can. The embedded engine has no session service,
 	// so it issues none.
+	var preAuthCodeStore preauthcode.StoreInterface
+	if slices.Contains(cfg.OAuth.AllowedGrantTypes, string(providers.GrantTypePreAuthorizedCode)) {
+		preAuthCodeStore = preauthcode.Initialize(runtimeStore)
+	}
 	grantHandlerProvider := granthandlers.Initialize(
 		jwtService, oauth2AuthzService, tokenBuilder, tokenValidator,
 		attributeCacheSvc, ouService, authzService, actorProvider, resourceService,
-		cibaService, deviceAuthService, revocationSvc, revocationSvc, enforcementService, governance, authzDetails,
-		ssoSession, cfg)
+		cibaService, deviceAuthService, preAuthCodeStore, revocationSvc, revocationSvc, enforcementService,
+		governance, authzDetails, ssoSession, cfg)
 
 	token.Initialize(mux, jwtService, actorProvider, authnProvider, grantHandlerProvider,
 		scopeValidator, observabilitySvc, discoveryService, dpopVerifier, jtiStore, ouService, governance, cfg, bus)

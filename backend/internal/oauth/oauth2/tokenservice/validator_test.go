@@ -4228,6 +4228,27 @@ func (suite *TokenValidatorTestSuite) TestValidateSubjectToken_Error_RefreshToke
 	assert.Contains(suite.T(), err.Error(), "refresh token cannot be presented as a subject_token")
 }
 
+// The access token of a pre-authorized code is limited to the credentials of its offer, a limit an exchanged token
+// would lose. It is refused in both slots, whichever issuer it comes from.
+func (suite *TokenValidatorTestSuite) TestValidateExchangeToken_Error_PreAuthorizedCodeToken() {
+	for typ, issuer := range map[string]string{
+		jwt.TokenTypeAccessToken: suite.validator.cfg.JWT.Issuer, jwt.TokenTypeJWT: "https://other.example",
+	} {
+		token := suite.createTestJWTWithTyp(typ, map[string]interface{}{
+			"iss":        issuer,
+			"sub":        "user123",
+			"aud":        testAppID,
+			"exp":        float64(time.Now().Unix() + 3600),
+			"grant_type": string(providers.GrantTypePreAuthorizedCode),
+		})
+
+		_, err := suite.validator.ValidateSubjectToken(context.Background(), token, suite.oauthApp)
+		assert.ErrorContains(suite.T(), err, "the access token of a pre-authorized code cannot be exchanged", issuer)
+		_, err = suite.validator.ValidateActorToken(context.Background(), token, suite.oauthApp)
+		assert.ErrorContains(suite.T(), err, "the access token of a pre-authorized code cannot be exchanged", issuer)
+	}
+}
+
 // A refresh token is refused in the actor slot for the same reasons.
 func (suite *TokenValidatorTestSuite) TestValidateActorToken_Error_RefreshToken() {
 	token := suite.createTestJWTWithTyp(jwt.TokenTypeRefreshToken, refreshTokenClaims())

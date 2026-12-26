@@ -64,6 +64,8 @@ const (
 	// RequestParamAuthorizationDetails is the RFC 9396 authorization request parameter.
 	RequestParamAuthorizationDetails string = systemconst.AuthorizationDetailsParamName
 	RequestParamDeviceCode           string = "device_code"
+	RequestParamPreAuthorizedCode    string = "pre-authorized_code"
+	RequestParamTxCode               string = "tx_code"
 )
 
 // OAuth2 HTTP headers.

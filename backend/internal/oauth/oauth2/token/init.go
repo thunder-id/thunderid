@@ -14,6 +14,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/dpop"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/granthandlers"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/jti"
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/preauthcode"
 	"github.com/thunder-id/thunderid/internal/oauth/scope"
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
@@ -47,7 +48,7 @@ func Initialize(
 	tokenHandler := newTokenHandler(tokenSvc, observabilitySvc, bus)
 	registerRoutes(mux, tokenHandler, actorProvider, authnProvider, jwtService, discoveryService,
 		jtiStore, ouService, governance, cfg.EnableOUQualifiedEndpoints, cfg.OAuth.ClientAssertion,
-		cfg.JWT.Leeway, bus)
+		cfg.JWT.Leeway, bus, cfg.PreAuthorizedCode.AnonymousClientID)
 	return tokenHandler
 }
 
@@ -66,6 +67,7 @@ func registerRoutes(
 	assertionCfg engineconfig.ClientAssertionConfig,
 	jwtLeeway int64,
 	bus eventbus.EventBusInterface,
+	anonymousClientID string,
 ) {
 	corsOpts := middleware.CORSOptions{
 		AllowedMethods:   []string{"POST"},
@@ -83,7 +85,10 @@ func registerRoutes(
 		mux.HandleFunc(pattern, wrapped)
 	}
 
-	register("POST /oauth2/token", clientAuthMiddleware(endpoint))
+	// A wallet may redeem a pre-authorized code without naming a client (OpenID4VCI 1.0 section 6.1);
+	// such a request is attributed to the configured wallet application before client authentication.
+	register("POST /oauth2/token",
+		preauthcode.AnonymousClientMiddleware(anonymousClientID)(clientAuthMiddleware(endpoint)))
 
 	// The organization-unit-qualified route is served only where a deployment turned it on.
 	if !ouQualifiedEndpointsEnabled {

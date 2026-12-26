@@ -350,10 +350,37 @@ type OpenID4VCIConfig struct {
 	CredentialValiditySeconds int      `yaml:"credential_validity_seconds" json:"credential_validity_seconds"` //nolint:lll
 	BatchSize                 int      `yaml:"batch_size" json:"batch_size"`
 	EnforceScope              bool     `yaml:"enforce_scope" json:"enforce_scope"`
+	// PreAuthorizedCode configures the OpenID4VCI Pre-Authorized Code flow.
+	PreAuthorizedCode PreAuthorizedCodeConfig `yaml:"pre_authorized_code" json:"pre_authorized_code"`
 	// Store defines the storage mode for credential configurations.
 	// One of: "mutable", "declarative", "composite". Empty inherits the global
 	// declarative_resources setting.
 	Store string `yaml:"store" json:"store"`
+}
+
+// PreAuthorizedCodeConfig configures the OpenID4VCI Pre-Authorized Code flow, where an issuer backend that
+// has already identified the holder creates a credential offer the wallet redeems without a login. The flow
+// is served while the pre-authorized_code grant type is in the allowed OAuth grant types.
+type PreAuthorizedCodeConfig struct {
+	// CodeTTLSeconds bounds how long a pre-authorized code can be redeemed.
+	CodeTTLSeconds int `yaml:"code_ttl_seconds" json:"code_ttl_seconds"`
+	// AnonymousClientID, when set, is the wallet application a token request is attributed to when the
+	// wallet presents no client_id, as OpenID4VCI allows for this grant. Empty refuses anonymous requests.
+	AnonymousClientID string `yaml:"anonymous_client_id" json:"anonymous_client_id"`
+	// TxCodeMaxAttempts is the number of wrong transaction codes that withdraws a pre-authorized code.
+	TxCodeMaxAttempts int `yaml:"tx_code_max_attempts" json:"tx_code_max_attempts"`
+	// TxCodeLength is the length of a transaction code the issuer backend does not size, 4 to 12.
+	TxCodeLength int `yaml:"tx_code_length" json:"tx_code_length"`
+	// TxCodeRequired gives every offer a transaction code, even when the issuer backend asks for none. The setting of
+	// a credential configuration overrides it. It uses a pointer so an explicit false in deployment.yaml overrides
+	// the default.json default of true; a nil pointer means "not set" and keeps the default.
+	TxCodeRequired *bool `yaml:"tx_code_required" json:"tx_code_required"`
+}
+
+// TxCodeRequiredEnabled reports whether every offer gets a transaction code, defaulting to false when unset (an
+// explicit default lives in default.json).
+func (c PreAuthorizedCodeConfig) TxCodeRequiredEnabled() bool {
+	return derefBool(c.TxCodeRequired)
 }
 
 // AuthnProviderConfig holds the authentication provider configuration details.

@@ -571,6 +571,7 @@ configuration:
       - "urn:ietf:params:oauth:grant-type:token-exchange"
       - "urn:openid:params:grant-type:ciba"
       - "urn:ietf:params:oauth:grant-type:jwt-bearer"
+      - "urn:ietf:params:oauth:grant-type:pre-authorized_code"
     # Resource identifiers of the protected resources that use this server, advertised as
     # protected_resources in the authorization server metadata (RFC 9728). Each is an https URL
     # without a fragment. Leave empty to omit the field.
@@ -683,6 +684,20 @@ configuration:
     batchSize: 5
     # Require the credential_configuration_id scope on the issuance token.
     enforceScope: false
+    # Pre-authorized code offers (OpenID4VCI 1.0 section 4.1.1), served while the
+    # urn:ietf:params:oauth:grant-type:pre-authorized_code grant type is allowed.
+    preAuthorizedCode:
+      # Lifetime of a pre-authorized code and of its credential offer.
+      codeTtlSeconds: 300
+      # Client ID of the wallet application that redeems codes sent without a client_id. Empty requires one.
+      anonymousClientId: ""
+      # Wrong transaction codes after which a pre-authorized code is withdrawn.
+      txCodeMaxAttempts: 3
+      # Give every offer a transaction code (PIN), even when the issuer backend asks for none. A credential
+      # configuration can override it.
+      txCodeRequired: true
+      # Length of a transaction code the issuer backend does not size, 4 to 12. Empty or 0 uses 6.
+      txCodeLength: 6
     # Storage mode for credential configurations: "mutable", "declarative", or "composite".
     # Leave empty to inherit the global declarativeResources.enabled setting.
     store: ""

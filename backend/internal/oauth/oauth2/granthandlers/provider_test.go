@@ -11,6 +11,8 @@ import (
 
 	oauthconfig "github.com/thunder-id/thunderid/internal/oauth/config"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/preauthcode"
+	"github.com/thunder-id/thunderid/internal/runtimestore/inmemory"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 	"github.com/thunder-id/thunderid/tests/mocks/actorprovidermock"
 	"github.com/thunder-id/thunderid/tests/mocks/attributecachemock"
@@ -72,6 +74,7 @@ func (suite *GrantHandlerProviderTestSuite) newProvider(cfg oauthconfig.Config) 
 		suite.mockResourceService,
 		suite.mockCIBAService,
 		nil,
+		nil,
 		revocationmock.NewRefreshTokenRevokerInterfaceMock(suite.T()),
 		revocationmock.NewCriteriaRevokerInterfaceMock(suite.T()),
 		revocationmock.NewEnforcementServiceInterfaceMock(suite.T()),
@@ -94,6 +97,7 @@ func (suite *GrantHandlerProviderTestSuite) TestNewGrantHandlerProvider() {
 		suite.mockEntityProvider,
 		suite.mockResourceService,
 		suite.mockCIBAService,
+		nil,
 		nil,
 		revocationmock.NewRefreshTokenRevokerInterfaceMock(suite.T()),
 		revocationmock.NewCriteriaRevokerInterfaceMock(suite.T()),
@@ -154,6 +158,40 @@ func (suite *GrantHandlerProviderTestSuite) TestGetGrantHandler_DeviceCode() {
 	assert.NoError(suite.T(), err)
 	assert.NotNil(suite.T(), handler)
 	assert.Implements(suite.T(), (*GrantHandlerInterface)(nil), handler)
+}
+
+func (suite *GrantHandlerProviderTestSuite) TestGetGrantHandler_PreAuthorizedCodeNeedsItsStore() {
+	_, err := suite.provider.GetGrantHandler(providers.GrantTypePreAuthorizedCode)
+	assert.ErrorIs(suite.T(), err, constants.UnSupportedGrantTypeError)
+
+	store := preauthcode.Initialize(inmemory.Initialize("test"))
+	cases := []struct {
+		name          string
+		allowedGrants []string
+		served        bool
+	}{
+		{name: "allowed", allowedGrants: []string{string(providers.GrantTypePreAuthorizedCode)}, served: true},
+		{name: "not allowed", allowedGrants: []string{string(providers.GrantTypeAuthorizationCode)}, served: false},
+	}
+	for _, tc := range cases {
+		suite.T().Run(tc.name, func(t *testing.T) {
+			cfg := testhelpers.OAuthConfig()
+			cfg.OAuth.AllowedGrantTypes = tc.allowedGrants
+			provider := newGrantHandlerProvider(suite.mockJWTService, suite.authzService, suite.mockTokenBuilder,
+				suite.mockTokenValidator, suite.mockAttrCacheService, suite.mockOUService, suite.mockRBACAuthzService,
+				suite.mockEntityProvider, suite.mockResourceService, suite.mockCIBAService, nil, store,
+				revocationmock.NewRefreshTokenRevokerInterfaceMock(t),
+				revocationmock.NewCriteriaRevokerInterfaceMock(t),
+				revocationmock.NewEnforcementServiceInterfaceMock(t), nil, nil, nil, cfg)
+			handler, err := provider.GetGrantHandler(providers.GrantTypePreAuthorizedCode)
+			if tc.served {
+				assert.NoError(t, err)
+				assert.NotNil(t, handler)
+				return
+			}
+			assert.ErrorIs(t, err, constants.UnSupportedGrantTypeError)
+		})
+	}
 }
 
 func (suite *GrantHandlerProviderTestSuite) TestGetGrantHandler_JWTBearer() {

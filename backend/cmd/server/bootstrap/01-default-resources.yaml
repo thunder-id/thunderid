@@ -206,6 +206,13 @@ resources:
         handle: view
       - name: Delete
         handle: delete
+  - name: Verifiable Credentials
+    handle: vc
+    parent: org
+    description: Verifiable credentials issued to users of the organization unit the token names
+    actions:
+      - name: Issue
+        handle: issue
 ---
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000061

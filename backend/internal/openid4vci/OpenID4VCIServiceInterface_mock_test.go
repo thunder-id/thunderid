@@ -46,6 +46,74 @@ func (_m *OpenID4VCIServiceInterfaceMock) EXPECT() *OpenID4VCIServiceInterfaceMo
 	return &OpenID4VCIServiceInterfaceMock_Expecter{mock: &_m.Mock}
 }
 
+// CreatePreAuthorizedOffer provides a mock function for the type OpenID4VCIServiceInterfaceMock
+func (_mock *OpenID4VCIServiceInterfaceMock) CreatePreAuthorizedOffer(ctx context.Context, req PreAuthorizedOfferRequest) (*PreAuthorizedOfferResponse, error) {
+	ret := _mock.Called(ctx, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreatePreAuthorizedOffer")
+	}
+
+	var r0 *PreAuthorizedOfferResponse
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, PreAuthorizedOfferRequest) (*PreAuthorizedOfferResponse, error)); ok {
+		return returnFunc(ctx, req)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, PreAuthorizedOfferRequest) *PreAuthorizedOfferResponse); ok {
+		r0 = returnFunc(ctx, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*PreAuthorizedOfferResponse)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, PreAuthorizedOfferRequest) error); ok {
+		r1 = returnFunc(ctx, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreatePreAuthorizedOffer'
+type OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call struct {
+	*mock.Call
+}
+
+// CreatePreAuthorizedOffer is a helper method to define mock.On call
+//   - ctx context.Context
+//   - req PreAuthorizedOfferRequest
+func (_e *OpenID4VCIServiceInterfaceMock_Expecter) CreatePreAuthorizedOffer(ctx any, req any) *OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call {
+	return &OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call{Call: _e.mock.On("CreatePreAuthorizedOffer", ctx, req)}
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call) Run(run func(ctx context.Context, req PreAuthorizedOfferRequest)) *OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 PreAuthorizedOfferRequest
+		if args[1] != nil {
+			arg1 = args[1].(PreAuthorizedOfferRequest)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call) Return(preAuthorizedOfferResponse *PreAuthorizedOfferResponse, err error) *OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call {
+	_c.Call.Return(preAuthorizedOfferResponse, err)
+	return _c
+}
+
+func (_c *OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call) RunAndReturn(run func(ctx context.Context, req PreAuthorizedOfferRequest) (*PreAuthorizedOfferResponse, error)) *OpenID4VCIServiceInterfaceMock_CreatePreAuthorizedOffer_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GenerateCredentialOffer provides a mock function for the type OpenID4VCIServiceInterfaceMock
 func (_mock *OpenID4VCIServiceInterfaceMock) GenerateCredentialOffer(ctx context.Context, configID string) (map[string]interface{}, string, error) {
 	ret := _mock.Called(ctx, configID)

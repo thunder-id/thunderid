@@ -313,6 +313,36 @@ func (s *ConfigurationServiceTestSuite) TestUpdate() {
 	s.Equal("urn:eudi:pid:de:2", got.VCT)
 }
 
+// A client that does not know the settings of pre-authorized offers must not weaken them by updating something else.
+func (s *ConfigurationServiceTestSuite) TestUpdateKeepsThePreAuthorizedSettingsItLeavesOut() {
+	svc := s.newService()
+	off, on := false, true
+	created := s.validDTO()
+	created.PreAuthorizedEnabled, created.TxCode = &off, strPtr(TxCodeRequired)
+	created, err := svc.CreateCredentialConfiguration(context.Background(), created)
+	s.Require().Nil(err)
+
+	update := func(enabled *bool, txCode *string) *CredentialConfigurationDTO {
+		dto := s.validDTO()
+		dto.Name, dto.PreAuthorizedEnabled, dto.TxCode = "Renamed", enabled, txCode
+		_, svcErr := svc.UpdateCredentialConfiguration(context.Background(), created.ID, dto)
+		s.Require().Nil(svcErr)
+		stored, svcErr := svc.GetCredentialConfiguration(context.Background(), created.ID)
+		s.Require().Nil(svcErr)
+		return stored
+	}
+
+	got := update(nil, nil)
+	s.Equal("Renamed", got.Name)
+	s.False(got.PreAuthorizedAllowed())
+	s.Equal(TxCodeRequired, got.TxCodeSetting())
+
+	// An explicit value, the empty one included, still changes the setting.
+	got = update(&on, strPtr(""))
+	s.True(got.PreAuthorizedAllowed())
+	s.Empty(got.TxCodeSetting())
+}
+
 func (s *ConfigurationServiceTestSuite) TestUpdateMissing() {
 	svc := s.newService()
 	_, err := svc.UpdateCredentialConfiguration(context.Background(), "missing", s.validDTO())
@@ -1107,4 +1137,17 @@ func (s *ConfigurationServiceTestSuite) TestListByProject() {
 	_, err = limitSvc.ListCredentialConfigurationSummariesByProject(context.Background(), testProjectID)
 	s.Require().NotNil(err)
 	s.Equal(ErrorConfigurationResultLimitExceeded.Code, err.Code)
+}
+
+func (s *ConfigurationServiceTestSuite) TestValidateConfigurationTxCodeSettings() {
+	for _, ok := range []string{"", "required", "none"} {
+		dto := &CredentialConfigurationDTO{Handle: "h", VCT: "v", TxCode: &ok}
+		s.Require().Nil(validateConfiguration(dto), ok)
+	}
+	for _, bad := range []string{"maybe", "Required"} {
+		dto := &CredentialConfigurationDTO{Handle: "h", VCT: "v", TxCode: &bad}
+		svcErr := validateConfiguration(dto)
+		s.Require().NotNil(svcErr, bad)
+		s.Equal(ErrorConfigurationInvalidRequest.Code, svcErr.Code)
+	}
 }

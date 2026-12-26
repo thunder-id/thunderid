@@ -15,10 +15,16 @@ var dataPlaneOrgCatalog = []catalogResource{
 	{ResourceTypeUserType, crudActions},
 	{ResourceTypeAgentType, crudActions},
 	{ResourceTypeSession, sessionActions},
+	{ResourceTypeVerifiableCredential, credentialActions},
 }
 
 // sessionActions are the actions declared on SSO sessions, which can only be read and revoked.
 var sessionActions = []string{catalogActionView, catalogActionDelete}
+
+// credentialActions are the actions declared on verifiable credentials under the org root: issuing one to
+// a user of the organization unit. Managing credential configurations and presentation definitions takes
+// the org root permission.
+var credentialActions = []string{catalogActionIssue}
 
 // InitDataPlanePermissions activates the data plane's permissions. When handle is non-empty (e.g.
 // "mgmt"), every permission is prefixed with it.
@@ -107,6 +113,7 @@ func InitDataPlanePermissions(handle string) {
 		VCCreate:                   org,
 		VCUpdate:                   org,
 		VCDelete:                   org,
+		VCIssue:                    orgChild(ResourceTypeVerifiableCredential, catalogActionIssue),
 
 		DesignView:        org,
 		DesignCreate:      system,

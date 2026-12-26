@@ -14,6 +14,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/internal/system/utils"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
 // claimJTI is the JWT ID claim (RFC 7519 §4.1.7); its value is recorded as the token's revocation
@@ -56,6 +57,9 @@ const (
 	// issued for. Its sub is that provider's identifier, not an account of this deployment. It mirrors
 	// the OAuth package's ClaimIDP.
 	claimSourceIDP = "idp"
+
+	// claimGrantType is the grant type an access token was issued for.
+	claimGrantType = "grant_type"
 )
 
 // jwtAuthenticator handles authentication and authorization using JWT Bearer tokens.
@@ -138,6 +142,14 @@ func (h *jwtAuthenticator) authenticateToken(ctx context.Context, token string,
 	// deployment, so it does not authenticate here. A configured trusted issuer is how a federated
 	// identity calls these APIs.
 	if _, external := attributes[claimSourceIDP]; selfIssued && external {
+		return nil, errInvalidToken
+	}
+
+	// The access token of a pre-authorized code obtains the credentials of its offer and nothing else. Its
+	// subject did not sign in, an issuer backend named them, so it does not authenticate here, whichever issuer
+	// it comes from. The credential endpoint validates the token itself.
+	if grantType, _ := attributes[claimGrantType].(string); grantType ==
+		string(providers.GrantTypePreAuthorizedCode) {
 		return nil, errInvalidToken
 	}
 

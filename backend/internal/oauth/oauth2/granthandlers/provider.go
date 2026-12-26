@@ -13,6 +13,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/ciba"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/deviceauth"
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/preauthcode"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/revocation"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/tokenservice"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
@@ -33,6 +34,7 @@ type GrantHandlerProvider struct {
 	cibaGrantHandler              GrantHandlerInterface
 	deviceCodeGrantHandler        GrantHandlerInterface
 	jwtBearerGrantHandler         GrantHandlerInterface
+	preAuthorizedCodeGrantHandler GrantHandlerInterface
 }
 
 // newGrantHandlerProvider creates a new instance of GrantHandlerProvider.
@@ -48,6 +50,7 @@ func newGrantHandlerProvider(
 	resourceService providers.ResourceServerProvider,
 	cibaService ciba.CIBAServiceInterface,
 	deviceService deviceauth.DeviceAuthServiceInterface,
+	preAuthCodeStore preauthcode.StoreInterface,
 	refreshTokenRevoker revocation.RefreshTokenRevokerInterface,
 	criteriaRevoker revocation.CriteriaRevokerInterface,
 	enforcementService revocation.EnforcementServiceInterface,
@@ -88,6 +91,10 @@ func newGrantHandlerProvider(
 		grantProvider.deviceCodeGrantHandler = newDeviceCodeGrantHandler(
 			deviceService, tokenBuilder, attrCacheService, resourceService, enforcementService, ssoSession)
 	}
+	if isGrantTypeAllowed(allowedGrantTypes, providers.GrantTypePreAuthorizedCode) && preAuthCodeStore != nil {
+		grantProvider.preAuthorizedCodeGrantHandler = newPreAuthorizedCodeGrantHandler(
+			preAuthCodeStore, tokenBuilder, cfg.PreAuthorizedCode.TxCodeMaxAttempts)
+	}
 	// The jwt-bearer grant accepts only ID-JAGs, so do not serve it while ID-JAG acceptance is off.
 	if isGrantTypeAllowed(allowedGrantTypes, providers.GrantTypeJWTBearer) && cfg.OAuth.IDJAG.Acceptance.IsEnabled() {
 		grantProvider.jwtBearerGrantHandler = newJWTBearerGrantHandler(
@@ -123,6 +130,8 @@ func (p *GrantHandlerProvider) GetGrantHandler(grantType providers.GrantType) (G
 		handler = p.deviceCodeGrantHandler
 	case providers.GrantTypeJWTBearer:
 		handler = p.jwtBearerGrantHandler
+	case providers.GrantTypePreAuthorizedCode:
+		handler = p.preAuthorizedCodeGrantHandler
 	}
 	if handler == nil {
 		return nil, constants.UnSupportedGrantTypeError

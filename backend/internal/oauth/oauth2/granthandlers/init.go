@@ -10,6 +10,7 @@ import (
 	oauth2authz "github.com/thunder-id/thunderid/internal/oauth/oauth2/authz"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/ciba"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/deviceauth"
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/preauthcode"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/revocation"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/tokenservice"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
@@ -31,6 +32,7 @@ func Initialize(
 	resourceService providers.ResourceServerProvider,
 	cibaService ciba.CIBAServiceInterface,
 	deviceService deviceauth.DeviceAuthServiceInterface,
+	preAuthCodeStore preauthcode.StoreInterface,
 	refreshTokenRevoker revocation.RefreshTokenRevokerInterface,
 	criteriaRevoker revocation.CriteriaRevokerInterface,
 	enforcementService revocation.EnforcementServiceInterface,
@@ -51,6 +53,7 @@ func Initialize(
 		resourceService,
 		cibaService,
 		deviceService,
+		preAuthCodeStore,
 		refreshTokenRevoker,
 		criteriaRevoker,
 		enforcementService,

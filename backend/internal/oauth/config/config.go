@@ -20,6 +20,8 @@ type Config struct {
 	OAuth                      engineconfig.OAuthConfig
 	GateClient                 engineconfig.GateClientConfig
 	EnableOUQualifiedEndpoints bool
+	// PreAuthorizedCode configures the OpenID4VCI Pre-Authorized Code grant the token endpoint redeems.
+	PreAuthorizedCode config.PreAuthorizedCodeConfig
 }
 
 // FromServerRuntime builds OAuth configuration from the global server runtime, seeding the
@@ -37,6 +39,7 @@ func FromServerRuntime() Config {
 		OAuth:                      oauth,
 		GateClient:                 runtime.Config.GateClient,
 		EnableOUQualifiedEndpoints: runtime.Config.Server.EnableOUQualifiedEndpoints,
+		PreAuthorizedCode:          runtime.Config.OpenID4VCI.PreAuthorizedCode,
 	}
 }
 

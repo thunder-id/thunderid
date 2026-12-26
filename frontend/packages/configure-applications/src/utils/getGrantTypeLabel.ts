@@ -20,5 +20,8 @@ export function getGrantTypeLabel(grant: string, t: (key: string, fallback: stri
   if (grant === OAuth2GrantTypes.JWT_BEARER) {
     return t('applications:edit.advanced.grantTypes.labels.jwtBearer', 'JWT bearer');
   }
+  if (grant === OAuth2GrantTypes.PRE_AUTHORIZED_CODE) {
+    return t('applications:edit.advanced.grantTypes.labels.preAuthorizedCode', 'Pre-authorized code');
+  }
   return grant;
 }

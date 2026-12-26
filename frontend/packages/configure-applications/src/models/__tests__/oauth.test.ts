@@ -43,6 +43,10 @@ describe('OAuth Models', () => {
       expect(OAuth2GrantTypes.JWT_BEARER).toBe('urn:ietf:params:oauth:grant-type:jwt-bearer');
     });
 
+    it('should have PRE_AUTHORIZED_CODE grant type', () => {
+      expect(OAuth2GrantTypes.PRE_AUTHORIZED_CODE).toBe('urn:ietf:params:oauth:grant-type:pre-authorized_code');
+    });
+
     it('should have all expected grant types', () => {
       const expectedKeys = [
         'AUTHORIZATION_CODE',
@@ -54,6 +58,7 @@ describe('OAuth Models', () => {
         'DEVICE_CODE',
         'TOKEN_EXCHANGE',
         'JWT_BEARER',
+        'PRE_AUTHORIZED_CODE',
       ];
 
       expect(Object.keys(OAuth2GrantTypes)).toEqual(expectedKeys);
@@ -102,6 +107,7 @@ describe('OAuth Models', () => {
         'implicit',
         'urn:openid:params:grant-type:ciba',
         'urn:ietf:params:oauth:grant-type:device_code',
+        OAuth2GrantTypes.PRE_AUTHORIZED_CODE,
       ];
 
       validGrantTypes.forEach((type) => {

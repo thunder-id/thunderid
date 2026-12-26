@@ -75,6 +75,24 @@ func (suite *AccessLogTestSuite) TestAccessLogHandler() {
 	assert.NotContains(suite.T(), output, `\"`)
 }
 
+// TestAccessLogHandler_MasksOfferID checks that the id of a credential offer, which is enough to read the offer
+// and the code it carries, is not written to the access log.
+func (suite *AccessLogTestSuite) TestAccessLogHandler_MasksOfferID() {
+	var buf bytes.Buffer
+	log := &Logger{internal: slog.New(slog.NewTextHandler(&buf, nil))}
+	served := ""
+	handler := AccessLogHandler(log, nil, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		served = r.URL.Path
+	}))
+
+	handler.ServeHTTP(httptest.NewRecorder(),
+		httptest.NewRequest(http.MethodGet, "/openid4vci/credential-offer/secret-offer-id", nil))
+
+	assert.Equal(suite.T(), "/openid4vci/credential-offer/secret-offer-id", served)
+	assert.Contains(suite.T(), buf.String(), "GET /openid4vci/credential-offer/*** ")
+	assert.NotContains(suite.T(), buf.String(), "secret-offer-id")
+}
+
 func (suite *AccessLogTestSuite) TestAccessLogHandler_LogsClientIP() {
 	tests := []struct {
 		name     string

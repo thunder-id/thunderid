@@ -11,6 +11,7 @@ import (
 	dbmodel "github.com/thunder-id/thunderid/internal/system/database/model"
 	"github.com/thunder-id/thunderid/internal/system/database/provider"
 	"github.com/thunder-id/thunderid/internal/system/deployment"
+	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
 )
 
 // credentialStoreInterface persists managed credential configurations in configdb.
@@ -58,8 +59,7 @@ func (s *credentialStore) CreateCredentialConfiguration(ctx context.Context, dto
 		return err
 	}
 	_, err = dbClient.ExecuteContext(ctx, queryCreateConfiguration,
-		dto.ID, dto.Handle, dto.OUID, dto.Name, dto.Description, dto.Format, dto.VCT, claimsJSON, displayJSON,
-		nullableInt(dto.ValiditySeconds), nullableString(dto.ProjectID), s.scope(ctx))
+		configurationArgs(dto, claimsJSON, displayJSON, s.scope(ctx))...)
 	if err != nil {
 		return fmt.Errorf("failed to create credential configuration: %w", err)
 	}
@@ -187,8 +187,7 @@ func (s *credentialStore) UpdateCredentialConfiguration(ctx context.Context, dto
 		return err
 	}
 	_, err = dbClient.ExecuteContext(ctx, queryUpdateConfiguration,
-		dto.ID, dto.Handle, dto.OUID, dto.Name, dto.Description, dto.Format, dto.VCT, claimsJSON, displayJSON,
-		nullableInt(dto.ValiditySeconds), nullableString(dto.ProjectID), s.scope(ctx))
+		configurationArgs(dto, claimsJSON, displayJSON, s.scope(ctx))...)
 	if err != nil {
 		return fmt.Errorf("failed to update credential configuration: %w", err)
 	}
@@ -300,6 +299,14 @@ func buildConfigurationDTOFromRow(row map[string]interface{}) (*CredentialConfig
 		dto.Display = &d
 	}
 	dto.ValiditySeconds = columnNullableInt(row["validity_seconds"])
+	txCode := columnString(row["tx_code"])
+	dto.TxCode = &txCode
+	// A value that is not a boolean allows pre-authorized offers, as the column default does.
+	allowed, ok := sysutils.ToBool(row["pre_authorized_enabled"])
+	if !ok {
+		allowed = true
+	}
+	dto.PreAuthorizedEnabled = &allowed
 	return dto, nil
 }
 
@@ -340,5 +347,17 @@ func columnBytes(v interface{}) []byte {
 		return []byte(t)
 	default:
 		return nil
+	}
+}
+
+// configurationArgs lists the values of a configuration in the order of the insert and update queries, which
+// share it, ending with the deployment the configuration belongs to.
+func configurationArgs(
+	dto CredentialConfigurationDTO, claimsJSON, displayJSON, deploymentID interface{},
+) []interface{} {
+	return []interface{}{
+		dto.ID, dto.Handle, dto.OUID, dto.Name, dto.Description, dto.Format, dto.VCT, claimsJSON, displayJSON,
+		nullableInt(dto.ValiditySeconds), nullableString(dto.ProjectID), dto.TxCodeSetting(),
+		dto.PreAuthorizedAllowed(), deploymentID,
 	}
 }

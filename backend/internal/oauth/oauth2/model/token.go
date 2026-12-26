@@ -32,7 +32,11 @@ type TokenRequest struct {
 	Audiences          []string `json:"audiences,omitempty"`
 	AuthReqID          string   `json:"auth_req_id,omitempty"`
 	DeviceCode         string   `json:"device_code,omitempty"`
-	Assertion          string   `json:"assertion,omitempty"`
+	// PreAuthorizedCode is the OpenID4VCI pre-authorized_code from a credential offer.
+	PreAuthorizedCode string `json:"pre-authorized_code,omitempty"`
+	// TxCode is the OpenID4VCI transaction code the user received out of band for the offer.
+	TxCode    string `json:"tx_code,omitempty"`
+	Assertion string `json:"assertion,omitempty"`
 	// AuthorizationDetails is the raw RFC 9396 authorization_details parameter.
 	AuthorizationDetails string `json:"authorization_details,omitempty"`
 }

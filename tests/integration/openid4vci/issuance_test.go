@@ -106,6 +106,7 @@ type OpenID4VCITestSuite struct {
 	authFlowID   string
 	userID       string
 	appID        string
+	preAuthAppID string
 	configID     string
 	client       *http.Client
 }
@@ -146,7 +147,9 @@ func (ts *OpenID4VCITestSuite) SetupSuite() {
 	ts.Require().NoError(err, "create test user")
 	ts.userID = userID
 
-	ts.appID = ts.createApp()
+	ts.appID = ts.createApp(vciAppName, vciClientID, []string{"authorization_code", "refresh_token"})
+	ts.preAuthAppID = ts.createApp(vciPreAuthAppName, vciPreAuthClientID,
+		[]string{"authorization_code", preAuthorizedCodeGrant, tokenExchangeGrant})
 
 	validity := 3600
 	configID, err := testutils.CreateCredentialConfiguration(testutils.CredentialConfiguration{
@@ -173,6 +176,9 @@ func (ts *OpenID4VCITestSuite) TearDownSuite() {
 	if ts.appID != "" {
 		_ = testutils.DeleteApplication(ts.appID)
 	}
+	if ts.preAuthAppID != "" {
+		_ = testutils.DeleteApplication(ts.preAuthAppID)
+	}
 	if ts.userID != "" {
 		_ = testutils.DeleteUser(ts.userID)
 	}
@@ -187,10 +193,10 @@ func (ts *OpenID4VCITestSuite) TearDownSuite() {
 	}
 }
 
-// createApp registers the OAuth application used to obtain user access tokens.
-func (ts *OpenID4VCITestSuite) createApp() string {
+// createApp registers a wallet application that may use the given grants.
+func (ts *OpenID4VCITestSuite) createApp(name, clientID string, grantTypes []string) string {
 	app := map[string]any{
-		"name":        vciAppName,
+		"name":        name,
 		"description": "OpenID4VCI integration test app",
 		"ouId":        ts.ouID,
 		"type":        "mobile",
@@ -203,10 +209,10 @@ func (ts *OpenID4VCITestSuite) createApp() string {
 			{
 				"type": "oauth2",
 				"config": map[string]any{
-					"clientId":                vciClientID,
+					"clientId":                clientID,
 					"clientSecret":            vciClientSecret,
 					"redirectUris":            []string{vciRedirectURI},
-					"grantTypes":              []string{"authorization_code", "refresh_token"},
+					"grantTypes":              grantTypes,
 					"responseTypes":           []string{"code"},
 					"tokenEndpointAuthMethod": "client_secret_post",
 					"scopes":                  []string{"openid", "profile", "email"},

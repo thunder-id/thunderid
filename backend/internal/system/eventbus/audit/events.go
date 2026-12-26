@@ -200,6 +200,9 @@ const (
 	EventTokenIssue = "token.issue"
 	// EventTokenRevoke names a token revocation request.
 	EventTokenRevoke = "token.revoke"
+	// EventCredentialOfferCreate names an attempt to create a pre-authorized credential offer for a user. It
+	// never carries the offer's id, its pre-authorized code or its transaction code, since each redeems it.
+	EventCredentialOfferCreate = "credential_offer.create" //nolint:gosec // an event name, not a credential
 	// EventLayoutCreate names an attempt to create a layout.
 	EventLayoutCreate = "layout.create"
 	// EventLayoutUpdate names an attempt to change a layout.
@@ -328,6 +331,9 @@ const (
 	TargetTypeServerConfig = "server_config"
 	// TargetTypeToken is the target type of an event about a token. It never carries the token.
 	TargetTypeToken = "token"
+	// TargetTypeCredentialOffer is the target type of an event about an OpenID4VCI credential offer. It never
+	// carries the offer's id, which redeems it.
+	TargetTypeCredentialOffer = "credential_offer" //nolint:gosec // a target type, not a credential
 	// TargetTypeLayout is the target type of an event about a layout.
 	TargetTypeLayout = "layout"
 	// TargetTypeTheme is the target type of an event about a theme.
@@ -352,6 +358,10 @@ var principalTargetTypes = map[string]string{
 
 // DetailGrantType is the detail key of the grant type a token was requested with.
 const DetailGrantType = "grant_type"
+
+// DetailCredentialConfigurationIDs is the detail key of the comma-separated handles of the credential
+// configurations a credential offer grants.
+const DetailCredentialConfigurationIDs = "credential_configuration_ids" //nolint:gosec // a detail key, not a credential
 
 // DetailCredentialType is the detail key of the type of the credential an event acted on, such as password.
 const DetailCredentialType = "credential_type" //nolint:gosec // a detail key, not a credential
@@ -505,9 +515,11 @@ var auditedEvents = map[string][]string{
 	EventServerConfigUpdate: nil,
 	EventTokenIssue:         {DetailGrantType},
 	EventTokenRevoke:        nil,
-	EventLayoutCreate:       nil,
-	EventLayoutUpdate:       nil,
-	EventLayoutDelete:       nil,
+
+	EventCredentialOfferCreate: {DetailCredentialConfigurationIDs},
+	EventLayoutCreate:          nil,
+	EventLayoutUpdate:          nil,
+	EventLayoutDelete:          nil,
 
 	EventThemeCreate: nil,
 	EventThemeUpdate: nil,

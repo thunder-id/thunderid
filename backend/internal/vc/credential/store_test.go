@@ -55,16 +55,18 @@ func rowFromConfig(t *testing.T, dto CredentialConfigurationDTO) map[string]inte
 	claims, display, err := marshalConfiguration(dto)
 	require.NoError(t, err)
 	row := map[string]interface{}{
-		"id":               dto.ID,
-		"handle":           dto.Handle,
-		"ou_id":            dto.OUID,
-		"name":             dto.Name,
-		"description":      dto.Description,
-		"format":           dto.Format,
-		"vct":              dto.VCT,
-		"claims":           claims,
-		"display":          display,
-		"validity_seconds": nil,
+		"id":                     dto.ID,
+		"handle":                 dto.Handle,
+		"ou_id":                  dto.OUID,
+		"name":                   dto.Name,
+		"description":            dto.Description,
+		"format":                 dto.Format,
+		"vct":                    dto.VCT,
+		"claims":                 claims,
+		"display":                display,
+		"validity_seconds":       nil,
+		"tx_code":                dto.TxCodeSetting(),
+		"pre_authorized_enabled": dto.PreAuthorizedAllowed(),
 	}
 	if dto.ValiditySeconds != nil {
 		row["validity_seconds"] = int64(*dto.ValiditySeconds)
@@ -100,6 +102,14 @@ func (suite *CredentialStoreTestSuite) TestRoundTripClaimsAndDisplay() {
 	suite.Equal(logoURI, got.Display.LogoURI)
 	suite.Require().NotNil(got.ValiditySeconds)
 	suite.Equal(validity, *got.ValiditySeconds)
+}
+
+func (suite *CredentialStoreTestSuite) TestRoundTripTxCodeSetting() {
+	got, err := buildConfigurationDTOFromRow(rowFromConfig(suite.T(), CredentialConfigurationDTO{
+		ID: "cfg-3", Handle: "h", VCT: "v", Format: DefaultCredentialFormat, TxCode: strPtr(TxCodeRequired),
+	}))
+	suite.Require().NoError(err)
+	suite.Equal(TxCodeRequired, got.TxCodeSetting())
 }
 
 func (suite *CredentialStoreTestSuite) TestRoundTripNullFields() {
@@ -195,7 +205,7 @@ func (suite *CredentialStoreTestSuite) TestCreate() {
 				suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
 				suite.mockDBClient.On("ExecuteContext", mock.Anything, queryCreateConfiguration,
 					"cfg-1", "eudi-pid", "ou-1", "", "", DefaultCredentialFormat, "urn:eudi:pid:de:1",
-					mock.Anything, nil, nil, nil, testDeploymentID,
+					mock.Anything, nil, nil, nil, "", true, testDeploymentID,
 				).Return(int64(1), nil)
 			},
 		},
@@ -205,8 +215,9 @@ func (suite *CredentialStoreTestSuite) TestCreate() {
 			setupMocks: func() {
 				suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
 				suite.mockDBClient.On("ExecuteContext", mock.Anything, queryCreateConfiguration,
-					mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-					mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+					mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+					mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+					mock.Anything, mock.Anything, mock.Anything, mock.Anything,
 				).Return(int64(0), errors.New("insert failed"))
 			},
 			shouldErr: true,
@@ -530,7 +541,7 @@ func (suite *CredentialStoreTestSuite) TestUpdate() {
 				suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
 				suite.mockDBClient.On("ExecuteContext", mock.Anything, queryUpdateConfiguration,
 					"cfg-1", "new-handle", "ou-1", "", "", DefaultCredentialFormat, "urn:eudi:pid:de:1",
-					nil, nil, nil, nil, testDeploymentID,
+					nil, nil, nil, nil, "", true, testDeploymentID,
 				).Return(int64(1), nil)
 			},
 		},
@@ -540,8 +551,9 @@ func (suite *CredentialStoreTestSuite) TestUpdate() {
 			setupMocks: func() {
 				suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
 				suite.mockDBClient.On("ExecuteContext", mock.Anything, queryUpdateConfiguration,
-					mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-					mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+					mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+					mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+					mock.Anything, mock.Anything, mock.Anything, mock.Anything,
 				).Return(int64(0), errors.New("update failed"))
 			},
 			shouldErr: true,
@@ -767,4 +779,30 @@ func (suite *CredentialStoreTestSuite) TestCountByProject() {
 	suite.mockDBProvider.On("GetConfigDBClient").Return(nil, errors.New("db error"))
 	_, err := suite.store.CountCredentialConfigurationsByProject(context.Background(), "proj-1")
 	suite.Error(err)
+}
+
+func (suite *CredentialStoreTestSuite) TestRoundTripPreAuthorizedEnabled() {
+	off := false
+	got, err := buildConfigurationDTOFromRow(rowFromConfig(suite.T(), CredentialConfigurationDTO{
+		ID: "cfg-4", Handle: "h", VCT: "v", Format: DefaultCredentialFormat}))
+	suite.Require().NoError(err)
+	suite.Require().NotNil(got.PreAuthorizedEnabled)
+	suite.True(*got.PreAuthorizedEnabled, "allowed by default")
+
+	got, err = buildConfigurationDTOFromRow(rowFromConfig(suite.T(), CredentialConfigurationDTO{
+		ID: "cfg-5", Handle: "h", VCT: "v", Format: DefaultCredentialFormat, PreAuthorizedEnabled: &off}))
+	suite.Require().NoError(err)
+	suite.Require().NotNil(got.PreAuthorizedEnabled)
+	suite.False(*got.PreAuthorizedEnabled)
+
+	// SQLite returns a boolean column as an integer, and a row of an older schema has no value.
+	row := rowFromConfig(suite.T(), CredentialConfigurationDTO{ID: "cfg-6", Handle: "h", VCT: "v"})
+	row["pre_authorized_enabled"] = int64(0)
+	got, err = buildConfigurationDTOFromRow(row)
+	suite.Require().NoError(err)
+	suite.False(*got.PreAuthorizedEnabled)
+	delete(row, "pre_authorized_enabled")
+	got, err = buildConfigurationDTOFromRow(row)
+	suite.Require().NoError(err)
+	suite.True(*got.PreAuthorizedEnabled)
 }

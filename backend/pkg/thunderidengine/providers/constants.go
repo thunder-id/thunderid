@@ -159,6 +159,9 @@ const (
 	// GrantTypeJWTBearer represents the JWT bearer grant type used to present an ID-JAG assertion
 	// (draft-ietf-oauth-identity-assertion-authz-grant) issued by a trusted external IdP.
 	GrantTypeJWTBearer GrantType = "urn:ietf:params:oauth:grant-type:jwt-bearer" //nolint:gosec
+	// GrantTypePreAuthorizedCode represents the OpenID4VCI Pre-Authorized Code grant type, used by a
+	// wallet to redeem the pre-authorized_code of an issuer-initiated credential offer.
+	GrantTypePreAuthorizedCode GrantType = "urn:ietf:params:oauth:grant-type:pre-authorized_code" //nolint:gosec
 )
 
 // DefaultIDJAGValidityPeriod is the default validity period, in seconds, of an issued ID-JAG when the
@@ -199,6 +202,7 @@ var SupportedGrantTypes = []GrantType{
 	GrantTypeCIBA,
 	GrantTypeDeviceCode,
 	GrantTypeJWTBearer,
+	GrantTypePreAuthorizedCode,
 }
 
 // IsValid checks if the GrantType is valid.
@@ -768,6 +772,7 @@ const (
 	NamespaceJTI            RuntimeStoreNamespace = "jti:token"
 	NamespaceVCINonce       RuntimeStoreNamespace = "vci:nonce"
 	NamespaceVCIOffer       RuntimeStoreNamespace = "vci:offer"
+	NamespaceVCIPreAuthCode RuntimeStoreNamespace = "vci:preauth"
 	NamespaceVPState        RuntimeStoreNamespace = "vp:state"
 	NamespaceWebAuthn       RuntimeStoreNamespace = "webauthn:session"
 	NamespaceTOTPEnrollment RuntimeStoreNamespace = "totp:enroll"

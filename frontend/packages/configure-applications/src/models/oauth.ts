@@ -19,7 +19,8 @@ export type OAuth2GrantType =
   | 'urn:openid:params:grant-type:ciba'
   | 'urn:ietf:params:oauth:grant-type:device_code'
   | 'urn:ietf:params:oauth:grant-type:token-exchange'
-  | 'urn:ietf:params:oauth:grant-type:jwt-bearer';
+  | 'urn:ietf:params:oauth:grant-type:jwt-bearer'
+  | 'urn:ietf:params:oauth:grant-type:pre-authorized_code';
 
 /**
  * OAuth2 Grant Type Constants
@@ -54,6 +55,8 @@ export const OAuth2GrantTypes = {
   TOKEN_EXCHANGE: 'urn:ietf:params:oauth:grant-type:token-exchange',
   /** JWT Bearer - Exchanges a signed JWT assertion for an access token */
   JWT_BEARER: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+  /** Pre-Authorized Code (OpenID4VCI) - A wallet redeems a credential offer without a sign-in */
+  PRE_AUTHORIZED_CODE: 'urn:ietf:params:oauth:grant-type:pre-authorized_code',
 } as const;
 
 /**

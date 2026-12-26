@@ -59,6 +59,7 @@ paths:
                   - refresh_token
                   - urn:ietf:params:oauth:grant-type:device_code
                   - urn:ietf:params:oauth:grant-type:jwt-bearer
+                  - urn:ietf:params:oauth:grant-type:pre-authorized_code
                 token_endpoint_auth_methods_supported:
                   - client_secret_basic
                   - client_secret_post
@@ -107,6 +108,7 @@ paths:
                   - refresh_token
                   - urn:ietf:params:oauth:grant-type:device_code
                   - urn:ietf:params:oauth:grant-type:jwt-bearer
+                  - urn:ietf:params:oauth:grant-type:pre-authorized_code
                 token_endpoint_auth_methods_supported:
                   - client_secret_basic
                   - client_secret_post

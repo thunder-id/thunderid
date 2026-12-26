@@ -151,6 +151,9 @@ type configurationRequestWithID struct {
 	Claims          []ClaimMapping     `yaml:"claims"`
 	Display         *CredentialDisplay `yaml:"display"`
 	ValiditySeconds *int               `yaml:"validitySeconds"`
+	// The transaction code fields mirror the DTO.
+	TxCode               *string `yaml:"txCode"`
+	PreAuthorizedEnabled *bool   `yaml:"preAuthorizedEnabled"`
 }
 
 // loadDeclarativeResources loads declarative credential-configuration resources from YAML files
@@ -185,18 +188,20 @@ func parseToConfigurationDTOWrapper(data []byte) (interface{}, error) {
 		return nil, err
 	}
 	return &CredentialConfigurationDTO{
-		ID:              req.ID,
-		Handle:          req.Handle,
-		OUID:            req.OUID,
-		OUHandle:        req.OUHandle,
-		ProjectID:       req.ProjectID,
-		Name:            req.Name,
-		Description:     req.Description,
-		Format:          req.Format,
-		VCT:             req.VCT,
-		Claims:          req.Claims,
-		Display:         req.Display,
-		ValiditySeconds: req.ValiditySeconds,
+		ID:                   req.ID,
+		Handle:               req.Handle,
+		OUID:                 req.OUID,
+		OUHandle:             req.OUHandle,
+		ProjectID:            req.ProjectID,
+		Name:                 req.Name,
+		Description:          req.Description,
+		Format:               req.Format,
+		VCT:                  req.VCT,
+		Claims:               req.Claims,
+		Display:              req.Display,
+		ValiditySeconds:      req.ValiditySeconds,
+		TxCode:               req.TxCode,
+		PreAuthorizedEnabled: req.PreAuthorizedEnabled,
 	}, nil
 }
 

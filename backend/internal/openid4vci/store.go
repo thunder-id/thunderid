@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/preauthcode"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -72,18 +73,19 @@ func (s *openID4VCIStore) DeleteNonce(ctx context.Context, nonce string) error {
 	return s.store.Delete(ctx, providers.NamespaceVCINonce, nonce)
 }
 
-// SaveOffer persists a credential offer record to the runtime store.
+// SaveOffer persists a credential offer record to the runtime store. The id opens an offer that can carry a
+// pre-authorized code, so the store, which logs its keys, only gets its digest.
 func (s *openID4VCIStore) SaveOffer(ctx context.Context, id string, rec *offerRecord) error {
 	data, err := json.Marshal(rec)
 	if err != nil {
 		return fmt.Errorf("failed to marshal credential offer: %w", err)
 	}
-	return s.store.Put(ctx, providers.NamespaceVCIOffer, id, data, ttlUntil(rec.ExpiresAt))
+	return s.store.Put(ctx, providers.NamespaceVCIOffer, preauthcode.Digest(id), data, ttlUntil(rec.ExpiresAt))
 }
 
 // GetOffer retrieves a stored credential offer by ID, returning false if it is not found or expired.
 func (s *openID4VCIStore) GetOffer(ctx context.Context, id string) (*offerRecord, bool) {
-	data, err := s.store.Get(ctx, providers.NamespaceVCIOffer, id)
+	data, err := s.store.Get(ctx, providers.NamespaceVCIOffer, preauthcode.Digest(id))
 	if err != nil {
 		s.logger.Error(ctx, "Failed to get credential offer from runtime store", log.Error(err))
 		return nil, false

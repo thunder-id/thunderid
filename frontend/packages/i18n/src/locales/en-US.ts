@@ -4299,6 +4299,7 @@ const translations = {
     'edit.advanced.grantTypes.labels.ciba': 'CIBA (Client-Initiated Backchannel Authentication)',
     'edit.advanced.grantTypes.labels.tokenExchange': 'Token exchange',
     'edit.advanced.grantTypes.labels.jwtBearer': 'JWT bearer',
+    'edit.advanced.grantTypes.labels.preAuthorizedCode': 'Pre-authorized code',
     'edit.advanced.grantTypes.requiredByIdJag': 'Required by identity assertions (ID-JAG)',
     'edit.advanced.grantTypes.requiresTokenIssuingGrant': 'Needs the authorization code or CIBA grant',
     'edit.advanced.grantTypes.requiredByMetadataDocument': 'Required for a client registered from a metadata document',

@@ -54,7 +54,25 @@ func (s *InitTestSuite) TestInitializeDisabledWithoutSigningKey() {
 	s.Require().NoError(config.InitializeServerRuntime("", &config.Config{}))
 	defer config.ResetServerRuntime()
 
-	svc, err := Initialize(http.NewServeMux(), nil, nil, nil, nil, nil, nil, nil)
+	svc, err := Initialize(http.NewServeMux(), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	s.Require().NoError(err)
 	s.Nil(svc)
+}
+
+func (s *InitTestSuite) TestCheckPreAuthorizedCodeConfig() {
+	for _, cfg := range []config.PreAuthorizedCodeConfig{
+		{}, // zero values use the defaults
+		{TxCodeLength: minTxCodeLength},
+		{TxCodeLength: maxTxCodeLength},
+	} {
+		s.NoError(checkPreAuthorizedCodeConfig(cfg), "%+v", cfg)
+	}
+	for _, cfg := range []config.PreAuthorizedCodeConfig{
+		{TxCodeLength: minTxCodeLength - 1},
+		{TxCodeLength: maxTxCodeLength + 1},
+		{CodeTTLSeconds: -1},
+		{TxCodeMaxAttempts: -1},
+	} {
+		s.ErrorIs(checkPreAuthorizedCodeConfig(cfg), ErrPolicy, "%+v", cfg)
+	}
 }

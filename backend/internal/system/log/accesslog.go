@@ -55,7 +55,7 @@ func AccessLogHandler(logger *Logger, skipPrefixes []string, next http.Handler) 
 			host,
 			start.Format("02/Jan/2006:15:04:05 -0700"),
 			r.Method,
-			r.URL.Path,
+			loggedPath(r.URL.Path),
 			r.Proto,
 			lrw.statusCode,
 			lrw.size,
@@ -64,6 +64,21 @@ func AccessLogHandler(logger *Logger, skipPrefixes []string, next http.Handler) 
 			clientIP,
 		))
 	})
+}
+
+// secretPathPrefixes are the paths whose next segment gives access to what it names, without any other
+// credential, so that it is not logged. The offer behind /openid4vci/credential-offer/{id} carries the
+// pre-authorized code.
+var secretPathPrefixes = []string{"/openid4vci/credential-offer/"}
+
+// loggedPath returns the request path to log, with the secret part of a path in secretPathPrefixes masked.
+func loggedPath(path string) string {
+	for _, prefix := range secretPathPrefixes {
+		if strings.HasPrefix(path, prefix) {
+			return prefix + "***"
+		}
+	}
+	return path
 }
 
 // loggingResponseWriter wraps http.ResponseWriter to capture status and size.

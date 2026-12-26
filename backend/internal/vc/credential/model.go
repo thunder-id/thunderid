@@ -40,7 +40,38 @@ type CredentialConfigurationDTO struct {
 	Claims          []ClaimMapping     `json:"claims,omitempty" yaml:"claims,omitempty"`
 	Display         *CredentialDisplay `json:"display,omitempty" yaml:"display,omitempty"`
 	ValiditySeconds *int               `json:"validitySeconds,omitempty" yaml:"validitySeconds,omitempty"`
+	// TxCode says whether a pre-authorized offer of the credential asks for a transaction code (PIN): required,
+	// none, or empty to follow the server configuration. Nil, an absent value, means empty when the configuration
+	// is created and keeps the stored value when it is updated.
+	TxCode *string `json:"txCode,omitempty" yaml:"txCode,omitempty"`
+	// PreAuthorizedEnabled says whether offers that skip the wallet sign-in (the pre-authorized code grant) may be
+	// created for the credential. Nil, an absent value, means true when the configuration is created or declared in
+	// a file, and keeps the stored value when it is updated. The authorization code flow is not affected. The
+	// transaction code setting is kept when it is false.
+	PreAuthorizedEnabled *bool `json:"preAuthorizedEnabled,omitempty" yaml:"preAuthorizedEnabled,omitempty"`
 }
+
+// PreAuthorizedAllowed reports whether pre-authorized offers of the credential may be created: true unless the
+// configuration says false.
+func (d CredentialConfigurationDTO) PreAuthorizedAllowed() bool {
+	return d.PreAuthorizedEnabled == nil || *d.PreAuthorizedEnabled
+}
+
+// TxCodeSetting returns the transaction code requirement of the configuration, empty when it sets none.
+func (d CredentialConfigurationDTO) TxCodeSetting() string {
+	if d.TxCode == nil {
+		return ""
+	}
+	return *d.TxCode
+}
+
+// Transaction code requirements a configuration can set for its pre-authorized offers.
+const (
+	// TxCodeRequired makes every offer of the configuration ask for a transaction code.
+	TxCodeRequired = "required"
+	// TxCodeNone lets an offer go without one, unless another credential of the offer requires it.
+	TxCodeNone = "none"
+)
 
 // credentialConfigurationRequest is the API request body for create/update. A configuration in a project may
 // leave ouId out to be placed in the system organization unit.
@@ -55,6 +86,10 @@ type credentialConfigurationRequest struct {
 	Claims          []ClaimMapping     `json:"claims"`
 	Display         *CredentialDisplay `json:"display"`
 	ValiditySeconds *int               `json:"validitySeconds"`
+	// The transaction code fields mirror the DTO.
+	TxCode *string `json:"txCode"`
+	// PreAuthorizedEnabled mirrors the DTO.
+	PreAuthorizedEnabled *bool `json:"preAuthorizedEnabled"`
 }
 
 // credentialConfigurationResponse is the API response body.
@@ -71,11 +106,21 @@ type credentialConfigurationResponse struct {
 	Claims          []ClaimMapping     `json:"claims,omitempty"`
 	Display         *CredentialDisplay `json:"display,omitempty"`
 	ValiditySeconds *int               `json:"validitySeconds,omitempty"`
+	// The transaction code fields mirror the DTO.
+	TxCode *string `json:"txCode,omitempty"`
+	// PreAuthorizedEnabled is always present in a response.
+	PreAuthorizedEnabled *bool `json:"preAuthorizedEnabled"`
 }
 
 // toResponse converts a DTO to its API response shape.
 func toResponse(dto CredentialConfigurationDTO) credentialConfigurationResponse {
-	return credentialConfigurationResponse(dto)
+	resp := credentialConfigurationResponse(dto)
+	allowed := dto.PreAuthorizedAllowed()
+	resp.PreAuthorizedEnabled = &allowed
+	if dto.TxCodeSetting() == "" {
+		resp.TxCode = nil
+	}
+	return resp
 }
 
 // CredentialConfigurationList is the minimal projection returned by the list

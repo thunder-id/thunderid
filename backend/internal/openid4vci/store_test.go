@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/preauthcode"
 	"github.com/thunder-id/thunderid/internal/runtimestore/inmemory"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -154,6 +155,19 @@ func (suite *OpenID4VCIStoreTestSuite) TestGetNonceUnmarshalError() {
 	suite.Nil(rec)
 }
 
+// The id of an offer opens it, so the runtime store, which logs its keys, never gets it.
+func (suite *OpenID4VCIStoreTestSuite) TestOfferIDIsNotAStoreKey() {
+	prov := inmemory.Initialize("test-deployment")
+	offers := newOpenID4VCIStore(prov)
+	suite.Require().NoError(offers.SaveOffer(suite.ctx, "o1", &offerRecord{ExpiresAt: time.Now().Add(time.Minute)}))
+
+	data, err := prov.Get(suite.ctx, providers.NamespaceVCIOffer, "o1")
+	suite.Require().NoError(err)
+	suite.Nil(data)
+	_, ok := offers.GetOffer(suite.ctx, "o1")
+	suite.True(ok)
+}
+
 func (suite *OpenID4VCIStoreTestSuite) TestGetOfferStoreError() {
 	rec, ok := newOpenID4VCIStore(errRuntimeStore{}).GetOffer(suite.ctx, "o1")
 	suite.False(ok)
@@ -162,7 +176,8 @@ func (suite *OpenID4VCIStoreTestSuite) TestGetOfferStoreError() {
 
 func (suite *OpenID4VCIStoreTestSuite) TestGetOfferUnmarshalError() {
 	prov := inmemory.Initialize("test-deployment")
-	suite.Require().NoError(prov.Put(suite.ctx, providers.NamespaceVCIOffer, "bad", []byte("not-json"), 60))
+	suite.Require().NoError(prov.Put(suite.ctx, providers.NamespaceVCIOffer, preauthcode.Digest("bad"),
+		[]byte("not-json"), 60))
 	rec, ok := newOpenID4VCIStore(prov).GetOffer(suite.ctx, "bad")
 	suite.False(ok)
 	suite.Nil(rec)

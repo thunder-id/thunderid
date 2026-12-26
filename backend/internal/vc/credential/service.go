@@ -537,6 +537,14 @@ func (s *configurationService) UpdateCredentialConfiguration(
 		return nil, svcErr
 	}
 
+	// An update that leaves out the settings of pre-authorized offers keeps them, so a client that does not know
+	// them neither turns the offers back on nor drops the transaction code.
+	if dto.PreAuthorizedEnabled == nil {
+		dto.PreAuthorizedEnabled = existing.PreAuthorizedEnabled
+	}
+	if dto.TxCode == nil {
+		dto.TxCode = existing.TxCode
+	}
 	// An update that names no project keeps the configuration's project, and one in a project that names no
 	// organization unit keeps its organization unit.
 	if dto.ProjectID == "" {
@@ -641,6 +649,9 @@ func validateConfiguration(dto *CredentialConfigurationDTO) *tidcommon.ServiceEr
 	if dto.ValiditySeconds != nil && *dto.ValiditySeconds <= 0 {
 		return &ErrorConfigurationInvalidRequest
 	}
+	if !validTxCodeSettings(dto) {
+		return &ErrorConfigurationInvalidRequest
+	}
 	return validateClaims(dto.Claims)
 }
 
@@ -730,4 +741,14 @@ func (s *configurationService) GetResourceDependencies(
 		})
 	}
 	return deps, nil
+}
+
+// validTxCodeSettings checks the transaction code setting of a configuration: required, none or empty.
+func validTxCodeSettings(dto *CredentialConfigurationDTO) bool {
+	switch dto.TxCodeSetting() {
+	case "", TxCodeRequired, TxCodeNone:
+		return true
+	default:
+		return false
+	}
 }

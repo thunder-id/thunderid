@@ -29,6 +29,10 @@ describe('getGrantTypeLabel', () => {
     expect(getGrantTypeLabel('urn:ietf:params:oauth:grant-type:jwt-bearer', t)).toBe('JWT bearer');
   });
 
+  it('returns the friendly Pre-authorized code label for the pre-authorized_code URN', () => {
+    expect(getGrantTypeLabel('urn:ietf:params:oauth:grant-type:pre-authorized_code', t)).toBe('Pre-authorized code');
+  });
+
   it('returns the raw value unchanged for an unknown/arbitrary grant type', () => {
     expect(getGrantTypeLabel('urn:example:custom-grant', t)).toBe('urn:example:custom-grant');
   });

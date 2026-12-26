@@ -22,6 +22,7 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 	"github.com/thunder-id/thunderid/tests/mocks/jose/jwtmock"
 )
 
@@ -1333,6 +1334,58 @@ func (suite *JWTAuthenticatorTestSuite) TestAuthenticate_RejectsSelfIssuedTokenW
 
 	authCtx, err := auth.Authenticate(req)
 
+	assert.ErrorIs(suite.T(), err, errInvalidToken)
+	assert.Nil(suite.T(), authCtx)
+}
+
+// The access token of a pre-authorized code obtains the credentials of its offer only: it opens no API, not even
+// the self-service of its subject, who did not sign in.
+func (suite *JWTAuthenticatorTestSuite) TestAuthenticate_RejectsPreAuthorizedCodeToken() {
+	config.ResetServerRuntime()
+	defer config.ResetServerRuntime()
+	_ = config.InitializeServerRuntime("", &config.Config{JWT: engineconfig.JWTConfig{Issuer: testLocalIssuer}})
+
+	token := buildFakeJWT(accessTokenHeader(), map[string]interface{}{
+		"sub":        "user-123",
+		"iss":        testLocalIssuer,
+		"scope":      "openid",
+		"grant_type": string(providers.GrantTypePreAuthorizedCode),
+	})
+
+	mockJWT := jwtmock.NewJWTServiceInterfaceMock(suite.T())
+	mockJWT.On("VerifyJWT", mock.Anything, token, "", "").Return(nil)
+
+	req := httptest.NewRequest(http.MethodGet, "/users/me", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	authCtx, err := newJWTAuthenticator(mockJWT, "").Authenticate(req)
+	assert.ErrorIs(suite.T(), err, errInvalidToken)
+	assert.Nil(suite.T(), authCtx)
+
+	// The MCP server authenticates through the same path.
+	authCtx, err = AuthenticateBearerToken(context.Background(), mockJWT, token, "")
+	assert.ErrorIs(suite.T(), err, errInvalidToken)
+	assert.Nil(suite.T(), authCtx)
+}
+
+// The limit of a pre-authorized token holds whoever issued it: one of another deployment that this one trusts does not
+// authenticate here either.
+func (suite *JWTAuthenticatorTestSuite) TestAuthenticate_RejectsPreAuthorizedCodeTokenOfATrustedIssuer() {
+	config.ResetServerRuntime()
+	defer config.ResetServerRuntime()
+	_ = config.InitializeServerRuntime("", federatedConfigWithLocalIssuer())
+
+	token := buildFakeJWT(
+		map[string]interface{}{"alg": "RS256", "kid": "test-kid"},
+		map[string]interface{}{"sub": "federated-user", "iss": testFederatedIssuer,
+			"grant_type": string(providers.GrantTypePreAuthorizedCode)},
+	)
+	mockJWT := jwtmock.NewJWTServiceInterfaceMock(suite.T())
+	mockJWT.On("VerifyJWTWithTrustedJWKS", mock.Anything, token, testFederatedJWKSURL, testFederatedAudience,
+		testFederatedIssuer).Return(nil)
+
+	req := httptest.NewRequest(http.MethodGet, "/users/me", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	authCtx, err := newJWTAuthenticator(mockJWT, "").Authenticate(req)
 	assert.ErrorIs(suite.T(), err, errInvalidToken)
 	assert.Nil(suite.T(), authCtx)
 }
