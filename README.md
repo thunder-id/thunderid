@@ -29,7 +29,7 @@ Get started by exploring how ThunderID can be used to secure:
 * AI Agents - by following [Securing AI Agents Guide](https://thunderid.dev/docs/next/use-cases/ai-agents/try-it-out)
 * MCP - by following [Securing MCP Guide](https://thunderid.dev/docs/next/use-cases/ai-agents/mcp-authorization/try-it-out)
 
- To learn more about overall requirements, solution patterns of these scenarios, refer to the [Use Cases](https://thunderid.dev/docs/next/use-cases/overview/) section.
+ To learn more about overall requirements and solution patterns for these scenarios, refer to the [Use Cases](https://thunderid.dev/docs/next/use-cases/overview/) section.
 
 Visit [Get ThunderID](https://thunderid.dev/docs/next/getting-started/get-thunderid/) to learn more about installation methods.
 
@@ -104,4 +104,4 @@ The project's Technical Charter is in the [thunder-id/governance](https://github
 
 ## License
 
-Licenses this source under the Apache License, Version 2.0 ([LICENSE](LICENSE)), You may not use this file except in compliance with the License.
+This source is licensed under the Apache License, Version 2.0 ([LICENSE](LICENSE)). You may not use this file except in compliance with the License.
