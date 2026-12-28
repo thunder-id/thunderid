@@ -4,6 +4,7 @@
 package adapter
 
 import (
+	"bufio"
 	"compress/gzip"
 	"errors"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -395,6 +397,157 @@ func TestFileAdapter_FlushInterval(t *testing.T) {
 
 	if !strings.Contains(string(content), "test data") {
 		t.Error("Data was not flushed by periodic flush")
+	}
+}
+
+func TestFileAdapter_BufferSettings(t *testing.T) {
+	tests := []struct {
+		name         string
+		config       Config
+		wantSize     int
+		wantInterval time.Duration
+	}{
+		{
+			name:         "built-in values when nothing is set",
+			wantSize:     defaultBufferSize,
+			wantInterval: defaultFlushInterval,
+		},
+		{
+			name:         "built-in values in place of negative ones",
+			config:       Config{BufferSize: -1, FlushInterval: -time.Second},
+			wantSize:     defaultBufferSize,
+			wantInterval: defaultFlushInterval,
+		},
+		{
+			name:         "configured values",
+			config:       Config{BufferSize: 64, FlushInterval: time.Minute},
+			wantSize:     64,
+			wantInterval: time.Minute,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.config.Path = filepath.Join(t.TempDir(), "test.log")
+			adapter, err := NewFileAdapterWithConfig(&tt.config)
+			if err != nil {
+				t.Fatalf("Failed to create adapter: %v", err)
+			}
+			defer func() { _ = adapter.Close() }()
+
+			if got := adapter.writer.Size(); got != tt.wantSize {
+				t.Errorf("buffer size = %d, want %d", got, tt.wantSize)
+			}
+			if got := adapter.config.FlushInterval; got != tt.wantInterval {
+				t.Errorf("flush interval = %v, want %v", got, tt.wantInterval)
+			}
+		})
+	}
+}
+
+func TestFileAdapter_ConfiguredFlushInterval(t *testing.T) {
+	// The clock of the test only moves when every goroutine waits.
+	synctest.Test(t, func(t *testing.T) {
+		filePath := filepath.Join(t.TempDir(), "test.log")
+		// Longer than the built-in interval, which must not write the file.
+		adapter, err := NewFileAdapterWithConfig(&Config{Path: filePath, FlushInterval: time.Minute})
+		if err != nil {
+			t.Fatalf("Failed to create adapter: %v", err)
+		}
+		defer func() { _ = adapter.Close() }()
+
+		if err := adapter.Write([]byte("test data")); err != nil {
+			t.Fatalf("Failed to write: %v", err)
+		}
+
+		time.Sleep(time.Minute - time.Second)
+		synctest.Wait()
+		if content := readFile(t, filePath); content != "" {
+			t.Errorf("file before the configured interval = %q, want it empty", content)
+		}
+
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if content := readFile(t, filePath); content != "test data\n" {
+			t.Errorf("file at the configured interval = %q, want the data", content)
+		}
+	})
+}
+
+func TestFileAdapter_CloseWritesBufferedData(t *testing.T) {
+	filePath := filepath.Join(t.TempDir(), "test.log")
+	adapter, err := NewFileAdapterWithConfig(&Config{Path: filePath, FlushInterval: time.Hour})
+	if err != nil {
+		t.Fatalf("Failed to create adapter: %v", err)
+	}
+
+	if err := adapter.Write([]byte("test data")); err != nil {
+		t.Fatalf("Failed to write: %v", err)
+	}
+	if err := adapter.Close(); err != nil {
+		t.Fatalf("Failed to close: %v", err)
+	}
+
+	if content := readFile(t, filePath); content != "test data\n" {
+		t.Errorf("file after Close = %q, want the data", content)
+	}
+}
+
+func TestFileAdapter_CloseReturnsFlushError(t *testing.T) {
+	adapter, err := NewFileAdapterWithConfig(&Config{
+		Path:          filepath.Join(t.TempDir(), "test.log"),
+		FlushInterval: time.Hour,
+	})
+	if err != nil {
+		t.Fatalf("Failed to create adapter: %v", err)
+	}
+	errDiskFull := errors.New("disk full")
+	reader, writer := io.Pipe()
+	_ = reader.CloseWithError(errDiskFull)
+	adapter.writer = bufio.NewWriter(writer)
+
+	if err := adapter.Write([]byte("test data")); err != nil {
+		t.Fatalf("Failed to write: %v", err)
+	}
+	if err := adapter.Close(); !errors.Is(err, errDiskFull) {
+		t.Errorf("Close() error = %v, want the error of the final flush", err)
+	}
+	if err := adapter.file.Close(); !errors.Is(err, os.ErrClosed) {
+		t.Errorf("closing the file again = %v, want it closed already", err)
+	}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	// #nosec G304 -- path is from test temp directory, safe for testing
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("Failed to read file: %v", err)
+	}
+	return string(content)
+}
+
+func TestFileAdapter_RotationKeepsBufferSize(t *testing.T) {
+	adapter, err := NewFileAdapterWithConfig(&Config{
+		Path:          filepath.Join(t.TempDir(), "test.log"),
+		BufferSize:    64,
+		MaxFileSizeMB: 1,
+	})
+	if err != nil {
+		t.Fatalf("Failed to create adapter: %v", err)
+	}
+	defer func() { _ = adapter.Close() }()
+
+	adapter.mu.Lock()
+	err = adapter.rotate()
+	size := adapter.writer.Size()
+	adapter.mu.Unlock()
+
+	if err != nil {
+		t.Fatalf("Failed to rotate: %v", err)
+	}
+	if size != 64 {
+		t.Errorf("buffer size after rotation = %d, want 64", size)
 	}
 }
 

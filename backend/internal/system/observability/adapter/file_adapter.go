@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -35,6 +36,10 @@ const (
 type Config struct {
 	// Path is the file path to write events to (required)
 	Path string
+
+	// Buffer settings (optional - all default to 0 which selects the built-in value)
+	BufferSize    int           // Size of the write buffer in bytes (0 = 4096)
+	FlushInterval time.Duration // How often the buffer is written to the file (0 = 5 seconds)
 
 	// Rotation settings (optional - all default to 0 which disables rotation)
 	MaxFileSizeMB int  // Maximum file size in MB before rotation (0 = no rotation)
@@ -83,6 +88,14 @@ func NewFileAdapterWithConfig(config *Config) (*FileAdapter, error) {
 		return nil, fmt.Errorf("file path is required")
 	}
 
+	// Validate and apply defaults for buffer settings
+	if config.BufferSize <= 0 {
+		config.BufferSize = defaultBufferSize
+	}
+	if config.FlushInterval <= 0 {
+		config.FlushInterval = defaultFlushInterval
+	}
+
 	// Validate and apply defaults for rotation settings
 	if config.MaxFileSizeMB < 0 {
 		config.MaxFileSizeMB = 0
@@ -117,9 +130,9 @@ func NewFileAdapterWithConfig(config *Config) (*FileAdapter, error) {
 	fa := &FileAdapter{
 		config:      config,
 		file:        file,
-		writer:      bufio.NewWriterSize(file, defaultBufferSize),
+		writer:      bufio.NewWriterSize(file, config.BufferSize),
 		currentSize: fileInfo.Size(),
-		flushTicker: time.NewTicker(defaultFlushInterval),
+		flushTicker: time.NewTicker(config.FlushInterval),
 		stopFlush:   make(chan struct{}),
 		closed:      false,
 	}
@@ -219,7 +232,7 @@ func (fa *FileAdapter) rotate() error {
 			return fmt.Errorf("failed to reopen file after rotation error: %w", err)
 		}
 		fa.file = file
-		fa.writer = bufio.NewWriterSize(file, defaultBufferSize)
+		fa.writer = bufio.NewWriterSize(file, fa.config.BufferSize)
 		fa.currentSize = 0
 		return fmt.Errorf("failed to rename file: %w", err)
 	}
@@ -236,7 +249,7 @@ func (fa *FileAdapter) rotate() error {
 	}
 
 	fa.file = file
-	fa.writer = bufio.NewWriterSize(file, defaultBufferSize)
+	fa.writer = bufio.NewWriterSize(file, fa.config.BufferSize)
 	fa.currentSize = 0
 
 	logger.Info(ctx, "File rotated successfully", log.String("rotatedFile", rotatedPath))
@@ -387,6 +400,11 @@ func (fa *FileAdapter) Flush() error {
 		return nil
 	}
 
+	return fa.flush()
+}
+
+// flush writes the buffered data to the file (must be called with lock held).
+func (fa *FileAdapter) flush() error {
 	if err := fa.writer.Flush(); err != nil {
 		return fmt.Errorf("failed to flush buffer: %w", err)
 	}
@@ -438,14 +456,21 @@ func (fa *FileAdapter) Close() error {
 	close(fa.stopFlush)
 	fa.wg.Wait()
 
-	// Final flush
-	if err := fa.Flush(); err != nil {
-		logger.Error(ctx, "Failed to perform final flush", log.Error(err))
+	// Final flush. Flush does nothing once the adapter is closed.
+	fa.mu.Lock()
+	flushErr := fa.flush()
+	fa.mu.Unlock()
+	if flushErr != nil {
+		logger.Error(ctx, "Failed to perform final flush", log.Error(flushErr))
 	}
 
-	// Close file
-	if err := fa.file.Close(); err != nil {
-		return fmt.Errorf("failed to close file: %w", err)
+	// Close file, even when the final flush has failed
+	closeErr := fa.file.Close()
+	if closeErr != nil {
+		closeErr = fmt.Errorf("failed to close file: %w", closeErr)
+	}
+	if err := errors.Join(flushErr, closeErr); err != nil {
+		return err
 	}
 
 	logger.Info(ctx, "File adapter closed")
