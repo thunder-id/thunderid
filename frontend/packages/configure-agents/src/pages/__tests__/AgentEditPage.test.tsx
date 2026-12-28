@@ -191,7 +191,9 @@ vi.mock('../../components/edit-agent/attributes/EditAgentAttributes', () => ({
 }));
 
 vi.mock('../../components/edit-agent/credentials/EditCredentialsSettings', () => ({
-  default: () => <div data-testid="edit-credentials" />,
+  default: ({resetLinkFieldNames = []}: {resetLinkFieldNames?: string[]}) => (
+    <div data-testid="edit-credentials" data-reset-link-fields={resetLinkFieldNames.join(',')} />
+  ),
 }));
 
 vi.mock('../../components/edit-agent/flows/EditFlowsSettings', () => ({
@@ -695,6 +697,30 @@ describe('AgentEditPage', () => {
           refetch: mockRefetch,
         });
       };
+
+      it('offers a reset link only for the text credentials of the agent type', async () => {
+        const user = userEvent.setup();
+        mockUseGetAgentType.mockReturnValue({
+          data: {
+            id: 'default-type',
+            handle: 'default',
+            displayName: 'Default',
+            schema: {
+              name: {type: 'string'},
+              password: {type: 'string', credential: true},
+              pin: {type: 'number', credential: true},
+            },
+          },
+          isLoading: false,
+          error: null,
+        });
+        agentWithoutOAuth();
+
+        render(<AgentEditPage />);
+        await user.click(screen.getByRole('tab', {name: /Credentials/i}));
+
+        expect(screen.getByTestId('edit-credentials')).toHaveAttribute('data-reset-link-fields', 'password');
+      });
 
       it('offers the Credentials tab so the credential can be reset', () => {
         withCredentialSchema();

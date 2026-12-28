@@ -177,6 +177,14 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
         return {fieldName, label: displayName || fieldName};
       });
   }, [agentTypeDetails, resolveDisplayName]);
+  // A reset link resets only a text credential; the flow refuses a number credential.
+  const resetLinkFieldNames: string[] = useMemo(
+    () =>
+      Object.entries(agentTypeDetails?.schema ?? {})
+        .filter(([, fieldDef]) => fieldDef.type === 'string' && fieldDef.credential)
+        .map(([fieldName]) => fieldName),
+    [agentTypeDetails],
+  );
   // Block save until the schema settles, else stale values bypass sanitization.
   const isSchemaResolving = isTypesLoading || isTypeLoading;
   // A failed read of the schema keeps Save off rather than the whole page: viewing an agent doesn't
@@ -515,6 +523,7 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
           oauth2Config={oauth2Config}
           onFieldChange={handleFieldChange}
           credentialFields={credentialFields}
+          resetLinkFieldNames={resetLinkFieldNames}
         />
       ),
     });
@@ -644,7 +653,12 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
           />
         </Box>
       )}
-      <AccessStatusBanner status={agent.status} category="agent" sx={{mb: 2}} />
+      <AccessStatusBanner
+        status={agent.status}
+        category="agent"
+        personalAgent={agent.kind === PERSONAL_AGENT_KIND}
+        sx={{mb: 2}}
+      />
       <ResourceDeployStatus resourceType="agent" id={agent.id} variant="notice" sx={{mb: 2}} />
       <PageTitle>
         <PageTitle.BackButton component={<Link to={routes.agents.list()} />}>

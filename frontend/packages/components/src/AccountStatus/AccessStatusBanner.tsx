@@ -17,6 +17,8 @@ export interface AccessStatusBannerProps {
    * Identity category, which decides the verb in the message. Defaults to `user`.
    */
   category?: LifecycleCategory;
+  /** Whether the agent is a personal agent, whose lock only an administrator releases early. */
+  personalAgent?: boolean;
   /** Spacing from the host layout. */
   sx?: SxProps<Theme>;
 }
@@ -31,10 +33,11 @@ export interface AccessStatusBannerProps {
 export default function AccessStatusBanner({
   status = undefined,
   category = 'user',
+  personalAgent = false,
   sx = undefined,
 }: AccessStatusBannerProps): JSX.Element | null {
   const {t} = useTranslation('common');
-  const description = describeAccessStatus(status, category, t);
+  const description = describeAccessStatus(status, category, t, personalAgent);
 
   if (!description || description.value === AccessStatuses.ACTIVE) {
     return null;

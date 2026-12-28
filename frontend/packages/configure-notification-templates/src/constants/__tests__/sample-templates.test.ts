@@ -34,4 +34,16 @@ describe('credential reset sample', () => {
     expect(ctxKeys(sample?.body ?? '')).toEqual(['inviteLink', 'inviteLink', 'inviteLink']);
     expect(ctxKeys(sample?.body ?? '').every((key) => CONTEXT_TOKEN_KEYS.has(key))).toBe(true);
   });
+
+  it('is an email sample that names the agent and renders the reset link', () => {
+    const sample = getSampleTemplates('email').find(
+      (candidate) => candidate.id === 'email-admin-agent-credential-reset',
+    );
+    const keys = ctxKeys(sample?.body ?? '');
+
+    expect(sample?.subject).toBe('Reset a credential of your agent');
+    expect(keys).toEqual(expect.arrayContaining(['agentName', 'userID']));
+    expect(keys.filter((key) => key === 'inviteLink')).toHaveLength(3);
+    expect(keys.every((key) => CONTEXT_TOKEN_KEYS.has(key))).toBe(true);
+  });
 });
