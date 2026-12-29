@@ -74,7 +74,11 @@ func (fs *FileSubscriber) Initialize() error {
 		}
 	}
 	// Create file adapter using the Initialize pattern
-	adptr, err := adapter.InitializeFileAdapter(filePath)
+	adptr, err := adapter.InitializeFileAdapter(&adapter.Config{
+		Path:          filePath,
+		BufferSize:    fileConfig.BufferSize,
+		FlushInterval: fileConfig.FlushInterval,
+	})
 	if err != nil {
 		return fmt.Errorf("failed to create file adapter for path %s: %w", filePath, err)
 	}

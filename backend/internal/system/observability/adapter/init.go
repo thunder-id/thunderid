@@ -20,7 +20,7 @@ func InitializeConsoleAdapter() OutputAdapterInterface {
 // with optional rotation support.
 //
 // Parameters:
-//   - filePath: The path to the file where events will be written
+//   - config: The path to the file where events will be written, with optional buffer and rotation settings
 //
 // Returns:
 //   - OutputAdapterInterface: The initialized file adapter instance
@@ -28,11 +28,11 @@ func InitializeConsoleAdapter() OutputAdapterInterface {
 //
 // Example:
 //
-//	adapter, err := adapter.InitializeFileAdapter("/var/log/observability/events.log")
+//	adapter, err := adapter.InitializeFileAdapter(&adapter.Config{Path: "/var/log/observability/events.log"})
 //	if err != nil {
 //	    return err
 //	}
 //	err = adapter.Write(formattedData)
-func InitializeFileAdapter(filePath string) (OutputAdapterInterface, error) {
-	return NewFileAdapter(filePath)
+func InitializeFileAdapter(config *Config) (OutputAdapterInterface, error) {
+	return NewFileAdapterWithConfig(config)
 }

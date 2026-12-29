@@ -899,6 +899,8 @@ Writes events to a local file. The file subscriber appends events in the configu
 | `observability.output.file.enabled` | `false` | If `true`, outputs observability events to a file |
 | `observability.output.file.file_path` | `logs/observability/observability.log` (relative to the installation directory) | Path to the output file. The directory is created automatically. |
 | `observability.output.file.format` | `json` | Output format: `json` |
+| `observability.output.file.buffer_size` | `4096` | Size in bytes of the buffer that holds events before they reach the file. A full buffer is written at once. |
+| `observability.output.file.flush_interval` | `5s` | How often buffered events are written to the file, as a duration with its unit, for example `1s` or `500ms` |
 | `observability.output.file.categories` | `["observability.all"]` | Event categories to write. See [Event Categories](#event-categories) for valid values. |
 
 ### OpenTelemetry Output

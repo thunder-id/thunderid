@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/thunder-id/thunderid/internal/system/config"
@@ -139,6 +140,43 @@ func TestFileSubscriber_Initialize(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFileSubscriber_FlushInterval(t *testing.T) {
+	setupTestConfig(t)
+	defer resetTestConfig()
+
+	filePath := filepath.Join(t.TempDir(), "test.log")
+	cfg := &config.GetServerRuntime().Config.Observability.Output.File
+	cfg.FilePath = filePath
+	cfg.Format = formatJSON
+	cfg.FlushInterval = time.Second
+
+	// The clock of the test only moves when every goroutine waits.
+	synctest.Test(t, func(t *testing.T) {
+		sub := NewFileSubscriber()
+		if err := sub.Initialize(); err != nil {
+			t.Fatalf("Initialize() error = %v", err)
+		}
+		defer func() { _ = sub.Close() }()
+
+		if err := sub.adapter.Write([]byte("test data")); err != nil {
+			t.Fatalf("Write() error = %v", err)
+		}
+
+		// Before the built-in interval of 5 seconds.
+		time.Sleep(cfg.FlushInterval)
+		synctest.Wait()
+
+		// #nosec G304 -- filePath is from test temp directory, safe for testing
+		content, err := os.ReadFile(filePath)
+		if err != nil {
+			t.Fatalf("ReadFile() error = %v", err)
+		}
+		if string(content) != "test data\n" {
+			t.Errorf("file at the configured interval = %q, want the data", content)
+		}
+	})
 }
 
 func TestFileSubscriber_MultipleInitializations_ClosesExistingAdapterWithError(t *testing.T) {
