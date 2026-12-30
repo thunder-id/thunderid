@@ -374,6 +374,28 @@ auditConfig:
     # dev-server configuration. The code runs only while building, testing or serving locally.
     # Revisit once picomatch ships a fix.
     - GHSA-fc5q-39xc-vjpf
+    # JUSTIFICATION: GHSA-8hjf-fpv2-qp3w causes quadratic processing time on crafted HTML
+    # in html-minifier-terser. Transitive via docs -> @docusaurus/core -> html-webpack-plugin,
+    # and docs -> @docusaurus/bundler and webpack -> terser-webpack-plugin.
+    # Checked published releases and consumer upgrades: every html-minifier-terser version
+    # through the latest 8.0.0 is affected, so no version bump or override can fix it.
+    # Not exploitable here: minification only processes this repo's own generated HTML at
+    # docs build time, never request input. Live release and contributor data loads in the
+    # browser after minification. The minifier is not part of the shipped product runtime.
+    # Added 2026-12-30. Revisit once html-minifier-terser publishes a patched release.
+    - GHSA-8hjf-fpv2-qp3w
+    # JUSTIFICATION: GHSA-fqqw-8w82-9whr allows template injection when html-minifier-terser
+    # decodes escaped delimiters before a template engine processes the output. Transitive
+    # via docs -> @docusaurus/core -> html-webpack-plugin, and docs -> @docusaurus/bundler
+    # and webpack -> terser-webpack-plugin. Checked published releases and consumer upgrades:
+    # every html-minifier-terser version through the latest 8.0.0 is affected, so no version
+    # bump or override can fix it; latest Docusaurus still requires the vulnerable minifier.
+    # Not exploitable here: Docusaurus renders React and Eta templates before minification,
+    # then writes static HTML without evaluating it as a template again. The docs use React
+    # hydration, not a client template compiler. Release and contributor data loads in the
+    # browser after minification, and the minifier is absent from the product runtime.
+    # Added 2026-12-30. Revisit once html-minifier-terser publishes a patched release.
+    - GHSA-fqqw-8w82-9whr
 
 minimumReleaseAgeExclude:
   - '@thunderid/*'
