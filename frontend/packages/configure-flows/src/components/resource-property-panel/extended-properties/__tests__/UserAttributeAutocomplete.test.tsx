@@ -3,14 +3,14 @@
 
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type {AggregatedUserTypeAttribute} from '@thunderid/configure-user-types';
+import type {AggregatedSchemaAttribute} from '@thunderid/configure-user-types';
 import {useState, type ReactElement} from 'react';
 import {describe, it, expect, vi} from 'vitest';
 import UserAttributeAutocomplete, {type UserAttributeAutocompletePropsInterface} from '../UserAttributeAutocomplete';
 
-const options: AggregatedUserTypeAttribute[] = [
-  {attribute: 'email', credential: false, unique: true, userTypes: ['Person', 'Employee']},
-  {attribute: 'username', credential: false, unique: true, userTypes: ['Person']},
+const options: AggregatedSchemaAttribute[] = [
+  {attribute: 'email', credential: false, unique: true, typeNames: ['Person', 'Employee']},
+  {attribute: 'username', credential: false, unique: true, typeNames: ['Person']},
 ];
 
 type HarnessProps = Partial<UserAttributeAutocompletePropsInterface> &

@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import type {AggregatedUserTypeAttribute} from '@thunderid/configure-user-types';
+import type {AggregatedSchemaAttribute} from '@thunderid/configure-user-types';
 import {
   Autocomplete,
   FormLabel,
@@ -41,7 +41,7 @@ export interface UserAttributeAutocompletePropsInterface {
   /**
    * The user type attributes suggested.
    */
-  options: AggregatedUserTypeAttribute[];
+  options: AggregatedSchemaAttribute[];
   /**
    * Whether the suggestions are still loading.
    */
@@ -79,7 +79,7 @@ export interface UserAttributeAutocompletePropsInterface {
  * @param option - The Autocomplete option.
  * @returns The attribute name.
  */
-function getAttributeName(option: string | AggregatedUserTypeAttribute): string {
+function getAttributeName(option: string | AggregatedSchemaAttribute): string {
   return typeof option === 'string' ? option : option.attribute;
 }
 
@@ -119,14 +119,14 @@ function UserAttributeAutocomplete({
       getOptionLabel={getAttributeName}
       renderOption={(
         props: HTMLAttributes<HTMLLIElement> & {key?: Key},
-        option: string | AggregatedUserTypeAttribute,
+        option: string | AggregatedSchemaAttribute,
       ) => (
         <li {...props} key={getAttributeName(option)}>
           <Stack>
             <Typography variant="body2">{getAttributeName(option)}</Typography>
             {typeof option !== 'string' && (
               <Typography variant="caption" sx={{color: 'text.secondary'}}>
-                {option.userTypes.join(', ')}
+                {option.typeNames.join(', ')}
               </Typography>
             )}
           </Stack>
@@ -143,7 +143,7 @@ function UserAttributeAutocomplete({
       inputValue={inputValue}
       // The value stays null and MUI skips onChange when it does not change, so a clear never arrives here as null;
       // it arrives as an input change.
-      onChange={(_: SyntheticEvent, option: string | AggregatedUserTypeAttribute | null) =>
+      onChange={(_: SyntheticEvent, option: string | AggregatedSchemaAttribute | null) =>
         onChange(getAttributeName(option!))
       }
       onInputChange={(_: SyntheticEvent, value: string, reason: string) => onInputChange(value, reason)}
