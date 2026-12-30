@@ -22,9 +22,9 @@ vi.mock('@thunderid/configure-user-types', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/configure-user-types')>()),
   useGetUserTypeAttributes: () => ({
     attributes: [
-      {attribute: 'email', credential: false, unique: true, userTypes: ['Person']},
-      {attribute: 'mobileNumber', credential: false, unique: false, userTypes: ['Person']},
-      {attribute: 'password', credential: true, unique: false, userTypes: ['Person']},
+      {attribute: 'email', credential: false, unique: true, typeNames: ['Person']},
+      {attribute: 'mobileNumber', credential: false, unique: false, typeNames: ['Person']},
+      {attribute: 'password', credential: true, unique: false, typeNames: ['Person']},
     ],
     isLoading: false,
   }),

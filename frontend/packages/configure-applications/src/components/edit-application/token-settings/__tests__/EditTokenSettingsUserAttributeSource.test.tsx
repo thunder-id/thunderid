@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import userEvent from '@testing-library/user-event';
-import type {AggregatedUserTypeAttribute, UseGetUserTypeAttributesResult} from '@thunderid/configure-user-types';
+import type {AggregatedSchemaAttribute, UseGetUserTypeAttributesResult} from '@thunderid/configure-user-types';
 import {render, screen, waitFor, within} from '@thunderid/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {Application} from '../../../../models/application';
@@ -76,11 +76,11 @@ const SCHEMAS: Record<string, Record<string, unknown>> = {
   'ut-employee': {email: {type: 'email'}, employee_id: {type: 'string'}},
 };
 
-const attribute = (name: string, credential = false): AggregatedUserTypeAttribute => ({
+const attribute = (name: string, credential = false): AggregatedSchemaAttribute => ({
   attribute: name,
   credential,
   unique: false,
-  userTypes: ['Person'],
+  typeNames: ['Person'],
 });
 
 // Hoisted so their identities are stable across renders; a fresh allowedUserTypes array each render

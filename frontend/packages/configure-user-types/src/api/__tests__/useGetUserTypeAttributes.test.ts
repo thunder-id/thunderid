@@ -142,7 +142,7 @@ describe('useGetUserTypeAttributes', () => {
     });
 
     expect(result.current.attributes.map((attribute) => attribute.attribute)).toEqual(['email', 'gender', 'username']);
-    expect(result.current.attributes.find((attribute) => attribute.attribute === 'email')?.userTypes).toEqual([
+    expect(result.current.attributes.find((attribute) => attribute.attribute === 'email')?.typeNames).toEqual([
       'Person',
       'Customers',
     ]);
@@ -182,8 +182,8 @@ describe('useGetUserTypeAttributes', () => {
 
     const secrets = result.current.attributes.filter((attribute) => attribute.attribute === 'secret');
     expect(secrets).toHaveLength(2);
-    expect(secrets.find((attribute) => attribute.credential)?.userTypes).toEqual(['Person']);
-    expect(secrets.find((attribute) => !attribute.credential)?.userTypes).toEqual(['Customers']);
+    expect(secrets.find((attribute) => attribute.credential)?.typeNames).toEqual(['Person']);
+    expect(secrets.find((attribute) => !attribute.credential)?.typeNames).toEqual(['Customers']);
   });
 
   it('should mark an attribute unique only when every declaring user type marks it unique', async () => {
@@ -246,7 +246,7 @@ describe('useGetUserTypeAttributes', () => {
 
     expect(result.current.attributes).toHaveLength(1);
     expect(result.current.attributes[0].attribute).toBe('address.city');
-    expect(result.current.attributes[0].userTypes).toEqual(['Person']);
+    expect(result.current.attributes[0].typeNames).toEqual(['Person']);
   });
 
   it('should report loading until every schema resolves', () => {
@@ -287,7 +287,7 @@ describe('useGetUserTypeAttributes', () => {
     });
 
     expect(result.current.attributes[0].attribute).toBe('email');
-    expect(result.current.attributes[0].userTypes).toEqual(['Person']);
+    expect(result.current.attributes[0].typeNames).toEqual(['Person']);
   });
 
   it('should warn when the server reports more user types than are fetched', async () => {
