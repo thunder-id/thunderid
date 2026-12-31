@@ -140,7 +140,7 @@ sequenceDiagram
   G->>O: callback with assertion
   O->>O: authorization code keeps sid, tfid
   G->>O: code exchange
-  O-->>G: tokens (tfid; sid on ID and refresh tokens)
+  O-->>G: tokens (tfid#59; sid on ID and refresh tokens)
 ```
 
 A failure to generate a `tfid`, in the Session node or the auth assert executor, or to record the direct session, fails the login. A grant without a family or a session couldn't be ended on its own.

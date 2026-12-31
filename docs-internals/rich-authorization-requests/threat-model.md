@@ -313,7 +313,7 @@ sequenceDiagram
     P-->>S: results: decision, patch, context
     S->>S: one usable result per detail, patch within policy, schema and limits
   end
-  S-->>F: admitted details, or FET-1127 (all refused), or FET-1128 (could not be checked, a change it may not make, or a type changed; first failure ends the request)
+  S-->>F: admitted details, or FET-1127 (all refused), or FET-1128 (could not be checked, a change it may not make, or a type changed#59; first failure ends the request)
 ```
 
 **Security considerations**
@@ -637,7 +637,7 @@ sequenceDiagram
   participant CS as Consent service
   A->>FM: define the login flow (steps, step-up, executors)
   FL->>X: details whose type declares a processor are admitted
-  FL->>CE: consent decides the details; refuses any not admitted
+  FL->>CE: consent decides the details#59; refuses any not admitted
   CE-->>FL: granted details, possibly none
   FL->>CB: signed assertion with the granted details
   CB->>CB: refuse the request when the flow recorded no decision

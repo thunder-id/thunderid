@@ -23,6 +23,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: 🧩 Check Mermaid diagrams parse
+        uses: jasonworden/mermaid-lint-action@ffa53876a81c77e956ebc74e7062bae3bf782faa # v1.10.0
+
       - name: 🔧 Install Vale
         run: |
           gh release download --repo errata-ai/vale --pattern 'vale_*_Linux_64-bit.tar.gz' --dir /tmp --clobber
