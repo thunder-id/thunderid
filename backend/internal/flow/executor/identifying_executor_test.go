@@ -22,6 +22,7 @@ import (
 	"github.com/thunder-id/thunderid/tests/mocks/authnprovider/managermock"
 	"github.com/thunder-id/thunderid/tests/mocks/entityprovidermock"
 	"github.com/thunder-id/thunderid/tests/mocks/flow/coremock"
+	"github.com/thunder-id/thunderid/tests/mocks/identitygovernanceprovidermock"
 )
 
 type IdentifyingExecutorTestSuite struct {
@@ -230,6 +231,7 @@ func (suite *IdentifyingExecutorTestSuite) TestIdentifyEntity_Withmobile_number(
 
 func (suite *IdentifyingExecutorTestSuite) TestExecute_Success_UserInputs() {
 	ctx := &providers.NodeContext{
+		Context:     context.Background(),
 		ExecutionID: "flow-123",
 		UserInputs:  map[string]string{"username": "testuser"},
 	}
@@ -260,6 +262,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_Success_UserInputs() {
 
 func (suite *IdentifyingExecutorTestSuite) TestExecute_Success_RuntimeData() {
 	ctx := &providers.NodeContext{
+		Context:     context.Background(),
 		ExecutionID: "flow-123",
 		UserInputs:  make(map[string]string),
 		RuntimeData: map[string]string{"username": "testuser"},
@@ -288,6 +291,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_Success_RuntimeData() {
 
 func (suite *IdentifyingExecutorTestSuite) TestExecute_UserInputRequired() {
 	ctx := &providers.NodeContext{
+		Context:     context.Background(),
 		ExecutionID: "flow-123",
 		UserInputs:  map[string]string{},
 	}
@@ -304,6 +308,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_UserInputRequired() {
 
 func (suite *IdentifyingExecutorTestSuite) TestExecute_Failure_IdentifyEntityError() {
 	ctx := &providers.NodeContext{
+		Context:     context.Background(),
 		ExecutionID: "flow-123",
 		UserInputs:  map[string]string{"username": "testuser"},
 	}
@@ -331,6 +336,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_Failure_IdentifyEntityErr
 
 func (suite *IdentifyingExecutorTestSuite) TestExecute_Failure_UserNotFound() {
 	ctx := &providers.NodeContext{
+		Context:     context.Background(),
 		ExecutionID: "flow-123",
 		UserInputs:  map[string]string{"username": "nonexistent"},
 	}
@@ -408,6 +414,111 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_CIBALoginHint_RefusesAUse
 	suite.Require().NotNil(resp.Error)
 	suite.Equal(ErrEntityNotFound.Code, resp.Error.Code)
 	suite.Empty(resp.RuntimeData)
+}
+
+// Anyone but the user the constraints name is asked for again, exactly as an identifier that matches nobody is.
+func (suite *IdentifyingExecutorTestSuite) TestExecute_UserTheConstraintsDoNotAdmitIsAskedForAgain() {
+	inputs := []providers.Input{{Identifier: "username", Type: "string", Required: true}}
+	mockBase := suite.executor.Executor.(*coremock.ExecutorInterfaceMock)
+	mockBase.On("HasRequiredInputs", mock.Anything, mock.Anything).Return(true)
+	mockBase.On("GetRequiredInputs", mock.Anything).Return(inputs)
+	other := testUserID
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{"username": "other"}).Return(&other, nil)
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{"username": "nobody"}).
+		Return(nil, &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeEntityNotFound})
+	run := func(username string) *providers.ExecutorResponse {
+		resp, err := suite.executor.Execute(&providers.NodeContext{
+			Context: authnprovidercm.WithSubjectTypeConstraints(context.Background(),
+				authnprovidercm.SubjectTypeConstraints{RequiredSubjectID: "self-user"}),
+			UserInputs: map[string]string{"username": username}})
+		suite.Require().NoError(err)
+		return resp
+	}
+
+	refused := run("other")
+
+	suite.Equal(providers.ExecUserInputRequired, refused.Status)
+	suite.Equal(inputs, refused.Inputs)
+	suite.Equal(run("nobody"), refused)
+}
+
+// An application's sign-in names no one user, so an identifier several users share stays ambiguous.
+func (suite *IdentifyingExecutorTestSuite) TestExecute_AmbiguousStaysAmbiguousWhenTheConstraintsNameNoUser() {
+	mockBase := suite.executor.Executor.(*coremock.ExecutorInterfaceMock)
+	mockBase.On("HasRequiredInputs", mock.Anything, mock.Anything).Return(true)
+	mockBase.On("GetRequiredInputs", mock.Anything).Return([]providers.Input{
+		{Identifier: "username", Type: "string", Required: true}})
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{"username": "shared"}).
+		Return(nil, &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeAmbiguousEntity})
+
+	resp, err := suite.executor.Execute(&providers.NodeContext{
+		Context: authnprovidercm.WithSubjectTypeConstraints(context.Background(),
+			authnprovidercm.SubjectTypeConstraints{AllowedUserTypes: []string{"Person"}}),
+		FlowType: providers.FlowTypeAuthentication, UserInputs: map[string]string{"username": "shared"}})
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecFailure, resp.Status)
+	suite.Require().NotNil(resp.Error)
+	suite.Equal(ErrAmbiguousEntityIdentity.Code, resp.Error.Code)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "SearchEntities", mock.Anything, mock.Anything)
+}
+
+// Users the constraints do not admit count neither as a hold, nor toward several matches, nor in the options offered.
+func (suite *IdentifyingExecutorTestSuite) TestExecute_OnlyAdmittedUsersCountAsMatches() {
+	filter := map[string]interface{}{"username": "shared"}
+	matches := []*providers.Entity{{ID: "other-1", Type: "Person"}, {ID: "other-2", Type: "Staff"}}
+	withSelf := append([]*providers.Entity{{ID: "self-user", Type: "Person"}}, matches...)
+	ambiguous := &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeAmbiguousEntity}
+	for name, tc := range map[string]struct {
+		mode     string
+		flowType providers.FlowType
+		matches  []*providers.Entity
+		single   bool
+		found    bool
+	}{
+		"identify, others only":           {ExecutorModeIdentify, providers.FlowTypeSelf, matches, false, false},
+		"identify, the admitted user too": {ExecutorModeIdentify, providers.FlowTypeSelf, withSelf, false, true},
+		"identify in a recovery flow":     {ExecutorModeIdentify, providers.FlowTypeRecovery, matches[:1], true, false},
+		"resolve, others only":            {ExecutorModeResolve, providers.FlowTypeSelf, matches, false, false},
+		"resolve, the admitted user too":  {ExecutorModeResolve, providers.FlowTypeSelf, withSelf, false, true},
+	} {
+		suite.Run(name, func() {
+			suite.SetupTest()
+			mockBase := suite.executor.Executor.(*coremock.ExecutorInterfaceMock)
+			mockBase.On("HasRequiredInputs", mock.Anything, mock.Anything).Return(true)
+			mockBase.On("GetRequiredInputs", mock.Anything).Return([]providers.Input{
+				{Identifier: "username", Type: "string", Required: true}})
+			if tc.single {
+				suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, filter).Return(&tc.matches[0].ID, nil)
+			} else if tc.mode == ExecutorModeIdentify {
+				suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, filter).Return(nil, ambiguous)
+			}
+			if !tc.single {
+				suite.mockEntityProvider.On("SearchEntities", mock.Anything, filter).Return(tc.matches, nil)
+			}
+			// No access check is expected: a governance mock with no calls set up fails the test on one.
+			governance := identitygovernanceprovidermock.NewIdentityGovernanceProviderMock(suite.T())
+			suite.executor.accessGuard = newAccessGuard(governance)
+
+			resp, err := suite.executor.Execute(&providers.NodeContext{
+				Context: authnprovidercm.WithSubjectTypeConstraints(context.Background(),
+					authnprovidercm.SubjectTypeConstraints{RequiredSubjectID: "self-user"}),
+				FlowType: tc.flowType, ExecutorMode: tc.mode, UserInputs: map[string]string{"username": "shared"}})
+
+			suite.Require().NoError(err)
+			if tc.found {
+				suite.Equal(providers.ExecComplete, resp.Status)
+				suite.Nil(resp.Error)
+				suite.Equal("self-user", resp.RuntimeData[userAttributeUserID])
+				return
+			}
+			suite.Equal(providers.ExecUserInputRequired, resp.Status)
+			suite.Require().NotNil(resp.Error)
+			suite.Equal(ErrEntityNotFound.Code, resp.Error.Code)
+			suite.Empty(resp.RuntimeData)
+		})
+	}
 }
 
 // With continueOnNoMatch, the refusal is told from no match by nothing: both ask again without an error.
@@ -606,6 +717,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_Success_WithVariousAttrib
 		suite.Run(tc.name, func() {
 			suite.SetupTest()
 			ctx := &providers.NodeContext{
+				Context:     context.Background(),
 				ExecutionID: "flow-123",
 				UserInputs:  map[string]string{tc.attribute: tc.value},
 			}
@@ -633,6 +745,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_Success_WithVariousAttrib
 
 func (suite *IdentifyingExecutorTestSuite) TestExecute_Success_WithMultipleAttributes() {
 	ctx := &providers.NodeContext{
+		Context:     context.Background(),
 		ExecutionID: "flow-123",
 		UserInputs: map[string]string{
 			"username": "testuser",
@@ -677,6 +790,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_Failure_UserNotFoundByAtt
 		suite.Run(tc.name, func() {
 			suite.SetupTest()
 			ctx := &providers.NodeContext{
+				Context:     context.Background(),
 				ExecutionID: "flow-123",
 				UserInputs:  map[string]string{tc.attribute: tc.value},
 			}
@@ -718,6 +832,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_Success_FromRuntimeData()
 		suite.Run(tc.name, func() {
 			suite.SetupTest()
 			ctx := &providers.NodeContext{
+				Context:     context.Background(),
 				ExecutionID: "flow-123",
 				UserInputs:  make(map[string]string),
 				RuntimeData: map[string]string{tc.attribute: tc.value},
@@ -758,6 +873,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_Failure_EmptyInput() {
 		suite.Run(tc.name, func() {
 			suite.SetupTest()
 			ctx := &providers.NodeContext{
+				Context:     context.Background(),
 				ExecutionID: "flow-123",
 				UserInputs:  map[string]string{tc.attribute: ""},
 			}
@@ -803,6 +919,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_UserInputsPriorityOverRun
 			// Both UserInputs and RuntimeData have the same key
 			// UserInputs should take priority
 			ctx := &providers.NodeContext{
+				Context:     context.Background(),
 				ExecutionID: "flow-123",
 				UserInputs:  map[string]string{tc.attribute: tc.userInputValue},
 				RuntimeData: map[string]string{tc.attribute: tc.runtimeValue},
@@ -843,6 +960,7 @@ var (
 
 func (suite *IdentifyingExecutorTestSuite) TestExecuteResolve_UniqueUser() {
 	ctx := &providers.NodeContext{
+		Context:      context.Background(),
 		ExecutionID:  "flow-123",
 		ExecutorMode: ExecutorModeResolve,
 		UserInputs:   map[string]string{"given_name": "Alex"},
@@ -870,6 +988,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecuteResolve_UniqueUser() {
 
 func (suite *IdentifyingExecutorTestSuite) TestExecuteResolve_AmbiguousUser() {
 	ctx := &providers.NodeContext{
+		Context:      context.Background(),
 		ExecutionID:  "flow-123",
 		ExecutorMode: ExecutorModeResolve,
 		UserInputs:   map[string]string{"given_name": "Alex"},
@@ -905,6 +1024,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecuteResolve_FilteredToOne() {
 	candidatesJSON, _ := json.Marshal(candidates)
 
 	ctx := &providers.NodeContext{
+		Context:      context.Background(),
 		ExecutionID:  "flow-123",
 		ExecutorMode: ExecutorModeResolve,
 		UserInputs:   map[string]string{"given_name": "Alex", "family_name": "Smith"},
@@ -935,6 +1055,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecuteResolve_ConsumesDisambigua
 	candidatesJSON, _ := json.Marshal(candidates)
 
 	ctx := &providers.NodeContext{
+		Context:      context.Background(),
 		ExecutionID:  "flow-123",
 		ExecutorMode: ExecutorModeResolve,
 		UserInputs:   map[string]string{"given_name": "Alex", "family_name": "Smith", "password": "secret"},
@@ -978,6 +1099,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecuteResolve_StillAmbiguous() {
 	candidatesJSON, _ := json.Marshal(candidates)
 
 	ctx := &providers.NodeContext{
+		Context:      context.Background(),
 		ExecutionID:  "flow-123",
 		ExecutorMode: ExecutorModeResolve,
 		UserInputs:   map[string]string{"given_name": "Alex", "family_name": "Smith"},
@@ -1007,6 +1129,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecuteResolve_FilteredToNone() {
 	candidatesJSON, _ := json.Marshal(candidates)
 
 	ctx := &providers.NodeContext{
+		Context:      context.Background(),
 		ExecutionID:  "flow-123",
 		ExecutorMode: ExecutorModeResolve,
 		UserInputs:   map[string]string{"given_name": "Alex", "family_name": "Williams"},
@@ -1033,6 +1156,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecuteResolve_FilteredToNone() {
 
 func (suite *IdentifyingExecutorTestSuite) TestExecuteCheckState_NoMatch() {
 	ctx := &providers.NodeContext{
+		Context:      context.Background(),
 		ExecutionID:  "flow-123",
 		ExecutorMode: ExecutorModeCheckState,
 		UserInputs:   map[string]string{"given_name": "Alex"},
@@ -1058,6 +1182,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecuteCheckState_NoMatch() {
 
 func (suite *IdentifyingExecutorTestSuite) TestExecuteCheckState_SingleMatch() {
 	ctx := &providers.NodeContext{
+		Context:      context.Background(),
 		ExecutionID:  "flow-123",
 		ExecutorMode: ExecutorModeCheckState,
 		UserInputs:   map[string]string{"given_name": "Alex"},
@@ -1085,6 +1210,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecuteCheckState_SingleMatch() {
 
 func (suite *IdentifyingExecutorTestSuite) TestExecuteCheckState_MultipleMatches() {
 	ctx := &providers.NodeContext{
+		Context:      context.Background(),
 		ExecutionID:  "flow-123",
 		ExecutorMode: ExecutorModeCheckState,
 		UserInputs:   map[string]string{"given_name": "Alex"},
@@ -1113,6 +1239,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecuteCheckState_MultipleMatches
 
 func (suite *IdentifyingExecutorTestSuite) TestExecute_IdentifyMode_AmbiguousUser() {
 	ctx := &providers.NodeContext{
+		Context:      context.Background(),
 		ExecutionID:  "flow-123",
 		ExecutorMode: ExecutorModeIdentify,
 		UserInputs:   map[string]string{"given_name": "Alex"},
@@ -1140,6 +1267,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_IdentifyMode_AmbiguousUse
 func (suite *IdentifyingExecutorTestSuite) TestExecute_IdentifyMode_UserNotFound_PopulatesInputsForRetry() {
 	inputs := []providers.Input{{Identifier: "username", Type: "TEXT_INPUT", Required: true}}
 	ctx := &providers.NodeContext{
+		Context:     context.Background(),
 		ExecutionID: "flow-123",
 		UserInputs:  map[string]string{"username": "nonexistent"},
 		RuntimeData: make(map[string]string),
@@ -1167,6 +1295,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_IdentifyMode_UserNotFound
 
 func (suite *IdentifyingExecutorTestSuite) TestExecute_IdentifyMode_SystemError() {
 	ctx := &providers.NodeContext{
+		Context:     context.Background(),
 		ExecutionID: "flow-123",
 		UserInputs:  map[string]string{"username": "testuser"},
 		RuntimeData: make(map[string]string),
@@ -1252,6 +1381,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_RetryableIdentificationEr
 
 			inputs := []providers.Input{{Identifier: tt.attribute, Type: "string", Required: true}}
 			ctx := &providers.NodeContext{
+				Context:     context.Background(),
 				ExecutionID: "flow-123",
 				UserInputs:  map[string]string{tt.attribute: tt.value},
 			}
@@ -1383,6 +1513,7 @@ func linkHolderCtx(runtime, userInputs map[string]string) *providers.NodeContext
 		runtimeData[key] = value
 	}
 	return &providers.NodeContext{
+		Context:      context.Background(),
 		ExecutionID:  "flow-1",
 		FlowType:     providers.FlowTypeAuthentication,
 		ExecutorMode: ExecutorModeResolve,
@@ -1721,6 +1852,40 @@ func (suite *IdentifyingExecutorTestSuite) TestIdentifyFederated_UsesLinkHolder(
 	}
 }
 
+// Where the constraints name the user, only that holder of the link counts: it is found with no choice offered, and
+// other holders are no match.
+func (suite *IdentifyingExecutorTestSuite) TestFederated_OnlyAdmittedHoldersCount() {
+	for _, mode := range []string{ExecutorModeResolve, ExecutorModeIdentify} {
+		for admitted, found := range map[string]bool{"holder-sales": true, "someone-else": false} {
+			suite.Run(mode+" "+admitted, func() {
+				suite.SetupTest()
+				suite.mockEntityProvider.On("GetLinkedEntities", mock.Anything, "idp-a", "sub-1").
+					Return(linkHolders(), nil)
+				if found && mode == ExecutorModeResolve {
+					suite.expectBind(admitted, nil)
+				}
+				ctx := linkHolderCtx(nil, nil)
+				ctx.ExecutorMode = mode
+				ctx.Context = authnprovidercm.WithSubjectTypeConstraints(ctx.Context,
+					authnprovidercm.SubjectTypeConstraints{RequiredSubjectID: admitted})
+
+				resp, err := suite.executor.Execute(ctx)
+
+				suite.Require().NoError(err)
+				if found {
+					suite.Equal(providers.ExecComplete, resp.Status)
+					suite.Equal(admitted, resp.RuntimeData[userAttributeUserID])
+					return
+				}
+				suite.Equal(providers.ExecFailure, resp.Status)
+				suite.Require().NotNil(resp.Error)
+				suite.Equal(ErrEntityNotFound.Code, resp.Error.Code)
+				suite.Empty(resp.ForwardedData)
+			})
+		}
+	}
+}
+
 func (suite *IdentifyingExecutorTestSuite) TestIdentifyFederated_HolderLookupFails() {
 	suite.mockEntityProvider.On("GetLinkedEntities", mock.Anything, "idp-a", "sub-1").
 		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeSystemError, "", "")).Once()
@@ -1773,6 +1938,7 @@ func (suite *IdentifyingExecutorTestSuite) identifyRecoveryTarget(decision provi
 		Return(&userID, nil)
 
 	ctx := &providers.NodeContext{
+		Context:     context.Background(),
 		ExecutionID: "flow-123",
 		FlowType:    providers.FlowTypeRecovery,
 		UserInputs:  map[string]string{"username": "testuser"},
@@ -1843,6 +2009,7 @@ func (suite *IdentifyingExecutorTestSuite) identifyByEmail(flowType providers.Fl
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
 		map[string]interface{}{userAttributeEmail: "a@example.com"}).Return(found, epErr)
 	return &providers.NodeContext{
+		Context:        context.Background(),
 		ExecutionID:    "flow-123",
 		FlowType:       flowType,
 		NodeProperties: properties,

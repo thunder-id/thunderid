@@ -177,37 +177,29 @@ func (i *identifyingExecutor) Execute(ctx *providers.NodeContext) (*providers.Ex
 	switch ctx.ExecutorMode {
 	case ExecutorModeResolve:
 		resp, err := i.executeResolve(ctx, execResp)
-		return i.recordRequestedSubject(ctx, i.refuseUnadmittedSubject(ctx, resp)), err
+		return i.recordRequestedSubject(ctx, resp), err
 	case ExecutorModeCheckState:
 		return i.executeCheckState(ctx, execResp)
 	default:
 		// Default identify behavior (including explicit "identify" mode and unset).
 		// Fails if zero or more than one user matches.
-		resp, err := i.applyIdentifyProperties(ctx, i.refuseUnadmittedSubject(ctx, i.executeIdentify(ctx, execResp)))
+		resp, err := i.applyIdentifyProperties(ctx, i.executeIdentify(ctx, execResp))
 		return i.recordRequestedSubject(ctx, resp), err
 	}
 }
 
-// refuseUnadmittedSubject turns the match of a CIBA login hint into no match when the user it names is not admitted
-// by the client's subject constraints, so no one is notified of a request that cannot succeed and the refusal
-// cannot be told from a hint that matches nobody.
-func (i *identifyingExecutor) refuseUnadmittedSubject(
-	ctx *providers.NodeContext, resp *providers.ExecutorResponse,
-) *providers.ExecutorResponse {
-	if resp == nil || resp.Status != providers.ExecComplete || cibaLoginHintAttribute(ctx) == "" {
-		return resp
-	}
-	userID := resp.RuntimeData[userAttributeUserID]
-	if constraints, ok := authnprovidercm.SubjectTypeConstraintsFrom(ctx.Context); ok && userID != "" &&
-		!constraints.PermitsSubjectID(userID) {
-		return &providers.ExecutorResponse{
-			Status:         providers.ExecFailure,
-			Error:          errForEntityCategory(ErrEntityNotFound, categoryUnscoped),
-			AdditionalData: make(map[string]string),
-			RuntimeData:    make(map[string]string),
-		}
-	}
-	return resp
+// admitsUser reports whether the flow's subject constraints admit the user. Only a personal agent's owner, a self
+// flow's user or the user a CIBA request names is admitted where one is set; anyone else is answered as no match.
+func admitsUser(ctx *providers.NodeContext, userID string) bool {
+	constraints, ok := authnprovidercm.SubjectTypeConstraintsFrom(ctx.Context)
+	return !ok || constraints.PermitsSubjectID(userID)
+}
+
+// admittedUsers returns the users the flow's subject constraints admit.
+func admittedUsers(ctx *providers.NodeContext, users []*providers.Entity) []*providers.Entity {
+	return slices.DeleteFunc(slices.Clone(users), func(user *providers.Entity) bool {
+		return !admitsUser(ctx, user.ID)
+	})
 }
 
 // recordRequestedSubject records the user a CIBA login hint identified, which the engine carries into the flows the
@@ -272,6 +264,20 @@ func (i *identifyingExecutor) executeIdentify(ctx *providers.NodeContext,
 		return execResp
 	}
 
+	// Several matches are ambiguous only between users the flow admits.
+	if constraints, ok := authnprovidercm.SubjectTypeConstraintsFrom(ctx.Context); ok && constraints.NamesSubject() &&
+		execResp.Error != nil && execResp.Error.Code == ErrAmbiguousEntityIdentity.Code {
+		matches, err := i.searchCandidates(ctx.Context, userSearchAttributes, logger)
+		if err != nil {
+			execResp.Error = errForEntityCategory(ErrFailedToIdentifyEntity, categoryUnscoped)
+			return execResp
+		}
+		execResp.Status, execResp.Error = "", nil
+		if admitted := admittedUsers(ctx, matches); len(admitted) > 0 {
+			userID = &admitted[0].ID
+		}
+	}
+
 	// Only promote ExecFailure to ExecUserInputRequired for recoverable user-input
 	// errors (i.e. user not found). Other failures reported by IdentifyEntity — such
 	// as ambiguous matches or system errors — are not recoverable in identify mode
@@ -291,7 +297,7 @@ func (i *identifyingExecutor) executeIdentify(ctx *providers.NodeContext,
 		return execResp
 	}
 
-	if userID == nil || *userID == "" {
+	if userID == nil || *userID == "" || !admitsUser(ctx, *userID) {
 		logger.Debug(ctx.Context, "User not found for the provided attributes")
 		if loginHintAttr == "" {
 			execResp.Status = providers.ExecUserInputRequired
@@ -373,6 +379,7 @@ func (i *identifyingExecutor) executeResolve(ctx *providers.NodeContext,
 		return execResp, nil
 	}
 
+	candidates = admittedUsers(ctx, candidates)
 	switch len(candidates) {
 	case 0:
 		logger.Debug(ctx.Context, "No matching users after filtering")
@@ -429,6 +436,8 @@ func (i *identifyingExecutor) executeResolveLinkHolders(ctx *providers.NodeConte
 		execResp.Error = errForEntityCategory(ErrFailedToIdentifyEntity, categoryUnscoped)
 		return execResp, nil
 	}
+
+	holders = admittedUsers(ctx, holders)
 
 	picked := make(map[string]interface{})
 	for _, option := range extractDisambiguationOptions(holders) {
@@ -499,7 +508,8 @@ func (i *identifyingExecutor) bindLinkHolder(ctx *providers.NodeContext, execRes
 }
 
 // executeCheckState handles the check_state mode which looks up candidates and sets a
-// runtime flag indicating whether zero, one, or multiple entities match. Always returns ExecComplete.
+// runtime flag indicating whether zero, one, or multiple entities match. Always returns ExecComplete. It names no user,
+// so the subject constraints do not narrow it: a flow also asks whether another user holds a value.
 func (i *identifyingExecutor) executeCheckState(ctx *providers.NodeContext,
 	execResp *providers.ExecutorResponse) (*providers.ExecutorResponse, error) {
 	logger := i.logger.With(log.String(log.LoggerKeyExecutionID, ctx.ExecutionID))
@@ -567,6 +577,7 @@ func (i *identifyingExecutor) executeIdentifyFederated(ctx *providers.NodeContex
 		return execResp, nil
 	}
 
+	holders = admittedUsers(ctx, holders)
 	switch len(holders) {
 	case 0:
 		execResp.Status = providers.ExecFailure

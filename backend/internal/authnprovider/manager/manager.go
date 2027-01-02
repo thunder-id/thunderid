@@ -155,7 +155,7 @@ func (m *authnProviderManager) AuthenticateUser(ctx context.Context, identifiers
 			log.String("errorDescription", svcErr.ErrorDescription.DefaultValue))
 		return authUser, nil, &ErrorAuthenticationFailed
 	}
-	if svcErr := m.checkSubjectAllowed(ctx, authResult.EntityReference); svcErr != nil {
+	if svcErr := m.checkResultAllowed(ctx, authResult); svcErr != nil {
 		return authUser, nil, svcErr
 	}
 
@@ -282,6 +282,17 @@ func (m *authnProviderManager) GetEntityReference(ctx context.Context, authUser 
 	}
 
 	return authUser, entityRef, nil
+}
+
+// checkResultAllowed rejects a provider's result whose subject the constraints do not accept, before the result
+// reaches the AuthUser.
+func (m *authnProviderManager) checkResultAllowed(
+	ctx context.Context, result *providers.AuthnResult) *tidcommon.ServiceError {
+	if constraints, ok := authnprovidercm.SubjectTypeConstraintsFrom(ctx); ok && !constraints.PermitsResult(result) {
+		m.logger.Debug(ctx, "authentication result names no entity, which the flow requires")
+		return &ErrorSubjectNotAllowed
+	}
+	return m.checkSubjectAllowed(ctx, result.EntityReference)
 }
 
 // checkSubjectAllowed rejects a resolved subject whose category and type the application/ agent driving the
@@ -440,7 +451,7 @@ func (m *authnProviderManager) enroll(ctx context.Context, identifiers, credenti
 		}
 	}
 	*stored = authResult
-	if svcErr := m.checkSubjectAllowed(ctx, authResult.EntityReference); svcErr != nil {
+	if svcErr := m.checkResultAllowed(ctx, authResult); svcErr != nil {
 		return authUser, nil, svcErr
 	}
 

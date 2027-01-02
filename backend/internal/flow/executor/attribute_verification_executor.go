@@ -205,13 +205,17 @@ func (e *attributeVerificationExecutor) record(ctx *providers.NodeContext) (*pro
 // verificationSubject returns the user prepare pins for, or "" when there is none. A self or
 // administrator-initiated flow has only the user bound at its start, so one CALLed from another flow type
 // has none. Recovery has the user it identified. Registration and onboarding have the user they
-// established, or none yet when they will create it.
+// established, or none yet when they will create it, unless a self flow calls them: they create none then, and act
+// for its user.
 func (e *attributeVerificationExecutor) verificationSubject(ctx *providers.NodeContext,
 	resp *providers.ExecutorResponse) string {
 	switch ctx.FlowType {
 	case providers.FlowTypeSelf, providers.FlowTypeAdminInitiated:
 		return ctx.GetBoundSubject()
 	case providers.FlowTypeRecovery, providers.FlowTypeRegistration, providers.FlowTypeUserOnboarding:
+		if userID := ctx.GetSelfFlowUser(); userID != "" {
+			return userID
+		}
 		return e.GetUserIDFromContext(ctx, resp, e.authnProvider)
 	default:
 		return ""

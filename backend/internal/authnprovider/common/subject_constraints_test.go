@@ -83,6 +83,18 @@ func (suite *SubjectTypeConstraintsTestSuite) TestPermitsSubjectID_RequestedSubj
 	assert.False(suite.T(), anotherAsked.PermitsSubjectID("user-1"), "the user named is not the owner")
 }
 
+func (suite *SubjectTypeConstraintsTestSuite) TestPermitsResult() {
+	named := &providers.AuthnResult{EntityReference: &providers.EntityReference{EntityID: "user-1"}}
+	unresolved := &providers.AuthnResult{EntityReferenceToken: "token"}
+	both := &providers.AuthnResult{EntityReference: named.EntityReference, EntityReferenceToken: "token"}
+	strict := SubjectTypeConstraints{RefuseUnresolvedSubject: true}
+
+	assert.True(suite.T(), strict.PermitsResult(named))
+	assert.False(suite.T(), strict.PermitsResult(unresolved))
+	assert.False(suite.T(), strict.PermitsResult(both), "the token is what the AuthUser keeps")
+	assert.True(suite.T(), SubjectTypeConstraints{}.PermitsResult(unresolved))
+}
+
 func (suite *SubjectTypeConstraintsTestSuite) TestContextRoundTrip() {
 	in := SubjectTypeConstraints{
 		AllowedUserTypes:  []string{"customer"},

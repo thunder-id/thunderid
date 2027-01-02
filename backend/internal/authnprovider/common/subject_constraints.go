@@ -22,8 +22,12 @@ type SubjectTypeConstraints struct {
 	// providers.AnyAgentType as the only entry accepts an agent of any agent type.
 	AllowedAgentTypes []string
 	// RequiredSubjectID, when set, is the entity ID of the only subject accepted, whatever its category:
-	// a personal agent accepts only its owner. Empty leaves the subject to the type constraints.
+	// a personal agent accepts only its owner, and a self flow only the user it was started for. Empty leaves the
+	// subject to the type constraints.
 	RequiredSubjectID string
+	// RefuseUnresolvedSubject refuses an authentication result that names no entity yet, which is otherwise checked
+	// once its entity reference token is resolved. A self flow may act on a passed step without resolving it.
+	RefuseUnresolvedSubject bool
 	// RequestedSubjectID, when set, is the entity ID of the user a CIBA request names with its login hint: only
 	// that subject is accepted, as well as the required one. Empty leaves the subject to the other constraints.
 	RequestedSubjectID string
@@ -45,6 +49,16 @@ func (c SubjectTypeConstraints) PermitsSubject(category providers.EntityCategory
 func (c SubjectTypeConstraints) PermitsSubjectID(entityID string) bool {
 	return (c.RequiredSubjectID == "" || c.RequiredSubjectID == entityID) &&
 		(c.RequestedSubjectID == "" || c.RequestedSubjectID == entityID)
+}
+
+// NamesSubject reports whether these constraints accept only one named entity.
+func (c SubjectTypeConstraints) NamesSubject() bool {
+	return c.RequiredSubjectID != "" || c.RequestedSubjectID != ""
+}
+
+// PermitsResult reports whether an authentication result names its entity, when these constraints need it to.
+func (c SubjectTypeConstraints) PermitsResult(result *providers.AuthnResult) bool {
+	return !c.RefuseUnresolvedSubject || result.EntityReference != nil && result.EntityReferenceToken == nil
 }
 
 type subjectTypeConstraintsContextKey struct{}

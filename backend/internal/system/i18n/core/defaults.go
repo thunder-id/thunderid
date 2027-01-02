@@ -972,6 +972,8 @@ var defaultMessages = map[string]string{
 	"error.flowexecservice.recovery_not_allowed_description": "Recovery flow is disabled for the application",
 	"error.flowexecservice.registration_not_allowed": "Registration not allowed",
 	"error.flowexecservice.registration_not_allowed_description": "Registration flow is disabled for the application",
+	"error.flowexecservice.self_flow_subject_not_allowed": "User not allowed",
+	"error.flowexecservice.self_flow_subject_not_allowed_description": "A self flow can act only for the signed-in user it was started for",
 	"error.flowmetaservice.application_fetch_failed_description": "Failed to retrieve application information",
 	"error.flowmetaservice.application_not_found_description": "The specified application does not exist",
 	"error.flowmetaservice.internal_server_error": "Internal server error",

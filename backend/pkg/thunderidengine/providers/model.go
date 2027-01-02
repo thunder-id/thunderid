@@ -1823,6 +1823,7 @@ type NodeContext struct {
 	Context          context.Context
 	initiatorRequest *InitiatorRequest
 	boundSubject     string
+	selfFlowUser     string
 
 	ExecutionID   string
 	FlowType      FlowType
@@ -1896,6 +1897,18 @@ func (nc *NodeContext) GetBoundSubject() string {
 // SetBoundSubject sets the bound subject the engine copies in. The engine never reads it back.
 func (nc *NodeContext) SetBoundSubject(subject string) {
 	nc.boundSubject = subject
+}
+
+// GetSelfFlowUser returns the user a self flow, and every flow it calls, acts for, or "" outside self flows.
+// Authentication steps check this user's credentials and send codes only to this user.
+// Executor.GetUserIDFromContext does not return it, since a step that changes the user needs an earlier sign-in.
+func (nc *NodeContext) GetSelfFlowUser() string {
+	return nc.selfFlowUser
+}
+
+// SetSelfFlowUser sets the self flow user the engine copies in. The engine never reads it back.
+func (nc *NodeContext) SetSelfFlowUser(userID string) {
+	nc.selfFlowUser = userID
 }
 
 // NodeExecutionRecord represents a record of a node execution in the flow.
